@@ -1,4 +1,8 @@
 import { toast } from "@vellumai/design-library/components/toast";
+import type {
+  HelperPageControl,
+  HelperPagePicture,
+} from "@vellumai/assistant-api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -10,11 +14,7 @@ import { t } from "@/i18n";
 import { captureError } from "@/lib/sentry/capture-error";
 
 import { createInputSender } from "./helper-page-input";
-import {
-  type HelperPageControl,
-  type HelperPagePicture,
-  watchHelperPage,
-} from "./watch-helper-page";
+import { watchHelperPage } from "./watch-helper-page";
 
 interface HelperPageTarget {
   assistantId: string;

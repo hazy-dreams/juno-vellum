@@ -8,6 +8,7 @@ import {
   test,
 } from "bun:test";
 
+import type { HelperPageEvent } from "../../../../api/responses/helper-page-event.js";
 import { ROUTES } from "../../../../runtime/routes/helper-page-routes.js";
 import { browserManager } from "../../browser-manager.js";
 import { browserCliConversationKey } from "../../session-key.js";
@@ -26,15 +27,13 @@ import {
   takeControl,
   waitForPerson,
 } from "../page-control.js";
-import {
-  confirmPicture,
-  type PageStreamEvent,
-  watchPage,
-} from "../page-stream.js";
+import { confirmPicture, watchPage } from "../page-stream.js";
 
 /** A page in a browser that isn't there. */
 class FakePage {
   title = "Shop";
+  /** How long the page takes to react to anything. */
+  reactsAfterMs = 0;
   sent: { method: string; params?: Record<string, unknown> }[] = [];
   sessions = 0;
   private showFrame: (frame: unknown) => void = () => {};
@@ -46,6 +45,9 @@ class FakePage {
         return {
           send: async (method: string, params?: Record<string, unknown>) => {
             this.sent.push({ method, params });
+            if (this.reactsAfterMs) {
+              await Bun.sleep(this.reactsAfterMs);
+            }
             return method === "Page.getNavigationHistory"
               ? {
                   currentIndex: 0,
@@ -172,6 +174,26 @@ describe("stepping in", () => {
     ]);
   });
 
+  for (const type of ["click", "press"] as const) {
+    test(`finishes a ${type} on a slow page before the helper gets it back`, async () => {
+      takeControl(key, "me");
+      const helper = waitForPerson(key, askedNow());
+      page.reactsAfterMs = 10;
+      const input = sendPersonInput(key, "me", [{ type, x: 1, y: 1 }]);
+      await Bun.sleep(5);
+      expect(page.mouse()).toEqual(["mouseMoved"]);
+
+      releaseControl(key, "me");
+      expect(await helper).toBe("was_here");
+      expect(await input).toBe(true);
+      expect(page.mouse()).toEqual([
+        "mouseMoved",
+        "mousePressed",
+        "mouseReleased",
+      ]);
+    });
+  }
+
   test("whoever steps in last has the page", () => {
     takeControl(key, "someone");
     takeControl(key, "me");
@@ -185,7 +207,7 @@ describe("the live picture", () => {
   /** Starts watching, and collects what arrives. */
   function watch() {
     const stop = new AbortController();
-    const events: PageStreamEvent[] = [];
+    const events: HelperPageEvent[] = [];
     const ended = (async () => {
       for await (const event of watchPage(key, "me", stop.signal)) {
         events.push(event);
@@ -215,6 +237,13 @@ describe("the live picture", () => {
     await Bun.sleep(70);
     expect(viewer.pictures().at(-1)).toBe("picture 6");
     expect(viewer.pictures()).toHaveLength(4);
+
+    // Confirmations can arrive out of order.
+    confirmPicture(key, "me", 4);
+    confirmPicture(key, "me", 1);
+    page.show("picture 7");
+    await Bun.sleep(70);
+    expect(viewer.pictures().at(-1)).toBe("picture 7");
 
     viewer.stop();
     await viewer.ended;

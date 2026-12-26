@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 
+import type { HelperPageEvent } from "../../api/responses/helper-page-event.js";
 import { browserManager } from "../../tools/browser/browser-manager.js";
 import {
   findOpenPageOfHelper,
@@ -15,7 +16,6 @@ import {
 } from "../../tools/browser/helper/page-control.js";
 import {
   confirmPicture,
-  type PageStreamEvent,
   watchPage,
 } from "../../tools/browser/helper/page-stream.js";
 import { browserCliConversationKey } from "../../tools/browser/session-key.js";
@@ -55,7 +55,7 @@ function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
 }
 
 function streamEvents(
-  watch: (signal: AbortSignal) => AsyncGenerator<PageStreamEvent>,
+  watch: (signal: AbortSignal) => AsyncGenerator<HelperPageEvent>,
   requestSignal?: AbortSignal,
 ): ReadableStream<Uint8Array> {
   const stopped = new AbortController();

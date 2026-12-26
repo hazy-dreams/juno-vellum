@@ -35,11 +35,13 @@ function stream(...events: object[]): () => Response {
     );
 }
 
-test("reconnects after a drop, confirms what it drew, and stops when closed", async () => {
+test("reconnects after a drop, skips what it can't read, confirms what it drew, and stops when closed", async () => {
   const picture = { type: "picture", jpeg: "abc", width: 10, height: 10 };
   answers = [
     stream(
       { type: "page", url: "u", title: "t", control: "none" },
+      { type: "added later" },
+      { type: "page", url: "u", title: 1, control: "none" },
       { ...picture, number: 1 },
     ),
     stream(

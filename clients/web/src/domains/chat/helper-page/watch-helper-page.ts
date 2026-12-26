@@ -1,4 +1,11 @@
 import {
+  type HelperPageAddress,
+  type HelperPageEvent,
+  HelperPageEventSchema,
+  type HelperPagePicture,
+} from "@vellumai/assistant-api";
+
+import {
   helperpagesByPageConfirmPost,
   helperpagesByPageWatchGet,
 } from "@/generated/daemon/sdk.gen";
@@ -7,34 +14,12 @@ import {
 const SILENCE_MS = 15_000;
 const RECONNECT_MS = 2_000;
 
-/** Who is using the page, seen from this viewer. */
-export type HelperPageControl = "none" | "starting" | "yours" | "other";
-
-export interface HelperPagePicture {
-  number: number;
-  /** Base64 JPEG. */
-  jpeg: string;
-  /** The size the page is laid out at, which input coordinates refer to. */
-  width: number;
-  height: number;
-}
-
-type HelperPageEvent =
-  | { type: "page"; url: string; title: string; control: HelperPageControl }
-  | ({ type: "picture" } & HelperPagePicture)
-  | { type: "heartbeat" }
-  | { type: "closed" };
-
 export interface WatchHelperPageOptions {
   assistantId: string;
   page: string;
   viewerId: string;
   signal: AbortSignal;
-  onPage: (page: {
-    url: string;
-    title: string;
-    control: HelperPageControl;
-  }) => void;
+  onPage: (page: HelperPageAddress) => void;
   /** Resolves once the picture is on screen. */
   onPicture: (picture: HelperPagePicture) => Promise<void>;
   onDisconnected: () => void;
@@ -130,7 +115,12 @@ async function* readEvents(
     const events = buffer.split("\n\n");
     buffer = events.pop() ?? "";
     for (const event of events) {
-      yield JSON.parse(event.slice("data: ".length)) as HelperPageEvent;
+      const parsed = HelperPageEventSchema.safeParse(
+        JSON.parse(event.slice("data: ".length)),
+      );
+      if (parsed.success) {
+        yield parsed.data;
+      }
     }
   }
 }

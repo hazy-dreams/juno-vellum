@@ -10,15 +10,14 @@
 
 import { isDeepStrictEqual } from "node:util";
 
+import type {
+  HelperPageAddress,
+  HelperPageEvent,
+} from "../../../api/responses/helper-page-event.js";
 import { getLogger } from "../../../util/logger.js";
 import { sleep } from "../../../util/retry.js";
 import { browserManager } from "../browser-manager.js";
-import {
-  controlChanges,
-  controlState,
-  type PageControlState,
-  waitUntil,
-} from "./page-control.js";
+import { controlChanges, controlState, waitUntil } from "./page-control.js";
 
 const log = getLogger("helper-page-stream");
 
@@ -29,20 +28,6 @@ const MAX_UNCONFIRMED = 3;
 /** Shortest time between two pictures. */
 const PICTURE_GAP_MS = 50;
 const HEARTBEAT_MS = 5_000;
-
-export type PageStreamEvent =
-  | { type: "page"; url: string; title: string; control: PageControlState }
-  | {
-      type: "picture";
-      number: number;
-      /** Base64 JPEG. */
-      jpeg: string;
-      /** The size the page is laid out at, which input coordinates refer to. */
-      width: number;
-      height: number;
-    }
-  | { type: "heartbeat" }
-  | { type: "closed" };
 
 interface Screencast {
   data: string;
@@ -72,7 +57,10 @@ const viewers = new Map<string, Viewer>();
 
 const viewerKey = (key: string, viewerId: string) => `${key} ${viewerId}`;
 
-/** The viewer has received this picture and every one before it. */
+/**
+ * The viewer has received this picture and every one before it. Confirmations
+ * can arrive out of order.
+ */
 export function confirmPicture(
   key: string,
   viewerId: string,
@@ -80,7 +68,10 @@ export function confirmPicture(
 ): void {
   const viewer = viewers.get(viewerKey(key, viewerId));
   if (viewer) {
-    viewer.confirmed = Math.min(number, viewer.sent);
+    viewer.confirmed = Math.max(
+      viewer.confirmed,
+      Math.min(number, viewer.sent),
+    );
     viewer.wake();
   }
 }
@@ -89,7 +80,7 @@ export async function* watchPage(
   key: string,
   viewerId: string,
   signal: AbortSignal,
-): AsyncGenerator<PageStreamEvent> {
+): AsyncGenerator<HelperPageEvent> {
   const rawPage = browserManager.getRawPage(key) as RawPage | undefined;
   if (!rawPage) {
     yield { type: "closed" };
@@ -120,13 +111,13 @@ export async function* watchPage(
       maxWidth: PICTURE_SIZE,
       maxHeight: PICTURE_SIZE,
     });
-    let known: PageStreamEvent | undefined;
+    let known: HelperPageAddress | undefined;
     let quietSince = Date.now();
     while (!signal.aborted && browserManager.getRawPage(key) === rawPage) {
       const changed = new Promise<void>((resolve) => {
         viewer.wake = resolve;
       });
-      const page: PageStreamEvent = {
+      const page: HelperPageAddress = {
         type: "page",
         ...(await readAddress(cdp)),
         control: controlState(key, viewerId),

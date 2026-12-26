@@ -79,6 +79,16 @@ describe("isRateLimitExemptEndpoint", () => {
     expect(isRateLimitExemptEndpoint("readyz")).toBe(true);
   });
 
+  test("exempts what a live view of a helper's page sends all the time", () => {
+    expect(isRateLimitExemptEndpoint("helper-pages/browse-1/confirm")).toBe(
+      true,
+    );
+    expect(isRateLimitExemptEndpoint("helper-pages/browse-1/input")).toBe(true);
+    expect(isRateLimitExemptEndpoint("helper-pages/browse-1/control")).toBe(
+      false,
+    );
+  });
+
   test("does not exempt ordinary data endpoints", () => {
     expect(isRateLimitExemptEndpoint("messages")).toBe(false);
     expect(isRateLimitExemptEndpoint("conversations")).toBe(false);

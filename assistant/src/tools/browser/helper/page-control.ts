@@ -10,6 +10,7 @@ import { EventEmitter } from "node:events";
 
 import { z } from "zod";
 
+import type { HelperPageControl } from "../../../api/responses/helper-page-event.js";
 import { getLogger } from "../../../util/logger.js";
 import {
   dispatchClickAt,
@@ -54,6 +55,8 @@ interface Control {
   ready: boolean;
   /** Where the mouse button is held down, if it is. */
   heldAt?: { x: number; y: number };
+  /** The input being passed on right now. */
+  input?: Promise<void>;
   idleTimer: ReturnType<typeof setTimeout>;
   ended: Promise<void>;
   announceEnd: () => void;
@@ -137,15 +140,20 @@ function endControl(key: string): void {
   controls.delete(key);
   controlChanges.emit(key);
   clearTimeout(control.idleTimer);
-  const letGo = control.heldAt
-    ? sendMouse(control.cdp, "mouseReleased", control.heldAt)
-    : Promise.resolve();
-  void letGo
+  void finishInput(control)
     .catch((err) => log.debug({ err, key }, "Could not let go of the mouse"))
     .finally(() => {
       control.cdp.dispose();
       control.announceEnd();
     });
+}
+
+/** Leave nothing half done: no click cut short, no mouse button held down. */
+async function finishInput(control: Control): Promise<void> {
+  await control.input?.catch(() => {});
+  if (control.heldAt) {
+    await sendMouse(control.cdp, "mouseReleased", control.heldAt);
+  }
 }
 
 async function sendMouse(
@@ -179,7 +187,8 @@ export async function sendPersonInput(
     }
     clearTimeout(control.idleTimer);
     control.idleTimer = startIdleTimer(key);
-    await applyInput(control, event);
+    control.input = applyInput(control, event);
+    await control.input;
   }
   return true;
 }
@@ -282,10 +291,8 @@ export function forgetPersonUse(key: string): void {
   toldAt.delete(key);
 }
 
-export type PageControlState = "none" | "starting" | "yours" | "other";
-
 /** Who is using the page, seen from this viewer. */
-export function controlState(key: string, viewerId: string): PageControlState {
+export function controlState(key: string, viewerId: string): HelperPageControl {
   const control = controls.get(key);
   if (!control) {
     return "none";

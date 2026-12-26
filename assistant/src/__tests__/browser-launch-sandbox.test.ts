@@ -24,6 +24,7 @@ const page = {
 };
 const context = {
   newPage: async () => page,
+  addInitScript: async () => {},
   close: async () => {},
   on: () => {},
   off: () => {},

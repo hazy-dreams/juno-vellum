@@ -65,6 +65,7 @@ export type DownloadInfo = { path: string; filename: string };
 type BrowserContext = {
   newPage(): Promise<Page>;
   pages?(): Page[];
+  addInitScript(script: string): Promise<unknown>;
   close(): Promise<void>;
 };
 
@@ -176,6 +177,19 @@ export interface PageSnapshot {
   /** The page address at the time. */
   url?: string;
 }
+
+/**
+ * Chrome shows the menu of a select in a window of its own, which pictures of
+ * the page miss and clicks sent to the page go straight through. With this
+ * style it draws the menu inside the page.
+ */
+const MENUS_IN_PAGE = `{
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(
+    "select:not([multiple], [size]), ::picker(select) { appearance: base-select !important }",
+  );
+  document.adoptedStyleSheets.push(sheet);
+}`;
 
 function getProfileDir(): string {
   return join(getDataDir(), "browser-profile");
@@ -338,6 +352,7 @@ class BrowserManager {
           ? "Browser context created (headless)"
           : "Browser context created (visible)",
       );
+      await ctx.addInitScript(MENUS_IN_PAGE);
       return ctx;
     })();
 

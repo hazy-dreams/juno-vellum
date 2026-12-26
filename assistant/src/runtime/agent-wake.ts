@@ -116,7 +116,10 @@ import {
   recordCompactionEndBestEffort,
   recordCompactionStartBestEffort,
 } from "../persistence/compaction-log-store-clickhouse.js";
-import { getConversationOverrideProfile } from "../persistence/conversation-crud.js";
+import {
+  getConversationOverrideProfile,
+  recordConversationPersistedSeq,
+} from "../persistence/conversation-crud.js";
 import {
   buildProviderErrorResponsePayload,
   recordRequestLog,
@@ -138,6 +141,7 @@ import {
   runWakeSingleFlight,
   trackAgentWake,
 } from "./agent-wake-queue.js";
+import { getCurrentSeq } from "./assistant-stream-state.js";
 import { createBoundChatDelivery } from "./bound-chat-delivery.js";
 
 export { hasPendingAgentWake } from "./agent-wake-queue.js";
@@ -1484,6 +1488,9 @@ export async function wakeAgentForOpportunity(
         return;
       }
       const newMessages = currentHistory.slice(start);
+      // The loop waits for this flush, so everything streamed so far is in
+      // these messages.
+      const streamedSeq = getCurrentSeq();
       for (const msg of newMessages) {
         conversation.messages.push(msg);
       }
@@ -1512,6 +1519,11 @@ export async function wakeAgentForOpportunity(
         }
       }
       persistedTailIndex += newMessages.length;
+      // Without this, a client that loads the conversation replays the saved
+      // messages' events and draws them twice.
+      if (!tailPersistenceFailed) {
+        recordConversationPersistedSeq(conversationId, streamedSeq);
+      }
     };
 
     /**

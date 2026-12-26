@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -315,4 +325,23 @@ describe("parseGatewayPortFromEntryUrls", () => {
     ).toBeUndefined();
     expect(parseGatewayPortFromEntryUrls(undefined)).toBeUndefined();
   });
+});
+
+test("saving the ingress URL replaces config.json instead of editing it under a reader", () => {
+  const ws = makeWorkspace();
+  const configPath = join(ws, "config.json");
+  const before = JSON.stringify({ notes: "x".repeat(1000) }, null, 4);
+  writeFileSync(configPath, before);
+  chmodSync(configPath, 0o600);
+  const reader = openSync(configPath, "r");
+
+  try {
+    saveIngressUrl(ws, "https://tunnel.example.com");
+
+    expect(readFileSync(reader, "utf-8")).toBe(before);
+  } finally {
+    closeSync(reader);
+  }
+  expect(statSync(configPath).mode & 0o777).toBe(0o600);
+  expect(readdirSync(ws)).toEqual(["config.json"]);
 });

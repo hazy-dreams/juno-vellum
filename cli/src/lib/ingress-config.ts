@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -15,6 +15,7 @@ import {
   saveAssistantEntry,
   type AssistantEntry,
 } from "./assistant-config.js";
+import { writeJsonFileAtomic } from "./atomic-json.js";
 
 /**
  * Shared workspace-config helpers for tunnel providers (ngrok, cloudflare,
@@ -86,7 +87,7 @@ export function saveRawConfig(
 ): void {
   const configPath = getConfigPath(workspaceDir);
   mkdirSync(dirname(configPath), { recursive: true });
-  writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
+  writeJsonFileAtomic(configPath, config);
 }
 
 /** The ingress URL mirrored onto the lockfile entry, or null when it has none. */

@@ -8,11 +8,15 @@
  */
 
 import {
+  chmodSync,
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -22,6 +26,7 @@ import {
   invalidateConfigCache,
   loadConfig,
   loadRawConfig,
+  saveRawConfig,
 } from "../config/loader.js";
 import { setStorePathForTesting } from "./encrypted-store-test-helpers.js";
 
@@ -250,4 +255,31 @@ describe("loadRawConfig corrupt-file recovery", () => {
       );
     },
   );
+});
+
+describe("saveRawConfig", () => {
+  beforeEach(() => {
+    resetWorkspace();
+    invalidateConfigCache();
+  });
+
+  test("replaces config.json instead of editing it under a reader", () => {
+    const before = JSON.stringify({ marker: "old", notes: "x".repeat(1000) });
+    writeFileSync(CONFIG_PATH, before);
+    chmodSync(CONFIG_PATH, 0o600);
+    const reader = openSync(CONFIG_PATH, "r");
+
+    try {
+      saveRawConfig({ marker: "new" });
+
+      expect(readFileSync(reader, "utf-8")).toBe(before);
+    } finally {
+      closeSync(reader);
+    }
+    expect(loadRawConfig()).toEqual({ marker: "new" });
+    expect(statSync(CONFIG_PATH).mode & 0o777).toBe(0o600);
+    expect(
+      readdirSync(WORKSPACE_DIR).filter((name) => name.startsWith(".tmp-")),
+    ).toEqual([]);
+  });
 });

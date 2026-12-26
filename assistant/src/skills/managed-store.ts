@@ -1,13 +1,10 @@
-import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
   readFileSync,
   realpathSync,
-  renameSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, normalize, relative, sep } from "node:path";
@@ -17,6 +14,7 @@ import { stringify as stringifyYaml } from "yaml";
 import { parseFrontmatter } from "../config/skills.js";
 import { deleteSkillCapabilityNode } from "../plugins/defaults/memory/graph/capability-seed.js";
 import { isDeniedBasename } from "../tools/shared/filesystem/path-policy.js";
+import { writeTextFileAtomicSync } from "../util/fs.js";
 import { getLogger } from "../util/logger.js";
 import { isPlainObject } from "../util/object.js";
 import { getWorkspaceDir, getWorkspaceSkillsDir } from "../util/platform.js";
@@ -323,15 +321,6 @@ export function buildSkillMarkdown(input: BuildSkillMarkdownInput): string {
   return content.endsWith("\n") ? content : content + "\n";
 }
 
-// ─── Atomic write ────────────────────────────────────────────────────────────
-
-function atomicWriteFile(filePath: string, content: string): void {
-  const dir = dirname(filePath);
-  const tmpPath = join(dir, `.tmp-${randomUUID()}`);
-  writeFileSync(tmpPath, content, "utf-8");
-  renameSync(tmpPath, filePath);
-}
-
 // ─── Version metadata ─────────────────────────────────────────────────────────
 
 function getVersionMetaPath(id: string): string {
@@ -475,11 +464,11 @@ export function createManagedSkill(
   });
 
   mkdirSync(skillDir, { recursive: true });
-  atomicWriteFile(skillFilePath, content);
+  writeTextFileAtomicSync(skillFilePath, content);
 
   for (const { resolvedPath, content: fileContent } of companionWrites) {
     mkdirSync(dirname(resolvedPath), { recursive: true });
-    atomicWriteFile(resolvedPath, fileContent);
+    writeTextFileAtomicSync(resolvedPath, fileContent);
   }
 
   // Write install metadata

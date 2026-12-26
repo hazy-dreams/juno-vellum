@@ -36,7 +36,7 @@ function describeToday(): string {
 export const browseTool = {
   name: "browse",
   description:
-    "Hand a web task to a browsing helper: finding something out on live sites, comparing products or flights, filling a cart or a form. It works in the background in its own tab of your browser and stops before paying or placing an order. Tabs share cookies and carts, so don't put two helpers on the same store at once. You are told when it finishes and get a reference to the page it left open, so you can check the result there before reporting it. Use this by default when a task needs a real browser; use web_search and web_fetch when reading a page is enough, and `assistant browser` when you need the user's own browser or have to sign in.",
+    "Hand a web task to a browsing helper: finding something out on live sites, comparing products or flights, filling a cart or a form. It works in the background in its own tab of your browser and stops before paying or placing an order. Every tab shares its cookies and carts, so keep track of what each helper is adding. You are told when it finishes and get a reference to the page it left open, so you can check the result there before reporting it. Use this by default when a task needs a real browser; use web_search and web_fetch when reading a page is enough, and `assistant browser` when you need the user's own browser or have to sign in.",
   category: "browser",
   executionTarget: "sandbox",
   defaultRiskLevel: RiskLevel.Low,

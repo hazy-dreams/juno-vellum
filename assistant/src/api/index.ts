@@ -809,6 +809,13 @@ export {
   DiskPressureStatusResponseSchema,
 } from "./responses/disk-pressure-status.js";
 export {
+  type HelperPageAddress,
+  type HelperPageControl,
+  type HelperPageEvent,
+  HelperPageEventSchema,
+  type HelperPagePicture,
+} from "./responses/helper-page-event.js";
+export {
   type Capability,
   CapabilitySchema,
   type CapabilityTier,

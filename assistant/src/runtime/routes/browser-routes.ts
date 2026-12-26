@@ -22,6 +22,8 @@ import { shouldUseVirtualDesktopBrowser } from "../../browser/virtual-desktop-ta
 import { bestEffortModeSessionTracking } from "../../daemon/mode-session-tracking.js";
 import { executeDesktopBrowserOperation } from "../../desktop/desktop-browser-operations.js";
 import type { ContentBlock } from "../../providers/types.js";
+import { getHelperPage } from "../../tools/browser/helper/helper-pages.js";
+import type { ToolExecutionResult } from "../../tools/types.js";
 import { LOCAL_PRINCIPALS } from "../auth/route-policy.js";
 import { resolveBrowserExecutionContext } from "./browser-context.js";
 import type { RouteDefinition, RouteHandlerArgs } from "./types.js";
@@ -59,6 +61,13 @@ function extractScreenshots(
   }
   return screenshots;
 }
+
+/** Instead of a result, when a person is using a helper's page. */
+const PERSON_ON_PAGE: ToolExecutionResult = {
+  content:
+    "A person is using this page right now. Wait until they say they are done.",
+  isError: true,
+};
 
 // ── Handler ──────────────────────────────────────────────────────────
 
@@ -105,6 +114,8 @@ async function handleBrowserExecute({
       }),
     );
   };
+  const execute = () => executeBrowserOperation(typedOperation, input, context);
+  const helperPage = getHelperPage(sessionId);
   let result;
   try {
     result = usesDesktop
@@ -113,7 +124,9 @@ async function handleBrowserExecute({
           input,
           desktopContext,
         )
-      : await executeBrowserOperation(typedOperation, input, context);
+      : helperPage
+        ? ((await helperPage.act(execute)) ?? PERSON_ON_PAGE)
+        : await execute();
   } catch (error) {
     finishOperationTracking(true);
     throw error;

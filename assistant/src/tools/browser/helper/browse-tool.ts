@@ -17,6 +17,7 @@ import type {
 import {
   closeUnusedHelperPages,
   createHelperPage,
+  helperPageLink,
   holdHelperPage,
   releaseHelperPage,
 } from "./helper-pages.js";
@@ -124,9 +125,10 @@ export const browseTool = {
           subagentId,
           label,
           page,
+          watchLink: helperPageLink(page),
           status: "pending",
           message:
-            "A browsing helper is on it. You will be notified when it finishes, so do not poll for it. Carry on with anything else.",
+            "A browsing helper is on it. You will be notified when it finishes, so do not poll for it. The user can watch it from its card in the app or through watchLink. Carry on with anything else.",
         }),
         isError: false,
       };

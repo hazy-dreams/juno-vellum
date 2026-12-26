@@ -237,6 +237,8 @@ export const routes = {
   },
 
   document: (surfaceId: string) => dyn(r("/assistant/documents"), surfaceId),
+  /** A browsing helper's page, live. The assistant sends links to this path. */
+  helperPage: (page: string) => dyn(r("/assistant/helper-pages"), page),
 
   connect: r("/assistant/connect"),
 

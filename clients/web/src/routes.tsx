@@ -946,6 +946,15 @@ export const routeTree = [
                     Component: ActiveAssistantGate,
                     children: [
                       {
+                        path: "helper-pages/:page",
+                        lazy: {
+                          Component: () =>
+                            import("@/domains/chat/helper-page/helper-page-screen").then(
+                              (m) => m.HelperPageScreen,
+                            ),
+                        },
+                      },
+                      {
                         lazy: {
                           Component: () =>
                             import("@/domains/intelligence/intelligence-layout").then(

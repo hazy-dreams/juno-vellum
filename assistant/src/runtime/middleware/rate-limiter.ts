@@ -283,9 +283,12 @@ export function selectAuthenticatedRateLimiter(
  *   auth downstream (an unauthenticated stream request is rejected there),
  *   and daemon memory is bounded by SSE backpressure shedding and subscriber
  *   caps rather than by this request-count limiter.
+ * - Live view of a helper's page (`helper-pages/:page/confirm`, `/input`): the
+ *   viewer confirms up to 20 pictures a second and sends the mouse as it
+ *   moves, which would use up the whole budget within seconds.
  *
  * The argument is the `/v1/`-stripped, trailing-slash-normalized endpoint
- * segment (e.g. `events`, `health`) as computed by the HTTP server.
+ * path (e.g. `events`, `health`) as computed by the HTTP server.
  */
 const RATE_LIMIT_EXEMPT_ENDPOINTS = new Set([
   "events",
@@ -293,9 +296,13 @@ const RATE_LIMIT_EXEMPT_ENDPOINTS = new Set([
   "healthz",
   "readyz",
 ]);
+const LIVE_PAGE_ENDPOINT = /^helper-pages\/[^/]+\/(confirm|input)$/;
 
 export function isRateLimitExemptEndpoint(endpoint: string): boolean {
-  return RATE_LIMIT_EXEMPT_ENDPOINTS.has(endpoint);
+  return (
+    RATE_LIMIT_EXEMPT_ENDPOINTS.has(endpoint) ||
+    LIVE_PAGE_ENDPOINT.test(endpoint)
+  );
 }
 
 /**

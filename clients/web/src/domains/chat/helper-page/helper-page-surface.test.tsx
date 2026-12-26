@@ -65,10 +65,12 @@ test("typing sends text and keys, and Shift+Tab gets out", () => {
   const field = screen.getByRole("textbox");
   fireEvent.input(field, { target: { value: "é" } });
   fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.keyDown(field, { key: "Enter", shiftKey: true });
   fireEvent.keyDown(field, { key: "Tab", shiftKey: true });
   expect(sent).toEqual([
     { type: "text", text: "é" },
     { type: "key", key: "Enter" },
+    { type: "key", key: "Shift+Enter" },
   ]);
 });
 

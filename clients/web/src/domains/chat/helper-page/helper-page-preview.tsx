@@ -63,9 +63,9 @@ function LivePage({
   const [viewerId] = useState(newViewerId);
   const { canvasRef, state } = useHelperPage({ assistantId, page, viewerId });
 
-  const open = () =>
+  const open = (steppedIn: boolean) =>
     navigate(routes.helperPage(page), {
-      state: { viewerId } satisfies HelperPageScreenState,
+      state: { viewerId, steppedIn } satisfies HelperPageScreenState,
     });
 
   if (state.status === "closed") {
@@ -81,13 +81,13 @@ function LivePage({
         className="block h-auto w-full rounded-lg border border-[var(--border-hover)] bg-[var(--surface-base)]"
       />
       <div className="mt-2 flex justify-end gap-2">
-        <Button variant="outlined" onClick={open}>
+        <Button variant="outlined" onClick={() => open(false)}>
           {t("helperPage.open")}
         </Button>
         <Button
           onClick={async () => {
             if (await stepIn({ assistantId, page, viewerId })) {
-              open();
+              open(true);
             }
           }}
         >

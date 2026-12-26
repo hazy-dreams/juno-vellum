@@ -264,7 +264,7 @@ export function HelperPageSurface({
               return;
             }
             event.preventDefault();
-            send({ type: "key", key });
+            send({ type: "key", key: event.shiftKey ? `Shift+${key}` : key });
           }}
           onInput={(event) => {
             if (!(event.nativeEvent as InputEvent).isComposing) {

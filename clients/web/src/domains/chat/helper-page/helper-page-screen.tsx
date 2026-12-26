@@ -1,6 +1,6 @@
 import { Button, Typography } from "@vellumai/design-library";
 import { ChevronLeft } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 
 import { useActiveAssistantId } from "@/assistant/use-active-assistant-id";
@@ -17,6 +17,7 @@ import { newViewerId, stepIn, useHelperPage } from "./use-helper-page";
 /** What the live picture in the chat hands over when it opens this screen. */
 export interface HelperPageScreenState {
   viewerId: string;
+  steppedIn: boolean;
 }
 
 // Spelled out rather than templated so the catalog-usage guard sees each key.
@@ -39,26 +40,29 @@ function HelperPageView({ page }: { page: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const touchScreen = usePointerCoarse();
-  const [viewerId] = useState(
-    () =>
-      (location.state as HelperPageScreenState | null)?.viewerId ??
-      newViewerId(),
-  );
+  const handedOver = location.state as HelperPageScreenState | null;
+  const [viewerId] = useState(() => handedOver?.viewerId ?? newViewerId());
+  // Kept here too, since the live view may not have said so yet.
+  const steppedInRef = useRef(handedOver?.steppedIn ?? false);
   const [zoomed, setZoomed] = useState(true);
   const target = { assistantId, page, viewerId };
   const { canvasRef, state, send, giveBack, toPage } = useHelperPage(target);
   const { status, control, title, url } = state;
   const mine = control === "yours" || control === "starting";
 
-  const giveBackRef = useRef(() => {});
-  useLayoutEffect(() => {
-    giveBackRef.current = () => {
-      if (mine) {
-        void giveBack();
-      }
+  const leftRef = useRef(false);
+  useEffect(() => {
+    leftRef.current = false;
+    return () => {
+      leftRef.current = true;
+      // Strict mode mounts the screen again right away, which isn't leaving.
+      queueMicrotask(() => {
+        if (leftRef.current && steppedInRef.current) {
+          void giveBack();
+        }
+      });
     };
-  });
-  useEffect(() => () => giveBackRef.current(), []);
+  }, [giveBack]);
 
   const setTopBarCenter = useChatLayoutSlotsStore.use.setTopBarCenter();
   useEffect(() => {
@@ -116,7 +120,12 @@ function HelperPageView({ page }: { page: string }) {
               {t("helperPage.done")}
             </Button>
           ) : (
-            <Button onClick={() => void stepIn(target)}>
+            <Button
+              onClick={() => {
+                steppedInRef.current = true;
+                void stepIn(target);
+              }}
+            >
               {t("helperPage.stepIn")}
             </Button>
           ))}

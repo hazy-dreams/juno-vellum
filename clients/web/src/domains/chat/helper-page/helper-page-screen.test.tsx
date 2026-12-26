@@ -31,7 +31,12 @@ let control: string[] = [];
 let letIn = () => {};
 /** Whether the assistant says anything about the page. */
 let pageShows = true;
+/** What the assistant says about the page. */
+let shown: object;
+let sent: unknown[] = [];
 beforeEach(() => {
+  shown = { type: "page", url: "u", title: "t", control: "none" };
+  sent = [];
   control = [];
   pageShows = true;
   client.setConfig({
@@ -43,15 +48,17 @@ beforeEach(() => {
             start: (controller) =>
               pageShows &&
               controller.enqueue(
-                new TextEncoder().encode(
-                  'data: {"type":"page","url":"u","title":"t","control":"none"}\n\n',
-                ),
+                new TextEncoder().encode(`data: ${JSON.stringify(shown)}\n\n`),
               ),
           }),
         );
       }
       if (request.method === "GET") {
         return Response.json({ page: "browse-1" });
+      }
+      if (request.url.endsWith("/input")) {
+        sent.push(...(await request.json()).events);
+        return Response.json({ ok: true });
       }
       control.push(request.url.split("browse-1/")[1]!);
       if (request.url.endsWith("/control")) {
@@ -117,4 +124,40 @@ test("leaving before the page shows never steps in", async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe("/"));
   await Bun.sleep(20);
   expect(control).toEqual([]);
+});
+
+test("the person using the page answers its popups", async () => {
+  const dialog = {
+    number: 3,
+    type: "prompt",
+    message: "Your name?",
+    defaultValue: "J",
+  };
+  shown = { ...shown, control: "yours", dialog };
+  show("/");
+  fireEvent.click(await screen.findByRole("button", { name: /step in/i }));
+  await waitFor(() => expect(control).toEqual(["control"]));
+  letIn();
+  fireEvent.change(await screen.findByRole("textbox", { name: "Your name?" }), {
+    target: { value: "Juno" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "OK" }));
+  await waitFor(() =>
+    expect(sent).toEqual([
+      { type: "answer", dialog: 3, accept: true, text: "Juno" },
+    ]),
+  );
+});
+
+test("someone who only watches isn't asked", async () => {
+  const dialog = {
+    number: 3,
+    type: "confirm",
+    message: "Sure?",
+    defaultValue: "",
+  };
+  shown = { ...shown, dialog };
+  show(routes.helperPage("browse-1"));
+  await screen.findByRole("button", { name: /step in/i });
+  expect(screen.queryByText("Sure?")).toBeNull();
 });

@@ -10,6 +10,7 @@ import { usePointerCoarse } from "@/utils/pointer";
 import { routes } from "@/utils/routes";
 
 import { DesktopStatus } from "../desktop/desktop-status";
+import { HelperPageDialog } from "./helper-page-dialog";
 import { HelperPageSurface } from "./helper-page-surface";
 import { HelperPageTypingBar } from "./helper-page-typing-bar";
 import { useHelperPage } from "./use-helper-page";
@@ -44,7 +45,7 @@ function HelperPageView({ page }: { page: string }) {
     assistantId,
     page,
   });
-  const { status, control, title, url } = state;
+  const { status, control, title, url, dialog } = state;
   const mine = control === "yours" || control === "starting";
 
   const stepInNow =
@@ -139,6 +140,9 @@ function HelperPageView({ page }: { page: string }) {
       </div>
       {touchScreen && status === "live" && control === "yours" && (
         <HelperPageTypingBar send={send} />
+      )}
+      {status === "live" && control === "yours" && dialog && (
+        <HelperPageDialog key={dialog.number} dialog={dialog} send={send} />
       )}
     </div>
   );

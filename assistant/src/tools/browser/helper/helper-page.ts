@@ -10,7 +10,10 @@ import { EventEmitter } from "node:events";
 
 import { z } from "zod";
 
-import type { HelperPageControl } from "../../../api/responses/helper-page-event.js";
+import type {
+  HelperPageControl,
+  HelperPageDialog,
+} from "../../../api/responses/helper-page-event.js";
 import { getLogger } from "../../../util/logger.js";
 import { Mutex } from "../../../util/mutex.js";
 import { browserManager } from "../browser-manager.js";
@@ -47,9 +50,30 @@ export const pageInputSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("text"), text: z.string().max(10_000) }),
   z.object({ type: z.literal("key"), key: z.string().max(50) }),
+  z.object({
+    type: z.literal("answer"),
+    /** The number of the popup this answers. */
+    dialog: z.number().int(),
+    accept: z.boolean(),
+    text: z.string().max(10_000).optional(),
+  }),
 ]);
 
 export type PageInput = z.infer<typeof pageInputSchema>;
+
+interface Dialog {
+  type(): HelperPageDialog["type"];
+  message(): string;
+  defaultValue(): string;
+  accept(text?: string): Promise<void>;
+  dismiss(): Promise<void>;
+}
+
+/** The browser tab. It declines popups by itself while nobody listens. */
+interface Tab {
+  on(event: "dialog", handler: (dialog: Dialog) => void): void;
+  off(event: "dialog", handler: (dialog: Dialog) => void): void;
+}
 
 /** A person's time on the page, from stepping in to giving it back. */
 interface Visit {
@@ -59,6 +83,13 @@ interface Visit {
   ready: boolean;
   /** Where the mouse button is held down, if it is. */
   heldAt?: { x: number; y: number };
+  /** The popup in front of the page. */
+  dialog?: { shown: HelperPageDialog; answer: Dialog };
+  onDialog: (dialog: Dialog) => void;
+  /** Called when a popup shows. */
+  asked: () => void;
+  /** The last thing they did, which a popup can keep from finishing. */
+  acting: Promise<void>;
   idleTimer?: ReturnType<typeof setTimeout>;
   ended: Promise<void>;
   end: () => void;
@@ -81,6 +112,7 @@ export class HelperPage extends EventEmitter<{ change: [] }> {
   private visits = 0;
   /** How many of the visits the helper has been told about. */
   private knownVisits = 0;
+  private dialogs = 0;
 
   constructor(readonly reference: string) {
     super();
@@ -90,6 +122,11 @@ export class HelperPage extends EventEmitter<{ change: [] }> {
 
   get isOpen(): boolean {
     return browserManager.hasPage(this.key);
+  }
+
+  /** The popup waiting for the person on the page. */
+  get dialog(): HelperPageDialog | undefined {
+    return this.visit?.dialog?.shown;
   }
 
   /** Act on the page, unless a person is on it. Then it returns undefined. */
@@ -139,6 +176,22 @@ export class HelperPage extends EventEmitter<{ change: [] }> {
       viewerId,
       cdp: new LocalCdpClient(this.key),
       ready: false,
+      onDialog: (dialog) => {
+        this.dialogs += 1;
+        visit.dialog = {
+          answer: dialog,
+          shown: {
+            number: this.dialogs,
+            type: dialog.type(),
+            message: dialog.message(),
+            defaultValue: dialog.defaultValue(),
+          },
+        };
+        visit.asked();
+        this.emit("change");
+      },
+      asked: () => {},
+      acting: Promise.resolve(),
       ended,
       end,
     };
@@ -147,6 +200,7 @@ export class HelperPage extends EventEmitter<{ change: [] }> {
     this.restartIdleTimer(visit);
     void this.lock.withLock(async () => {
       visit.ready = true;
+      this.tab?.on("dialog", visit.onDialog);
       this.emit("change");
     });
     this.emit("change");
@@ -167,7 +221,7 @@ export class HelperPage extends EventEmitter<{ change: [] }> {
           return false;
         }
         this.restartIdleTimer(visit);
-        await applyInput(visit, event);
+        await this.actForPerson(visit, event);
         return true;
       });
       if (!sent) {
@@ -188,6 +242,35 @@ export class HelperPage extends EventEmitter<{ change: [] }> {
     return this.visit.ready ? "yours" : "starting";
   }
 
+  /** Resolves when it's done, or when a popup needs an answer first. */
+  private async actForPerson(visit: Visit, event: PageInput): Promise<void> {
+    const { dialog, acting } = visit;
+    const asked = new Promise<void>((resolve) => (visit.asked = resolve));
+    if (event.type === "answer") {
+      if (dialog?.shown.number !== event.dialog) {
+        return;
+      }
+      visit.dialog = undefined;
+      this.emit("change");
+      visit.acting = Promise.all([
+        event.accept
+          ? dialog.answer.accept(event.text)
+          : dialog.answer.dismiss(),
+        acting,
+      ]).then(() => letGo(visit));
+    } else if (dialog) {
+      // The page can't react to anything behind its popup.
+      return;
+    } else {
+      visit.acting = applyInput(visit, event);
+    }
+    await Promise.race([visit.acting, asked]);
+  }
+
+  private get tab(): Tab | undefined {
+    return browserManager.getRawPage(this.key) as Tab | undefined;
+  }
+
   private endVisit(): void {
     const { visit } = this;
     if (!visit) {
@@ -197,9 +280,12 @@ export class HelperPage extends EventEmitter<{ change: [] }> {
     clearTimeout(visit.idleTimer);
     void this.lock
       .withLock(async () => {
-        if (visit.heldAt) {
-          await sendMouse(visit.cdp, "mouseReleased", visit.heldAt);
-        }
+        this.tab?.off("dialog", visit.onDialog);
+        await Promise.allSettled([
+          visit.dialog?.answer.dismiss(),
+          visit.acting,
+        ]);
+        await letGo(visit);
       })
       .catch((err) =>
         log.debug({ err, key: this.key }, "Could not let go of the mouse"),
@@ -234,6 +320,15 @@ async function sendMouse(
   });
 }
 
+/** Let go of the mouse button if it's still held down. */
+async function letGo(visit: Visit): Promise<void> {
+  const { heldAt } = visit;
+  if (heldAt) {
+    visit.heldAt = undefined;
+    await sendMouse(visit.cdp, "mouseReleased", heldAt);
+  }
+}
+
 async function applyInput(visit: Visit, event: PageInput): Promise<void> {
   const { cdp } = visit;
   switch (event.type) {
@@ -250,8 +345,8 @@ async function applyInput(visit: Visit, event: PageInput): Promise<void> {
       visit.heldAt = { x: event.x, y: event.y };
       return sendMouse(cdp, "mouseMoved", event);
     case "release":
-      visit.heldAt = undefined;
-      return sendMouse(cdp, "mouseReleased", event);
+      visit.heldAt = event;
+      return letGo(visit);
     case "scroll":
       return dispatchWheelScroll(cdp, event, event);
     case "text":

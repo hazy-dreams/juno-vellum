@@ -1,5 +1,6 @@
 import type {
   HelperPageControl,
+  HelperPageDialog,
   HelperPagePicture,
 } from "@vellumai/assistant-api";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -17,6 +18,7 @@ export interface HelperPageState {
   url: string;
   title: string;
   control: HelperPageControl;
+  dialog?: HelperPageDialog;
 }
 
 const CONNECTING: HelperPageState = {
@@ -49,8 +51,8 @@ export function useHelperPage({
     const connection = connectHelperPage({
       assistantId,
       page,
-      onPage: ({ url, title, control }) =>
-        setState({ status: "live", url, title, control }),
+      onPage: ({ url, title, control, dialog }) =>
+        setState({ status: "live", url, title, control, dialog }),
       onPicture: async (picture) => {
         const canvas = canvasRef.current;
         if (canvas) {

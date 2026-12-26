@@ -41,6 +41,7 @@ class FakeTab {
             if (this.reactsAfterMs) {
               await Bun.sleep(this.reactsAfterMs);
             }
+            await this.onMouse[String(params?.type)]?.();
             return method === "Page.getNavigationHistory"
               ? {
                   currentIndex: 0,
@@ -58,8 +59,36 @@ class FakeTab {
       },
     };
   }
-  on() {}
-  off() {}
+  private onDialog?: (dialog: unknown) => void;
+  on(event: string, handler: (dialog: unknown) => void) {
+    if (event === "dialog") {
+      this.onDialog = handler;
+    }
+  }
+  off(event: string) {
+    if (event === "dialog") {
+      this.onDialog = undefined;
+    }
+  }
+
+  /** The page asks something, and hears no from a browser nobody listens to. */
+  ask(message: string): Promise<string | boolean> {
+    return new Promise((answer) => {
+      if (!this.onDialog) {
+        answer(false);
+      }
+      this.onDialog?.({
+        type: () => "prompt",
+        message: () => message,
+        defaultValue: () => "",
+        accept: async (text: string) => answer(text),
+        dismiss: async () => answer(false),
+      });
+    });
+  }
+
+  /** What the page does when the mouse button goes down or up. */
+  onMouse: Record<string, () => Promise<unknown>> = {};
 
   show(picture: string) {
     this.showFrame({
@@ -226,6 +255,61 @@ describe("stepping in", () => {
       });
     });
   }
+
+  describe("with a popup", () => {
+    const click = { type: "click", x: 1, y: 1 } as const;
+    const answers: (string | boolean)[] = [];
+    const answer = (dialog: number, text?: string) =>
+      ({ type: "answer", dialog, accept: text !== undefined, text }) as const;
+
+    beforeEach(async () => {
+      answers.length = 0;
+      page.stepIn("me");
+      await Bun.sleep(0);
+      tab.onMouse.mouseReleased = async () => {
+        answers.push(await tab.ask("First?"));
+        answers.push(await tab.ask("Second?"));
+      };
+      await page.sendInput("me", [click]);
+    });
+
+    test("asks the person, one popup at a time", async () => {
+      const first = page.dialog!;
+      expect(first.message).toBe("First?");
+      const clicked = tab.mouse().length;
+      await page.sendInput("me", [click]);
+      expect(tab.mouse()).toHaveLength(clicked);
+
+      await page.sendInput("me", [
+        answer(first.number, "Juno"),
+        answer(first.number, "again"),
+      ]);
+      expect(page.dialog?.message).toBe("Second?");
+      expect(answers).toEqual(["Juno"]);
+
+      await page.sendInput("me", [answer(page.dialog!.number)]);
+      expect(page.dialog).toBeUndefined();
+      expect(answers).toEqual(["Juno", false]);
+    });
+
+    test("says no and lets the helper go on when the person leaves", async () => {
+      page.giveBack("me");
+      expect(await helperActs()).toEqual({ personWasHere: true });
+      expect(answers).toEqual([false, false]);
+      expect(page.dialog).toBeUndefined();
+    });
+  });
+
+  test("lets go of the mouse after a popup that opened on mouse down", async () => {
+    tab.onMouse.mousePressed = () => tab.ask("Sure?");
+    page.stepIn("me");
+    await page.sendInput("me", [
+      { type: "press", x: 1, y: 1 },
+      { type: "release", x: 1, y: 1 },
+      { type: "answer", dialog: 1, accept: true },
+    ]);
+    expect(tab.mouse().at(-1)).toBe("mouseReleased");
+  });
 
   test("whoever steps in last has the page", async () => {
     page.stepIn("someone");

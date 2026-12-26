@@ -1,15 +1,13 @@
-import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
+import { writeTextFileAtomicSync } from "../util/fs.js";
 import { getLogger } from "../util/logger.js";
 
 const log = getLogger("install-meta");
@@ -43,16 +41,6 @@ export interface SkillInstallMeta {
   lastUsedAt?: string;
 }
 
-// ─── Atomic write helper ────────────────────────────────────────────────────
-
-function atomicWriteFile(filePath: string, content: string): void {
-  const dir = dirname(filePath);
-  mkdirSync(dir, { recursive: true });
-  const tmpPath = join(dir, `.tmp-${randomUUID()}`);
-  writeFileSync(tmpPath, content, "utf-8");
-  renameSync(tmpPath, filePath);
-}
-
 // ─── Write install-meta.json ────────────────────────────────────────────────
 
 const INSTALL_META_FILENAME = "install-meta.json";
@@ -65,8 +53,9 @@ export function writeInstallMeta(
   skillDir: string,
   meta: SkillInstallMeta,
 ): void {
+  mkdirSync(skillDir, { recursive: true });
   const filePath = join(skillDir, INSTALL_META_FILENAME);
-  atomicWriteFile(filePath, JSON.stringify(meta, null, 2) + "\n");
+  writeTextFileAtomicSync(filePath, JSON.stringify(meta, null, 2) + "\n");
 }
 
 // ─── Read install-meta.json (with legacy fallback) ──────────────────────────

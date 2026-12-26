@@ -6,13 +6,18 @@
  * from 'node:fs' for these patterns.
  */
 
+import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
+  rmSync,
   type Stats,
   statSync,
+  writeFileSync,
 } from "node:fs";
+import { dirname, join } from "node:path";
 
 /** Check whether a path (file or directory) exists on disk. */
 export function pathExists(path: string): boolean {
@@ -35,6 +40,21 @@ export function readTextFileSync(path: string): string | null {
     return readFileSync(path, "utf-8");
   } catch {
     return null;
+  }
+}
+
+/**
+ * Replace a UTF-8 text file in one step, keeping its permissions. Other
+ * processes read either the old content or the new, never a mix of the two.
+ */
+export function writeTextFileAtomicSync(path: string, content: string): void {
+  const tmpPath = join(dirname(path), `.tmp-${randomUUID()}`);
+  try {
+    writeFileSync(tmpPath, content, { mode: safeStatSync(path)?.mode });
+    renameSync(tmpPath, path);
+  } catch (err) {
+    rmSync(tmpPath, { force: true });
+    throw err;
   }
 }
 

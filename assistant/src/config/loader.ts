@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-import { safeStatSync } from "../util/fs.js";
+import { safeStatSync, writeTextFileAtomicSync } from "../util/fs.js";
 import { getLogger } from "../util/logger.js";
 import {
   ensureDataDir,
@@ -708,7 +708,10 @@ function warnAndStripDeprecatedFields(
         for (const dotPath of found) {
           deleteNestedKeyByDotPath(raw as Record<string, unknown>, dotPath);
         }
-        writeFileSync(configPath, JSON.stringify(raw, null, 2) + "\n");
+        writeTextFileAtomicSync(
+          configPath,
+          JSON.stringify(raw, null, 2) + "\n",
+        );
       }
     }
   } catch {
@@ -926,7 +929,7 @@ export function mergeDefaultWorkspaceConfig(): DefaultWorkspaceConfigMergeResult
   if (!existsSync(dir)) {
     mkdirSync(dir, { recursive: true });
   }
-  writeFileSync(configPath, JSON.stringify(existing, null, 2) + "\n");
+  writeTextFileAtomicSync(configPath, JSON.stringify(existing, null, 2) + "\n");
   invalidateConfigCache();
 
   // Move the temp file into the workspace directory as a permanent record.
@@ -1071,7 +1074,10 @@ export function loadConfig(): AssistantConfig {
         }
         // Strip dataDir (runtime-derived) from the persisted config
         const { dataDir: _, ...persistable } = seed;
-        writeFileSync(configPath, JSON.stringify(persistable, null, 2) + "\n");
+        writeTextFileAtomicSync(
+          configPath,
+          JSON.stringify(persistable, null, 2) + "\n",
+        );
         log.info("Wrote default config to %s", configPath);
       } catch (err) {
         log.warn({ err }, "Failed to write default config file");
@@ -1232,7 +1238,7 @@ export function saveRawConfig(config: Record<string, unknown>): void {
   // Strip legacy apiKeys — provider keys belong in secure storage, not plaintext config
   delete config.apiKeys;
 
-  writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
+  writeTextFileAtomicSync(configPath, JSON.stringify(config, null, 2) + "\n");
 
   cached = null; // invalidate cache
   cachedFileSignature = null;

@@ -1054,7 +1054,7 @@ describe("createManagedSkill copy_from companion sources", () => {
 
 describe("atomic write safety", () => {
   test("SKILL.md is not partially written on concurrent create", () => {
-    // Verify that atomicWriteFile prevents corruption: after creation,
+    // Verify that the atomic write prevents corruption: after creation,
     // the file is always complete (starts with --- and ends with newline)
     const result = createManagedSkill({
       id: "atomic-test",

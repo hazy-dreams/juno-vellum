@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
@@ -8,6 +8,7 @@ import {
   mergePreservingUnknownKeys,
 } from "../config/profile-materialization.js";
 import { LLMConfigBase, ProfileEntry } from "../config/schemas/llm.js";
+import { writeTextFileAtomicSync } from "../util/fs.js";
 import { getLogger } from "../util/logger.js";
 
 const log = getLogger("custom-profile-ensure");
@@ -86,7 +87,7 @@ export function ensureCompleteCustomProfiles(workspaceDir: string): void {
   if (!changed) {
     return;
   }
-  writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
+  writeTextFileAtomicSync(configPath, JSON.stringify(config, null, 2) + "\n");
   // The lifecycle call site runs before the first loadConfig() of this boot;
   // this guards callers that read config earlier (and future reordering).
   invalidateConfigCache();

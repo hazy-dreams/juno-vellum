@@ -1,12 +1,4 @@
-import { randomBytes } from "crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  unlinkSync,
-  writeFileSync,
-} from "fs";
+import { existsSync, mkdirSync, readFileSync } from "fs";
 import { homedir } from "os";
 import { dirname, join } from "path";
 
@@ -18,6 +10,7 @@ import {
   type LockfileAssistant,
 } from "@vellumai/local-mode/contract";
 
+import { writeJsonFileAtomic } from "./atomic-json.js";
 import { DAEMON_INTERNAL_ASSISTANT_ID } from "./constants.js";
 import { crossEnvironmentAssistantHint } from "./environments/detect.js";
 import {
@@ -194,16 +187,7 @@ function readLockfile(): LockfileData {
 function writeLockfileUnlocked(data: LockfileData): void {
   const lockfilePath = getLockfilePath(getCurrentEnvironment());
   mkdirSync(dirname(lockfilePath), { recursive: true });
-  const tmpPath = `${lockfilePath}.${randomBytes(4).toString("hex")}.tmp`;
-  try {
-    writeFileSync(tmpPath, JSON.stringify(data, null, 2) + "\n");
-    renameSync(tmpPath, lockfilePath);
-  } catch (err) {
-    try {
-      unlinkSync(tmpPath);
-    } catch {}
-    throw err;
-  }
+  writeJsonFileAtomic(lockfilePath, data);
 }
 
 /**

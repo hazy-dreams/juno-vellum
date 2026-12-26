@@ -227,6 +227,35 @@ describe("createLocalSecureKeyBackend — filesystem", () => {
     await expect(backend.list()).rejects.toThrow(StoreUnavailableError);
   });
 
+  test.each([
+    ["is cut off", (store: string) => store.slice(0, -20)],
+    [
+      "has a version this build doesn't know",
+      (store: string) => store.replace('"version": 2', '"version": 3'),
+    ],
+  ])(
+    "set() and delete() leave a store alone when it %s",
+    async (_name, damage) => {
+      const { securityDir, vellumRoot } = setup();
+      const backend = createLocalSecureKeyBackend(vellumRoot);
+      await backend.set("first/key", "one");
+      const storePath = join(securityDir, "keys.enc");
+      const intact = readFileSync(storePath, "utf-8");
+      const damaged = damage(intact);
+      writeFileSync(storePath, damaged);
+
+      expect(await backend.set("second/key", "two")).toBe(false);
+      expect(await backend.delete("first/key")).toBe("error");
+      expect(readFileSync(storePath, "utf-8")).toBe(damaged);
+
+      // Once the file reads again, both the old and the new credential work.
+      writeFileSync(storePath, intact);
+      expect(await backend.set("second/key", "two")).toBe(true);
+      expect(await backend.get("first/key")).toBe("one");
+      expect(await backend.get("second/key")).toBe("two");
+    },
+  );
+
   // -------------------------------------------------------------------------
   // Store-write durability: the store is written to a temp file with
   // `flush: true` so the ack the assistant receives follows an fsync.

@@ -60,8 +60,7 @@ export async function stepIn({
   }
 }
 
-/** Give the page back to its helper. */
-export async function giveBack({
+async function releasePage({
   assistantId,
   page,
   viewerId,
@@ -124,9 +123,15 @@ export function useHelperPage({
     return () => stopped.abort();
   }, [assistantId, page, viewerId, ready]);
 
-  const send = useMemo(
+  const input = useMemo(
     () => createInputSender({ assistantId, page, viewerId }),
     [assistantId, page, viewerId],
+  );
+
+  /** Give the page back to its helper, after what the person did last. */
+  const giveBack = useCallback(
+    () => input.finish(() => releasePage({ assistantId, page, viewerId })),
+    [input, assistantId, page, viewerId],
   );
 
   /** Where on the page a point on the screen is. */
@@ -141,7 +146,7 @@ export function useHelperPage({
     };
   }, []);
 
-  return { canvasRef, state, send, toPage };
+  return { canvasRef, state, send: input.send, giveBack, toPage };
 }
 
 async function draw(

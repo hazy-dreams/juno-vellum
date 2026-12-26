@@ -1,6 +1,6 @@
 import { Button } from "@vellumai/design-library";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { SectionLabel } from "@/components/detail-primitives";
@@ -31,7 +31,7 @@ export function HelperPagePreview({
   running,
 }: HelperPagePreviewProps) {
   const orgReady = useIsOrgReady();
-  const { data } = useQuery({
+  const { data, refetch } = useQuery({
     ...subagentsByIdPageGetOptions({
       path: { assistant_id: assistantId, id: helperId },
     }),
@@ -40,6 +40,12 @@ export function HelperPagePreview({
     refetchInterval: ({ state }) =>
       running && !state.error && !state.data?.page ? LOOK_AGAIN_MS : false,
   });
+  useEffect(() => {
+    // It may have opened its page after the last check.
+    if (orgReady && !running) {
+      void refetch();
+    }
+  }, [orgReady, running, refetch]);
   return data?.page ? (
     <LivePage key={data.page} assistantId={assistantId} page={data.page} />
   ) : null;

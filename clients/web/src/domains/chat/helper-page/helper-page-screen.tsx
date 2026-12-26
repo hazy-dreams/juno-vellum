@@ -12,12 +12,7 @@ import { routes } from "@/utils/routes";
 import { DesktopStatus } from "../desktop/desktop-status";
 import { HelperPageSurface } from "./helper-page-surface";
 import { HelperPageTypingBar } from "./helper-page-typing-bar";
-import {
-  giveBack,
-  newViewerId,
-  stepIn,
-  useHelperPage,
-} from "./use-helper-page";
+import { newViewerId, stepIn, useHelperPage } from "./use-helper-page";
 
 /** What the live picture in the chat hands over when it opens this screen. */
 export interface HelperPageScreenState {
@@ -51,7 +46,7 @@ function HelperPageView({ page }: { page: string }) {
   );
   const [zoomed, setZoomed] = useState(true);
   const target = { assistantId, page, viewerId };
-  const { canvasRef, state, send, toPage } = useHelperPage(target);
+  const { canvasRef, state, send, giveBack, toPage } = useHelperPage(target);
   const { status, control, title, url } = state;
   const mine = control === "yours" || control === "starting";
 
@@ -59,7 +54,7 @@ function HelperPageView({ page }: { page: string }) {
   useLayoutEffect(() => {
     giveBackRef.current = () => {
       if (mine) {
-        void giveBack(target);
+        void giveBack();
       }
     };
   });
@@ -117,7 +112,7 @@ function HelperPageView({ page }: { page: string }) {
         )}
         {status === "live" &&
           (mine ? (
-            <Button onClick={() => void giveBack(target)}>
+            <Button onClick={() => void giveBack()}>
               {t("helperPage.done")}
             </Button>
           ) : (

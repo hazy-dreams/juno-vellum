@@ -48,17 +48,23 @@ export function queueInput(
   }
 }
 
+export interface InputSender {
+  send: (event: HelperPageInput) => void;
+  /** Run `last` once everything sent so far has arrived. */
+  finish: (last: () => Promise<void>) => Promise<void>;
+}
+
 /** Passes input on in order, collecting what happens while a request is out. */
 export function createInputSender(target: {
   assistantId: string;
   page: string;
   viewerId: string;
-}): (event: HelperPageInput) => void {
+}): InputSender {
   const queue: HelperPageInput[] = [];
-  let sending = false;
+  let sending: Promise<void> | undefined;
+  let finishing = false;
 
   async function sendQueued(): Promise<void> {
-    sending = true;
     try {
       while (queue.length > 0) {
         await helperpagesByPageInputPost({
@@ -75,14 +81,26 @@ export function createInputSender(target: {
       queue.length = 0;
       captureError(error, { context: "helper-page-input", bestEffort: true });
     } finally {
-      sending = false;
+      sending = undefined;
     }
   }
 
-  return (event) => {
-    queueInput(queue, event);
-    if (!sending) {
-      void sendQueued();
-    }
+  return {
+    send: (event) => {
+      if (finishing) {
+        return;
+      }
+      queueInput(queue, event);
+      sending ??= sendQueued();
+    },
+    finish: async (last) => {
+      finishing = true;
+      try {
+        await sending;
+        await last();
+      } finally {
+        finishing = false;
+      }
+    },
   };
 }

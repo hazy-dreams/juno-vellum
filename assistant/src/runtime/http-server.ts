@@ -59,7 +59,7 @@ import { verifyToken } from "./auth/token-service.js";
 import { sweepFailedEvents } from "./channel-retry-sweep.js";
 import type { HostCaptureTarget } from "./host-observe.js";
 import { httpError, type HttpErrorCode } from "./http-errors.js";
-import { HttpRouter } from "./http-router.js";
+import { dispatchRoute, HttpRouter, type RouteMatch } from "./http-router.js";
 import {
   extractBearerToken,
   isLoopbackHost,
@@ -119,22 +119,6 @@ const DEFAULT_HOSTNAME = "127.0.0.1";
 
 /** Global hard cap on request body size (512 MB — accommodates large .vbundle backup imports). */
 const MAX_REQUEST_BODY_BYTES = 512 * 1024 * 1024;
-
-function dbMigrationUnavailableForEndpoint(endpoint: string): Response | null {
-  if (isDbMigrationGateBypassed(endpoint)) {
-    return null;
-  }
-  return dbMigrationUnavailableResponse();
-}
-
-function dbMigrationUnavailableForPath(path: string): Response | null {
-  if (path.startsWith("/v1/")) {
-    const endpoint = path.slice("/v1/".length).replace(/\/$/, "");
-    return dbMigrationUnavailableForEndpoint(endpoint);
-  }
-
-  return dbMigrationUnavailableResponse();
-}
 
 /** Shareable app pages are the one route served outside the /v1/ namespace. */
 const PAGES_PATH_RE = /^\/pages\/[^/]+$/;
@@ -277,13 +261,11 @@ export class RuntimeHttpServer {
     LiveVoiceConnection
   >();
 
-  private router: HttpRouter;
+  private readonly router = new HttpRouter();
 
   constructor(options: RuntimeHttpServerOptions = {}) {
     this.port = options.port ?? DEFAULT_PORT;
     this.hostname = options.hostname ?? DEFAULT_HOSTNAME;
-
-    this.router = new HttpRouter();
   }
 
   /** The port the server is actually listening on (resolved after start). */
@@ -772,48 +754,41 @@ export class RuntimeHttpServer {
     server: ReturnType<typeof Bun.serve>,
   ): Promise<Response> {
     server.timeout(req, 1800);
-    // Skip request logging entirely for the bare-bones liveness/readiness
-    // probes Bun's load balancer hits — these don't go through the
-    // declarative router and would just clutter logs unconditionally.
     const url = new URL(req.url);
-    if (
-      (url.pathname === "/healthz" || url.pathname === "/readyz") &&
-      req.method === "GET"
-    ) {
-      return this.routeRequest(req, server);
+    const path = url.pathname;
+
+    // Answered before request logging, which these frequent probes would flood.
+    if (path === "/healthz" && req.method === "GET") {
+      return handleHealth();
     }
-    // Ask the router for any per-route logging policy *before* dispatching,
-    // so the middleware can decide whether to suppress the success log
-    // line for noisy probes (e.g. macOS app polling /v1/health every few
-    // seconds). Only `/v1/*` paths are registered with the declarative
-    // router; for everything else `meta` stays undefined and the middleware
-    // falls back to its default log-every-request behavior.
-    let meta;
-    if (url.pathname.startsWith("/v1/")) {
-      const endpoint = url.pathname.slice("/v1/".length).replace(/\/$/, "");
-      meta = this.router.findLoggingMetadata(req.method, endpoint) ?? undefined;
+    if (path === "/readyz" && req.method === "GET") {
+      return handleReadyz();
     }
-    return withRequestLogging(req, () => this.routeRequest(req, server), meta);
+
+    const endpoint = routerEndpointForPath(path);
+    const match =
+      endpoint === null ? null : this.router.match(req.method, endpoint);
+    return withRequestLogging(
+      req,
+      () => this.routeRequest(req, server, url, endpoint, match),
+      match?.route,
+    );
   }
 
   private async routeRequest(
     req: Request,
     server: ReturnType<typeof Bun.serve>,
+    url: URL,
+    endpoint: string | null,
+    match: RouteMatch | null,
   ): Promise<Response> {
-    const url = new URL(req.url);
     const path = url.pathname;
 
-    if (path === "/healthz" && req.method === "GET") {
-      return handleHealth();
-    }
-
-    if (path === "/readyz" && req.method === "GET") {
-      return handleReadyz();
-    }
-
-    const migrationResponse = dbMigrationUnavailableForPath(path);
-    if (migrationResponse) {
-      return migrationResponse;
+    if (endpoint === null || !isDbMigrationGateBypassed(endpoint)) {
+      const migrationResponse = dbMigrationUnavailableResponse();
+      if (migrationResponse) {
+        return migrationResponse;
+      }
     }
 
     // WebSocket upgrade for Twilio Media Streams — before auth check because
@@ -906,11 +881,7 @@ export class RuntimeHttpServer {
     if (!authResult.ok) {
       return authResult.response;
     }
-    const authContext = authResult.context;
 
-    // Every remaining path dispatches through the router, so a route's policy
-    // is enforced wherever it is served from.
-    const endpoint = routerEndpointForPath(path);
     if (endpoint === null) {
       return httpError("NOT_FOUND", "Not found", 404);
     }
@@ -920,8 +891,10 @@ export class RuntimeHttpServer {
     // abuse surface. We key on IP rather than bearer token because the gateway
     // uses a single shared token for all proxied requests, which would collapse
     // all users into one bucket.
-    // Shareable app pages are outside the limiter.
-    if (path.startsWith("/v1/")) {
+    // Shareable app pages are outside the limiter, as are the streaming (SSE)
+    // and liveness endpoints isRateLimitExemptEndpoint names.
+    let rateLimit: ReturnType<typeof ipRateLimiter.check> | null = null;
+    if (path.startsWith("/v1/") && !isRateLimitExemptEndpoint(endpoint)) {
       const clientIp = extractClientIp(req, server);
       const token = extractBearerToken(req);
       // Authenticated loopback clients (desktop app, CLI — anything on the
@@ -929,51 +902,32 @@ export class RuntimeHttpServer {
       const limiter = token
         ? selectAuthenticatedRateLimiter(clientIp)
         : ipRateLimiter;
-      const limiterKind = token ? "authenticated" : "unauthenticated";
-      // Streaming (SSE) and liveness endpoints bypass the per-minute request
-      // limiter — see isRateLimitExemptEndpoint. `result` stays null for them,
-      // so no 429 is returned and no rate-limit headers are attached.
-      const result = isRateLimitExemptEndpoint(endpoint)
-        ? null
-        : limiter.check(clientIp, path);
-      if (result && !result.allowed) {
-        return rateLimitResponse(result, {
+      rateLimit = limiter.check(clientIp, path);
+      if (!rateLimit.allowed) {
+        return rateLimitResponse(rateLimit, {
           clientIp,
           deniedPath: path,
-          limiterKind: limiterKind as "authenticated" | "unauthenticated",
+          limiterKind: token ? "authenticated" : "unauthenticated",
           pathCounts: limiter.getRecentPathCounts(clientIp),
         });
       }
-      const routerResponse = await this.router.dispatch(
-        endpoint,
-        req,
-        url,
-        server,
-        authContext,
-      );
-      const response =
-        routerResponse ?? httpError("NOT_FOUND", "Not found", 404);
-      const headers = new Headers(response.headers);
-      if (result) {
-        for (const [k, v] of Object.entries(rateLimitHeaders(result))) {
-          headers.set(k, v);
-        }
-      }
-      return new Response(response.body, {
-        status: response.status,
-        statusText: response.statusText,
-        headers,
-      });
     }
 
-    const routerResponse = await this.router.dispatch(
-      endpoint,
-      req,
-      url,
-      server,
-      authContext,
-    );
-    return routerResponse ?? httpError("NOT_FOUND", "Not found", 404);
+    const response = match
+      ? await dispatchRoute(match, req, url, authResult.context)
+      : httpError("NOT_FOUND", "Not found", 404);
+    if (!rateLimit) {
+      return response;
+    }
+    const headers = new Headers(response.headers);
+    for (const [k, v] of Object.entries(rateLimitHeaders(rateLimit))) {
+      headers.set(k, v);
+    }
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
   }
 
   private verifyGatewayServiceToken(req: Request): Response | null {

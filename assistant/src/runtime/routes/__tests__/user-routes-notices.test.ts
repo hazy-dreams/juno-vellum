@@ -12,16 +12,7 @@
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  mock,
-  test,
-} from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
 import { PLUGIN_ADMISSION_DENIED_NOTICE_PATH } from "@vellumai/gateway-client";
 
@@ -34,7 +25,7 @@ mock.module("../../../config/env.js", () => ({
 import { getWorkspacePluginsDir } from "../../../util/platform.js";
 import { resolveScopeProfile } from "../../auth/scopes.js";
 import type { AuthContext, ScopeProfile } from "../../auth/types.js";
-import { HttpRouter } from "../../http-router.js";
+import { dispatchRoute, HttpRouter } from "../../http-router.js";
 import type { RouteHandlerArgs, RouteResponse } from "../types.js";
 import { ROUTES } from "../user-routes.js";
 
@@ -90,19 +81,7 @@ const ACTOR = context("actor", "actor_client_v1");
 const GATEWAY = context("svc_gateway", "gateway_service_v1");
 const LOCAL = context("local", "local_v1");
 
-let server: ReturnType<typeof Bun.serve>;
-let router: HttpRouter;
-
-beforeAll(() => {
-  // The router's dispatch signature carries the Bun server for WebSocket
-  // upgrades; user routes never touch it.
-  server = Bun.serve({ port: 0, fetch: () => new Response("unused") });
-  router = new HttpRouter();
-});
-
-afterAll(() => {
-  server.stop(true);
-});
+const router = new HttpRouter();
 
 beforeEach(() => {
   const routesDir = join(getWorkspacePluginsDir(), PLUGIN, "routes");
@@ -130,17 +109,11 @@ async function dispatch(
     headers: { "content-type": "application/json" },
     body: method === "GET" || method === "HEAD" ? undefined : "{}",
   });
-  const response = await router.dispatch(
-    endpoint,
-    req,
-    url,
-    server,
-    authContext,
-  );
-  if (!response) {
+  const match = router.match(method, endpoint);
+  if (!match) {
     throw new Error(`no route matched ${method} ${endpoint}`);
   }
-  return response;
+  return dispatchRoute(match, req, url, authContext);
 }
 
 describe("plugin notice routes", () => {

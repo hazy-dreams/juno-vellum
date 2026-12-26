@@ -11,7 +11,7 @@ import { describe, expect, test } from "bun:test";
 
 import { resolveScopeProfile } from "../../auth/scopes.js";
 import type { AuthContext } from "../../auth/types.js";
-import { routeDefinitionsToHTTPRoutes } from "../http-adapter.js";
+import { handleHttpRoute } from "../http-adapter.js";
 import type { RouteDefinition } from "../types.js";
 
 interface EchoResult {
@@ -63,10 +63,6 @@ async function invokeEcho(params: {
   requestHeaders?: Record<string, string>;
   authContext?: AuthContext;
 }): Promise<EchoResult> {
-  const [httpRoute] = routeDefinitionsToHTTPRoutes([
-    echoRoute(params.rawRequestBody),
-  ]);
-
   const headers: Record<string, string> = { ...params.requestHeaders };
   if (params.contentType) {
     headers["content-type"] = params.contentType;
@@ -77,13 +73,11 @@ async function invokeEcho(params: {
     { method: "POST", headers, body: params.body },
   );
 
-  const response = await httpRoute.handler({
+  const response = await handleHttpRoute(echoRoute(params.rawRequestBody), {
     req,
     url: new URL(req.url),
-    // The echo handler doesn't touch `server`; a stub is fine.
-    server: undefined as never,
     authContext: params.authContext ?? buildAuthContext(),
-    params: {},
+    pathParams: {},
   });
 
   return (await response.json()) as EchoResult;

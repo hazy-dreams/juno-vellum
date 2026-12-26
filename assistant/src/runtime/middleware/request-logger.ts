@@ -11,30 +11,16 @@
  */
 
 import { getLogger } from "../../util/logger.js";
-import type { RouteLoggingConfig } from "../routes/types.js";
+import type { RouteDefinition } from "../routes/types.js";
 
 const log = getLogger("http-request");
 
 const UNKNOWN = "unknown" as const;
 
-/**
- * Optional metadata supplied by the caller (typically resolved from the
- * matched route) that lets the middleware adjust its per-request log
- * behavior — e.g. suppressing success logs after a threshold for noisy
- * polling endpoints like `/v1/health`.
- */
-export interface RequestLogMetadata {
-  /**
-   * Stable identifier used as the success-suppression counter key. Two
-   * requests with the same counterKey share a single counter (so all
-   * variants of a parameterized route share suppression state).
-   */
-  counterKey: string;
-  config: RouteLoggingConfig;
-}
+type LoggedRoute = Pick<RouteDefinition, "operationId" | "logging">;
 
 // Module-level counter map. Tracks the cumulative number of successful
-// (status < 400) responses logged per `counterKey`. Once the count passes
+// (status < 400) responses logged per `operationId`. Once the count passes
 // the route's `silenceSuccessAfter` threshold, further successful responses
 // skip the per-request INFO log line. Counters never reset within a
 // process — the behavior is "the route worked, stop spamming".
@@ -54,28 +40,28 @@ export function _resetRequestLoggingCountersForTests(): void {
  * configured threshold. Pure read — the counter is only mutated when
  * the log line is actually emitted.
  */
-function shouldSuppressSuccess(meta: RequestLogMetadata | undefined): boolean {
-  if (!meta) {
+function shouldSuppressSuccess(route: LoggedRoute | undefined): boolean {
+  if (!route) {
     return false;
   }
-  const threshold = meta.config.silenceSuccessAfter;
+  const threshold = route.logging?.silenceSuccessAfter;
   if (threshold === undefined || threshold <= 0) {
     return false;
   }
-  const current = successCounters.get(meta.counterKey) ?? 0;
+  const current = successCounters.get(route.operationId) ?? 0;
   return current >= threshold;
 }
 
 /** Record that we just emitted a success log line for this route. */
-function bumpSuccessCounter(meta: RequestLogMetadata | undefined): void {
-  if (!meta) {
+function bumpSuccessCounter(route: LoggedRoute | undefined): void {
+  if (!route) {
     return;
   }
-  if (meta.config.silenceSuccessAfter === undefined) {
+  if (route.logging?.silenceSuccessAfter === undefined) {
     return;
   }
-  const current = successCounters.get(meta.counterKey) ?? 0;
-  successCounters.set(meta.counterKey, current + 1);
+  const current = successCounters.get(route.operationId) ?? 0;
+  successCounters.set(route.operationId, current + 1);
 }
 
 /**
@@ -87,7 +73,7 @@ function bumpSuccessCounter(meta: RequestLogMetadata | undefined): void {
 export async function withRequestLogging(
   req: Request,
   handler: () => Promise<Response>,
-  meta?: RequestLogMetadata,
+  route?: LoggedRoute,
 ): Promise<Response> {
   const start = performance.now();
   const url = new URL(req.url);
@@ -134,9 +120,9 @@ export async function withRequestLogging(
     log.error(logData, `${method} ${path} -> ${status} (${latencyMs}ms)`);
   } else if (status >= 400) {
     log.warn(logData, `${method} ${path} -> ${status} (${latencyMs}ms)`);
-  } else if (!shouldSuppressSuccess(meta)) {
+  } else if (!shouldSuppressSuccess(route)) {
     log.info(logData, `${method} ${path} -> ${status} (${latencyMs}ms)`);
-    bumpSuccessCounter(meta);
+    bumpSuccessCounter(route);
   }
 
   return response;

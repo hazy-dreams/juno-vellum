@@ -16,7 +16,7 @@ import { describe, expect, test } from "bun:test";
 
 import { resolveScopeProfile } from "../../auth/scopes.js";
 import type { AuthContext } from "../../auth/types.js";
-import { routeDefinitionsToHTTPRoutes } from "../http-adapter.js";
+import { handleHttpRoute } from "../http-adapter.js";
 import type { RouteDefinition } from "../types.js";
 
 // Echo route: returns the identity headers the handler actually observed.
@@ -48,8 +48,6 @@ async function invokeEcho(params: {
   spoofedPrincipalType?: string;
   authContext: AuthContext;
 }): Promise<{ actorPrincipalId: string | null; principalType: string | null }> {
-  const [httpRoute] = routeDefinitionsToHTTPRoutes([ECHO_ROUTE]);
-
   const reqHeaders: Record<string, string> = {
     "content-type": "application/json",
   };
@@ -66,13 +64,11 @@ async function invokeEcho(params: {
     body: JSON.stringify({}),
   });
 
-  const response = await httpRoute.handler({
+  const response = await handleHttpRoute(ECHO_ROUTE, {
     req,
     url: new URL(req.url),
-    // The echo handler doesn't touch `server`; a stub is fine.
-    server: undefined as never,
     authContext: params.authContext,
-    params: {},
+    pathParams: {},
   });
 
   return (await response.json()) as {

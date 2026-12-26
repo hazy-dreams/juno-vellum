@@ -15304,6 +15304,306 @@ paths:
                   - runs
                   - nextCursor
                 additionalProperties: false
+  /v1/helper-pages/{page}/confirm:
+    post:
+      operationId: helperpages_by_page_confirm_post
+      summary: Confirm a picture of a helper's page
+      description: Tell the stream that this picture and the ones before it have arrived.
+      tags:
+        - helper-pages
+      parameters:
+        - name: page
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                viewerId:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                number:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+              required:
+                - viewerId
+                - number
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                required:
+                  - ok
+                additionalProperties: false
+  /v1/helper-pages/{page}/control:
+    post:
+      operationId: helperpages_by_page_control_post
+      summary: Step in on a helper's page
+      description:
+        Take over a browsing helper's page. The helper finishes its current action, then waits until control is
+        released or left unused for five minutes.
+      tags:
+        - helper-pages
+      parameters:
+        - name: page
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                viewerId:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+              required:
+                - viewerId
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                required:
+                  - ok
+                additionalProperties: false
+        "404":
+          description: This page is no longer open.
+  /v1/helper-pages/{page}/control/release:
+    post:
+      operationId: helperpages_by_page_control_release_post
+      summary: Give a helper its page back
+      description: Release control of a browsing helper's page.
+      tags:
+        - helper-pages
+      parameters:
+        - name: page
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                viewerId:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+              required:
+                - viewerId
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                required:
+                  - ok
+                additionalProperties: false
+  /v1/helper-pages/{page}/input:
+    post:
+      operationId: helperpages_by_page_input_post
+      summary: Use a helper's page
+      description: Pass clicks, drags, scrolling and typing on to a page the caller controls.
+      tags:
+        - helper-pages
+      parameters:
+        - name: page
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                viewerId:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                events:
+                  minItems: 1
+                  maxItems: 200
+                  type: array
+                  items:
+                    oneOf:
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: click
+                          x:
+                            type: number
+                          y:
+                            type: number
+                        required:
+                          - type
+                          - x
+                          - y
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: press
+                          x:
+                            type: number
+                          y:
+                            type: number
+                        required:
+                          - type
+                          - x
+                          - y
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: move
+                          x:
+                            type: number
+                          y:
+                            type: number
+                        required:
+                          - type
+                          - x
+                          - y
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: release
+                          x:
+                            type: number
+                          y:
+                            type: number
+                        required:
+                          - type
+                          - x
+                          - y
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: scroll
+                          x:
+                            type: number
+                          y:
+                            type: number
+                          deltaX:
+                            type: number
+                          deltaY:
+                            type: number
+                        required:
+                          - type
+                          - x
+                          - y
+                          - deltaX
+                          - deltaY
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: text
+                          text:
+                            type: string
+                            maxLength: 10000
+                        required:
+                          - type
+                          - text
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: key
+                          key:
+                            type: string
+                            maxLength: 50
+                        required:
+                          - type
+                          - key
+                    type: object
+              required:
+                - viewerId
+                - events
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                required:
+                  - ok
+                additionalProperties: false
+        "404":
+          description: This page is no longer open.
+        "409":
+          description: The caller doesn't control this page (yet)
+  /v1/helper-pages/{page}/watch:
+    get:
+      operationId: helperpages_by_page_watch_get
+      summary: Watch a helper's page
+      description:
+        Server-sent events with live pictures of a browsing helper's page, its address, and who controls it.
+        Pictures pause until the viewer confirms the ones it got.
+      tags:
+        - helper-pages
+      parameters:
+        - name: page
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: viewerId
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Chosen by the viewer, and kept when it reconnects
+      responses:
+        "200":
+          description: Successful response
+        "404":
+          description: This page is no longer open.
   /v1/home/feed:
     get:
       operationId: home_feed_get
@@ -35987,6 +36287,34 @@ paths:
                 required:
                   - subagentId
                   - sent
+                additionalProperties: false
+  /v1/subagents/{id}/page:
+    get:
+      operationId: subagents_by_id_page_get
+      summary: Find a browsing helper's page
+      description: The open page a browsing helper works on or worked on.
+      tags:
+        - helper-pages
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  page:
+                    anyOf:
+                      - type: string
+                      - type: "null"
+                required:
+                  - page
                 additionalProperties: false
   /v1/subagents/reconcile:
     get:

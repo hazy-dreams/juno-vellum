@@ -865,7 +865,7 @@ export class SubagentManager {
     managed.conversation = conversation;
     this.subagents.set(subagentId, managed);
     if (config.browserPage) {
-      assignHelperPage(config.browserPage, conversationRecord.id);
+      assignHelperPage(config.browserPage, conversationRecord.id, subagentId);
     }
     // Index the live conversation so the per-conversation injectors (workspace
     // context, disk-pressure warning) can resolve it by id; subagents are not

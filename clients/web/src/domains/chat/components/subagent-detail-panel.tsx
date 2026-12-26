@@ -33,6 +33,7 @@ import { useBundledAvatarComponents } from "@/utils/use-bundled-avatar-component
 import { Button, Typography } from "@vellumai/design-library";
 
 import { DetailPanelStopButton } from "@/components/detail-panel-stop-button";
+import { HelperPagePreview } from "@/domains/chat/helper-page/helper-page-preview";
 import { SubagentPhaseTimeline } from "@/domains/chat/components/subagent-phase-timeline";
 import {
   StepDetailGlyph,
@@ -371,6 +372,15 @@ export function SubagentDetailPanel({
                   label={t("subagentDetailPanel.output")}
                 />
               </div>
+
+              {assistantId && (
+                <HelperPagePreview
+                  key={entry.subagentId}
+                  assistantId={assistantId}
+                  helperId={entry.subagentId}
+                  running={isRunning}
+                />
+              )}
 
               {/* Objective section */}
               {entry.objective && (

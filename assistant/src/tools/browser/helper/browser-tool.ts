@@ -27,6 +27,12 @@ import {
   readClickedButton,
   readPressedButton,
 } from "./order-guard.js";
+import {
+  askedNow,
+  type PersonOnPage,
+  runHelperAction,
+  waitForPerson,
+} from "./page-control.js";
 
 /** Actions followed by a look at what they changed. */
 const CHANGES_PAGE: ReadonlySet<string> = new Set([
@@ -145,6 +151,29 @@ async function runAction(
   }
 }
 
+/** What the helper gets instead of its action when a person was on the page. */
+async function afterPerson(
+  person: Exclude<PersonOnPage, "none">,
+  context: BrowserOperationContext,
+): Promise<ToolExecutionResult> {
+  if (person === "still_here") {
+    return {
+      content:
+        "Not done: a person is using this page. Stop here and report where you got to.",
+      isError: true,
+    };
+  }
+  const cdp = getCdpClient(context, { mode: "local" });
+  try {
+    return {
+      content: `Not done: a person used this page in the meantime. Carry on from how it looks now.\n${await tryDescribePage(cdp, context)}`,
+      isError: true,
+    };
+  } finally {
+    cdp.dispose();
+  }
+}
+
 export const browserTool = {
   name: "browser",
   description:
@@ -171,12 +200,18 @@ export const browserTool = {
       };
     }
     const key = browserCliConversationKey(page);
-    return inOrder(key, () =>
-      runAction(parsed.data, {
-        ...context,
-        conversationId: key,
-        browsingHelper: true,
-      }),
-    );
+    const pageContext = {
+      ...context,
+      conversationId: key,
+      browsingHelper: true,
+    };
+    const askedAt = askedNow();
+    return inOrder(key, async () => {
+      const person = await waitForPerson(key, askedAt, context.signal);
+      throwIfCancelled(context);
+      return person === "none"
+        ? runHelperAction(key, () => runAction(parsed.data, pageContext))
+        : afterPerson(person, pageContext);
+    });
   },
 } satisfies ToolDefinition;

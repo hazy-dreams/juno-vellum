@@ -22,6 +22,8 @@ import { shouldUseVirtualDesktopBrowser } from "../../browser/virtual-desktop-ta
 import { bestEffortModeSessionTracking } from "../../daemon/mode-session-tracking.js";
 import { executeDesktopBrowserOperation } from "../../desktop/desktop-browser-operations.js";
 import type { ContentBlock } from "../../providers/types.js";
+import { isPersonOnPage } from "../../tools/browser/helper/page-control.js";
+import { browserCliConversationKey } from "../../tools/browser/session-key.js";
 import { LOCAL_PRINCIPALS } from "../auth/route-policy.js";
 import { resolveBrowserExecutionContext } from "./browser-context.js";
 import type { RouteDefinition, RouteHandlerArgs } from "./types.js";
@@ -69,6 +71,14 @@ async function handleBrowserExecute({
 }: RouteHandlerArgs) {
   const { operation, input, sessionId, conversationId, desktop } =
     BrowserExecuteParams.parse(body);
+
+  if (isPersonOnPage(browserCliConversationKey(sessionId))) {
+    return {
+      content:
+        "A person is using this page right now. Wait until they say they are done.",
+      isError: true,
+    };
+  }
 
   const resolved = await resolveBrowserExecutionContext(
     conversationId,

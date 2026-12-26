@@ -29,6 +29,7 @@ import {
   manifestGrantsSideEffects,
 } from "../workflows/capabilities.js";
 import { getWorkflowRunManager } from "../workflows/run-manager.js";
+import { PERSON_WAIT_MS } from "./browser/helper/page-control.js";
 import { executeWithTimeout, safeTimeoutMs } from "./execution-timeout.js";
 import { fileEditInputSchema } from "./filesystem/edit.js";
 import { fileWriteInputSchema } from "./filesystem/write.js";
@@ -470,6 +471,8 @@ export { isSideEffectTool } from "./side-effects.js";
  * behind the confusing "may still be running in the background" error.
  *
  * System-permission requests use the same question lifecycle and budget.
+ * A browsing helper's `browser` action first waits for a person using its page,
+ * so that wait comes on top of the generic budget.
  * All other tools use the generic `toolExecutionTimeoutSec` configuration value.
  *
  * Consumed by `executeInternal` via `executeWithTimeout`, which is the
@@ -495,7 +498,8 @@ export function computePerToolTimeoutMs(
     const { questionResponseTimeoutSec } = getConfig().timeouts;
     return (questionResponseTimeoutSec + 5) * 1000;
   }
-  return safeTimeoutMs(getConfig().timeouts.toolExecutionTimeoutSec);
+  const defaultMs = safeTimeoutMs(getConfig().timeouts.toolExecutionTimeoutSec);
+  return name === "browser" ? defaultMs + PERSON_WAIT_MS : defaultMs;
 }
 
 /**

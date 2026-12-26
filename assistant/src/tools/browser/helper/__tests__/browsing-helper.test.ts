@@ -104,7 +104,7 @@ const context = (extra: Partial<ToolContext> = {}): ToolContext => ({
 /** A page that a helper is working on in conversation "helper". */
 function pageInUse(): string {
   const page = createHelperPage();
-  assignHelperPage(page, "helper");
+  assignHelperPage(page, "helper", "helper-id");
   openPages.add(`browser-cli:${page}`);
   return page;
 }
@@ -114,7 +114,7 @@ describe("helper pages", () => {
     const page = createHelperPage();
     expect(helperPageState(page)).toBe("busy");
 
-    assignHelperPage(page, "helper");
+    assignHelperPage(page, "helper", "helper-id");
     openPages.add(`browser-cli:${page}`);
     expect(helperPageState(page)).toBe("busy");
 

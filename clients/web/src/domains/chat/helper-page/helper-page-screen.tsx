@@ -1,6 +1,6 @@
 import { Button, Typography } from "@vellumai/design-library";
 import { ChevronLeft } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 
 import { useActiveAssistantId } from "@/assistant/use-active-assistant-id";
@@ -12,12 +12,11 @@ import { routes } from "@/utils/routes";
 import { DesktopStatus } from "../desktop/desktop-status";
 import { HelperPageSurface } from "./helper-page-surface";
 import { HelperPageTypingBar } from "./helper-page-typing-bar";
-import { newViewerId, useHelperPage } from "./use-helper-page";
+import { useHelperPage } from "./use-helper-page";
 
-/** What the live picture in the chat hands over when it opens this screen. */
 export interface HelperPageScreenState {
-  viewerId: string;
-  steppedIn: boolean;
+  /** Whether to step in as soon as the page shows. */
+  stepIn: boolean;
 }
 
 // Spelled out rather than templated so the catalog-usage guard sees each key.
@@ -40,32 +39,24 @@ function HelperPageView({ page }: { page: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const touchScreen = usePointerCoarse();
-  const handedOver = location.state as HelperPageScreenState | null;
-  const [viewerId] = useState(() => handedOver?.viewerId ?? newViewerId());
-  // Kept here too, since the live view may not have said so yet.
-  const steppedInRef = useRef(handedOver?.steppedIn ?? false);
   const [zoomed, setZoomed] = useState(true);
   const { canvasRef, state, send, stepIn, giveBack, toPage } = useHelperPage({
     assistantId,
     page,
-    viewerId,
   });
   const { status, control, title, url } = state;
   const mine = control === "yours" || control === "starting";
 
-  const leftRef = useRef(false);
+  const stepInNow =
+    status === "live" &&
+    (location.state as HelperPageScreenState | null)?.stepIn;
   useEffect(() => {
-    leftRef.current = false;
-    return () => {
-      leftRef.current = true;
-      // Strict mode mounts the screen again right away, which isn't leaving.
-      queueMicrotask(() => {
-        if (leftRef.current && steppedInRef.current) {
-          void giveBack();
-        }
-      });
-    };
-  }, [giveBack]);
+    if (stepInNow) {
+      stepIn();
+      // Once only: reloading or coming back here must not step in again.
+      navigate(".", { replace: true });
+    }
+  }, [stepInNow, stepIn, navigate]);
 
   const setTopBarCenter = useChatLayoutSlotsStore.use.setTopBarCenter();
   useEffect(() => {
@@ -119,18 +110,9 @@ function HelperPageView({ page }: { page: string }) {
         )}
         {status === "live" &&
           (mine ? (
-            <Button onClick={() => void giveBack()}>
-              {t("helperPage.done")}
-            </Button>
+            <Button onClick={giveBack}>{t("helperPage.done")}</Button>
           ) : (
-            <Button
-              onClick={() => {
-                steppedInRef.current = true;
-                void stepIn();
-              }}
-            >
-              {t("helperPage.stepIn")}
-            </Button>
+            <Button onClick={stepIn}>{t("helperPage.stepIn")}</Button>
           ))}
       </div>
       <div className="relative flex min-h-0 flex-1 flex-col">

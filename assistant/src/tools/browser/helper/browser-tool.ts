@@ -19,7 +19,6 @@ import { browserManager } from "../browser-manager.js";
 import { getCdpClient } from "../cdp-client/factory.js";
 import type { CdpClient } from "../cdp-client/types.js";
 import { tryDescribePage, waitForPageToSettle } from "../page-view.js";
-import { browserCliConversationKey } from "../session-key.js";
 import { findHelperPage } from "./helper-pages.js";
 import { browserInputSchema } from "./input-schemas.js";
 import {
@@ -27,12 +26,6 @@ import {
   readClickedButton,
   readPressedButton,
 } from "./order-guard.js";
-import {
-  askedNow,
-  type PersonOnPage,
-  runPageAction,
-  waitForPerson,
-} from "./page-control.js";
 
 /** Actions followed by a look at what they changed. */
 const CHANGES_PAGE: ReadonlySet<string> = new Set([
@@ -48,25 +41,6 @@ const CHANGES_PAGE: ReadonlySet<string> = new Set([
 const SETTLE_MS = 3_000;
 
 type BrowserInput = z.infer<typeof browserInputSchema>;
-
-/**
- * The last action queued for each page. A model can ask for several at once,
- * and they have to happen one after another on the same page.
- */
-const lastAction = new Map<string, Promise<unknown>>();
-
-async function inOrder<T>(key: string, run: () => Promise<T>): Promise<T> {
-  const previous = lastAction.get(key) ?? Promise.resolve();
-  const current = previous.then(run, run);
-  lastAction.set(key, current);
-  try {
-    return await current;
-  } finally {
-    if (lastAction.get(key) === current) {
-      lastAction.delete(key);
-    }
-  }
-}
 
 /** Which button-pressing key this action sends, alone or with modifiers. */
 function pressedKey(input: BrowserInput): "enter" | "space" | null {
@@ -152,17 +126,9 @@ async function runAction(
 }
 
 /** What the helper gets instead of its action when a person was on the page. */
-async function afterPerson(
-  person: Exclude<PersonOnPage, "none">,
+async function lookAgain(
   context: BrowserOperationContext,
 ): Promise<ToolExecutionResult> {
-  if (person === "still_here") {
-    return {
-      content:
-        "Not done: a person is using this page. Stop here and report where you got to.",
-      isError: true,
-    };
-  }
   const cdp = getCdpClient(context, { mode: "local" });
   try {
     return {
@@ -199,19 +165,25 @@ export const browserTool = {
         isError: true,
       };
     }
-    const key = browserCliConversationKey(page);
     const pageContext = {
       ...context,
-      conversationId: key,
+      conversationId: page.key,
       browsingHelper: true,
     };
-    const askedAt = askedNow();
-    return inOrder(key, async () => {
-      const person = await waitForPerson(key, askedAt, context.signal);
+    const result = await page.actForHelper(async (personWasHere) => {
       throwIfCancelled(context);
-      return person === "none"
-        ? runPageAction(key, () => runAction(parsed.data, pageContext))
-        : afterPerson(person, pageContext);
-    });
+      return personWasHere
+        ? lookAgain(pageContext)
+        : runAction(parsed.data, pageContext);
+    }, context.signal);
+    if (result) {
+      return result;
+    }
+    throwIfCancelled(context);
+    return {
+      content:
+        "Not done: a person is using this page. Stop here and report where you got to.",
+      isError: true,
+    };
   },
 } satisfies ToolDefinition;

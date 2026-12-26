@@ -29,7 +29,7 @@ import {
   manifestGrantsSideEffects,
 } from "../workflows/capabilities.js";
 import { getWorkflowRunManager } from "../workflows/run-manager.js";
-import { PERSON_WAIT_MS } from "./browser/helper/page-control.js";
+import { PERSON_WAIT_MS } from "./browser/helper/helper-page.js";
 import { executeWithTimeout, safeTimeoutMs } from "./execution-timeout.js";
 import { fileEditInputSchema } from "./filesystem/edit.js";
 import { fileWriteInputSchema } from "./filesystem/write.js";

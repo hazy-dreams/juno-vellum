@@ -1,6 +1,5 @@
 import { Button } from "@vellumai/design-library";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { SectionLabel } from "@/components/detail-primitives";
@@ -10,15 +9,11 @@ import { useTranslation } from "@/i18n";
 import { routes } from "@/utils/routes";
 
 import type { HelperPageScreenState } from "./helper-page-screen";
-import { newViewerId, useHelperPage } from "./use-helper-page";
-
-/** How often to check whether a running helper has opened its page yet. */
-const LOOK_AGAIN_MS = 3_000;
+import { useHelperPage } from "./use-helper-page";
 
 interface HelperPagePreviewProps {
   assistantId: string;
   helperId: string;
-  running: boolean;
 }
 
 /**
@@ -28,24 +23,13 @@ interface HelperPagePreviewProps {
 export function HelperPagePreview({
   assistantId,
   helperId,
-  running,
 }: HelperPagePreviewProps) {
-  const orgReady = useIsOrgReady();
-  const { data, refetch } = useQuery({
+  const { data } = useQuery({
     ...subagentsByIdPageGetOptions({
       path: { assistant_id: assistantId, id: helperId },
     }),
-    enabled: orgReady,
-    refetchOnWindowFocus: false,
-    refetchInterval: ({ state }) =>
-      running && !state.error && !state.data?.page ? LOOK_AGAIN_MS : false,
+    enabled: useIsOrgReady(),
   });
-  useEffect(() => {
-    // It may have opened its page after the last check.
-    if (orgReady && !running) {
-      void refetch();
-    }
-  }, [orgReady, running, refetch]);
   return data?.page ? (
     <LivePage key={data.page} assistantId={assistantId} page={data.page} />
   ) : null;
@@ -60,31 +44,19 @@ function LivePage({
 }) {
   const { t } = useTranslation("chat");
   const navigate = useNavigate();
-  const [viewerId] = useState(newViewerId);
-  const { canvasRef, state, stepIn, giveBack } = useHelperPage({
-    assistantId,
-    page,
-    viewerId,
-  });
+  const { canvasRef, state } = useHelperPage({ assistantId, page });
 
-  const leftRef = useRef(false);
-  useEffect(() => {
-    leftRef.current = false;
-    return () => {
-      leftRef.current = true;
-    };
-  }, []);
-
-  const open = (steppedIn: boolean) =>
+  const open = (stepIn: boolean) =>
     navigate(routes.helperPage(page), {
-      state: { viewerId, steppedIn } satisfies HelperPageScreenState,
+      state: { stepIn } satisfies HelperPageScreenState,
     });
 
   if (state.status === "closed") {
     return null;
   }
   return (
-    <div>
+    // The helper may not have opened its page yet.
+    <div hidden={!state.url}>
       <SectionLabel as="h3">{t("helperPage.title")}</SectionLabel>
       <canvas
         ref={canvasRef}
@@ -96,20 +68,7 @@ function LivePage({
         <Button variant="outlined" onClick={() => open(false)}>
           {t("helperPage.open")}
         </Button>
-        <Button
-          onClick={async () => {
-            if (!(await stepIn())) {
-              return;
-            }
-            if (leftRef.current) {
-              void giveBack();
-            } else {
-              open(true);
-            }
-          }}
-        >
-          {t("helperPage.stepIn")}
-        </Button>
+        <Button onClick={() => open(true)}>{t("helperPage.stepIn")}</Button>
       </div>
     </div>
   );

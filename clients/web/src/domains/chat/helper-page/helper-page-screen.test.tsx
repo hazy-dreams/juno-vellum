@@ -29,13 +29,26 @@ afterEach(cleanup);
 let control: string[] = [];
 /** Lets a request to step in through. */
 let letIn = () => {};
+/** Whether the assistant says anything about the page. */
+let pageShows = true;
 beforeEach(() => {
   control = [];
+  pageShows = true;
   client.setConfig({
     baseUrl: "http://assistant.test",
     fetch: (async (request: Request) => {
       if (request.url.includes("/watch")) {
-        return watch();
+        return new Response(
+          new ReadableStream({
+            start: (controller) =>
+              pageShows &&
+              controller.enqueue(
+                new TextEncoder().encode(
+                  'data: {"type":"page","url":"u","title":"t","control":"none"}\n\n',
+                ),
+              ),
+          }),
+        );
       }
       if (request.method === "GET") {
         return Response.json({ page: "browse-1" });
@@ -48,16 +61,13 @@ beforeEach(() => {
     }) as typeof fetch,
   });
 });
-let watch = () => new Response(new ReadableStream());
 
 function show(at: string) {
   const router = createMemoryRouter(
     [
       {
         path: "/",
-        element: (
-          <HelperPagePreview assistantId="a1" helperId="sub-1" running />
-        ),
+        element: <HelperPagePreview assistantId="a1" helperId="sub-1" />,
       },
       { path: routes.assistant, element: null },
       { path: routes.helperPage(":page"), element: <HelperPageScreen /> },
@@ -74,32 +84,20 @@ function show(at: string) {
   return router;
 }
 
-test("leaving gives the page back even before the live view has connected", async () => {
-  show("/");
+test("stepping in from the details opens the page and steps in once", async () => {
+  const router = show("/");
   fireEvent.click(await screen.findByRole("button", { name: /step in/i }));
-  await Bun.sleep(5);
+  await waitFor(() => expect(control).toEqual(["control"]));
+  expect(router.state.location.pathname).toBe(routes.helperPage("browse-1"));
+  expect(router.state.location.state).toBeNull();
   letIn();
-  const back = await screen.findByRole("button", { name: /back/i });
-  await Bun.sleep(20);
-  expect(control).toEqual(["control"]);
 
-  fireEvent.click(back);
-  await Bun.sleep(20);
-  expect(control).toEqual(["control", "control/release"]);
+  fireEvent.click(screen.getByRole("button", { name: /back/i }));
+  await waitFor(() => expect(control).toEqual(["control", "control/release"]));
+  expect(router.state.location.pathname).toBe("/");
 });
 
 test("leaving while still stepping in gives the page back after that", async () => {
-  watch = () =>
-    new Response(
-      new ReadableStream({
-        start: (controller) =>
-          controller.enqueue(
-            new TextEncoder().encode(
-              'data: {"type":"page","url":"u","title":"t","control":"none"}\n\n',
-            ),
-          ),
-      }),
-    );
   show(routes.helperPage("browse-1"));
   fireEvent.click(await screen.findByRole("button", { name: /step in/i }));
   fireEvent.click(screen.getByRole("button", { name: /back/i }));
@@ -110,13 +108,13 @@ test("leaving while still stepping in gives the page back after that", async () 
   expect(control).toEqual(["control", "control/release"]);
 });
 
-test("closing the details while stepping in doesn't open the page later", async () => {
+test("leaving before the page shows never steps in", async () => {
   const router = show("/");
-  fireEvent.click(await screen.findByRole("button", { name: /step in/i }));
-  await router.navigate(routes.assistant);
-  await waitFor(() => expect(screen.queryByRole("img")).toBeNull());
-  letIn();
+  const stepIn = await screen.findByRole("button", { name: /step in/i });
+  pageShows = false;
+  fireEvent.click(stepIn);
+  fireEvent.click(await screen.findByRole("button", { name: /back/i }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
   await Bun.sleep(20);
-  expect(router.state.location.pathname).toBe(routes.assistant);
-  expect(control).toEqual(["control", "control/release"]);
+  expect(control).toEqual([]);
 });

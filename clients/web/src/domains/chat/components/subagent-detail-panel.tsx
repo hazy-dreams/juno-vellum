@@ -378,7 +378,6 @@ export function SubagentDetailPanel({
                   key={entry.subagentId}
                   assistantId={assistantId}
                   helperId={entry.subagentId}
-                  running={isRunning}
                 />
               )}
 

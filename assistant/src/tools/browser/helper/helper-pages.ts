@@ -11,41 +11,30 @@ import { randomUUID } from "node:crypto";
 import { getConfig } from "../../../config/loader.js";
 import { tryGetPublicBaseUrl } from "../../../inbound/public-ingress-urls.js";
 import { browserManager } from "../browser-manager.js";
-import { browserCliConversationKey } from "../session-key.js";
-import { forgetPersonUse } from "./page-control.js";
+import { HelperPage } from "./helper-page.js";
 
 /** How long a page no helper has used stays open. */
 const UNUSED_PAGE_MS = 24 * 60 * 60 * 1000;
-
-interface HelperPage {
-  /** Whether a helper is on the page or being started for it. */
-  busy: boolean;
-  /** The helper working on the page now. */
-  conversationId?: string;
-  /** Every helper that has worked on the page. */
-  helperIds: string[];
-  lastUsedAt: number;
-}
 
 const pages = new Map<string, HelperPage>();
 
 /** A new page, held for the helper about to start. */
 export function createHelperPage(): string {
   const reference = `browse-${randomUUID()}`;
-  pages.set(reference, { busy: true, helperIds: [], lastUsedAt: Date.now() });
+  pages.set(reference, new HelperPage(reference));
   return reference;
+}
+
+/** The page with this reference, open or not. */
+export function getHelperPage(reference: string): HelperPage | undefined {
+  return pages.get(reference);
 }
 
 export type HelperPageState = "open" | "busy" | "gone";
 
 export function helperPageState(reference: string): HelperPageState {
   const page = pages.get(reference);
-  if (page?.busy) {
-    return "busy";
-  }
-  return page && browserManager.hasPage(browserCliConversationKey(reference))
-    ? "open"
-    : "gone";
+  return page?.busy ? "busy" : page?.isOpen ? "open" : "gone";
 }
 
 /**
@@ -58,7 +47,6 @@ export function holdHelperPage(reference: string): HelperPageState {
   if (page && state === "open") {
     page.busy = true;
     page.lastUsedAt = Date.now();
-    forgetPersonUse(browserCliConversationKey(reference));
   }
   return state;
 }
@@ -68,48 +56,34 @@ export function assignHelperPage(
   conversationId: string,
   helperId: string,
 ): void {
-  pages.set(reference, {
-    busy: true,
-    conversationId,
-    helperIds: [...(pages.get(reference)?.helperIds ?? []), helperId],
-    lastUsedAt: Date.now(),
-  });
+  const page = pages.get(reference);
+  if (page) {
+    page.conversationId = conversationId;
+    page.helperIds.push(helperId);
+    page.lastUsedAt = Date.now();
+  }
 }
 
 export function releaseHelperPage(reference: string): void {
-  pages.set(reference, {
-    busy: false,
-    helperIds: pages.get(reference)?.helperIds ?? [],
-    lastUsedAt: Date.now(),
-  });
-}
-
-/** The open page this helper works on or worked on. */
-export function findOpenPageOfHelper(helperId: string): string | undefined {
-  for (const [reference, page] of pages) {
-    if (
-      page.helperIds.includes(helperId) &&
-      browserManager.hasPage(browserCliConversationKey(reference))
-    ) {
-      return reference;
-    }
+  const page = pages.get(reference);
+  if (page) {
+    page.busy = false;
+    page.conversationId = undefined;
+    page.lastUsedAt = Date.now();
+    page.emit("change");
   }
-  return undefined;
 }
 
-/** Whether this names a page a helper has used, open or not. */
-export function isHelperPage(reference: string): boolean {
-  return pages.has(reference);
+/** The page this helper works on or worked on, open or not. */
+export function findPageOfHelper(helperId: string): HelperPage | undefined {
+  return [...pages.values()].find((page) => page.helperIds.includes(helperId));
 }
 
 /** The page the helper running in this conversation works on. */
-export function findHelperPage(conversationId: string): string | undefined {
-  for (const [reference, page] of pages) {
-    if (page.conversationId === conversationId) {
-      return reference;
-    }
-  }
-  return undefined;
+export function findHelperPage(conversationId: string): HelperPage | undefined {
+  return [...pages.values()].find(
+    (page) => page.conversationId === conversationId,
+  );
 }
 
 export async function closeUnusedHelperPages(): Promise<void> {
@@ -117,9 +91,7 @@ export async function closeUnusedHelperPages(): Promise<void> {
   for (const [reference, page] of pages) {
     if (!page.busy && page.lastUsedAt < cutoff) {
       pages.delete(reference);
-      await browserManager.closeSessionPage(
-        browserCliConversationKey(reference),
-      );
+      await browserManager.closeSessionPage(page.key);
     }
   }
 }
@@ -132,7 +104,7 @@ export function helperPageLink(reference: string): string | undefined {
 
 /** What the assistant is told about the page once its helper stops. */
 export function helperPageNote(reference: string): string {
-  if (!browserManager.hasPage(browserCliConversationKey(reference))) {
+  if (!pages.get(reference)?.isOpen) {
     return "It left no page open.";
   }
   const link = helperPageLink(reference);

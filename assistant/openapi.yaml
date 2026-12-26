@@ -15577,14 +15577,14 @@ paths:
         "404":
           description: This page is no longer open.
         "409":
-          description: The caller doesn't control this page (yet)
+          description: The caller doesn't control this page
   /v1/helper-pages/{page}/watch:
     get:
       operationId: helperpages_by_page_watch_get
       summary: Watch a helper's page
       description:
-        Server-sent events with live pictures of a browsing helper's page, its address, and who controls it.
-        Pictures pause until the viewer confirms the ones it got.
+        Server-sent events with live pictures of a browsing helper's page, its address, and who controls it. Starts
+        once the page opens, and ends with a closed event. Pictures pause until the viewer confirms the ones it got.
       tags:
         - helper-pages
       parameters:
@@ -15602,8 +15602,6 @@ paths:
       responses:
         "200":
           description: Successful response
-        "404":
-          description: This page is no longer open.
   /v1/home/feed:
     get:
       operationId: home_feed_get
@@ -36292,7 +36290,7 @@ paths:
     get:
       operationId: subagents_by_id_page_get
       summary: Find a browsing helper's page
-      description: The open page a browsing helper works on or worked on.
+      description: The page a browsing helper works on or worked on. Watching it tells whether it is open.
       tags:
         - helper-pages
       parameters:

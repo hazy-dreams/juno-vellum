@@ -1,14 +1,11 @@
 import {
   type HelperPageAddress,
-  type HelperPageEvent,
   HelperPageEventSchema,
   type HelperPagePicture,
 } from "@vellumai/assistant-api";
 
-import {
-  helperpagesByPageConfirmPost,
-  helperpagesByPageWatchGet,
-} from "@/generated/daemon/sdk.gen";
+import { client } from "@/generated/daemon/client.gen";
+import { helperpagesByPageConfirmPost } from "@/generated/daemon/sdk.gen";
 
 /** The assistant sends something at least every five seconds. */
 const SILENCE_MS = 15_000;
@@ -33,7 +30,7 @@ export async function watchHelperPage(
   options: WatchHelperPageOptions,
 ): Promise<void> {
   while (!options.signal.aborted) {
-    if ((await watchOnce(options).catch(() => "lost")) === "closed") {
+    if ((await watchOnce(options)) === "closed") {
       return;
     }
     if (!options.signal.aborted) {
@@ -61,27 +58,24 @@ async function watchOnce({
   const connection = AbortSignal.any([signal, silence.signal]);
   heard();
   try {
-    const { data, response } = await helperpagesByPageWatchGet({
+    const { stream } = await client.sse.get({
+      url: "/v1/assistants/{assistant_id}/helper-pages/{page}/watch",
       path,
       query: { viewerId },
       headers: { Accept: "text/event-stream" },
-      parseAs: "stream",
       signal: connection,
+      // The loop above reconnects, and knows when the page is closed.
+      sseMaxRetryAttempts: 0,
+      onSseEvent: heard,
     });
-    if (response?.status === 404) {
-      return "closed";
-    }
-    if (!response?.ok || !data) {
-      return "lost";
-    }
-    const stream = data as unknown as ReadableStream<Uint8Array>;
-    for await (const event of readEvents(stream, heard)) {
-      if (event.type === "closed") {
+    for await (const data of stream) {
+      const { data: event } = HelperPageEventSchema.safeParse(data);
+      if (event?.type === "closed") {
         return "closed";
       }
-      if (event.type === "page") {
+      if (event?.type === "page") {
         onPage(event);
-      } else if (event.type === "picture") {
+      } else if (event?.type === "picture") {
         await onPicture(event);
         // Not awaited, so the next picture can already be on its way.
         void helperpagesByPageConfirmPost({
@@ -92,35 +86,10 @@ async function watchOnce({
       }
     }
     return "lost";
+  } catch {
+    return "lost";
   } finally {
     clearTimeout(silenceTimer);
     silence.abort();
-  }
-}
-
-async function* readEvents(
-  stream: ReadableStream<Uint8Array>,
-  onData: () => void,
-): AsyncGenerator<HelperPageEvent> {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) {
-      return;
-    }
-    onData();
-    buffer += decoder.decode(value, { stream: true });
-    const events = buffer.split("\n\n");
-    buffer = events.pop() ?? "";
-    for (const event of events) {
-      const parsed = HelperPageEventSchema.safeParse(
-        JSON.parse(event.slice("data: ".length)),
-      );
-      if (parsed.success) {
-        yield parsed.data;
-      }
-    }
   }
 }

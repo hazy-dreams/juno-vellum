@@ -3,22 +3,18 @@
 import { z } from "zod";
 
 import type { HelperPageEvent } from "../../api/responses/helper-page-event.js";
-import { browserManager } from "../../tools/browser/browser-manager.js";
 import {
-  findOpenPageOfHelper,
-  isHelperPage,
-} from "../../tools/browser/helper/helper-pages.js";
-import {
+  type HelperPage,
   pageInputSchema,
-  releaseControl,
-  sendPersonInput,
-  takeControl,
-} from "../../tools/browser/helper/page-control.js";
+} from "../../tools/browser/helper/helper-page.js";
+import {
+  findPageOfHelper,
+  getHelperPage,
+} from "../../tools/browser/helper/helper-pages.js";
 import {
   confirmPicture,
   watchPage,
 } from "../../tools/browser/helper/page-stream.js";
-import { browserCliConversationKey } from "../../tools/browser/session-key.js";
 import { ACTOR_PRINCIPALS } from "../auth/route-policy.js";
 import { BadRequestError, ConflictError, NotFoundError } from "./errors.js";
 import type { RouteDefinition } from "./types.js";
@@ -36,14 +32,12 @@ const InputBody = ViewerBody.extend({
 
 const NOT_OPEN = "This page is no longer open.";
 
-/** The browser session key of an open helper page. */
-function openPageKey(pathParams?: Record<string, string>): string {
-  const page = pathParams?.page ?? "";
-  const key = browserCliConversationKey(page);
-  if (!isHelperPage(page) || !browserManager.hasPage(key)) {
+function openPage(pathParams?: Record<string, string>): HelperPage {
+  const page = getHelperPage(pathParams?.page ?? "");
+  if (!page?.isOpen) {
     throw new NotFoundError(NOT_OPEN);
   }
-  return key;
+  return page;
 }
 
 function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -105,13 +99,14 @@ export const ROUTES: RouteDefinition[] = [
     },
     requireGuardian: true,
     summary: "Find a browsing helper's page",
-    description: "The open page a browsing helper works on or worked on.",
+    description:
+      "The page a browsing helper works on or worked on. Watching it tells whether it is open.",
     tags: ["helper-pages"],
     pathParams: [{ name: "id", description: "Subagent id" }],
     responseBody: z.object({ page: z.string().nullable() }),
     logging: QUIET,
     handler: ({ pathParams }) => ({
-      page: findOpenPageOfHelper(pathParams!.id) ?? null,
+      page: findPageOfHelper(pathParams!.id)?.reference ?? null,
     }),
   },
   {
@@ -125,7 +120,7 @@ export const ROUTES: RouteDefinition[] = [
     requireGuardian: true,
     summary: "Watch a helper's page",
     description:
-      "Server-sent events with live pictures of a browsing helper's page, its address, and who controls it. Pictures pause until the viewer confirms the ones it got.",
+      "Server-sent events with live pictures of a browsing helper's page, its address, and who controls it. Starts once the page opens, and ends with a closed event. Pictures pause until the viewer confirms the ones it got.",
     tags: ["helper-pages"],
     pathParams,
     queryParams: [
@@ -139,12 +134,11 @@ export const ROUTES: RouteDefinition[] = [
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-store",
     },
-    additionalResponses: { "404": { description: NOT_OPEN } },
     handler: ({ pathParams, queryParams, abortSignal }) => {
-      const key = openPageKey(pathParams);
+      const page = getHelperPage(pathParams!.page);
       const viewer = parseBody(viewerId, queryParams?.viewerId);
       return streamEvents(
-        (signal) => watchPage(key, viewer, signal),
+        (signal) => watchPage(page, viewer, signal),
         abortSignal,
       );
     },
@@ -168,11 +162,7 @@ export const ROUTES: RouteDefinition[] = [
     logging: QUIET,
     handler: ({ pathParams, body }) => {
       const { viewerId, number } = parseBody(ConfirmBody, body);
-      confirmPicture(
-        browserCliConversationKey(pathParams!.page),
-        viewerId,
-        number,
-      );
+      confirmPicture(pathParams!.page, viewerId, number);
       return { ok: true };
     },
   },
@@ -195,7 +185,7 @@ export const ROUTES: RouteDefinition[] = [
     additionalResponses: { "404": { description: NOT_OPEN } },
     handler: ({ pathParams, body }) => {
       const { viewerId } = parseBody(ViewerBody, body);
-      takeControl(openPageKey(pathParams), viewerId);
+      openPage(pathParams).stepIn(viewerId);
       return { ok: true };
     },
   },
@@ -216,7 +206,7 @@ export const ROUTES: RouteDefinition[] = [
     responseBody: z.object({ ok: z.literal(true) }),
     handler: ({ pathParams, body }) => {
       const { viewerId } = parseBody(ViewerBody, body);
-      releaseControl(browserCliConversationKey(pathParams!.page), viewerId);
+      getHelperPage(pathParams!.page)?.giveBack(viewerId);
       return { ok: true };
     },
   },
@@ -238,12 +228,12 @@ export const ROUTES: RouteDefinition[] = [
     responseBody: z.object({ ok: z.literal(true) }),
     additionalResponses: {
       "404": { description: NOT_OPEN },
-      "409": { description: "The caller doesn't control this page (yet)" },
+      "409": { description: "The caller doesn't control this page" },
     },
     logging: QUIET,
     handler: async ({ pathParams, body }) => {
       const { viewerId, events } = parseBody(InputBody, body);
-      if (!(await sendPersonInput(openPageKey(pathParams), viewerId, events))) {
+      if (!(await openPage(pathParams).sendInput(viewerId, events))) {
         throw new ConflictError("You are not in control of this page.");
       }
       return { ok: true };

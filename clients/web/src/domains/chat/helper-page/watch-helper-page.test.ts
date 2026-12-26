@@ -70,8 +70,8 @@ test("reconnects after a drop, skips what it can't read, confirms what it drew, 
   expect(requests[1]?.body).toEqual({ viewerId: "me", number: 1 });
 });
 
-test("a page that is gone ends the watch at once", async () => {
-  answers = [() => Response.json({}, { status: 404 })];
+test("a page that is closed ends the watch at once", async () => {
+  answers = [stream({ type: "closed" })];
   await watchHelperPage({
     assistantId: "a1",
     page: "browse-1",

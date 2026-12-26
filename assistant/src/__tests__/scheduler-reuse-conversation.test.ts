@@ -1,80 +1,6 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
-// Mock the shared `runBackgroundJob` runner so the scheduler's fresh-bootstrap
-// talk-mode path stays observable in unit tests. Each invocation creates a new
-// conversation row (so `getLastScheduleConversationId` lookups reflect reality)
-// and pushes onto a shared log mirrored by the per-test `processMessage`
-// callback used for the reuse path — that way assertions don't have to know
-// which path a given run took.
 const processedMessages: { conversationId: string; message: string }[] = [];
-const runBackgroundJobOptions: Array<{
-  conversationType?: string;
-  scheduleJobId?: string;
-  groupId?: string;
-  suppressFailureNotifications?: boolean;
-  onConversationCreated?: (id: string) => void;
-}> = [];
-let runBackgroundJobShouldFail = false;
-let runBackgroundJobBootstrapFails = false;
-mock.module("../runtime/background-job-runner.js", () => ({
-  runBackgroundJob: async (opts: {
-    prompt: string;
-    groupId?: string;
-    conversationType?: "background" | "scheduled";
-    scheduleJobId?: string;
-    suppressFailureNotifications?: boolean;
-    onConversationCreated?: (id: string) => void;
-  }) => {
-    runBackgroundJobOptions.push({
-      conversationType: opts.conversationType,
-      scheduleJobId: opts.scheduleJobId,
-      groupId: opts.groupId,
-      suppressFailureNotifications: opts.suppressFailureNotifications,
-      onConversationCreated: opts.onConversationCreated,
-    });
-    // Bootstrap-failure path: the real runner returns conversationId: ""
-    // when `bootstrapConversation` throws before assignment. Skip the
-    // callback (it was never reached) and surface the empty id to the
-    // scheduler so it can exercise the sentinel guard.
-    if (runBackgroundJobBootstrapFails) {
-      return {
-        conversationId: "",
-        ok: false,
-        error: new Error("Bootstrap failure"),
-        errorKind: "exception" as const,
-      };
-    }
-    const { createConversation } =
-      await import("../persistence/conversation-crud.js");
-    const conv = createConversation({
-      title: "(test stub)",
-      conversationType: opts.conversationType ?? "background",
-      source: "schedule",
-      ...(opts.groupId ? { groupId: opts.groupId } : {}),
-      ...(opts.scheduleJobId ? { scheduleJobId: opts.scheduleJobId } : {}),
-    });
-    // Mirror the real runner's contract: fire the SSE callback synchronously
-    // BEFORE the job's processMessage finishes, with the bootstrap-returned
-    // conversation id.
-    opts.onConversationCreated?.(conv.id);
-    processedMessages.push({ conversationId: conv.id, message: opts.prompt });
-    if (runBackgroundJobShouldFail) {
-      return {
-        conversationId: conv.id,
-        ok: false,
-        error: new Error("Simulated failure"),
-        errorKind: "exception" as const,
-      };
-    }
-    return { conversationId: conv.id, ok: true };
-  },
-}));
-
-// The scheduler's reuse path dispatches into the existing conversation through
-// `processMessage`; capture those calls into the same shared log as the
-// fresh-bootstrap runner so assertions don't need to know which path ran. The
-// real `processMessage` resolves to `{ messageId, turnFailure? }`, so the mock
-// mirrors that shape — the scheduler destructures `turnFailure` off it.
 type ProcessMessageResult = {
   messageId: string;
   turnFailure?: { failureCode?: string };
@@ -95,12 +21,40 @@ mock.module("../daemon/process-message.js", () => ({
     processMessageImpl(conversationId, message),
 }));
 
+mock.module("../runtime/pre-first-message-gate.js", () => ({
+  hasReceivedUserMessage: () => true,
+}));
+
+// The real runner runs every job; the wrapper records its options and can
+// stand in for a bootstrap failure.
+import type { RunBackgroundJobOptions } from "../runtime/background-job-runner.js";
+
+const { runBackgroundJob: realRunBackgroundJob } =
+  await import("../runtime/background-job-runner.js");
+const runBackgroundJobOptions: RunBackgroundJobOptions[] = [];
+let runBackgroundJobBootstrapFails = false;
+mock.module("../runtime/background-job-runner.js", () => ({
+  runBackgroundJob: async (opts: RunBackgroundJobOptions) => {
+    runBackgroundJobOptions.push(opts);
+    if (runBackgroundJobBootstrapFails) {
+      return {
+        conversationId: "",
+        ok: false,
+        error: new Error("Bootstrap failure"),
+        errorKind: "exception" as const,
+      };
+    }
+    return realRunBackgroundJob(opts);
+  },
+}));
+
 import { deleteConversation } from "../persistence/conversation-crud.js";
 import { getDb } from "../persistence/db-connection.js";
 import { initializeDb } from "../persistence/db-init.js";
 import { assistantEventHub } from "../runtime/assistant-event-hub.js";
 import { createSchedule, getScheduleRuns } from "../schedule/schedule-store.js";
 import { runDueSchedulesOnce } from "../schedule/scheduler.js";
+import { setConfig } from "./helpers/set-config.js";
 
 await initializeDb();
 
@@ -141,7 +95,6 @@ describe("scheduler conversation reuse", () => {
     processedMessages.length = 0;
     processMessageImpl = captureProcessedMessage;
     runBackgroundJobOptions.length = 0;
-    runBackgroundJobShouldFail = false;
     runBackgroundJobBootstrapFails = false;
   });
 
@@ -442,6 +395,58 @@ describe("scheduler conversation reuse", () => {
     expect(failedRun?.status).toBe("error");
     expect(failedRun?.error).toContain("provider_error");
   });
+
+  test("a reused conversation's stuck turn times out and the next schedule still runs", async () => {
+    // GIVEN a reuse schedule that has already run once
+    const rruleExpr = buildEveryMinuteRrule();
+    const stuck = await createSchedule({
+      name: "Stuck",
+      cronExpression: rruleExpr,
+      message: "never finishes",
+      syntax: "rrule",
+      expression: rruleExpr,
+      reuseConversation: true,
+    });
+    forceScheduleDue(stuck.id);
+    await runDueSchedulesOnce();
+    const conversationId = processedMessages[0].conversationId;
+
+    // AND another schedule due right after it
+    const next = await createSchedule({
+      name: "Next",
+      cronExpression: rruleExpr,
+      message: "runs after",
+      syntax: "rrule",
+      expression: rruleExpr,
+    });
+    forceScheduleDue(stuck.id);
+    forceScheduleDue(next.id);
+
+    // WHEN the reuse schedule's turn never finishes
+    setConfig("timeouts", { scheduleTurnTimeoutSec: 1 });
+    processMessageImpl = async (id, message) => {
+      await captureProcessedMessage(id, message);
+      return message === "never finishes"
+        ? new Promise<never>(() => {})
+        : { messageId: "test-message-id" };
+    };
+    try {
+      const result = await runDueSchedulesOnce();
+
+      // THEN it is recorded as timed out in its own conversation
+      expect(result).toMatchObject({ completed: 1, failed: 1 });
+      const timedOut = getScheduleRuns(stuck.id).find(
+        (run) => run.status === "error",
+      );
+      expect(timedOut?.conversationId).toBe(conversationId);
+      expect(timedOut?.error).toContain("timed out");
+
+      // AND the other schedule ran
+      expect(getScheduleRuns(next.id)[0].status).toBe("ok");
+    } finally {
+      setConfig("timeouts", {});
+    }
+  });
 });
 
 describe("scheduler talk-mode runner option propagation", () => {
@@ -454,7 +459,6 @@ describe("scheduler talk-mode runner option propagation", () => {
     processedMessages.length = 0;
     processMessageImpl = captureProcessedMessage;
     runBackgroundJobOptions.length = 0;
-    runBackgroundJobShouldFail = false;
     runBackgroundJobBootstrapFails = false;
   });
 

@@ -74,8 +74,14 @@ export interface RunBackgroundJobOptions {
   jobName: string;
   /** Conversation `source` field (free-form, propagated to clients). */
   source: string;
-  /** Prompt sent as the first message of the conversation. */
+  /** Prompt sent as the job's message. */
   prompt: string;
+  /**
+   * Continue this existing conversation instead of bootstrapping one. The
+   * options that describe a new conversation, `onConversationCreated` and the
+   * pre-first-user-message gate then don't apply.
+   */
+  conversationId?: string;
   /**
    * Short, human-readable hint passed to `bootstrapConversation` for title
    * generation and as the fallback title. Defaults to `prompt` when omitted,
@@ -276,7 +282,11 @@ export async function runBackgroundJob(
   // caller either forgot to gate or deliberately opted in via
   // `allowPreFirstUserMessage`. We log at `info` (not `warn`) because the
   // expected steady state is "no calls reach here once onboarding is done."
-  if (!opts.allowPreFirstUserMessage && !hasReceivedUserMessage()) {
+  if (
+    !opts.conversationId &&
+    !opts.allowPreFirstUserMessage &&
+    !hasReceivedUserMessage()
+  ) {
     log.info(
       { jobName: opts.jobName, source: opts.source },
       "Background job skipped — daemon has not received a first user message yet",
@@ -288,40 +298,43 @@ export async function runBackgroundJob(
     };
   }
 
-  let conversation:
-    | Awaited<ReturnType<typeof bootstrapConversation>>
-    | undefined;
+  // Empty until bootstrap succeeds, so a bootstrap failure still flows to the
+  // caller as a structured result.
+  let conversationId = opts.conversationId ?? "";
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     // Bootstrap inside the try so that a `createConversation` /
     // `queueGenerateConversationTitle` failure is caught and surfaced as a
-    // structured `{ ok: false }` result rather than re-thrown to the caller —
+    // structured `{ ok: false }` result rather than re-thrown to the caller:
     // the documented contract of this runner.
-    conversation = await bootstrapConversation({
-      conversationType: opts.conversationType ?? "background",
-      source: opts.source,
-      origin: opts.origin,
-      systemHint: opts.systemHint ?? opts.prompt,
-      groupId: opts.groupId ?? DEFAULT_GROUP_ID,
-      ...(opts.scheduleJobId ? { scheduleJobId: opts.scheduleJobId } : {}),
-    });
+    if (!conversationId) {
+      const conversation = await bootstrapConversation({
+        conversationType: opts.conversationType ?? "background",
+        source: opts.source,
+        origin: opts.origin,
+        systemHint: opts.systemHint ?? opts.prompt,
+        groupId: opts.groupId ?? DEFAULT_GROUP_ID,
+        ...(opts.scheduleJobId ? { scheduleJobId: opts.scheduleJobId } : {}),
+      });
+      conversationId = conversation.id;
 
-    // Fire the sidebar-creation callback synchronously after bootstrap so
-    // connected clients (macOS sidebar, etc.) see the conversation appear
-    // immediately rather than after `processMessage` returns. Wrapped so a
-    // callback throw cannot abort the job.
-    if (opts.onConversationCreated) {
-      try {
-        await opts.onConversationCreated(conversation.id);
-      } catch (cbErr) {
-        log.warn(
-          {
-            err: cbErr instanceof Error ? cbErr.message : String(cbErr),
-            jobName: opts.jobName,
-            conversationId: conversation.id,
-          },
-          "onConversationCreated callback threw; continuing job",
-        );
+      // Fire the sidebar-creation callback synchronously after bootstrap so
+      // connected clients (macOS sidebar, etc.) see the conversation appear
+      // immediately rather than after `processMessage` returns. Wrapped so a
+      // callback throw cannot abort the job.
+      if (opts.onConversationCreated) {
+        try {
+          await opts.onConversationCreated(conversationId);
+        } catch (cbErr) {
+          log.warn(
+            {
+              err: cbErr instanceof Error ? cbErr.message : String(cbErr),
+              jobName: opts.jobName,
+              conversationId,
+            },
+            "onConversationCreated callback threw; continuing job",
+          );
+        }
       }
     }
 
@@ -334,10 +347,10 @@ export async function runBackgroundJob(
     let kickoffPrompt = opts.prompt;
     let kickoffFromPostamble = false;
     if (sandwich) {
-      await addMessage(conversation.id, "user", sandwich.preamble, {
+      await addMessage(conversationId, "user", sandwich.preamble, {
         skipIndexing: true,
       });
-      await addMessage(conversation.id, "assistant", sandwich.content, {
+      await addMessage(conversationId, "assistant", sandwich.content, {
         skipIndexing: true,
       });
       if (opts.prompt.trim() === "") {
@@ -346,13 +359,13 @@ export async function runBackgroundJob(
         kickoffFromPostamble = true;
         kickoffPrompt = sandwich.postamble;
       } else {
-        await addMessage(conversation.id, "user", sandwich.postamble, {
+        await addMessage(conversationId, "user", sandwich.postamble, {
           skipIndexing: true,
         });
       }
     }
 
-    const work = processMessage(conversation.id, kickoffPrompt, {
+    const work = processMessage(conversationId, kickoffPrompt, {
       trustContext: opts.trustContext,
       callSite: opts.callSite,
       ...(opts.overrideProfile
@@ -394,7 +407,7 @@ export async function runBackgroundJob(
     if (runResult.turnFailure) {
       throw new BackgroundJobTurnFailureError(runResult.turnFailure);
     }
-    return { conversationId: conversation.id, ok: true };
+    return { conversationId, ok: true };
   } catch (err) {
     const errorKind = classifyError(err);
     const error = err instanceof Error ? err : new Error(String(err));
@@ -403,9 +416,6 @@ export async function runBackgroundJob(
         ? err.turnFailure
         : undefined;
     const failureCode = turnFailure?.failureCode;
-    // Bootstrap can fail before `conversation` is assigned; fall back to ""
-    // so the structured failure result still flows to the caller.
-    const conversationId = conversation?.id ?? "";
 
     log.error(
       {

@@ -92,7 +92,6 @@ import {
   runDueSchedulesOnce,
   runScheduleDueWorkOnce,
 } from "../schedule/scheduler.js";
-import type { ScheduleMessageProcessor } from "../schedule/scheduler-types.js";
 import { setConfig } from "./helpers/set-config.js";
 
 /**
@@ -104,12 +103,12 @@ import { setConfig } from "./helpers/set-config.js";
  * exercising the exact execution + retry logic.
  */
 function startScheduler(
-  processMessage: ScheduleMessageProcessor,
+  processMessage: (conversationId: string, message: string) => Promise<unknown>,
   _notifyScheduleOneShot?: unknown,
   _options?: unknown,
 ): SchedulerHandle {
   const dispatch = async (conversationId: string, message: string) => {
-    await processMessage(conversationId, message, { trustClass: "guardian" });
+    await processMessage(conversationId, message);
   };
   processMessageImpl = dispatch;
   injectedProcessMessageForRunner = dispatch;

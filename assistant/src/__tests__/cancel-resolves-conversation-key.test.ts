@@ -22,7 +22,7 @@ mock.module("../daemon/handlers/conversations.js", () => ({
 import { getOrCreateConversation } from "../persistence/conversation-key-store.js";
 import { initializeDb } from "../persistence/db-init.js";
 import { ROUTES } from "../runtime/routes/conversation-management-routes.js";
-import { routeDefinitionsToHTTPRoutes } from "../runtime/routes/http-adapter.js";
+import { handleHttpRoute } from "../runtime/routes/http-adapter.js";
 
 await initializeDb();
 
@@ -74,19 +74,17 @@ describe("POST /v1/conversations/:id/cancel", () => {
   test("HTTP adapter returns a serializable 202 response", async () => {
     cancelledId = undefined;
     const directId = "direct-http-conversation-id";
-    const [httpRoute] = routeDefinitionsToHTTPRoutes([cancelRoute]);
     const url = new URL(`http://localhost/v1/conversations/${directId}/cancel`);
 
-    const response = await httpRoute.handler({
+    const response = await handleHttpRoute(cancelRoute, {
       req: new Request(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: "{}",
       }),
       url,
-      params: { id: directId },
+      pathParams: { id: directId },
       authContext: {} as never,
-      server: {} as never,
     });
 
     expect(response.status).toBe(202);

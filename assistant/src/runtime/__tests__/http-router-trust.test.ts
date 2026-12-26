@@ -8,15 +8,7 @@
  * shipped route takes yet.
  */
 
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  mock,
-  test,
-} from "bun:test";
+import { beforeEach, describe, expect, mock, test } from "bun:test";
 
 type Trust = { trustClass: string };
 const resolveSharedPrincipalFresh = mock(
@@ -75,7 +67,7 @@ mock.module("../routes/index.js", () => ({
 }));
 
 const { resolveScopeProfile } = await import("../auth/scopes.js");
-const { HttpRouter } = await import("../http-router.js");
+const { dispatchRoute, HttpRouter } = await import("../http-router.js");
 import type { AuthContext, ScopeProfile } from "../auth/types.js";
 
 function context(
@@ -126,17 +118,7 @@ function concretePath(route: RouteDefinition): string {
     .join("/");
 }
 
-let server: ReturnType<typeof Bun.serve>;
-let router: InstanceType<typeof HttpRouter>;
-
-beforeAll(() => {
-  server = Bun.serve({ port: 0, fetch: () => new Response("unused") });
-  router = new HttpRouter();
-});
-
-afterAll(() => {
-  server.stop(true);
-});
+const router = new HttpRouter();
 
 beforeEach(() => {
   reached = undefined;
@@ -157,17 +139,11 @@ async function dispatch(
     headers: { "content-type": "application/json" },
     body: method === "GET" || method === "HEAD" ? undefined : "{}",
   });
-  const response = await router.dispatch(
-    endpoint,
-    req,
-    url,
-    server,
-    authContext,
-  );
-  if (!response) {
+  const match = router.match(method, endpoint);
+  if (!match) {
     throw new Error(`no route matched ${method} ${endpoint}`);
   }
-  return response;
+  return dispatchRoute(match, req, url, authContext);
 }
 
 describe("contact-role tokens", () => {

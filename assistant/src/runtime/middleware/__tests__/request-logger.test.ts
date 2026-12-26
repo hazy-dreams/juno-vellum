@@ -39,7 +39,7 @@ const {
   withRequestLogging,
 }: typeof import("../request-logger.js") = await import("../request-logger.js");
 
-type RequestLogMetadata = import("../request-logger.js").RequestLogMetadata;
+type LoggedRoute = NonNullable<Parameters<typeof withRequestLogging>[2]>;
 
 function extractStatus(data: unknown): number | undefined {
   if (data && typeof data === "object" && "status" in data) {
@@ -71,7 +71,7 @@ describe("withRequestLogging", () => {
     _resetRequestLoggingCountersForTests();
   });
 
-  test("logs every successful request when no metadata is supplied", async () => {
+  test("logs every successful request when no route matched", async () => {
     for (let i = 0; i < 10; i++) {
       await withRequestLogging(reqAt("/v1/anything"), ok);
     }
@@ -80,12 +80,12 @@ describe("withRequestLogging", () => {
   });
 
   test("silences successes after the configured threshold", async () => {
-    const meta: RequestLogMetadata = {
-      counterKey: "health",
-      config: { silenceSuccessAfter: 3 },
+    const route: LoggedRoute = {
+      operationId: "health",
+      logging: { silenceSuccessAfter: 3 },
     };
     for (let i = 0; i < 8; i++) {
-      await withRequestLogging(reqAt("/v1/health"), ok, meta);
+      await withRequestLogging(reqAt("/v1/health"), ok, route);
     }
     // First 3 successes log; remaining 5 are suppressed.
     const infos = captured.filter((c) => c.level === "info");
@@ -94,40 +94,40 @@ describe("withRequestLogging", () => {
   });
 
   test("4xx and 5xx always log, even after success suppression kicks in", async () => {
-    const meta: RequestLogMetadata = {
-      counterKey: "health",
-      config: { silenceSuccessAfter: 2 },
+    const route: LoggedRoute = {
+      operationId: "health",
+      logging: { silenceSuccessAfter: 2 },
     };
     // Burn through the success budget.
-    await withRequestLogging(reqAt("/v1/health"), ok, meta);
-    await withRequestLogging(reqAt("/v1/health"), ok, meta);
+    await withRequestLogging(reqAt("/v1/health"), ok, route);
+    await withRequestLogging(reqAt("/v1/health"), ok, route);
     // 3rd, 4th, 5th: should be suppressed for 200, but 4xx/5xx must log.
-    await withRequestLogging(reqAt("/v1/health"), ok, meta); // suppressed
-    await withRequestLogging(reqAt("/v1/health"), status(404), meta); // warn
-    await withRequestLogging(reqAt("/v1/health"), status(500), meta); // error
-    await withRequestLogging(reqAt("/v1/health"), ok, meta); // suppressed
+    await withRequestLogging(reqAt("/v1/health"), ok, route); // suppressed
+    await withRequestLogging(reqAt("/v1/health"), status(404), route); // warn
+    await withRequestLogging(reqAt("/v1/health"), status(500), route); // error
+    await withRequestLogging(reqAt("/v1/health"), ok, route); // suppressed
 
     expect(captured.filter((c) => c.level === "info").length).toBe(2);
     expect(captured.filter((c) => c.level === "warn").length).toBe(1);
     expect(captured.filter((c) => c.level === "error").length).toBe(1);
   });
 
-  test("counters are isolated per counterKey", async () => {
-    const metaA: RequestLogMetadata = {
-      counterKey: "route-a",
-      config: { silenceSuccessAfter: 2 },
+  test("counters are isolated per operationId", async () => {
+    const routeA: LoggedRoute = {
+      operationId: "route-a",
+      logging: { silenceSuccessAfter: 2 },
     };
-    const metaB: RequestLogMetadata = {
-      counterKey: "route-b",
-      config: { silenceSuccessAfter: 2 },
+    const routeB: LoggedRoute = {
+      operationId: "route-b",
+      logging: { silenceSuccessAfter: 2 },
     };
     // Exhaust A's budget.
-    await withRequestLogging(reqAt("/v1/a"), ok, metaA);
-    await withRequestLogging(reqAt("/v1/a"), ok, metaA);
-    await withRequestLogging(reqAt("/v1/a"), ok, metaA); // suppressed
+    await withRequestLogging(reqAt("/v1/a"), ok, routeA);
+    await withRequestLogging(reqAt("/v1/a"), ok, routeA);
+    await withRequestLogging(reqAt("/v1/a"), ok, routeA); // suppressed
     // B still has full budget.
-    await withRequestLogging(reqAt("/v1/b"), ok, metaB);
-    await withRequestLogging(reqAt("/v1/b"), ok, metaB);
+    await withRequestLogging(reqAt("/v1/b"), ok, routeB);
+    await withRequestLogging(reqAt("/v1/b"), ok, routeB);
 
     expect(captured.filter((c) => c.level === "info").length).toBe(4);
   });
@@ -136,24 +136,24 @@ describe("withRequestLogging", () => {
     // Zero is reserved as "no threshold configured" so config authors can
     // toggle the field without re-deriving the default. The route still
     // logs every request.
-    const meta: RequestLogMetadata = {
-      counterKey: "zero",
-      config: { silenceSuccessAfter: 0 },
+    const route: LoggedRoute = {
+      operationId: "zero",
+      logging: { silenceSuccessAfter: 0 },
     };
     for (let i = 0; i < 4; i++) {
-      await withRequestLogging(reqAt("/v1/zero"), ok, meta);
+      await withRequestLogging(reqAt("/v1/zero"), ok, route);
     }
     expect(captured.filter((c) => c.level === "info").length).toBe(4);
   });
 
   test("errors thrown by the handler propagate and emit an error line", async () => {
-    const meta: RequestLogMetadata = {
-      counterKey: "boom",
-      config: { silenceSuccessAfter: 1 },
+    const route: LoggedRoute = {
+      operationId: "boom",
+      logging: { silenceSuccessAfter: 1 },
     };
     const thrower = () => Promise.reject(new Error("boom"));
     await expect(
-      withRequestLogging(reqAt("/v1/boom"), thrower, meta),
+      withRequestLogging(reqAt("/v1/boom"), thrower, route),
     ).rejects.toThrow("boom");
     expect(captured.filter((c) => c.level === "error").length).toBe(1);
   });

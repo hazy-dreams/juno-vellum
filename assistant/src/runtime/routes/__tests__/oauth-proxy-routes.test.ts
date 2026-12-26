@@ -26,7 +26,7 @@ import {
 import type { VellumPlatformClient } from "../../../platform/client.js";
 import { resolveScopeProfile } from "../../auth/scopes.js";
 import type { AuthContext } from "../../auth/types.js";
-import { routeDefinitionsToHTTPRoutes } from "../http-adapter.js";
+import { handleHttpRoute } from "../http-adapter.js";
 import type { RouteHandlerArgs } from "../types.js";
 
 // ── Connection doubles ──────────────────────────────────────────────────────
@@ -144,7 +144,6 @@ mock.module("../../../oauth/connection-resolver.js", () => ({
 }));
 
 const { handleOAuthProxy, ROUTES } = await import("../oauth-proxy-routes.js");
-const HTTP_ROUTES = routeDefinitionsToHTTPRoutes(ROUTES);
 
 // ── Harness ─────────────────────────────────────────────────────────────────
 
@@ -201,8 +200,8 @@ async function callProxy(params: {
   );
   lastRequest = req;
 
-  const httpRoute = HTTP_ROUTES.find((route) => route.method === method);
-  if (!httpRoute) {
+  const route = ROUTES.find((r) => r.method === method);
+  if (!route) {
     throw new Error(`No proxy route registered for ${method}`);
   }
 
@@ -211,13 +210,11 @@ async function callProxy(params: {
   const url = new URL(req.url);
   const pieces = url.pathname.split("/");
 
-  return await httpRoute.handler({
+  return await handleHttpRoute(route, {
     req,
     url,
-    // The proxy handler never touches `server`.
-    server: undefined as never,
     authContext: buildAuthContext(params.subject ?? SUBJECT),
-    params: {
+    pathParams: {
       provider: decodeURIComponent(pieces[4]),
       path: decodeURIComponent(pieces.slice(5).join("/")),
     },

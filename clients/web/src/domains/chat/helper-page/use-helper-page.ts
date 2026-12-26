@@ -41,7 +41,7 @@ export function newViewerId(): string {
 }
 
 /** Take over a helper's page. Resolves to whether that worked. */
-export async function stepIn({
+async function takePage({
   assistantId,
   page,
   viewerId,
@@ -128,6 +128,11 @@ export function useHelperPage({
     [assistantId, page, viewerId],
   );
 
+  const stepIn = useCallback(
+    () => input.inOrder(() => takePage({ assistantId, page, viewerId })),
+    [input, assistantId, page, viewerId],
+  );
+
   /** Give the page back to its helper, after what the person did last. */
   const giveBack = useCallback(
     () => input.finish(() => releasePage({ assistantId, page, viewerId })),
@@ -146,7 +151,7 @@ export function useHelperPage({
     };
   }, []);
 
-  return { canvasRef, state, send: input.send, giveBack, toPage };
+  return { canvasRef, state, send: input.send, stepIn, giveBack, toPage };
 }
 
 async function draw(

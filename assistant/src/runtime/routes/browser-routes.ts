@@ -22,7 +22,10 @@ import { shouldUseVirtualDesktopBrowser } from "../../browser/virtual-desktop-ta
 import { bestEffortModeSessionTracking } from "../../daemon/mode-session-tracking.js";
 import { executeDesktopBrowserOperation } from "../../desktop/desktop-browser-operations.js";
 import type { ContentBlock } from "../../providers/types.js";
-import { isPersonOnPage } from "../../tools/browser/helper/page-control.js";
+import {
+  isPersonOnPage,
+  runPageAction,
+} from "../../tools/browser/helper/page-control.js";
 import { browserCliConversationKey } from "../../tools/browser/session-key.js";
 import { LOCAL_PRINCIPALS } from "../auth/route-policy.js";
 import { resolveBrowserExecutionContext } from "./browser-context.js";
@@ -72,14 +75,6 @@ async function handleBrowserExecute({
   const { operation, input, sessionId, conversationId, desktop } =
     BrowserExecuteParams.parse(body);
 
-  if (isPersonOnPage(browserCliConversationKey(sessionId))) {
-    return {
-      content:
-        "A person is using this page right now. Wait until they say they are done.",
-      isError: true,
-    };
-  }
-
   const resolved = await resolveBrowserExecutionContext(
     conversationId,
     sessionId,
@@ -87,6 +82,16 @@ async function handleBrowserExecute({
     abortSignal,
   );
   const { context, desktopContext, conversation } = resolved;
+
+  // Nothing may be awaited between this and starting the operation.
+  const pageKey = browserCliConversationKey(sessionId);
+  if (isPersonOnPage(pageKey)) {
+    return {
+      content:
+        "A person is using this page right now. Wait until they say they are done.",
+      isError: true,
+    };
+  }
   const typedOperation = operation as BrowserOperation;
   const operationToken = conversation?.currentRequestId
     ? bestEffortModeSessionTracking("browser admission", () =>
@@ -123,7 +128,9 @@ async function handleBrowserExecute({
           input,
           desktopContext,
         )
-      : await executeBrowserOperation(typedOperation, input, context);
+      : await runPageAction(pageKey, () =>
+          executeBrowserOperation(typedOperation, input, context),
+        );
   } catch (error) {
     finishOperationTracking(true);
     throw error;

@@ -10,7 +10,7 @@ import { useTranslation } from "@/i18n";
 import { routes } from "@/utils/routes";
 
 import type { HelperPageScreenState } from "./helper-page-screen";
-import { newViewerId, stepIn, useHelperPage } from "./use-helper-page";
+import { newViewerId, useHelperPage } from "./use-helper-page";
 
 /** How often to check whether a running helper has opened its page yet. */
 const LOOK_AGAIN_MS = 3_000;
@@ -61,7 +61,11 @@ function LivePage({
   const { t } = useTranslation("chat");
   const navigate = useNavigate();
   const [viewerId] = useState(newViewerId);
-  const { canvasRef, state } = useHelperPage({ assistantId, page, viewerId });
+  const { canvasRef, state, stepIn } = useHelperPage({
+    assistantId,
+    page,
+    viewerId,
+  });
 
   const open = (steppedIn: boolean) =>
     navigate(routes.helperPage(page), {
@@ -86,7 +90,7 @@ function LivePage({
         </Button>
         <Button
           onClick={async () => {
-            if (await stepIn({ assistantId, page, viewerId })) {
+            if (await stepIn()) {
               open(true);
             }
           }}

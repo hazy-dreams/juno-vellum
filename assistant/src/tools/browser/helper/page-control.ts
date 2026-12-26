@@ -51,7 +51,7 @@ export type PageInput = z.infer<typeof pageInputSchema>;
 interface Control {
   viewerId: string;
   cdp: CdpClient & { dispose(): void };
-  /** Whether the helper has finished what it was doing. */
+  /** Whether everything that was already happening on the page has finished. */
   ready: boolean;
   /** Where the mouse button is held down, if it is. */
   heldAt?: { x: number; y: number };
@@ -63,8 +63,8 @@ interface Control {
 }
 
 const controls = new Map<string, Control>();
-/** What each page's helper is doing right now. */
-const helperActions = new Map<string, Promise<unknown>>();
+/** What the helper and the assistant are doing on each page right now. */
+const pageActions = new Map<string, Promise<unknown>>();
 /** Pages a person has used since their helper last looked. */
 const usedByPerson = new Set<string>();
 /** When each page's helper was last told about a person, in {@link askedNow} order. */
@@ -108,9 +108,9 @@ export function takeControl(key: string, viewerId: string): void {
     control.ready = true;
     controlChanges.emit(key);
   };
-  const current = helperActions.get(key);
+  const current = pageActions.get(key);
   if (current) {
-    void current.then(markReady, markReady);
+    void current.then(markReady);
   } else {
     control.ready = true;
   }
@@ -220,18 +220,19 @@ async function applyInput(control: Control, event: PageInput): Promise<void> {
   }
 }
 
-/** Run a helper's action, so a person stepping in waits for it to finish. */
-export async function runHelperAction<T>(
+/** Run an action on a page, so a person stepping in waits for it to finish. */
+export function runPageAction<T>(
   key: string,
   run: () => Promise<T>,
 ): Promise<T> {
   const action = run();
-  helperActions.set(key, action);
-  try {
-    return await action;
-  } finally {
-    helperActions.delete(key);
-  }
+  const all = Promise.allSettled([pageActions.get(key), action]).then(() => {
+    if (pageActions.get(key) === all) {
+      pageActions.delete(key);
+    }
+  });
+  pageActions.set(key, all);
+  return action;
 }
 
 export type PersonOnPage = "none" | "was_here" | "still_here";

@@ -58,12 +58,11 @@ test("giving the page back waits for the input before it", async () => {
   input.send({ type: "key", key: "Enter" });
   const released = input.finish(async () => void requests.push("release"));
   input.send({ type: "move", x: 1, y: 1 });
-  for (let i = 0; i < 2; i++) {
-    await Bun.sleep(5);
-    answers.shift()?.();
-  }
+  await Bun.sleep(5);
+  expect(requests).toEqual(["text,key"]);
+  answers.shift()?.();
   await released;
-  expect(requests).toEqual(["text", "key", "release"]);
+  expect(requests).toEqual(["text,key", "release"]);
 
   input.send({ type: "key", key: "Tab" });
   await Bun.sleep(5);

@@ -12,7 +12,7 @@ import { routes } from "@/utils/routes";
 import { DesktopStatus } from "../desktop/desktop-status";
 import { HelperPageSurface } from "./helper-page-surface";
 import { HelperPageTypingBar } from "./helper-page-typing-bar";
-import { newViewerId, stepIn, useHelperPage } from "./use-helper-page";
+import { newViewerId, useHelperPage } from "./use-helper-page";
 
 /** What the live picture in the chat hands over when it opens this screen. */
 export interface HelperPageScreenState {
@@ -45,8 +45,11 @@ function HelperPageView({ page }: { page: string }) {
   // Kept here too, since the live view may not have said so yet.
   const steppedInRef = useRef(handedOver?.steppedIn ?? false);
   const [zoomed, setZoomed] = useState(true);
-  const target = { assistantId, page, viewerId };
-  const { canvasRef, state, send, giveBack, toPage } = useHelperPage(target);
+  const { canvasRef, state, send, stepIn, giveBack, toPage } = useHelperPage({
+    assistantId,
+    page,
+    viewerId,
+  });
   const { status, control, title, url } = state;
   const mine = control === "yours" || control === "starting";
 
@@ -123,7 +126,7 @@ function HelperPageView({ page }: { page: string }) {
             <Button
               onClick={() => {
                 steppedInRef.current = true;
-                void stepIn(target);
+                void stepIn();
               }}
             >
               {t("helperPage.stepIn")}

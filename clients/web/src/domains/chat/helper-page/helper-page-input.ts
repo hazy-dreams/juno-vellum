@@ -50,19 +50,31 @@ export function queueInput(
 
 export interface InputSender {
   send: (event: HelperPageInput) => void;
-  /** Run `last` once everything sent so far has arrived. */
-  finish: (last: () => Promise<void>) => Promise<void>;
+  /** Run a request about the page after everything before it has arrived. */
+  inOrder: <T>(request: () => Promise<T>) => Promise<T>;
+  /** Run the request that gives the page back. Ignores input until then. */
+  finish: (giveBack: () => Promise<void>) => Promise<void>;
 }
 
-/** Passes input on in order, collecting what happens while a request is out. */
+/**
+ * Sends everything about a page one after another, so nothing overtakes on a
+ * slow connection. Input that happens while a request is out is collected.
+ */
 export function createInputSender(target: {
   assistantId: string;
   page: string;
   viewerId: string;
 }): InputSender {
   const queue: HelperPageInput[] = [];
-  let sending: Promise<void> | undefined;
+  let last: Promise<unknown> = Promise.resolve();
+  let sending = false;
   let finishing = false;
+
+  function inOrder<T>(request: () => Promise<T>): Promise<T> {
+    const result = last.then(request);
+    last = result.catch(() => {});
+    return result;
+  }
 
   async function sendQueued(): Promise<void> {
     try {
@@ -81,7 +93,7 @@ export function createInputSender(target: {
       queue.length = 0;
       captureError(error, { context: "helper-page-input", bestEffort: true });
     } finally {
-      sending = undefined;
+      sending = false;
     }
   }
 
@@ -91,16 +103,17 @@ export function createInputSender(target: {
         return;
       }
       queueInput(queue, event);
-      sending ??= sendQueued();
-    },
-    finish: async (last) => {
-      finishing = true;
-      try {
-        await sending;
-        await last();
-      } finally {
-        finishing = false;
+      if (!sending) {
+        sending = true;
+        void inOrder(sendQueued);
       }
+    },
+    inOrder,
+    finish: (giveBack) => {
+      finishing = true;
+      return inOrder(giveBack).finally(() => {
+        finishing = false;
+      });
     },
   };
 }

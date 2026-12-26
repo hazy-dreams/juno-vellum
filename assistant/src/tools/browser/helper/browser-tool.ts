@@ -30,7 +30,7 @@ import {
 import {
   askedNow,
   type PersonOnPage,
-  runHelperAction,
+  runPageAction,
   waitForPerson,
 } from "./page-control.js";
 
@@ -210,7 +210,7 @@ export const browserTool = {
       const person = await waitForPerson(key, askedAt, context.signal);
       throwIfCancelled(context);
       return person === "none"
-        ? runHelperAction(key, () => runAction(parsed.data, pageContext))
+        ? runPageAction(key, () => runAction(parsed.data, pageContext))
         : afterPerson(person, pageContext);
     });
   },

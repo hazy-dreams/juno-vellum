@@ -9,6 +9,8 @@ import {
 } from "bun:test";
 
 import type { HelperPageEvent } from "../../../../api/responses/helper-page-event.js";
+import * as operations from "../../../../browser/operations.js";
+import { ROUTES as BROWSER_ROUTES } from "../../../../runtime/routes/browser-routes.js";
 import { ROUTES } from "../../../../runtime/routes/helper-page-routes.js";
 import { browserManager } from "../../browser-manager.js";
 import { browserCliConversationKey } from "../../session-key.js";
@@ -22,7 +24,7 @@ import {
   controlState,
   isPersonOnPage,
   releaseControl,
-  runHelperAction,
+  runPageAction,
   sendPersonInput,
   takeControl,
   waitForPerson,
@@ -120,7 +122,7 @@ const route = (operationId: string) =>
 describe("stepping in", () => {
   test("waits for what the helper is doing, then holds its next action back", async () => {
     let finish = () => {};
-    const action = runHelperAction(
+    const action = runPageAction(
       key,
       () => new Promise<void>((resolve) => (finish = resolve)),
     );
@@ -146,6 +148,37 @@ describe("stepping in", () => {
     await next;
     expect(helper).toBe("was_here");
     expect(await waitForPerson(key, askedNow())).toBe("none");
+  });
+
+  test("waits for every browser command that is still running on the page", async () => {
+    const finish: (() => void)[] = [];
+    const execute = spyOn(
+      operations,
+      "executeBrowserOperation",
+    ).mockImplementation(async () => {
+      await new Promise<void>((resolve) => finish.push(resolve));
+      return { content: "done", isError: false };
+    });
+    const command = () =>
+      BROWSER_ROUTES[0]!.handler({
+        body: { operation: "snapshot", sessionId: reference },
+      });
+    const commands = [command(), command()];
+    await Bun.sleep(5);
+    takeControl(key, "me");
+    expect(controlState(key, "me")).toBe("starting");
+    finish[1]!();
+    await commands[1];
+    await Bun.sleep(0);
+    expect(controlState(key, "me")).toBe("starting");
+    finish[0]!();
+    await commands[0];
+    await Bun.sleep(0);
+    expect(controlState(key, "me")).toBe("yours");
+
+    expect(await command()).toMatchObject({ isError: true });
+    expect(execute).toHaveBeenCalledTimes(2);
+    execute.mockRestore();
   });
 
   test("holds back every action the helper asked for before it knew", async () => {

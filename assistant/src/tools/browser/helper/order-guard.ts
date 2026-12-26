@@ -26,9 +26,9 @@ export function isFinalOrderButton(names: string): boolean {
 
 /**
  * Names the control an element belongs to. Enter in a form's field presses
- * the form's submit button, so for keys that button is named too.
+ * the form's submit button, so for Enter that button is named instead.
  */
-const NAME_BUTTON_FUNCTION = `function (element, viaKey) {
+const NAME_BUTTON_FUNCTION = `function (element, viaEnter) {
   const labelledBy = (el) => (el.getAttribute("aria-labelledby") || "").split(/\\s+/)
     .map((id) => (id && el.getRootNode().getElementById?.(id)?.textContent) || "").join(" ");
   const icons = (el) => [...el.querySelectorAll("img[alt], [aria-label], svg title")]
@@ -40,7 +40,7 @@ const NAME_BUTTON_FUNCTION = `function (element, viaKey) {
   const isField = element.matches("textarea, select, [contenteditable]") ||
     (element.tagName === "INPUT" && !/^(submit|button|image|reset)$/i.test(element.type));
   if (isField) {
-    if (!viaKey || element.tagName !== "INPUT" || !element.form) return "";
+    if (!viaEnter || element.tagName !== "INPUT" || !element.form) return "";
     const submit = [...element.form.elements].find((el) => /^(submit|image)$/i.test(el.type));
     return submit ? nameOf(submit) : "";
   }
@@ -63,17 +63,19 @@ export async function readClickedButton(
 export async function readPressedButton(
   cdp: CdpClient,
   backendNodeId: number | null,
+  key: "enter" | "space",
   signal?: AbortSignal,
 ): Promise<string> {
+  const viaEnter = key === "enter";
   if (backendNodeId !== null) {
-    return readButton(cdp, backendNodeId, true, signal);
+    return readButton(cdp, backendNodeId, viaEnter, signal);
   }
   return evaluateExpression<string>(
     cdp,
     `(() => {
       let focused = document.activeElement;
       while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
-      return focused ? (${NAME_BUTTON_FUNCTION})(focused, true) : "";
+      return focused ? (${NAME_BUTTON_FUNCTION})(focused, ${viaEnter}) : "";
     })()`,
     {},
     signal,
@@ -83,7 +85,7 @@ export async function readPressedButton(
 async function readButton(
   cdp: CdpClient,
   backendNodeId: number,
-  viaKey: boolean,
+  viaEnter: boolean,
   signal?: AbortSignal,
 ): Promise<string> {
   const { object } = await cdp.send<{ object?: { objectId?: string } }>(
@@ -98,11 +100,11 @@ async function readButton(
     "Runtime.callFunctionOn",
     {
       objectId: object.objectId,
-      functionDeclaration: `function (viaKey) {
+      functionDeclaration: `function (viaEnter) {
         const element = this.nodeType === Node.ELEMENT_NODE ? this : this.parentElement;
-        return element ? (${NAME_BUTTON_FUNCTION})(element, viaKey) : "";
+        return element ? (${NAME_BUTTON_FUNCTION})(element, viaEnter) : "";
       }`,
-      arguments: [{ value: viaKey }],
+      arguments: [{ value: viaEnter }],
       returnByValue: true,
     },
     signal,

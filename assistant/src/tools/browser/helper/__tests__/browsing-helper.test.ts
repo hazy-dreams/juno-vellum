@@ -296,6 +296,7 @@ describe("browser", () => {
   test.each([
     { action: "click", element_id: "e9" },
     { action: "press_key", key: "Enter" },
+    { action: "press_key", key: "Shift+Enter" },
     { action: "press_key", key: "Space", element_id: "e9" },
     { action: "type", text: "1234", element_id: "e9", press_enter: true },
   ])("%j doesn't press a final order button", async (input) => {

@@ -1,7 +1,28 @@
 import { describe, expect, test } from "bun:test";
 
 import type { CdpClient } from "../../cdp-client/types.js";
-import { isFinalOrderButton, readClickedButton } from "../order-guard.js";
+import {
+  isFinalOrderButton,
+  readClickedButton,
+  readPressedButton,
+} from "../order-guard.js";
+
+/** Runs the page script against a stand-in for an element on the page. */
+function pageWith(element: object): CdpClient {
+  return {
+    send: async (method: string, params: Record<string, unknown>) => {
+      if (method === "DOM.resolveNode") {
+        return { object: { objectId: "element" } };
+      }
+      const run = new Function(
+        "Node",
+        `return (${params.functionDeclaration as string})`,
+      )({ ELEMENT_NODE: 1 });
+      const [{ value }] = params.arguments as [{ value: unknown }];
+      return { result: { value: run.call(element, value) } };
+    },
+  } as unknown as CdpClient;
+}
 
 describe("isFinalOrderButton", () => {
   test.each([
@@ -47,7 +68,6 @@ describe("isFinalOrderButton", () => {
 });
 
 describe("readClickedButton", () => {
-  /** Runs the page script against a stand-in for the clicked button. */
   function clicked(
     attributes: Record<string, string>,
     innerText: string,
@@ -68,19 +88,7 @@ describe("readClickedButton", () => {
       querySelectorAll: () =>
         iconText ? [{ getAttribute: () => null, textContent: iconText }] : [],
     };
-    const cdp = {
-      send: async (method: string, params: Record<string, unknown>) => {
-        if (method === "DOM.resolveNode") {
-          return { object: { objectId: "button" } };
-        }
-        const run = new Function(
-          "Node",
-          `return (${params.functionDeclaration as string})`,
-        )({ ELEMENT_NODE: 1 });
-        return { result: { value: run.call(button, false) } };
-      },
-    } as unknown as CdpClient;
-    return readClickedButton(cdp, 1);
+    return readClickedButton(pageWith(button), 1);
   }
 
   test.each([
@@ -99,5 +107,30 @@ describe("readClickedButton", () => {
   test("doesn't read two harmless names as one order", async () => {
     const names = await clicked({ "aria-label": "Payment" }, "Now");
     expect(isFinalOrderButton(names)).toBe(false);
+  });
+});
+
+describe("readPressedButton", () => {
+  const pay = {
+    type: "submit",
+    tagName: "BUTTON",
+    title: "",
+    innerText: "Pay",
+    getAttribute: () => null,
+    querySelectorAll: () => [],
+  };
+  const checkbox = {
+    nodeType: 1,
+    type: "checkbox",
+    tagName: "INPUT",
+    form: { elements: [pay] },
+    closest: () => checkbox,
+    matches: () => false,
+  };
+
+  test("Enter in a form's field presses its submit button, Space doesn't", async () => {
+    const page = pageWith(checkbox);
+    expect(await readPressedButton(page, 1, "enter")).toBe("Pay");
+    expect(await readPressedButton(page, 1, "space")).toBe("");
   });
 });

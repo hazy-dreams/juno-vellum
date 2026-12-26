@@ -62,6 +62,22 @@ async function inOrder<T>(key: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Which button-pressing key this action sends, alone or with modifiers. */
+function pressedKey(input: BrowserInput): "enter" | "space" | null {
+  if (input.action === "type") {
+    return input.press_enter ? "enter" : null;
+  }
+  if (input.action !== "press_key") {
+    return null;
+  }
+  const key = input.key?.split("+").at(-1)?.toLowerCase();
+  return key === "enter"
+    ? "enter"
+    : key === "space" || key === " "
+      ? "space"
+      : null;
+}
+
 /** The name of the final order button this action would press, if it is one. */
 async function finalOrderButton(
   cdp: CdpClient,
@@ -69,11 +85,8 @@ async function finalOrderButton(
   sessionKey: string,
   signal?: AbortSignal,
 ): Promise<string | null> {
-  const presses =
-    (input.action === "press_key" &&
-      /^(enter|space| )$/i.test(input.key ?? "")) ||
-    (input.action === "type" && input.press_enter === true);
-  if (input.action !== "click" && !presses) {
+  const key = pressedKey(input);
+  if (input.action !== "click" && !key) {
     return null;
   }
   const backendNodeId = input.element_id
@@ -82,12 +95,11 @@ async function finalOrderButton(
   if (input.element_id && backendNodeId === null) {
     return null;
   }
-  const name =
-    input.action !== "click"
-      ? await readPressedButton(cdp, backendNodeId, signal)
-      : backendNodeId !== null
-        ? await readClickedButton(cdp, backendNodeId, signal)
-        : "";
+  const name = key
+    ? await readPressedButton(cdp, backendNodeId, key, signal)
+    : backendNodeId !== null
+      ? await readClickedButton(cdp, backendNodeId, signal)
+      : "";
   return isFinalOrderButton(name) ? name : null;
 }
 

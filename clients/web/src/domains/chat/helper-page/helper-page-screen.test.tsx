@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { StrictMode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -65,6 +71,7 @@ function show(at: string) {
       </QueryClientProvider>
     </StrictMode>,
   );
+  return router;
 }
 
 test("leaving gives the page back even before the live view has connected", async () => {
@@ -100,5 +107,16 @@ test("leaving while still stepping in gives the page back after that", async () 
   expect(control).toEqual(["control"]);
   letIn();
   await Bun.sleep(20);
+  expect(control).toEqual(["control", "control/release"]);
+});
+
+test("closing the details while stepping in doesn't open the page later", async () => {
+  const router = show("/");
+  fireEvent.click(await screen.findByRole("button", { name: /step in/i }));
+  await router.navigate(routes.assistant);
+  await waitFor(() => expect(screen.queryByRole("img")).toBeNull());
+  letIn();
+  await Bun.sleep(20);
+  expect(router.state.location.pathname).toBe(routes.assistant);
   expect(control).toEqual(["control", "control/release"]);
 });

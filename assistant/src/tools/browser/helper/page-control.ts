@@ -140,7 +140,7 @@ function endControl(key: string): void {
   controls.delete(key);
   controlChanges.emit(key);
   clearTimeout(control.idleTimer);
-  void finishInput(control)
+  void runPageAction(key, () => finishInput(control))
     .catch((err) => log.debug({ err, key }, "Could not let go of the mouse"))
     .finally(() => {
       control.cdp.dispose();

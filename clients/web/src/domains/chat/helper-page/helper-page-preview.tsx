@@ -1,6 +1,6 @@
 import { Button } from "@vellumai/design-library";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { SectionLabel } from "@/components/detail-primitives";
@@ -61,11 +61,19 @@ function LivePage({
   const { t } = useTranslation("chat");
   const navigate = useNavigate();
   const [viewerId] = useState(newViewerId);
-  const { canvasRef, state, stepIn } = useHelperPage({
+  const { canvasRef, state, stepIn, giveBack } = useHelperPage({
     assistantId,
     page,
     viewerId,
   });
+
+  const leftRef = useRef(false);
+  useEffect(() => {
+    leftRef.current = false;
+    return () => {
+      leftRef.current = true;
+    };
+  }, []);
 
   const open = (steppedIn: boolean) =>
     navigate(routes.helperPage(page), {
@@ -90,7 +98,12 @@ function LivePage({
         </Button>
         <Button
           onClick={async () => {
-            if (await stepIn()) {
+            if (!(await stepIn())) {
+              return;
+            }
+            if (leftRef.current) {
+              void giveBack();
+            } else {
               open(true);
             }
           }}

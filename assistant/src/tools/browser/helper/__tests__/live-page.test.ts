@@ -227,6 +227,21 @@ describe("stepping in", () => {
     });
   }
 
+  test("whoever steps in next waits for the click before", async () => {
+    takeControl(key, "someone");
+    page.reactsAfterMs = 10;
+    const click = sendPersonInput(key, "someone", [
+      { type: "click", x: 1, y: 1 },
+    ]);
+    await Bun.sleep(5);
+    takeControl(key, "me");
+    expect(controlState(key, "me")).toBe("starting");
+    await click;
+    await Bun.sleep(0);
+    expect(page.mouse().at(-1)).toBe("mouseReleased");
+    expect(controlState(key, "me")).toBe("yours");
+  });
+
   test("whoever steps in last has the page", () => {
     takeControl(key, "someone");
     takeControl(key, "me");

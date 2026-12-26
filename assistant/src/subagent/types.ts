@@ -374,7 +374,7 @@ export const SUBAGENT_LIMITS = {
  *   work done.
  * - `advisor`: read-only, runs on the advisor profile, owes guidance on the
  *   brief it was given rather than an answer it went and produced.
- * - `browser`: drives one page in its own browser and nothing else, owes a
+ * - `browser`: drives one tab of the assistant's browser and nothing else, owes a
  *   short report. Started by the `browse` tool, which gives it the page.
  *
  * Model tier is a separate knob (`inference_profile`), and a persona is free

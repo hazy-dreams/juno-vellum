@@ -24,10 +24,9 @@ interface HelperPage {
 
 const pages = new Map<string, HelperPage>();
 
-/** A new page, held for the helper about to start. It has no saved logins. */
+/** A new page, held for the helper about to start. */
 export function createHelperPage(): string {
   const reference = `browse-${randomUUID()}`;
-  browserManager.isolateSession(browserCliConversationKey(reference));
   pages.set(reference, { busy: true, lastUsedAt: Date.now() });
   return reference;
 }

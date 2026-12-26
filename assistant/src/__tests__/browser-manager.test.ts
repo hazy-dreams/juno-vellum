@@ -43,6 +43,7 @@ function createMockContext() {
   let closed = false;
   return {
     context: {
+      addInitScript: async () => {},
       newPage: async () => {
         const page = createMockPage();
         pages.push(page);

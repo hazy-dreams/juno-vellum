@@ -15556,6 +15556,24 @@ paths:
                         required:
                           - type
                           - key
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: answer
+                          dialog:
+                            type: integer
+                            minimum: -9007199254740991
+                            maximum: 9007199254740991
+                          accept:
+                            type: boolean
+                          text:
+                            type: string
+                            maxLength: 10000
+                        required:
+                          - type
+                          - dialog
+                          - accept
                     type: object
               required:
                 - viewerId

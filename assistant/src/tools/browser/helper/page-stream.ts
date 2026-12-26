@@ -167,6 +167,7 @@ async function* showPage(
         type: "page",
         ...(await readAddress(cdp)),
         control: page.controlFor(viewerId),
+        dialog: page.dialog,
       };
       if (!isDeepStrictEqual(address, known)) {
         known = address;

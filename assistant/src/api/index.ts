@@ -811,6 +811,7 @@ export {
 export {
   type HelperPageAddress,
   type HelperPageControl,
+  type HelperPageDialog,
   type HelperPageEvent,
   HelperPageEventSchema,
   type HelperPagePicture,

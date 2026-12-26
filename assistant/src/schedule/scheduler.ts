@@ -7,7 +7,6 @@ import {
   diskPressureBackgroundSkipLogFields,
   shouldLogDiskPressureBackgroundSkip,
 } from "../daemon/disk-pressure-background-gate.js";
-import { processMessage } from "../daemon/process-message.js";
 import { INTERNAL_GUARDIAN_TRUST_CONTEXT } from "../daemon/trust-context.js";
 import { emitBackgroundFailureSignal } from "../notifications/background-failure-signal.js";
 import { emitNotificationSignal } from "../notifications/emit-signal.js";
@@ -198,51 +197,6 @@ function cancelTimedOutScheduleWork(
 }
 
 import { trackDaemonActivity } from "../daemon/activity-trail.js";
-import type { ScheduleMessageOptions } from "./scheduler-types.js";
-
-/**
- * Run a scheduled message through the daemon's agent pipeline, translating the
- * schedule's `trustClass` into the trust context `processMessage` expects.
- *
- * Returns the turn's failure outcome (if any) so the caller can record a run
- * whose LLM call failed as an error. Such a turn resolves normally rather than
- * throwing, so `turnFailure` is the only failure signal on the happy return.
- */
-async function dispatchScheduleMessage(
-  conversationId: string,
-  message: string,
-  options?: ScheduleMessageOptions,
-): Promise<{ turnFailure?: TurnFailure }> {
-  const { turnFailure } = await processMessage(
-    conversationId,
-    message,
-    options
-      ? {
-          ...(options.trustClass
-            ? {
-                trustContext: {
-                  sourceChannel: "vellum",
-                  trustClass: options.trustClass,
-                },
-              }
-            : {}),
-          ...(options.taskRunId ? { taskRunId: options.taskRunId } : {}),
-          ...(options.overrideProfile
-            ? { overrideProfile: options.overrideProfile }
-            : {}),
-          ...(options.cronRunId ? { cronRunId: options.cronRunId } : {}),
-        }
-      : undefined,
-  );
-  return { ...(turnFailure ? { turnFailure } : {}) };
-}
-
-/** Build a schedule-run error message from a turn's failure outcome. */
-function describeTurnFailure(turnFailure: TurnFailure): string {
-  return turnFailure.failureCode
-    ? `Agent turn failed during its LLM call (${turnFailure.failureCode})`
-    : "Agent turn failed during its LLM call";
-}
 
 /** Emit the attention signal for a `notify`-mode schedule firing. */
 async function emitScheduleNotifySignal(payload: {
@@ -1090,10 +1044,9 @@ export async function runDueSchedulesOnce(
       continue;
     }
 
-    // Reuse the conversation from the last successful run when the flag is set
-    // and a prior conversation still exists; otherwise route through the
-    // shared `runBackgroundJob` runner (which bootstraps fresh, applies the
-    // standard timeout, and emits `activity.failed` on any failure).
+    // Continue the conversation from the last successful run when the flag is
+    // set and that conversation still exists; otherwise the runner bootstraps
+    // a new one.
     const isRruleSetMsg =
       job.syntax === "rrule" &&
       job.expression != null &&
@@ -1122,11 +1075,6 @@ export async function runDueSchedulesOnce(
       isOneShot ? "Executing one-shot schedule" : "Executing schedule",
     );
 
-    let conversationId: string;
-    let ok: boolean;
-    let errorMsg: string | undefined;
-    let errorKind: BackgroundJobErrorKind | undefined;
-    let failedTurn: TurnFailure | undefined;
     const conversationReused = reusedConversationId != null;
     let runConversationId = reusedConversationId;
     // Captured before the run so the post-run "did this run notify?" probe has
@@ -1137,104 +1085,69 @@ export async function runDueSchedulesOnce(
     const runId = await createScheduleRun(job.id, reusedConversationId);
 
     if (reusedConversationId) {
-      // Reuse path: dispatch the message into the existing conversation so it
-      // is continued in place. `runBackgroundJob` unconditionally bootstraps a
-      // new conversation and is therefore not a drop-in replacement for the
-      // reuse semantics.
-      conversationId = reusedConversationId;
       broadcastScheduleConversationCreated({
-        conversationId,
+        conversationId: reusedConversationId,
         scheduleJobId: job.id,
         title: job.name,
       });
-      try {
-        const { turnFailure } = await dispatchScheduleMessage(
-          conversationId,
-          job.message,
-          {
-            trustClass: "guardian",
-            cronRunId: runId,
-            ...(job.inferenceProfile
-              ? { overrideProfile: job.inferenceProfile }
-              : {}),
-          },
-        );
-        // A failed LLM call (e.g. an invalid provider) ends the turn without
-        // throwing, so treat a reported turn failure as a run error rather
-        // than recording "ok".
-        if (turnFailure) {
-          ok = false;
-          errorMsg = describeTurnFailure(turnFailure);
-          errorKind = "model_provider";
-          failedTurn = turnFailure;
-        } else {
-          ok = true;
-        }
-      } catch (err) {
-        ok = false;
-        errorMsg = err instanceof Error ? err.message : String(err);
-        errorKind = "exception";
-      }
-    } else {
-      // Fresh-bootstrap path: route through the shared runner for the
-      // standard timeout + error-classification policy applied to every
-      // background producer.
-      // The runner fires `onConversationCreated` synchronously after bootstrap
-      // (before `processMessage` starts) so the macOS sidebar gets the new
-      // conversation immediately rather than after the up-to-30-min job ends.
-      const result = await runBackgroundJob({
-        jobName: `schedule:${job.id}`,
-        source: "schedule",
-        prompt: job.message,
-        systemHint: `Schedule: ${job.name}`,
-        trustContext: { sourceChannel: "vellum", trustClass: "guardian" },
-        callSite: "mainAgent",
-        cronRunId: runId,
-        ...(job.inferenceProfile
-          ? { overrideProfile: job.inferenceProfile }
-          : {}),
-        // Hard timeout for talk-mode scheduled turns: bounds a wedged turn so
-        // it cannot block the next scheduler tick. Configurable via
-        // timeouts.scheduleTurnTimeoutSec (default 1800s).
-        timeoutMs: getConfig().timeouts.scheduleTurnTimeoutSec * 1000,
-        origin: "schedule",
-        groupId: resolveScheduleConversationGroupId(job),
-        conversationType: "scheduled",
-        scheduleJobId: job.id,
-        // The retry policy owns the single user-facing alert for a failing
-        // schedule (fired once, when retries are exhausted). Letting the
-        // runner also emit per attempt would notify for failures that a
-        // retry may yet recover, and pair every exhaustion alert with a
-        // duplicate.
-        suppressFailureNotifications: true,
-        onConversationCreated: async (newConversationId) => {
-          runConversationId = newConversationId;
-          await setScheduleRunConversationId(runId, newConversationId);
-          broadcastScheduleConversationCreated({
-            conversationId: newConversationId,
-            scheduleJobId: job.id,
-            title: job.name,
-          });
-        },
-      });
-      // Bootstrap-failure path returns `{ ok: false, conversationId: "" }`.
-      // Substitute a sentinel only for failures so the schedule-run DB row
-      // carries a recognizable marker. Successful skips (e.g.
-      // `pre_first_user_message`) also return `conversationId: ""` but with
-      // `ok: true` — keep the empty ID to preserve their skip contract.
-      conversationId =
-        !result.ok && result.conversationId === ""
-          ? `bootstrap-error:${job.id}`
-          : result.conversationId;
-      if (runConversationId !== conversationId) {
-        runConversationId = conversationId;
-        await setScheduleRunConversationId(runId, conversationId);
-      }
-      ok = result.ok;
-      errorMsg = result.error?.message;
-      errorKind = result.errorKind;
-      failedTurn = result.turnFailure;
     }
+
+    // The runner fires `onConversationCreated` synchronously after bootstrap
+    // (before `processMessage` starts) so the macOS sidebar gets the new
+    // conversation immediately rather than after the up-to-30-min job ends.
+    const run = await runBackgroundJob({
+      jobName: `schedule:${job.id}`,
+      ...(reusedConversationId ? { conversationId: reusedConversationId } : {}),
+      source: "schedule",
+      prompt: job.message,
+      systemHint: `Schedule: ${job.name}`,
+      trustContext: { sourceChannel: "vellum", trustClass: "guardian" },
+      callSite: "mainAgent",
+      cronRunId: runId,
+      ...(job.inferenceProfile
+        ? { overrideProfile: job.inferenceProfile }
+        : {}),
+      // Hard timeout for talk-mode scheduled turns: bounds a wedged turn so
+      // it cannot block the next scheduler tick. Configurable via
+      // timeouts.scheduleTurnTimeoutSec (default 1800s).
+      timeoutMs: getConfig().timeouts.scheduleTurnTimeoutSec * 1000,
+      origin: "schedule",
+      groupId: resolveScheduleConversationGroupId(job),
+      conversationType: "scheduled",
+      scheduleJobId: job.id,
+      // The retry policy owns the single user-facing alert for a failing
+      // schedule (fired once, when retries are exhausted). Letting the
+      // runner also emit per attempt would notify for failures that a
+      // retry may yet recover, and pair every exhaustion alert with a
+      // duplicate.
+      suppressFailureNotifications: true,
+      onConversationCreated: async (newConversationId) => {
+        runConversationId = newConversationId;
+        await setScheduleRunConversationId(runId, newConversationId);
+        broadcastScheduleConversationCreated({
+          conversationId: newConversationId,
+          scheduleJobId: job.id,
+          title: job.name,
+        });
+      },
+    });
+    // Bootstrap-failure path returns `{ ok: false, conversationId: "" }`.
+    // Substitute a sentinel only for failures so the schedule-run DB row
+    // carries a recognizable marker. Successful skips (e.g.
+    // `pre_first_user_message`) also return `conversationId: ""` but with
+    // `ok: true`: keep the empty ID to preserve their skip contract.
+    const conversationId =
+      !run.ok && run.conversationId === ""
+        ? `bootstrap-error:${job.id}`
+        : run.conversationId;
+    if (runConversationId !== conversationId) {
+      runConversationId = conversationId;
+      await setScheduleRunConversationId(runId, conversationId);
+    }
+    let ok = run.ok;
+    let errorMsg = run.error?.message;
+    let errorKind = run.errorKind;
+    const failedTurn = run.turnFailure;
 
     if (
       ok &&

@@ -31,7 +31,7 @@ export function HelperPageDialog({
         size="sm"
         hideCloseButton
         // The second click of a double click must not answer.
-        onInteractOutside={(event) => event.preventDefault()}
+        dismissOnOverlayClick={false}
       >
         <form
           onSubmit={(event) => {

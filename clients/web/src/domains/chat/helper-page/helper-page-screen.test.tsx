@@ -138,9 +138,12 @@ test("the person using the page answers its popups", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /step in/i }));
   await waitFor(() => expect(control).toEqual(["control"]));
   letIn();
-  fireEvent.change(await screen.findByRole("textbox", { name: "Your name?" }), {
-    target: { value: "Juno" },
-  });
+  const name = await screen.findByRole("textbox", { name: "Your name?" });
+  const backdrop = document.querySelector('[data-slot="modal-overlay"]')!;
+  fireEvent.pointerDown(backdrop);
+  fireEvent.pointerUp(backdrop);
+  fireEvent.click(backdrop);
+  fireEvent.change(name, { target: { value: "Juno" } });
   fireEvent.click(screen.getByRole("button", { name: "OK" }));
   await waitFor(() =>
     expect(sent).toEqual([

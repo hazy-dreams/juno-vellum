@@ -289,22 +289,30 @@ function writeStore(store: StoreFile, storePath: string): void {
 // Store reader
 // ---------------------------------------------------------------------------
 
+/**
+ * Returns null only when no store file exists. A file that exists but can't be
+ * read throws, so a writer never mistakes it for an empty store.
+ */
 function readStore(storePath: string): StoreFile | null {
   try {
     const raw = readFileSync(storePath, "utf-8");
     const parsed = JSON.parse(raw);
-    if (typeof parsed.entries !== "object") return null;
-
-    if (parsed.version === 1 && typeof parsed.salt === "string") {
-      return parsed as StoreFileV1;
+    if (typeof parsed.entries === "object") {
+      if (parsed.version === 1 && typeof parsed.salt === "string") {
+        return parsed as StoreFileV1;
+      }
+      if (parsed.version === 2) {
+        return parsed as StoreFileV2;
+      }
     }
-    if (parsed.version === 2) {
-      return parsed as StoreFileV2;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return null;
     }
-    return null;
-  } catch {
-    return null;
   }
+  throw new StoreUnavailableError(
+    "credential store exists but could not be read",
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -372,14 +380,6 @@ export function createLocalSecureKeyBackend(
     async get(key: string): Promise<string | undefined> {
       const store = readStore(storePath);
       if (!store) {
-        // No store file at all → the credential is genuinely ABSENT. A store
-        // file that EXISTS but could not be read is UNAVAILABLE, not absent —
-        // surface it rather than reporting a false "not found".
-        if (existsSync(storePath)) {
-          throw new StoreUnavailableError(
-            "credential store exists but could not be read",
-          );
-        }
         return undefined;
       }
 
@@ -469,17 +469,7 @@ export function createLocalSecureKeyBackend(
 
     async list(): Promise<string[]> {
       const store = readStore(storePath);
-      if (!store) {
-        // Mirror get(): a store file that exists but is unreadable is
-        // UNAVAILABLE (surface it), not an empty credential set.
-        if (existsSync(storePath)) {
-          throw new StoreUnavailableError(
-            "credential store exists but could not be read",
-          );
-        }
-        return [];
-      }
-      return Object.keys(store.entries);
+      return store ? Object.keys(store.entries) : [];
     },
   };
 }

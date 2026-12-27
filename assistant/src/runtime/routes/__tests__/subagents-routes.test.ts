@@ -30,12 +30,14 @@ interface FakeChild {
 
 const fakeChildren = new Map<string, FakeChild[]>();
 const fakeStates = new Map<string, FakeChild>();
+const wakeable = new Set<string>();
 
 mock.module("../../../subagent/index.js", () => ({
   getSubagentManager: () => ({
     getChildrenOf: (parentConversationId: string) =>
       fakeChildren.get(parentConversationId) ?? [],
     getState: (subagentId: string) => fakeStates.get(subagentId),
+    canWake: (subagentId: string) => wakeable.has(subagentId),
   }),
 }));
 
@@ -110,6 +112,7 @@ beforeEach(() => {
   clearDb();
   fakeChildren.clear();
   fakeStates.clear();
+  wakeable.clear();
 });
 
 // ---------------------------------------------------------------------------
@@ -134,6 +137,7 @@ describe("reconcileSubagents", () => {
         config: { id: "sa-2", label: "Citation matrix" },
       },
     ]);
+    wakeable.add("sa-2");
 
     const result = (await reconcileHandler({
       queryParams: { parentConversationId: "conv-parent" },
@@ -145,6 +149,7 @@ describe("reconcileSubagents", () => {
           label?: string;
           conversationId?: string;
           parentToolUseId?: string;
+          messageable?: boolean;
         }
       >;
     };
@@ -160,6 +165,7 @@ describe("reconcileSubagents", () => {
       label: "Citation matrix",
       conversationId: "conv-child-2",
       parentToolUseId: undefined,
+      messageable: true,
     });
   });
 

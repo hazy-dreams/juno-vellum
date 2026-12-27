@@ -57,10 +57,8 @@ features. Dependency-free Electron helpers remain in `@vellumai/electron-utils`.
 ## Notes
 
 - **macOS workflow filenames** — `clients/macos/` is the canonical
-  platform-named directory, and its CI workflow files are `pr-macos.yaml` /
-  `ci-main-macos.yaml`.
-- **Linux workflow filenames** - `clients/linux/` uses `pr-linux.yaml` /
-  `ci-main-linux.yaml`.
+  platform-named directory, and its CI workflow file is `pr-macos.yaml`.
+- **Linux workflow filenames** - `clients/linux/` uses `pr-linux.yaml`.
 - **Desktop parity** - the Electron shells expose the same `VellumBridge`
   contract from `packages/ipc-contract`; `clients/windows/docs/parity-matrix.md`
   maps each capability to its Windows module, macOS counterpart, and test, and

@@ -1530,10 +1530,8 @@ the `Vellum-Organization-Id` header and uses bearer auth instead.
 Stories are tests, not just visual demos. They verify that a component
 renders correctly given the data it actually receives in production.
 
-- **A story is a public document.** This repository is public, and
-  `ci-main-storybook.yaml` publishes the built web Storybook from `main`
-  to a world-readable bucket, so every story, fixture, and docstring is
-  readable by anyone and is also rendered as a browsable page. Write them
+- **A story is a public document.** This repository is public, so
+  every story, fixture, and docstring is readable by anyone. Write them
   for that audience: no internal measurements, usage or revenue figures,
   infrastructure or table names, customer identifiers, or unannounced
   plans. A note that only makes sense to the team belongs on the ticket,

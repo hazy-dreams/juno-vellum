@@ -1,7 +1,5 @@
 // The map of this repo's two Storybooks and how to get from one to the other.
-// One copy so the resolution rules cannot drift between the two toolbars, and
-// here specifically because `packages/design-library/**` is already in the path
-// filter that rebuilds both Storybooks (.github/workflows/ci-main-storybook.yaml).
+// One copy so the resolution rules cannot drift between the two toolbars.
 
 export type StorybookId = "design-library" | "web";
 

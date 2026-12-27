@@ -15,7 +15,6 @@ import type {
   ToolExecutionResult,
 } from "../../types.js";
 import {
-  closeUnusedHelperPages,
   createHelperPage,
   helperPageLink,
   holdHelperPage,
@@ -37,7 +36,7 @@ function describeToday(): string {
 export const browseTool = {
   name: "browse",
   description:
-    "Hand a web task to a browsing helper: finding something out on live sites, comparing products or flights, filling a cart or a form. It works in the background in its own tab of your browser and stops before paying or placing an order. Every tab shares its cookies and carts, so keep track of what each helper is adding. You are told when it finishes and get a reference to the page it left open, so you can check the result there before reporting it. Use this by default when a task needs a real browser; use web_search and web_fetch when reading a page is enough, and `assistant browser` when you need the user's own browser or have to sign in.",
+    "Hand a web task to a browsing helper: finding something out on live sites, comparing products or flights, filling a cart or a form. It works in the background in its own tab of your browser and stops before paying or placing an order. Every tab shares its cookies and carts, so keep track of what each helper is adding. You are told when it finishes and get a reference to the page it left open, so you can check the result there before reporting it. To have it fix or continue something there, send it a message with subagent_message. Use this by default when a task needs a real browser; use web_search and web_fetch when reading a page is enough, and `assistant browser` when you need the user's own browser or have to sign in.",
   category: "browser",
   executionTarget: "sandbox",
   defaultRiskLevel: RiskLevel.Low,
@@ -81,7 +80,7 @@ export const browseTool = {
           content:
             state === "busy"
               ? `A helper is still working on page "${existing}". Send it a message with subagent_message, wait for it to finish, or stop it first.`
-              : `Page "${existing}" is no longer open. Start again without "page".`,
+              : `Page "${existing}" is closed. Start again without "page".`,
           isError: true,
         };
       }
@@ -93,7 +92,6 @@ export const browseTool = {
     const { getSubagentManager, SubagentSpawnCancelledError } =
       await import("../../../subagent/index.js");
     try {
-      await closeUnusedHelperPages();
       const subagentId = await getSubagentManager().spawn(
         {
           parentConversationId: context.conversationId,

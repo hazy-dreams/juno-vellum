@@ -1,5 +1,6 @@
 import {
   type SubagentEventEvent,
+  type SubagentMessageableChangedEvent,
   type SubagentSpawnedEvent,
   type SubagentStatusChangedEvent,
   UsageProgressEventSchema,
@@ -71,6 +72,14 @@ export function handleSubagentStatusChanged(
     status: event.status,
     error: event.error,
   });
+}
+
+export function handleSubagentMessageableChanged(
+  event: SubagentMessageableChangedEvent,
+): void {
+  useSubagentStore
+    .getState()
+    .setMessageable(event.subagentId, event.messageable);
 }
 
 export function handleSubagentEvent(

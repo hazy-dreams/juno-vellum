@@ -1,13 +1,18 @@
 import { z } from "zod";
 
 import { getSubagentManager } from "../../subagent/index.js";
+import { MESSAGE_REFUSALS } from "../../subagent/types.js";
 import { throwIfCancelled } from "../shared/abort.js";
 import {
   invalidToolInputResult,
   nullAsOmitted,
 } from "../shared/zod-tool-schema.js";
 import type { ToolContext, ToolExecutionResult } from "../types.js";
-import { resolveSubagentId, subagentRefInputSchema } from "./resolve.js";
+import {
+  resolveSubagentId,
+  resolveSubagentState,
+  subagentRefInputSchema,
+} from "./resolve.js";
 
 export const subagentMessageInputSchema = z.looseObject({
   ...subagentRefInputSchema.shape,
@@ -40,18 +45,16 @@ export async function executeSubagentMessage(
   }
   throwIfCancelled(context);
 
-  const manager = getSubagentManager();
-
   // Ownership check: only the parent conversation can message a subagent.
-  const state = manager.getState(subagentId);
+  const state = resolveSubagentState(subagentId);
   if (!state || state.config.parentConversationId !== context.conversationId) {
     return {
-      content: `Could not send message to subagent "${subagentId}". It may not exist or be in a terminal state.`,
+      content: `No subagent found with id "${subagentId}".`,
       isError: true,
     };
   }
 
-  const result = await manager.sendMessage(subagentId, content, {
+  const result = await getSubagentManager().sendMessage(subagentId, content, {
     cronRunId: context.cronRunId ?? null,
   });
 
@@ -75,7 +78,10 @@ export async function executeSubagentMessage(
 
   if (result !== "sent") {
     return {
-      content: `Could not send message to subagent "${subagentId}". It may not exist or be in a terminal state.`,
+      content:
+        result === "not_found"
+          ? `No subagent found with id "${subagentId}".`
+          : MESSAGE_REFUSALS[result],
       isError: true,
     };
   }

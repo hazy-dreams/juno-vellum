@@ -20,12 +20,13 @@ Subagent orchestration -- spawn background agents to work on tasks in parallel.
 
 ## Lifecycle
 
-Subagents follow this status flow: `pending` -> `running` -> `completed` / `failed` / `aborted`
+Subagents follow this status flow: `pending` -> `running` -> `completed` / `failed` / `aborted`. A message to a completed one takes it back to `running`.
 
 - **Spawn**: Use `subagent_spawn` with a label, objective, and type. The subagent runs autonomously.
 - **Mid-run communication**: Subagents can send notifications to the parent via `notify_parent` while still running -- useful for sharing interim findings or signaling that they are blocked.
 - **Auto-notification**: The parent conversation is automatically notified when a subagent reaches a terminal status (completed/failed/aborted). Do NOT poll `subagent_status`.
 - **Read output**: Use `subagent_read` after the subagent reaches a terminal status to retrieve its full output.
+- **Continue**: Use `subagent_message` to correct or continue the work of a completed `researcher`, `builder` or browsing helper. It starts again, remembers what it did, and you are notified when it finishes. It closes after an hour without use, or when the assistant restarts; its output stays readable. Forks and subagents that failed or were stopped can't be continued.
 
 ## Types
 
@@ -39,7 +40,7 @@ There are three subagent types. Every one of them runs in the background: the sp
 | `builder` | Yes | Work done | Your whole tool surface, unrestricted: shell, file writes and edits, and every connector, MCP, and browser tool you can reach | Code changes, file output, build/test runs, anything that must run a command or act on an outside system |
 | `advisor` | No | Guidance | Read-only fact checking in the workspace: `file_read`, `file_list`, `code_search` | Read-only senior-advisor consult. Reads the brief you write in `objective` and answers on a stronger model |
 
-For work in a web browser, use the `browse` tool instead of spawning a subagent. It starts a browsing helper with its own page, which takes `subagent_message` follow-ups while it works, and tells you when it is done.
+For work in a web browser, use the `browse` tool instead of spawning a subagent. It starts a browsing helper with its own page, and tells you when it is done. It takes `subagent_message` follow-ups while it works and afterwards, on the page it left open.
 
 `researcher` and `builder` can call `notify_parent` for mid-run communication with the parent.
 
@@ -161,7 +162,7 @@ Rule of thumb: "Does this task need to know what we've been talking about?" If y
 - Prefer `researcher` unless the task has to change something. Read-only is the smaller blast radius, and most delegated work is reading.
 - Spawn a `researcher` and a `builder` in parallel for research-then-implement workflows -- the researcher gathers context while the builder starts on the known parts.
 - Use `notify_parent` for interim findings instead of waiting for completion. This lets the parent act on partial results early.
-- Use `subagent_message` to send follow-up instructions to a running subagent.
+- Use `subagent_message` to send follow-up instructions to a running subagent, or to have a finished one correct its work instead of briefing a new one.
 - Use `subagent_abort` to cancel a subagent that is no longer needed.
 - Spawn a subagent when the work is extensive: a sweep across a large codebase, deep research across many sources, or an investigation whose raw output (file slices, grep output, logs) would flood your context. Do quick work inline -- a few file reads or searches, an ordinary web lookup -- since a spawn pays for a whole fresh context and is slower than just doing the work.
 - Delegate long root-cause investigations (log forensics, multi-file "why is X happening?" digs) to a `researcher`: it does the digging in its own context and returns a compact root-cause report, instead of crowding your conversation with intermediate output.

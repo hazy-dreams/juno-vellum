@@ -81,6 +81,7 @@ const GLOBAL_STREAM_EVENT_TYPE_NAMES = [
   // `handleSubagentEvent`.
   "subagent_spawned",
   "subagent_status_changed",
+  "subagent_messageable_changed",
   "subagent_event",
   // ACP session events route by `acpSessionId` into the global acp-run store
   // and carry no top-level `conversationId`, so (like subagent events) the

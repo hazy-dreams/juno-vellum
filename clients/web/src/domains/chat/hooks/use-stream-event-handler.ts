@@ -68,6 +68,7 @@ import {
 } from "@/domains/chat/utils/stream-handlers/queue-handlers";
 import {
   handleSubagentSpawned,
+  handleSubagentMessageableChanged,
   handleSubagentStatusChanged,
   handleSubagentEvent,
 } from "@/domains/chat/utils/stream-handlers/subagent-handlers";
@@ -436,6 +437,9 @@ export function useStreamEventHandler(
           break;
         case "subagent_status_changed":
           handleSubagentStatusChanged(event, ctx);
+          break;
+        case "subagent_messageable_changed":
+          handleSubagentMessageableChanged(event);
           break;
         case "subagent_event":
           handleSubagentEvent(event, ctx);

@@ -20,7 +20,7 @@ export const browseInputSchema = z.looseObject({
     z
       .string()
       .describe(
-        'Continue on the page an earlier helper left open: its "browse-..." reference.',
+        'Start a new helper on the page an earlier one left open: its "browse-..." reference. To continue with the earlier helper, send it a message instead.',
       ),
   ),
   activity: z

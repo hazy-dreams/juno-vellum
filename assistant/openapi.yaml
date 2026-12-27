@@ -36267,7 +36267,9 @@ paths:
     post:
       operationId: subagents_by_id_message_post
       summary: Send message to subagent
-      description: Send a text message to a running subagent.
+      description:
+        Send a text message to a subagent. A running one reads it when it can. One that completed within the last
+        hour starts again and remembers its earlier work. Returns 409 with the reason when it can't take the message.
       tags:
         - subagents
       parameters:
@@ -36384,6 +36386,9 @@ paths:
                         parentToolUseId:
                           type: string
                         oneShot:
+                          type: boolean
+                          const: true
+                        messageable:
                           type: boolean
                           const: true
                         usage:

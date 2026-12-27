@@ -11,7 +11,7 @@
  * its real setUpSubagent → runSubagent path against a controllable fake
  * Conversation without touching SQLite or a real provider.
  */
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 import type { AssistantEvent } from "../api/index.js";
 import type { Message } from "../providers/types.js";
@@ -91,11 +91,15 @@ let lastSuppressParentNotifications: boolean | undefined;
 let lastTrustContext: unknown;
 /** Options the most recent `bootstrapConversation` call received. */
 let lastBootstrapOptions: Record<string, unknown> | undefined;
+/** Every FakeConversation built, oldest first. */
+let builtConversations: FakeConversation[] = [];
 /** The `subagentCallSite` set on the most recent FakeConversation. */
 let lastSubagentCallSite: string | undefined;
 
 class FakeConversation {
-  messages: Message[];
+  messages: Message[] = [];
+  /** Follow-ups handed to it, in order. */
+  followUps: string[] = [];
   usageStats = { inputTokens: 10, outputTokens: 5, estimatedCost: 0.001 };
   subagentDeniedToolNames = new Set<string>();
   subagentToolStats = {
@@ -124,7 +128,7 @@ class FakeConversation {
   ) {
     this.sendToClient = sendToClient;
     this.cfg = nextConversationConfig;
-    this.messages = this.cfg.messages ?? [];
+    builtConversations.push(this);
   }
 
   updateClient(sendToClient: (msg: AssistantEvent) => void) {
@@ -160,9 +164,18 @@ class FakeConversation {
     return { id: "msg-id", deduplicated: false };
   }
 
+  async loadFromDb() {}
+
   /** A busy child queues a follow-up. */
-  enqueueMessage() {
+  enqueueMessage(options: { content: string }) {
+    this.followUps.push(options.content);
     return { queued: true, rejected: false, requestId: "req-child" };
+  }
+  async kickDrainQueue() {
+    await this.runAgentLoop();
+  }
+  hasUnansweredMessages() {
+    return false;
   }
   isProcessing() {
     return true;
@@ -171,6 +184,7 @@ class FakeConversation {
   async runAgentLoop() {
     runLoopInvoked = true;
     this.cfg.onLoopStart?.();
+    this.messages = [...this.messages, ...(this.cfg.messages ?? [])];
     for (const delta of this.cfg.emitDeltas ?? []) {
       this.sendToClient(delta);
     }
@@ -245,6 +259,7 @@ mock.module("../persistence/subagent-store.js", () => ({
       estimatedCost: record.estimatedCost,
     });
   },
+  getSubagentRecordById: () => null,
   deleteAllSubagentRecords: () => {},
   deleteSubagentRecordsByParent: () => {},
   loadRehydratableSubagentRecords: () => [],
@@ -313,6 +328,7 @@ import {
   SubagentManager,
   SubagentSpawnCancelledError,
 } from "../subagent/manager.js";
+import { SUBAGENT_IDLE_MS } from "../subagent/types.js";
 import { asConversation } from "./helpers/mock-conversation.js";
 
 function makeConfig(overrides: Record<string, unknown> = {}) {
@@ -901,6 +917,116 @@ describe("SubagentManager.sendMessage on an advisor", () => {
       clearConversations();
     },
   );
+});
+
+// ── Continuing a finished subagent ──────────────────────────────────────────
+
+describe("SubagentManager.sendMessage on a finished subagent", () => {
+  const answer = (text: string): Message => ({
+    role: "assistant",
+    content: [{ type: "text", text }],
+  });
+
+  async function spawnToEnd(manager: SubagentManager, cfg = makeConfig()) {
+    nextConversationConfig = { messages: [answer("first answer")] };
+    const id = await manager.spawn(cfg, () => {});
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return id;
+  }
+
+  beforeEach(() => {
+    clearConversations();
+    builtConversations = [];
+    lastTrustContext = undefined;
+  });
+
+  test("starts it again, and its parent hears the new answer", async () => {
+    const cfg = makeConfig();
+    const parent = registerFakeParent(cfg.parentConversationId);
+    const manager = new SubagentManager();
+    const id = await spawnToEnd(manager, cfg);
+
+    nextConversationConfig = { messages: [answer("second answer")] };
+    await expect(manager.sendMessage(id, "and the blue one?")).resolves.toBe(
+      "sent",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(builtConversations.at(-1)?.followUps).toEqual(["and the blue one?"]);
+    expect(manager.getState(id)?.status).toBe("completed");
+    expect(parent.messages()).toHaveLength(2);
+    expect(parent.messages()[1]).toContain("second answer");
+  });
+
+  test("keeps the trust it was spawned with, whoever its parent serves now", async () => {
+    const cfg = makeConfig();
+    const serve = (trustClass: "guardian" | "unknown") =>
+      setConversation(
+        cfg.parentConversationId,
+        asConversation({
+          trustContext: { sourceChannel: "vellum", trustClass },
+          getAuthContext: () => undefined,
+          enqueueMessage: () => ({
+            rejected: false,
+            queued: true,
+            requestId: "req-fake",
+          }),
+        }),
+      );
+    serve("unknown");
+    const manager = new SubagentManager();
+    const id = await spawnToEnd(manager, cfg);
+
+    serve("guardian");
+    lastTrustContext = undefined;
+    await manager.sendMessage(id, "carry on");
+
+    expect(lastTrustContext).toMatchObject({ trustClass: "unknown" });
+  });
+
+  test("a second message joins the run the first one started", async () => {
+    const manager = new SubagentManager();
+    const id = await spawnToEnd(manager);
+    nextConversationConfig = { waitForAbort: true };
+
+    await expect(
+      Promise.all([
+        manager.sendMessage(id, "one"),
+        manager.sendMessage(id, "two"),
+      ]),
+    ).resolves.toEqual(["sent", "sent"]);
+
+    expect(builtConversations).toHaveLength(2);
+    expect(builtConversations[1]?.followUps).toEqual(["one", "two"]);
+    manager.abort(id, () => {}, undefined, { suppressNotification: true });
+  });
+
+  test("refuses once it has gone unused for an hour", async () => {
+    const manager = new SubagentManager();
+    const id = await spawnToEnd(manager);
+    expect(manager.canWake(id)).toBe(true);
+
+    const later = Date.now() + SUBAGENT_IDLE_MS;
+    const now = spyOn(Date, "now").mockReturnValue(later);
+    try {
+      expect(manager.canWake(id)).toBe(false);
+      await expect(manager.sendMessage(id, "still there?")).resolves.toBe(
+        "closed",
+      );
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  test("refuses one that was stopped", async () => {
+    nextConversationConfig = { waitForAbort: true };
+    const manager = new SubagentManager();
+    const id = await manager.spawn(makeConfig(), () => {});
+    manager.abort(id, () => {}, undefined, { suppressNotification: true });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    await expect(manager.sendMessage(id, "go on")).resolves.toBe("stopped");
+  });
 });
 
 // ── Run budgets ─────────────────────────────────────────────────────────────

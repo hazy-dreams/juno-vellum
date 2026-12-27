@@ -14,6 +14,7 @@ import type {
   HelperPageControl,
   HelperPageDialog,
 } from "../../../api/responses/helper-page-event.js";
+import { SUBAGENT_IDLE_MS } from "../../../subagent/types.js";
 import { getLogger } from "../../../util/logger.js";
 import { Mutex } from "../../../util/mutex.js";
 import { browserManager } from "../browser-manager.js";
@@ -103,8 +104,8 @@ export class HelperPage extends EventEmitter<{ change: [] }> {
   busy = true;
   /** The helper working on the page now. */
   conversationId?: string;
-  /** Every helper that has worked on the page. */
-  readonly helperIds: string[] = [];
+  /** Every helper that has worked on the page, the latest last. */
+  readonly helperIds = new Set<string>();
   lastUsedAt = Date.now();
 
   private readonly lock = new Mutex();
@@ -124,6 +125,12 @@ export class HelperPage extends EventEmitter<{ change: [] }> {
     return browserManager.hasPage(this.key);
   }
 
+  /** When the page closes unless it is used again. Never while in use. */
+  get closesAt(): number {
+    const inUse = this.busy || this.visit !== undefined;
+    return (inUse ? Date.now() : this.lastUsedAt) + SUBAGENT_IDLE_MS;
+  }
+
   /** The popup waiting for the person on the page. */
   get dialog(): HelperPageDialog | undefined {
     return this.visit?.dialog?.shown;
@@ -132,7 +139,13 @@ export class HelperPage extends EventEmitter<{ change: [] }> {
   /** Act on the page, unless a person is on it. Then it returns undefined. */
   act<T extends object>(action: () => Promise<T>): Promise<T | undefined> {
     return this.lock
-      .withLock(async () => (this.visit ? undefined : action()))
+      .withLock(async () => {
+        if (this.visit) {
+          return undefined;
+        }
+        this.lastUsedAt = Date.now();
+        return action();
+      })
       .finally(() => this.emit("change"));
   }
 
@@ -277,6 +290,7 @@ export class HelperPage extends EventEmitter<{ change: [] }> {
       return;
     }
     this.visit = undefined;
+    this.lastUsedAt = Date.now();
     clearTimeout(visit.idleTimer);
     void this.lock
       .withLock(async () => {

@@ -74,6 +74,7 @@ interface FakeManagedSubagent {
   parentSendToClient: (msg: AssistantEvent) => void;
   /** Sticky marker that a follow-up turn was queued during the run. */
   hadEnqueuedMessages?: boolean;
+  followedUp?: boolean;
 }
 
 /** Type-safe accessor for SubagentManager's private internals via bracket notation. */
@@ -505,6 +506,7 @@ describe("SubagentManager notifyParent (via runSubagent)", () => {
       counters.succeeded += 2;
       // Someone messaged it mid-run: the loop hands off to the queued turn.
       managed.hadEnqueuedMessages = true;
+      managed.followedUp = true;
       followUpRunning = true;
     };
     conversation.isProcessing = () => followUpRunning;

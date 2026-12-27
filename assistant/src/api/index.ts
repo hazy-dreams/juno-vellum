@@ -125,6 +125,7 @@ import { ShowPlatformLoginEventSchema } from "./events/show-platform-login.js";
 import { SkillStateChangedEventSchema } from "./events/skill-state-changed.js";
 import { SoundsConfigUpdatedEventSchema } from "./events/sounds-config-updated.js";
 import { SubagentEventEventSchema } from "./events/subagent-event.js";
+import { SubagentMessageableChangedEventSchema } from "./events/subagent-messageable-changed.js";
 import { SubagentSpawnedEventSchema } from "./events/subagent-spawned.js";
 import { SubagentStatusChangedEventSchema } from "./events/subagent-status-changed.js";
 import { SyncChangedEventSchema } from "./events/sync-changed.js";
@@ -621,6 +622,10 @@ export {
   type SubagentInnerEvent,
   SubagentInnerEventSchema,
 } from "./events/subagent-event.js";
+export {
+  type SubagentMessageableChangedEvent,
+  SubagentMessageableChangedEventSchema,
+} from "./events/subagent-messageable-changed.js";
 export {
   type SubagentSpawnedEvent,
   SubagentSpawnedEventSchema,
@@ -1120,6 +1125,7 @@ export const AssistantEventSchema = z.discriminatedUnion("type", [
   SoundsConfigUpdatedEventSchema,
   SubagentEventEventSchema,
   SubagentSpawnedEventSchema,
+  SubagentMessageableChangedEventSchema,
   SubagentStatusChangedEventSchema,
   SyncChangedEventSchema,
   ToolInputDeltaEventSchema,

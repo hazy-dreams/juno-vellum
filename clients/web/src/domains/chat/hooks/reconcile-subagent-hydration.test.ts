@@ -63,55 +63,16 @@ describe("reconcileSubagentStoreFromNotifications", () => {
     expect(store().byId["old"]?.status).toBe("completed");
   });
 
-  test("a stale running notification cannot regress a settled entry", () => {
-    // Restart ordering: reconcile settles a silent run as `interrupted`
-    // (durable-row recovery), then history hydration replays the run's
-    // MID-RUN notification whose status is still `running`. The run will
-    // emit no further terminal event, so regressing here would stick the
-    // overlay and Stop control forever.
-    spawn("settled", "interrupted");
+  test("history leaves the status of an entry it already has alone", () => {
+    // A finished subagent can be working again, so the outcome its earlier
+    // notification carries is old news. The rest of it still lands.
+    spawn("again", "running");
     reconcileSubagentStoreFromNotifications(
       store(),
       [
         {
-          subagentId: "settled",
-          label: "settled",
-          status: "running",
-          conversationId: "child-conv",
-        },
-      ],
-      PARENT,
-      NOW,
-    );
-    expect(store().byId["settled"]?.status).toBe("interrupted");
-    // The non-status fields still land, the notification remains a valid
-    // source for identity/conversation wiring.
-    expect(store().byId["settled"]?.conversationId).toBe("child-conv");
-    expect(store().byId["settled"]?.parentConversationId).toBe(PARENT);
-  });
-
-  test("a terminal-to-terminal notification still applies to a settled entry", () => {
-    // Only the terminal→active direction is blocked: a notification carrying
-    // a truer terminal state (e.g. `failed` over provisional `interrupted`)
-    // must still land.
-    spawn("settled2", "interrupted");
-    reconcileSubagentStoreFromNotifications(
-      store(),
-      [{ subagentId: "settled2", label: "settled2", status: "failed" }],
-      PARENT,
-      NOW,
-    );
-    expect(store().byId["settled2"]?.status).toBe("failed");
-  });
-
-  test("applies a terminal notification to a settled entry without dropping it", () => {
-    spawn("sub", "interrupted");
-    reconcileSubagentStoreFromNotifications(
-      store(),
-      [
-        {
-          subagentId: "sub",
-          label: "sub",
+          subagentId: "again",
+          label: "again",
           status: "completed",
           conversationId: "conv-x",
         },
@@ -119,28 +80,11 @@ describe("reconcileSubagentStoreFromNotifications", () => {
       PARENT,
       NOW,
     );
-    expect(store().byId["sub"]?.status).toBe("completed");
-    expect(store().byId["sub"]?.conversationId).toBe("conv-x");
-  });
-
-  test("applies a terminal notification to a live entry without dropping it", () => {
-    spawn("sub", "running");
-    reconcileSubagentStoreFromNotifications(
-      store(),
-      [
-        {
-          subagentId: "sub",
-          label: "sub",
-          status: "completed",
-          conversationId: "conv-x",
-        },
-      ],
-      PARENT,
-      NOW,
-    );
-    expect(store().byId["sub"]).toBeDefined();
-    expect(store().byId["sub"]?.status).toBe("completed");
-    expect(store().byId["sub"]?.conversationId).toBe("conv-x");
+    expect(store().byId["again"]).toMatchObject({
+      status: "running",
+      conversationId: "conv-x",
+      parentConversationId: PARENT,
+    });
   });
 
   test("stamps the child id from the notification and the parent id from the arg on a fresh spawn", () => {
@@ -186,7 +130,10 @@ describe("reconcileSubagentStoreFromNotifications", () => {
 
     expect(store().byId["silent"]?.parentMessageId).toBe("msg-1");
     expect(
-      useSubagentStore.getState().byParent.get("msg-1")?.map((e) => e.subagentId),
+      useSubagentStore
+        .getState()
+        .byParent.get("msg-1")
+        ?.map((e) => e.subagentId),
     ).toEqual(["silent"]);
   });
 
@@ -220,7 +167,11 @@ describe("reconcileSubagentStoreFromNotifications", () => {
   test("names a blank stub from the notification", () => {
     // A stub materialized from a bare `subagent_status_changed` has no label
     // at all; without this it stays blank for the rest of the session.
-    store().ensureEntry({ subagentId: "stub", timestamp: NOW, status: "running" });
+    store().ensureEntry({
+      subagentId: "stub",
+      timestamp: NOW,
+      status: "running",
+    });
     expect(store().byId["stub"]?.label).toBe("");
 
     reconcileSubagentStoreFromNotifications(

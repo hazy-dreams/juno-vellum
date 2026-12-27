@@ -1,5 +1,5 @@
 /**
- * The message box at the bottom of a running agent's side panel: the chat
+ * The message box at the bottom of an agent's side panel: the chat
  * composer's field, corner and send button, for plain text only.
  *
  * It is filled with `--surface-base` where the chat's composer uses
@@ -23,6 +23,7 @@ import {
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useTranslation } from "@/i18n";
 import { captureError } from "@/lib/sentry/capture-error";
+import { ApiError } from "@/utils/api-errors";
 import { cmdEnterToSend } from "@/utils/composer-settings";
 import { isPointerCoarse } from "@/utils/pointer";
 
@@ -55,7 +56,12 @@ export function AgentMessageBox({
       await onSend(text);
     } catch (err) {
       captureError(err, { context: "AgentMessageBox.send" });
-      toast.error(t("agentMessageBox.sendFailed"));
+      // A conflict is the agent not taking the message, and says why.
+      toast.error(
+        err instanceof ApiError && err.status === 409
+          ? err.message
+          : t("agentMessageBox.sendFailed"),
+      );
       setInput((typed) => (typed ? `${text}\n${typed}` : text));
     }
   };

@@ -416,7 +416,7 @@ describe("routes", () => {
   test("find the page of a helper", () => {
     const find = (id: string) =>
       route("subagent_page").handler({ pathParams: { id } });
-    expect(find(page.helperIds[0]!)).toEqual({ page: page.reference });
+    expect(find([...page.helperIds][0]!)).toEqual({ page: page.reference });
     expect(find("another-helper")).toEqual({ page: null });
   });
 

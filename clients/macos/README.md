@@ -60,8 +60,8 @@ release** to reach users. The update typically lands within hours (next
 app restart or the 4-hour poll), not instantly.
 
 > **Workflow filenames.** This directory is `clients/macos/` to match the
-> platform-named convention used by `clients/ios/`, and its CI workflow files are
-> `pr-macos.yaml` / `ci-main-macos.yaml`.
+> platform-named convention used by `clients/ios/`, and its CI workflow file is
+> `pr-macos.yaml`.
 
 ## Prerequisites
 

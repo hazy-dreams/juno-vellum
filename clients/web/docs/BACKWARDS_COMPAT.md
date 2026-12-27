@@ -179,9 +179,7 @@ the dev version of the commit that landed the assistant-side change:
 <base>-dev.<YYYYMMDDHHMM UTC of that commit>.<short sha>
 ```
 
-That is the exact string `dev-release.yaml` stamps
-(`${BASE_VERSION}-dev.$(date -u +%Y%m%d%H%M).${SHORT_SHA}`), and it buys two
-things a release number cannot:
+This buys two things a release number cannot:
 
 - **Nothing has to be predicted.** `versionSupports` compares base versions
   first, so every later release satisfies the floor no matter what it is

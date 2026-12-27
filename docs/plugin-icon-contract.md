@@ -116,7 +116,7 @@ A vendored PNG always wins over a curated emoji, so a plugin only needs one sour
 
 ## Bucket convention
 
-Vendored PNGs are uploaded to GCS and served publicly, mirroring the skill asset convention (`gs://<GCS_SKILL_ASSETS_BUCKET>/<id>/assets/icon.svg`, uploaded by [`.github/workflows/upload-skill-assets.yaml`](../.github/workflows/upload-skill-assets.yaml)).
+Vendored PNGs are uploaded to GCS and served publicly, mirroring the skill asset convention (`gs://<GCS_SKILL_ASSETS_BUCKET>/<id>/assets/icon.svg`).
 
 - **Object path:** `gs://<GCS_PLUGIN_ASSETS_BUCKET>/<name>/icon.png`.
 - **Serving:** public, long-lived cache (`Cache-Control: public, max-age=…`, matching the skill bucket's `max-age=86400`).

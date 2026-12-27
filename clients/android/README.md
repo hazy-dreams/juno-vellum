@@ -112,10 +112,9 @@ a local run down to a 12-set slice while iterating, and verify with
 `cd clients/ios && bun test scripts/__tests__/android-avatar-icons.test.ts`.
 Measuring where an eye pair's artwork reaches goes through the native
 `@resvg/resvg-js` binding, so install the assistant package's dependencies
-first: `bun install --filter=@vellumai/assistant`. `pr-native-drift.yaml` and
-`ci-main-native-drift.yaml` run that same test and watch both
-`app/src/main/res/**` and `app/src/main/AndroidManifest.xml`, so an edit without
-a regeneration fails CI.
+first: `bun install --filter=@vellumai/assistant`. No GitHub check runs that test, so
+run it after any edit to `app/src/main/res/**` or
+`app/src/main/AndroidManifest.xml`.
 
 | Generated resource | Count | Contents |
 |--------------------|-------|----------|
@@ -614,103 +613,4 @@ wrong identity.
 Release builds enable resource shrinking and R8 optimization. Capacitor plugin
 annotations and methods are retained by `app/proguard-rules.pro`.
 
-## Google Play Releases
-
-`.github/workflows/release-android.yaml` is the reusable Android release
-workflow. It builds a signed AAB, retains it as an artifact, and publishes it
-through the Android Publisher API. Dev and staging releases use their matching
-app's internal track. Production releases use the production track with a
-completed rollout, which submits the release for Play review and publishing.
-The publisher uses Google's official Android Publisher client and
-repository-owned code, not an external Play publishing action.
-When Firebase configuration is available, the workflow validates that it
-matches the selected flavor before including it in the build.
-
-Configure these shared repository-level GitHub secrets once:
-
-| Secret | Format |
-|--------|--------|
-| `ANDROID_UPLOAD_KEYSTORE_B64` | Base64-encoded Play upload keystore |
-| `ANDROID_UPLOAD_KEYSTORE_PASSWORD` | Upload keystore password |
-| `ANDROID_UPLOAD_KEY_ALIAS` | Upload key alias |
-| `ANDROID_UPLOAD_KEY_PASSWORD` | Upload key password |
-
-Configure the optional `ANDROID_FIREBASE_CONFIG_B64` secret independently on
-the `dev`, `staging`, and `production` GitHub environments. Each value must be
-the base64-encoded `google-services.json` for that environment's package.
-
-The publish job authenticates without a JSON key by using the existing
-environment-scoped `GCP_WORKLOAD_IDENTITY_PROVIDER` and `GCP_SERVICE_ACCOUNT`
-GitHub variables. `GCP_SERVICE_ACCOUNT` must match the environment's
-`assistant_deploy_service_account_email` Terraform output.
-
-Never commit Firebase configuration, the keystore, or decoded secret material.
-The workflow removes restored files even when a build fails.
-
-`ANDROID_FIREBASE_CONFIG_B64` remains optional so signing and Play distribution
-do not depend on push setup. When it is absent, the workflow emits
-a warning and the resulting AAB has no native push support. When it is present,
-malformed base64, invalid JSON, or a package mismatch fails the build.
-
-After completing the prerequisites and GitHub configuration, enable Android
-distribution independently with these repository variables:
-
-| Variable | Release workflow |
-|----------|------------------|
-| `ANDROID_DEV_RELEASE_ENABLED` | Dev releases |
-| `ANDROID_STAGING_RELEASE_ENABLED` | Staging releases |
-| `ANDROID_PRODUCTION_RELEASE_ENABLED` | Production releases to the Play production track |
-
-Set only `ANDROID_DEV_RELEASE_ENABLED` to `true` to test the dev app on its Play
-internal track. Leave the staging and production variables unset or set to
-`false` until those apps are ready. A missing or non-`true` variable skips the
-matching Android distribution job. Manually dispatch the **Dev Release**
-workflow to publish a dev release. The hourly cron is disabled.
-
-### Manual Play Prerequisites
-
-Complete the following setup before enabling Google Play publishing:
-
-1. Apply the platform Terraform stacks that enable the Android Publisher API
-   in the dev, staging, and production GCP projects.
-2. Create Play Console apps for `ai.vellum.assistant`,
-   `ai.vellum.assistant.staging`, and
-   `ai.vellum.assistant.dev`.
-3. Enable Play App Signing for each app and create one controlled upload key.
-4. Upload and roll out one signed AAB to each app's internal track manually.
-   Google Play requires this initial release before the Publisher API can
-   upload a completed release.
-5. In Play Console, grant each environment's `GCP_SERVICE_ACCOUNT` access only
-   to its matching app, with **View app information (read-only)** and
-   **Release apps to testing tracks**. For `ai.vellum.assistant`, also grant the
-   production environment's service account **Release to production, exclude
-   devices, and use Play App Signing**.
-6. Configure the repository and environment secrets above.
-7. Complete each Play listing, privacy policy, Data Safety form, content rating,
-   and the declarations required for microphone and camera permissions.
-
-Before enabling `ANDROID_PRODUCTION_RELEASE_ENABLED`, test a signed production
-AAB on the production app's internal track using a physical device. Verify its
-identity, web origin, authentication, keyboard, and file sharing.
-
-### Manual Firebase Prerequisites
-
-Create a separate Firebase Android app in each matching Firebase project:
-
-| GitHub environment | Android package ID |
-|--------------------|--------------------|
-| `production` | `ai.vellum.assistant` |
-| `staging` | `ai.vellum.assistant.staging` |
-| `dev` | `ai.vellum.assistant.dev` |
-
-For each app, download its `google-services.json`, encode it without line
-breaks, and save the result as the `ANDROID_FIREBASE_CONFIG_B64` secret on the
-matching GitHub Environment:
-
-```bash
-base64 < google-services.json | tr -d '\n'
-```
-
-Do not reuse a Firebase file across environments. After configuring the
-secret, verify push registration and notification delivery from an
-internal-track install on a physical device.
+Nothing in this repo publishes to Google Play.

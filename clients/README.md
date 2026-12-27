@@ -59,8 +59,6 @@ features. Dependency-free Electron helpers remain in `@vellumai/electron-utils`.
 - **macOS workflow filenames** — `clients/macos/` is the canonical
   platform-named directory, and its CI workflow files are `pr-macos.yaml` /
   `ci-main-macos.yaml`.
-- **Windows workflow filenames** - `clients/windows/` uses `pr-windows.yaml` /
-  `ci-main-windows.yaml`.
 - **Linux workflow filenames** - `clients/linux/` uses `pr-linux.yaml` /
   `ci-main-linux.yaml`.
 - **Desktop parity** - the Electron shells expose the same `VellumBridge`

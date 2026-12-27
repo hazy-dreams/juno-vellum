@@ -755,12 +755,9 @@ nothing there: build with signing on and install that.
 
 Note on local builds: a full-app local build has been failing while resolving the
 Capacitor SPM graph (`IONFilesystemLib`), which is environmental and pre-existing
-— unrelated to anything here. **CI is the app-build gate**: `pr-ios.yaml` builds
-the `App Dev` scheme unsigned on every PR touching `clients/ios/**`, and the
-extension is embedded, so it builds too. Do not treat a green extension-only
-build as a green app build. `ci-main-ios.yaml` runs the same build on pushes to
-`main`, because both workflows are path-filtered: two PRs that pass
-independently can still merge into a broken `main`.
+— unrelated to anything here. Do not treat a
+green extension-only build as a green app build: build the `App Dev` scheme,
+which embeds the extension.
 
 ### Device-only
 
@@ -784,17 +781,15 @@ The Simulator does not faithfully reproduce any of these.
 Each app target embeds a `VoiceActivity` extension whose bundle ID is prefixed by
 its host app's, and Apple treats that appex as its own App ID with its own
 provisioning profile. **Every environment signs with two profiles, not one.**
-Three extension bundle IDs, three distribution profiles, and three
-`IOS_PROVISIONING_PROFILE_EXT*` GitHub secrets have to exist before a release
-build of that environment can archive and export.
+Three extension bundle IDs and three distribution profiles have to exist before
+a release build of that environment can archive and export.
 
 None of it is created by any script. The full step-by-step checklist — exact
-bundle IDs, exact profile names, secret names, and how to verify the signature on
+bundle IDs, exact profile names, and how to verify the signature on
 the exported appex — is in
 [`clients/ios/README.md` § Manual Apple Developer portal setup](../README.md#manual-apple-developer-portal-setup).
 It is not duplicated here; a second copy would go stale and the names have to
-agree character for character across the portal, the xcconfigs, and
-`release-ios.yaml`.
+agree character for character between the portal and the xcconfigs.
 
 ## File map
 

@@ -56,8 +56,6 @@ cd dist && zip -r ../vellum-browser-relay.zip .
 
 Upload `vellum-browser-relay.zip` through the dashboard.
 
-For automated publishing, the `release.yml` GitHub Actions workflow builds, packages, and uploads to CWS when a release tag is created.
-
 ## Usage
 
 1. Open the extension popup.
@@ -86,8 +84,7 @@ The effective environment is resolved in this order:
 |---|---|---|
 | Local dev build (`bash build.sh`) | `dev` | No `--define` injection; falls back to `dev` |
 | `vel up` (local assistant) | `dev` build / `local` override | Build defaults to `dev`; use the popup dropdown to select `local` to target `localhost` endpoints |
-| Staging release artifact | `staging` | Set by `release.yml` via `--define` |
-| Production release artifact (CWS) | `production` | Set by `release.yml` via `--define` |
+| `build-chrome-extension.yaml` artifact | `production` | Set via `--define`; pick another environment when starting the workflow |
 
 ### Behavior on change
 

@@ -1,9 +1,8 @@
 name: Build Chrome Extension
 
 # Manually triggered build of the Chrome extension against a target branch.
-# Mirrors the build-chrome-extension job in release.yml and produces the same
-# two artifacts (chrome-extension-crx, chrome-extension-zip) for download from
-# the workflow run page.
+# Produces two artifacts (chrome-extension-crx, chrome-extension-zip) for
+# download from the workflow run page.
 
 on:
   workflow_dispatch:

@@ -40,8 +40,8 @@
  *    version is the failure c7e2823 had to fix for the group-icons gate, and
  *    it fails in the quiet direction: too high a floor leaves the feature
  *    dark for people who do have it.
- * 2. Dev builds get the feature. `dev-release.yaml` stamps
- *    `${BASE}-dev.$(date -u +%Y%m%d%H%M).${SHORT_SHA}`, and dev pre-releases
+ * 2. Dev builds get the feature. They are versioned
+ *    `<base>-dev.<YYYYMMDDHHMM UTC>.<short sha>`, and dev pre-releases
  *    compare AHEAD of the stable release with the same base, so a build cut
  *    from main after that timestamp reads as supported.
  *

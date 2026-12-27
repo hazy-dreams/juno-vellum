@@ -16,5 +16,5 @@ BUNDLE_URL_SCHEME = vellum-assistant
 APP_ICON_GROUND = display-p3:0.37749,0.60064,0.34581,1.00000
 PRODUCT_BUNDLE_IDENTIFIER = ai.vocify-inc.vellum-assistant-ios.VoiceActivity
 
-// Exact portal profile name; must equal release-ios.yaml's `ext_profile_name`.
+// Exact portal profile name.
 PROVISIONING_PROFILE_SPECIFIER_Manual = Vellum Assistant iOS VoiceActivity Distribution

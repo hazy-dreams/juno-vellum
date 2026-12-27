@@ -42,6 +42,14 @@ export const notifyParentInputSchema = z.looseObject({
     .catch(undefined),
 });
 
+const REFUSALS = {
+  not_subagent: "This tool is only available to subagents.",
+  suppressed:
+    "The parent is waiting for your final message, so put it there instead.",
+  finished:
+    "This subagent's run has already ended, and the parent has its result.",
+};
+
 export async function executeSubagentNotifyParent(
   input: Record<string, unknown>,
   context: ToolContext,
@@ -59,12 +67,15 @@ export async function executeSubagentNotifyParent(
 
   throwIfCancelled(context);
 
-  const sent = notifyParentFromChild(context.conversationId, message, urgency);
+  const result = notifyParentFromChild(
+    context.conversationId,
+    message,
+    urgency,
+  );
 
-  if (!sent) {
+  if (result !== "sent") {
     return {
-      content:
-        "Could not notify parent. This tool is only available to subagents.",
+      content: `Could not notify parent. ${REFUSALS[result]}`,
       isError: true,
     };
   }

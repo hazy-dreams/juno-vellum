@@ -423,34 +423,34 @@ describe("executeSubagentNotifyParent", () => {
 // ── notifyParentFromChild ──────────────────────────────────────────
 
 describe("notifyParentFromChild", () => {
-  test("returns false when the conversation is not a subagent", () => {
+  test("refuses when the conversation is not a subagent", () => {
     expect(notifyParentFromChild("unknown-conversation", "hi", "info")).toBe(
-      false,
+      "not_subagent",
     );
   });
 
-  test("returns false for terminal subagents", () => {
+  test("refuses terminal subagents", () => {
     for (const status of ["completed", "failed", "aborted"] as const) {
       const conversationId = `conv-terminal-${status}`;
       seedSubagent(conversationId, { status });
       expect(
         notifyParentFromChild(conversationId, "Should not arrive", "info"),
-      ).toBe(false);
+      ).toBe("finished");
     }
   });
 
-  test("returns true for a running subagent and injects into the parent", () => {
+  test("sends for a running subagent and injects into the parent", () => {
     clearCaptured();
     const conversationId = "conv-running-1";
     seedSubagent(conversationId);
 
     expect(notifyParentFromChild(conversationId, "Test message", "info")).toBe(
-      true,
+      "sent",
     );
     expect(lastCapturedMessage()).toContain("Test message");
   });
 
-  test("returns false for a synchronous child that suppresses parent notifications", () => {
+  test("refuses a synchronous child that suppresses parent notifications", () => {
     clearCaptured();
     const conversationId = "conv-suppressed-1";
     seedSubagent(conversationId);
@@ -463,7 +463,7 @@ describe("notifyParentFromChild", () => {
 
     expect(
       notifyParentFromChild(conversationId, "Should not arrive", "info"),
-    ).toBe(false);
+    ).toBe("suppressed");
     expect(capturedMessages).toHaveLength(0);
   });
 
@@ -489,7 +489,7 @@ describe("notifyParentFromChild", () => {
     );
 
     expect(notifyParentFromChild(conversationId, "injected", "info")).toBe(
-      true,
+      "sent",
     );
     expect(capturedParentIds).toContain("real-parent-conversation");
     expect(capturedParentIds).not.toContain("victim-conversation");

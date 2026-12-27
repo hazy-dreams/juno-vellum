@@ -4090,7 +4090,7 @@ export const installCompanionWindow = (): void => {
     ([answer, offerId]) => {
       const offered = context.dictationOffer;
       if (answer === "copy" && offered?.id === offerId) {
-        clipboard.writeText(offered.text);
+        void clipboard.writeText(offered.text);
       }
       void dispatchWithoutRaising({
         kind: "answerDictationOffer",

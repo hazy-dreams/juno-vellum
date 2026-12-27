@@ -1,8 +1,8 @@
 import { describe, expect, mock, test } from "bun:test";
 
+import type { ClipboardSnapshot } from "./clipboard-snapshot";
 import type { ShortcutOutcome } from "./hotkey-helper";
 import {
-  type ClipboardSnapshot,
   type TextInsertionDeps,
   typeIntoFrontAppWithDeps,
   undoInFrontAppWithDeps,
@@ -10,10 +10,10 @@ import {
 
 type Harness = {
   deps: TextInsertionDeps;
-  getClipboardText: () => string;
+  getClipboardText: () => Promise<string>;
   getClipboardSnapshot: () => ClipboardSnapshot;
   setClipboardText: (text: string) => void;
-  flushTimers: () => void;
+  flushTimers: () => Promise<void>;
   writes: string[];
   restoredSnapshots: ClipboardSnapshot[];
   postShortcut: ReturnType<typeof mock>;
@@ -21,12 +21,13 @@ type Harness = {
   warn: ReturnType<typeof mock>;
 };
 
-const snapshotText = (snapshot: ClipboardSnapshot): string =>
-  snapshot.kind === "structured" ? (snapshot.data.text ?? "") : "";
+const snapshotText = async (snapshot: ClipboardSnapshot): Promise<string> => {
+  const text = snapshot["text/plain"];
+  return text instanceof Blob ? text.text() : "";
+};
 
 const textSnapshot = (text: string): ClipboardSnapshot => ({
-  kind: "structured",
-  data: { text },
+  "text/plain": new Blob([text]),
 });
 
 const createHarness = ({
@@ -56,8 +57,7 @@ const createHarness = ({
   runAppleScript?: () => Promise<unknown>;
 } = {}): Harness => {
   let clipboardSnapshot = initialClipboardSnapshot ?? textSnapshot(initialClipboard);
-  let clipboardText = snapshotText(clipboardSnapshot);
-  const timers: Array<() => void> = [];
+  const timers: Array<() => Promise<void>> = [];
   const writes: string[] = [];
   const restoredSnapshots: ClipboardSnapshot[] = [];
   const postShortcutMock = mock((_key: "v" | "z") => {
@@ -72,34 +72,33 @@ const createHarness = ({
       getFocusedWindow: () => (focused ? ({} as never) : null),
       readFrontAppFocus: () =>
         Promise.resolve({ takesText, helperAnswered }),
-      readClipboardSnapshot: () => clipboardSnapshot,
-      restoreClipboardSnapshot: (snapshot: ClipboardSnapshot) => {
+      readClipboardSnapshot: async () => clipboardSnapshot,
+      restoreClipboardSnapshot: async (snapshot: ClipboardSnapshot) => {
         clipboardSnapshot = snapshot;
-        clipboardText = snapshotText(snapshot);
         restoredSnapshots.push(snapshot);
       },
-      readClipboardText: () => clipboardText,
-      writeClipboardText: (text: string) => {
-        clipboardText = text;
+      readClipboardText: () => snapshotText(clipboardSnapshot),
+      writeClipboardText: async (text: string) => {
         clipboardSnapshot = textSnapshot(text);
         writes.push(text);
       },
       postShortcut: postShortcutMock,
       runAppleScript: runAppleScriptMock,
       warn,
-      setTimeout: (callback: () => void) => {
+      setTimeout: (callback: () => Promise<void>) => {
         timers.push(callback);
       },
       sleep: () => Promise.resolve(),
     },
-    getClipboardText: () => clipboardText,
+    getClipboardText: () => snapshotText(clipboardSnapshot),
     getClipboardSnapshot: () => clipboardSnapshot,
     setClipboardText: (text: string) => {
-      clipboardText = text;
       clipboardSnapshot = textSnapshot(text);
     },
-    flushTimers: () => {
-      for (const timer of timers.splice(0)) timer();
+    flushTimers: async () => {
+      for (const timer of timers.splice(0)) {
+        await timer();
+      }
     },
     writes,
     restoredSnapshots,
@@ -127,17 +126,15 @@ describe("typeIntoFrontApp", () => {
     await expect(
       typeIntoFrontAppWithDeps("dictated text", harness.deps),
     ).resolves.toEqual({ status: "inserted" });
-    expect(harness.getClipboardText()).toBe("dictated text");
+    expect(await harness.getClipboardText()).toBe("dictated text");
 
-    harness.flushTimers();
-    expect(harness.getClipboardText()).toBe("user clipboard");
+    await harness.flushTimers();
+    expect(await harness.getClipboardText()).toBe("user clipboard");
   });
 
   test("restores non-text clipboard data after paste settles", async () => {
     const previousClipboard: ClipboardSnapshot = {
-      kind: "raw",
-      format: "public.file-url",
-      buffer: Buffer.from("file:///tmp/example.txt"),
+      "text/uri-list": new Blob(["file:///tmp/example.txt"]),
     };
     const harness = createHarness({
       initialClipboardSnapshot: previousClipboard,
@@ -146,9 +143,9 @@ describe("typeIntoFrontApp", () => {
     await expect(
       typeIntoFrontAppWithDeps("dictated text", harness.deps),
     ).resolves.toEqual({ status: "inserted" });
-    expect(harness.getClipboardText()).toBe("dictated text");
+    expect(await harness.getClipboardText()).toBe("dictated text");
 
-    harness.flushTimers();
+    await harness.flushTimers();
     expect(harness.getClipboardSnapshot()).toEqual(previousClipboard);
     expect(harness.restoredSnapshots).toEqual([previousClipboard]);
   });
@@ -158,9 +155,9 @@ describe("typeIntoFrontApp", () => {
 
     await typeIntoFrontAppWithDeps("dictated text", harness.deps);
     harness.setClipboardText("new user copy");
-    harness.flushTimers();
+    await harness.flushTimers();
 
-    expect(harness.getClipboardText()).toBe("new user copy");
+    expect(await harness.getClipboardText()).toBe("new user copy");
   });
 
   /**
@@ -193,7 +190,7 @@ describe("typeIntoFrontApp", () => {
     await typeIntoFrontAppWithDeps("dictated text", harness.deps);
 
     expect(harness.writes).toEqual([]);
-    expect(harness.getClipboardText()).toBe("user clipboard");
+    expect(await harness.getClipboardText()).toBe("user clipboard");
   });
 
   /**
@@ -218,9 +215,9 @@ describe("typeIntoFrontApp", () => {
 
     expect(harness.postShortcut).toHaveBeenCalledWith("v");
     expect(harness.runAppleScript).not.toHaveBeenCalled();
-    expect(harness.getClipboardText()).toBe("dictated text");
-    harness.flushTimers();
-    expect(harness.getClipboardText()).toBe("previous clipboard");
+    expect(await harness.getClipboardText()).toBe("dictated text");
+    await harness.flushTimers();
+    expect(await harness.getClipboardText()).toBe("previous clipboard");
   });
 
   test("falls back to System Events when the helper cannot post", async () => {
@@ -248,8 +245,8 @@ describe("typeIntoFrontApp", () => {
     ).resolves.toEqual({ status: "blocked" });
 
     expect(harness.runAppleScript).not.toHaveBeenCalled();
-    harness.flushTimers();
-    expect(harness.getClipboardText()).toBe("previous clipboard");
+    await harness.flushTimers();
+    expect(await harness.getClipboardText()).toBe("previous clipboard");
   });
 
   /**
@@ -284,8 +281,8 @@ describe("typeIntoFrontApp", () => {
     ).resolves.toEqual({ status: "blocked" });
 
     expect(harness.runAppleScript).not.toHaveBeenCalled();
-    harness.flushTimers();
-    expect(harness.getClipboardText()).toBe("user's new copy");
+    await harness.flushTimers();
+    expect(await harness.getClipboardText()).toBe("user's new copy");
   });
 
   test("asks the helper nothing when it withholds the paste", async () => {
@@ -308,8 +305,8 @@ describe("typeIntoFrontApp", () => {
       typeIntoFrontAppWithDeps("dictated text", harness.deps),
     ).resolves.toEqual({ status: "automation-denied" });
 
-    harness.flushTimers();
-    expect(harness.getClipboardText()).toBe("previous clipboard");
+    await harness.flushTimers();
+    expect(await harness.getClipboardText()).toBe("previous clipboard");
     expect(harness.warn).toHaveBeenCalledTimes(1);
   });
 });

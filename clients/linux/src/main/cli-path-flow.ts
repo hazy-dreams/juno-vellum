@@ -46,16 +46,16 @@ async function confirmReplaceForeignFile(): Promise<boolean> {
 
 // Copies the shell-appropriate PATH fix and returns matching instructions:
 // fish persists PATH via fish_add_path, not a POSIX export in a profile.
-function copyPathExportHelp(): string {
+async function copyPathExportHelp(): Promise<string> {
   if (isFishShell()) {
-    clipboard.writeText(FISH_ADD_PATH_LINE);
+    await clipboard.writeText(FISH_ADD_PATH_LINE);
     return (
       "~/.local/bin isn't in your shell's PATH. The fish command to add " +
       "it has been copied to your clipboard. Run it once in a fish " +
       "terminal."
     );
   }
-  clipboard.writeText(PATH_EXPORT_LINE);
+  await clipboard.writeText(PATH_EXPORT_LINE);
   return (
     "~/.local/bin isn't in your shell's PATH. The line to add to your " +
     "shell profile has been copied to your clipboard."
@@ -70,7 +70,7 @@ async function showInstallSuccessDialog(): Promise<void> {
   if (state.kind === "installed" && !state.inPath) {
     detail =
       `The vellum command is installed at ${wrapperPath}, but ` +
-      copyPathExportHelp();
+      (await copyPathExportHelp());
   } else if (state.kind === "shadowed") {
     detail =
       `The vellum command is installed at ${wrapperPath}, but another ` +
@@ -78,7 +78,7 @@ async function showInstallSuccessDialog(): Promise<void> {
       "npm) and will take precedence in your terminal. Run " +
       '"npm uninstall -g vellum" to use the app-managed version.';
     if (!state.inPath) {
-      detail += ` Also, ${copyPathExportHelp()}`;
+      detail += ` Also, ${await copyPathExportHelp()}`;
     }
   } else {
     // `installed` in PATH, plus a defensive default for anything else.

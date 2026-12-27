@@ -152,7 +152,7 @@ whichever Swift channel you have around.
   presents the native `NSSharingServicePicker` via Electron's `ShareMenu`.
   Only the *share* intent routes here. A "Download" action goes through
   `saveFile` and the download handler below, never this sheet. Two
-  gotchas here were verified against the pinned `electron@42` source and types,
+  gotchas here were verified against the pinned Electron's source and types,
   **not** the published API docs (which are wrong):
   - **Anchor with `window`, not `browserWindow`.** `ShareMenu.popup` forwards to
     `Menu.popup`, whose options are read as `options.window` (a `BrowserWindow`

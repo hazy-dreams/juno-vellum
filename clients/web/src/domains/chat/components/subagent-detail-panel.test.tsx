@@ -42,10 +42,12 @@ mock.module("@/domains/chat/components/subagent-status-badge", () => ({
 // expand/pill internals.
 mock.module("@/domains/chat/components/subagent-phase-timeline", () => ({
   SubagentPhaseTimeline: ({
+    steps,
     onStepDetailClick,
     expandedKeys,
     onExpandedKeysChange,
   }: {
+    steps: { kind: string; text?: string }[];
     onStepDetailClick?: (detailKey: string) => void;
     expandedKeys?: Set<string>;
     onExpandedKeysChange?: (
@@ -53,6 +55,9 @@ mock.module("@/domains/chat/components/subagent-phase-timeline", () => ({
     ) => void;
   }) => (
     <div data-testid="timeline">
+      {steps.map((step, index) =>
+        step.kind === "message" ? <p key={index}>{step.text}</p> : null,
+      )}
       {/* Surfaces the controlled expand state so a test can assert the panel
           preserves it across the detail view swap. The real timeline drives the
           functional-updater form, so the stub exercises the same contract. */}
@@ -927,6 +932,19 @@ describe("SubagentDetailPanel message box", () => {
       />,
     );
     expect(box()).toBeNull();
+  });
+
+  test("a message the agent has not read yet waits at the end of its timeline", () => {
+    render(
+      <SubagentDetailPanel
+        entry={makeEntry({
+          events: [],
+          unreadMessages: [{ id: "m-1", content: "skip the history" }],
+        })}
+        onClose={noop}
+      />,
+    );
+    expect(screen.getByText("skip the history")).toBeDefined();
   });
 
   test("Enter sends the trimmed text and clears the field", () => {

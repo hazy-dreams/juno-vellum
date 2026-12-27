@@ -3480,37 +3480,72 @@ describe("sendMessage", () => {
     });
   });
 
-  it("shows the message once, through the echo that says it was read", async () => {
+  const unread = () =>
+    getState().byId["sa-1"]!.unreadMessages?.map((message) => message.content);
+
+  it("holds the message as unread until the echo that says it was read", async () => {
     await getState().sendMessage("sa-1", "only the geography");
     expect(subagentsByIdMessagePost.mock.calls[0]![0]).toMatchObject({
       path: { assistant_id: "assistant-1", id: "sa-1" },
       body: { conversationId: "conv-parent", content: "only the geography" },
     });
+    expect(unread()).toEqual(["only the geography"]);
+    expect(events()).toEqual([]);
 
     receive({ type: "user_message_echo", text: "only the geography" });
-    expect(events()).toHaveLength(1);
-    expect(events()[0]).toMatchObject({
-      type: "user_message",
-      content: "only the geography",
-      awaitingEcho: false,
-    });
+    expect(unread()).toEqual([]);
+    expect(events()).toMatchObject([
+      { type: "user_message", content: "only the geography" },
+    ]);
   });
 
-  it("shows a message sent from somewhere else", () => {
+  it("shows a message sent from somewhere else", async () => {
+    await getState().sendMessage("sa-1", "mine");
     receive({ type: "user_message_echo", text: "from the assistant" });
+    expect(unread()).toEqual(["mine"]);
     expect(events()).toMatchObject([
       { type: "user_message", content: "from the assistant" },
     ]);
   });
 
-  it("does not split a sentence it lands in the middle of", async () => {
+  it("reads one of two identical messages at a time", async () => {
+    await getState().sendMessage("sa-1", "hurry");
+    await getState().sendMessage("sa-1", "hurry");
+    receive({ type: "user_message_echo", text: "hurry" });
+    expect(unread()).toEqual(["hurry"]);
+    expect(events()).toHaveLength(1);
+  });
+
+  it("puts the message where it was read, after the sentence it arrived in", async () => {
     receive({ type: "assistant_text_delta", text: "Checking the " });
     await getState().sendMessage("sa-1", "hurry");
     receive({ type: "assistant_text_delta", text: "map." });
+    receive({ type: "user_message_echo", text: "hurry" });
     expect(events().map((event) => event.content)).toEqual([
       "Checking the map.",
       "hurry",
     ]);
+  });
+
+  it("leaves a recovered subagent's timeline free to load", async () => {
+    getState().ensureEntry({
+      subagentId: "sa-2",
+      status: "running",
+      conversationId: "conv-sa-2",
+      parentConversationId: "conv-parent",
+      timestamp: NOW,
+    });
+    await getState().sendMessage("sa-2", "hurry");
+    getState().loadDetail({
+      subagentId: "sa-2",
+      events: [
+        { id: "detail-1", type: "text", content: "Earlier.", timestamp: NOW },
+      ],
+    });
+    expect(getState().byId["sa-2"]).toMatchObject({
+      events: [{ content: "Earlier." }],
+      unreadMessages: [{ content: "hurry" }],
+    });
   });
 
   it("takes the message back out and rejects when the send fails", async () => {
@@ -3518,6 +3553,6 @@ describe("sendMessage", () => {
     await expect(getState().sendMessage("sa-1", "hello")).rejects.toThrow(
       "gone",
     );
-    expect(events()).toEqual([]);
+    expect(unread()).toEqual([]);
   });
 });

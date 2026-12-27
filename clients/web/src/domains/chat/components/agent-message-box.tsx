@@ -31,13 +31,11 @@ const MAX_HEIGHT_PX = 160;
 export function AgentMessageBox({
   onSend,
   placeholder,
-  disabled = false,
   "data-testid": testId,
 }: {
   /** Rejects when the message did not go through, which restores the draft. */
   onSend: (text: string) => Promise<void>;
   placeholder: string;
-  disabled?: boolean;
   "data-testid"?: string;
 }) {
   const { t } = useTranslation("chat");
@@ -45,11 +43,11 @@ export function AgentMessageBox({
   const pointerCoarse = useMemo(() => isPointerCoarse(), []);
   const cmdEnterMode = cmdEnterToSend.useValue();
   const [input, setInput] = useState("");
-  const sendDisabled = disabled || input.trim() === "";
+  const sendDisabled = input.trim() === "";
 
   const submit = async () => {
     const text = input.trim();
-    if (disabled || !text) {
+    if (!text) {
       return;
     }
     setInput("");

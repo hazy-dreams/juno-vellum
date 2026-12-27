@@ -62,12 +62,6 @@ export interface SubagentTimelineEvent {
   id: string;
   type: "text" | "tool_call" | "tool_result" | "error" | "user_message";
   content: string;
-  /**
-   * Set on a `user_message` sent from this client until the subagent reads it,
-   * so the echo that announces the read settles this event instead of adding a
-   * second one.
-   */
-  awaitingEcho?: boolean;
   toolName?: string;
   isError?: boolean;
   timestamp: number;
@@ -96,6 +90,12 @@ export interface SubagentTimelineEvent {
   searchQuery?: string;
 }
 
+/** A message sent from this client that the subagent has not read yet. */
+export interface UnreadSubagentMessage {
+  id: string;
+  content: string;
+}
+
 export interface SubagentEntry {
   subagentId: string;
   label: string;
@@ -109,6 +109,8 @@ export interface SubagentEntry {
   outputTokens: number;
   spawnedAt: number;
   events: SubagentTimelineEvent[];
+  /** Joins `events` where the subagent reads it, as its echo announces. */
+  unreadMessages?: UnreadSubagentMessage[];
   /**
    * The subagent's own conversation in the transcript's canonical form: the
    * child's `/messages` snapshot advanced by folding its `subagent_event`
@@ -475,10 +477,12 @@ export interface SubagentActions {
   abortSubagent: (subagentId: string) => Promise<void>;
 
   /**
-   * Send a message to a running subagent. It shows in the timeline at once and
-   * is taken back out if the send fails, which rejects.
+   * Send a message to a running subagent. It is unread until the subagent's
+   * echo, and taken back out if the send fails, which rejects.
    */
   sendMessage: (subagentId: string, content: string) => Promise<void>;
+
+  dropUnreadMessage: (subagentId: string, messageId: string) => void;
 
   reset: () => void;
 }
@@ -1113,6 +1117,15 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
   },
 
   receiveEvent: (params) => {
+    if (params.event.type === "user_message_echo") {
+      const read = get().byId[params.subagentId]?.unreadMessages?.find(
+        (message) => message.content === params.event.text?.trim(),
+      );
+      if (read) {
+        get().dropUnreadMessage(params.subagentId, read.id);
+      }
+    }
+
     const { byId } = get();
     const existing = byId[params.subagentId];
     if (!existing) {
@@ -1137,42 +1150,17 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
         params.event.content ?? params.event.text ?? params.event.result ?? "";
     }
 
-    if (eventType === "user_message") {
-      const index = existing.events.findIndex(
-        (event) => event.awaitingEcho && event.content === innerContent.trim(),
-      );
-      if (index !== -1) {
-        set({
-          byId: {
-            ...byId,
-            [params.subagentId]: {
-              ...existing,
-              events: existing.events.with(index, {
-                ...existing.events[index]!,
-                awaitingEcho: false,
-              }),
-            },
-          },
-        });
-        return;
-      }
-    }
-
     // Coalesce consecutive text deltas into a single timeline event
     // (matches macOS behaviour where assistant_text_delta events are
     // accumulated into one "Response" row instead of creating many).
     if (eventType === "text" && params.event.type === "assistant_text_delta") {
-      // A message the subagent has not read yet can land mid-sentence. The
-      // sentence carries on in its own event rather than splitting around it.
-      const lastIndex = existing.events.findLastIndex(
-        (event) => !event.awaitingEcho,
-      );
-      const lastEvent = existing.events[lastIndex];
+      const lastEvent = existing.events[existing.events.length - 1];
       if (lastEvent && lastEvent.type === "text") {
-        const updatedEvents = existing.events.with(lastIndex, {
+        const updatedEvents = [...existing.events];
+        updatedEvents[updatedEvents.length - 1] = {
           ...lastEvent,
           content: lastEvent.content + innerContent,
-        });
+        };
         set({
           byId: {
             ...byId,
@@ -1724,34 +1712,23 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
 
   sendMessage: async (subagentId, content) => {
     const assistantId = useResolvedAssistantsStore.getState().activeAssistantId;
-    const parentConversationId = get().byId[subagentId]?.parentConversationId;
+    const { byId } = get();
+    const entry = byId[subagentId];
+    const parentConversationId = entry?.parentConversationId;
     if (!assistantId || !parentConversationId) {
       throw new Error("Subagent has no conversation to message it through");
     }
 
-    const message: SubagentTimelineEvent = {
-      id: generateTimelineEventId(),
-      type: "user_message",
-      content,
-      awaitingEcho: true,
-      timestamp: Date.now(),
-    };
-    const updateEvents = (
-      update: (events: SubagentTimelineEvent[]) => SubagentTimelineEvent[],
-    ) => {
-      const { byId } = get();
-      const entry = byId[subagentId];
-      if (entry) {
-        set({
-          byId: {
-            ...byId,
-            [subagentId]: { ...entry, events: update(entry.events) },
-          },
-        });
-      }
-    };
-
-    updateEvents((events) => [...events, message]);
+    const message = { id: generateTimelineEventId(), content };
+    set({
+      byId: {
+        ...byId,
+        [subagentId]: {
+          ...entry,
+          unreadMessages: [...(entry.unreadMessages ?? []), message],
+        },
+      },
+    });
     try {
       await subagentsByIdMessagePost({
         path: { assistant_id: assistantId, id: subagentId },
@@ -1759,10 +1736,26 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
         throwOnError: true,
       });
     } catch (err) {
-      updateEvents((events) =>
-        events.filter((event) => event.id !== message.id),
-      );
+      get().dropUnreadMessage(subagentId, message.id);
       throw err;
+    }
+  },
+
+  dropUnreadMessage: (subagentId, messageId) => {
+    const { byId } = get();
+    const entry = byId[subagentId];
+    if (entry?.unreadMessages) {
+      set({
+        byId: {
+          ...byId,
+          [subagentId]: {
+            ...entry,
+            unreadMessages: entry.unreadMessages.filter(
+              (message) => message.id !== messageId,
+            ),
+          },
+        },
+      });
     }
   },
 

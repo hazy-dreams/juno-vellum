@@ -54,6 +54,7 @@ import {
   SNAPSHOT_TOOL_CALL_SOURCE,
   type ToolCallSource,
 } from "@/domains/chat/hooks/use-live-tool-call";
+import type { ToolCallCardStep } from "@/domains/chat/utils/tool-call-card-utils";
 import { useSubagentSteps } from "@/domains/chat/subagent-step-projection";
 import { useSubagentStepDetails } from "@/domains/chat/subagent-detail-projection";
 import { resolveSubagentStepDetail } from "@/domains/chat/utils/subagent-step-detail";
@@ -106,6 +107,16 @@ export function SubagentDetailPanel({
   // timeline below can bail. The panel renders its own header from `entry`
   // directly, so it needs only the projected `steps`.
   const { steps } = useSubagentSteps(entry.events);
+  const stepsAndUnread = useMemo<ToolCallCardStep[]>(
+    () => [
+      ...steps,
+      ...(entry.unreadMessages ?? []).map((message) => ({
+        kind: "message" as const,
+        text: message.content,
+      })),
+    ],
+    [steps, entry.unreadMessages],
+  );
 
   // Reasoning payloads for clickable thinking pills, keyed by the source text
   // event's id and carrying the full, un-truncated reasoning. Built
@@ -350,9 +361,6 @@ export function SubagentDetailPanel({
             data-testid="subagent-message-form"
             onSend={handleSend}
             placeholder={t("subagentDetailPanel.messagePlaceholder")}
-            // Its timeline is still loading, and would drop a message that
-            // landed first.
-            disabled={entry.hydrationPending}
           />
         )
       }
@@ -465,10 +473,10 @@ export function SubagentDetailPanel({
                * we render the timeline (which returns null for zero steps, an
                * acceptable no-op).
                */}
-              {entry.events.length > 0 ? (
+              {entry.events.length > 0 || stepsAndUnread.length > 0 ? (
                 <SubagentPhaseTimeline
                   key={entry.subagentId}
-                  steps={steps}
+                  steps={stepsAndUnread}
                   expandedKeys={expandedSectionKeys}
                   onExpandedKeysChange={setExpandedSectionKeys}
                   onStepDetailClick={handleStepDetailClick}

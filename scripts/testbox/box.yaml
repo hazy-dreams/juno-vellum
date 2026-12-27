@@ -55,6 +55,14 @@ provision:
       nft -f /etc/nftables.conf
       # Tells guard.ts that tests may run here, even next to a throwaway assistant.
       touch /etc/vellum-testbox
+  # Tests write gigabytes of temporary files. Keep them in memory to spare the Mac's disk.
+  - mode: system
+    script: |
+      #!/bin/bash
+      set -eu
+      cp /usr/share/systemd/tmp.mount /etc/systemd/system/
+      systemctl daemon-reload
+      systemctl enable --now tmp.mount
   # Powers the box off after 30 minutes with no testbox command running, so a forgotten
   # one gives its memory back.
   - mode: system

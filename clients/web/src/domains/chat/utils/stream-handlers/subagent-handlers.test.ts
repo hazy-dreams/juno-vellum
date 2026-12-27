@@ -248,7 +248,6 @@ describe("handleSubagentStatusChanged: unknown subagent id", () => {
         type: "subagent_status_changed",
         subagentId: "sa-9",
         status: "completed",
-        usage: { inputTokens: 10, outputTokens: 5, estimatedCost: 0.02 },
       },
       scopedCtx(),
     );
@@ -256,7 +255,6 @@ describe("handleSubagentStatusChanged: unknown subagent id", () => {
     const entry = useSubagentStore.getState().byId["sa-9"];
     expect(entry).toBeDefined();
     expect(entry?.status).toBe("completed");
-    expect(entry?.inputTokens).toBe(10);
     // No id on the event and no conversation on screen: nothing to scope by.
     expect(entry?.conversationId).toBeUndefined();
     expect(entry?.parentConversationId).toBeUndefined();

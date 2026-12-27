@@ -58,6 +58,8 @@ export const SubagentDetailResponseSchema = z.object({
   objective: z.string().optional(),
   status: SubagentStatusSchema.optional(),
   usage: SubagentUsageStatsSchema.optional(),
+  /** The model behind its latest reply. Absent until it has replied. */
+  model: z.string().optional(),
   events: z.array(SubagentDetailEventSchema),
   /**
    * The subagent's task label, from the live manager state or, once that is

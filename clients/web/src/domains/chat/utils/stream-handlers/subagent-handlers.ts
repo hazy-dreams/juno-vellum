@@ -70,8 +70,6 @@ export function handleSubagentStatusChanged(
     subagentId: event.subagentId,
     status: event.status,
     error: event.error,
-    inputTokens: event.usage?.inputTokens,
-    outputTokens: event.usage?.outputTokens,
   });
 }
 
@@ -124,11 +122,9 @@ export function handleSubagentEvent(
 
   if (inner.type === "usage_progress") {
     const parsed = UsageProgressEventSchema.safeParse(inner);
-    store.updateUsage({
-      subagentId: event.subagentId,
-      inputTokens: parsed.success ? parsed.data.inputTokens : 0,
-      outputTokens: parsed.success ? parsed.data.outputTokens : 0,
-    });
+    if (parsed.success) {
+      store.setModel(event.subagentId, parsed.data.model);
+    }
     return;
   }
 

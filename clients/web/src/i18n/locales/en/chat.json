@@ -1802,11 +1802,10 @@
     "backToTimelineAria": "Back to timeline",
     "backTooltip": "Back",
     "closeDetail": "Close subagent detail",
-    "input": "Input",
     "messagePlaceholder": "Message this agent",
+    "model": "Model",
     "noEventsYet": "No events yet",
     "objective": "Objective",
-    "output": "Output",
     "stopSubagentAria": "Stop subagent",
     "timeline": "Timeline"
   },

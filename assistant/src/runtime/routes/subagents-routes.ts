@@ -52,6 +52,7 @@ export interface SubagentDetailResult {
   subagentId: string;
   objective?: string;
   usage?: { inputTokens: number; outputTokens: number; estimatedCost: number };
+  model?: string;
   events: Array<{
     type: string;
     content: string;
@@ -199,7 +200,12 @@ export function parseSubagentMessages(
     }
   }
 
-  return { subagentId, objective, events };
+  const model = messages
+    .map((m) => parseMessageMetadata(m.metadata)?.model)
+    .filter((value) => typeof value === "string")
+    .at(-1);
+
+  return { subagentId, objective, model, events };
 }
 
 /**

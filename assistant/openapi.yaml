@@ -36185,6 +36185,8 @@ paths:
                       - outputTokens
                       - estimatedCost
                     additionalProperties: false
+                  model:
+                    type: string
                   events:
                     type: array
                     items:

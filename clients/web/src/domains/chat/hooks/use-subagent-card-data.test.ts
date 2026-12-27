@@ -38,8 +38,6 @@ function makeEntry(
     objective: "Find the root cause",
     status: "running",
     isFork: false,
-    inputTokens: 0,
-    outputTokens: 0,
     spawnedAt: NOW,
     events: [],
     history: null,
@@ -1930,7 +1928,6 @@ describe("heavy projections are memoizable on entry.events", () => {
       status: "completed",
       // Same `events` reference — only the surrounding entry changed.
       events: entryA.events,
-      outputTokens: 42,
     });
     expect(entryA).not.toBe(entryB);
     expect(entryB.events).toBe(entryA.events);
@@ -1969,7 +1966,6 @@ describe("heavy projections are memoizable on entry.events", () => {
     const entryB = makeEntry({
       status: "completed",
       events: entryA.events,
-      inputTokens: 100,
     });
     expect(entryB.events).toBe(entryA.events);
 

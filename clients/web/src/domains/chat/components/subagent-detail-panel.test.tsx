@@ -1,11 +1,6 @@
 /**
- * The detail panel's Input/Output cards always render their real formatted
- * values. The metrics stream in as the subagent makes LLM calls, so the
- * cards start at `0` and tick up; there are no skeleton loading states,
- * even while the subagent is still running with zeroed usage.
- *
- * Heavy children (avatar, status badge, timeline) are stubbed so we can assert
- * the metric-row behavior without depending on their internals.
+ * The panel's own behavior: its timeline, nested step details and message box.
+ * Heavy children (avatar, status badge, timeline) are stubbed.
  */
 
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
@@ -129,8 +124,6 @@ function makeEntry(overrides: Partial<SubagentEntry> = {}): SubagentEntry {
     objective: "Do the thing",
     status: "running",
     isFork: false,
-    inputTokens: 0,
-    outputTokens: 0,
     spawnedAt: Date.now(),
     events: [],
     history: null,
@@ -161,73 +154,12 @@ function withToolCalls(
   return seeded;
 }
 
-/** Skeleton bars (if any) pulse; real values are plain text. */
-function skeletonCount(container: HTMLElement): number {
-  return container.querySelectorAll(".animate-pulse").length;
-}
-
 afterEach(() => {
   cleanup();
   useSubagentStore.getState().reset();
 });
 afterAll(() => {
   mock.restore();
-});
-
-describe("SubagentDetailPanel — metric cards", () => {
-  test("running with zero usage renders real zeros, not skeletons", () => {
-    const { container } = render(
-      <SubagentDetailPanel
-        entry={makeEntry({
-          status: "running",
-          inputTokens: 0,
-          outputTokens: 0,
-        })}
-        onClose={noop}
-      />,
-    );
-
-    expect(skeletonCount(container)).toBe(0);
-    expect(screen.getByText("Input")).toBeDefined();
-    expect(screen.getByText("Output")).toBeDefined();
-    // Only Input + Output render, each a live "0"; cost is never shown.
-    expect(screen.queryByText("Cost")).toBeNull();
-    expect(screen.getAllByText("0").length).toBe(2);
-  });
-
-  test("running with usage renders real values", () => {
-    const { container } = render(
-      <SubagentDetailPanel
-        entry={makeEntry({
-          status: "running",
-          inputTokens: 1200,
-          outputTokens: 340,
-        })}
-        onClose={noop}
-      />,
-    );
-
-    expect(skeletonCount(container)).toBe(0);
-    expect(screen.getByText("1.2K")).toBeDefined();
-    expect(screen.getByText("340")).toBeDefined();
-  });
-
-  test("terminal subagent renders real values including a legitimate zero", () => {
-    const { container } = render(
-      <SubagentDetailPanel
-        entry={makeEntry({
-          status: "completed",
-          inputTokens: 0,
-          outputTokens: 0,
-        })}
-        onClose={noop}
-      />,
-    );
-
-    expect(skeletonCount(container)).toBe(0);
-    // Both zero input/output values render as real text, never skeletons.
-    expect(screen.getAllByText("0").length).toBe(2);
-  });
 });
 
 describe("SubagentDetailPanel — timeline empty state", () => {

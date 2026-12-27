@@ -186,8 +186,6 @@ describe("spawnSubagent", () => {
     expect(entry.objective).toBe("Find the root cause");
     expect(entry.status).toBe("pending");
     expect(entry.isFork).toBe(false);
-    expect(entry.inputTokens).toBe(0);
-    expect(entry.outputTokens).toBe(0);
     expect(entry.spawnedAt).toBe(NOW);
     expect(entry.events).toEqual([]);
   });
@@ -380,168 +378,6 @@ describe("changeStatus", () => {
 
     expect(getState().byId["sa-1"]!.status).toBe("failed");
     expect(getState().byId["sa-1"]!.error).toBe("Out of context window");
-  });
-
-  it("applies settled totals from a repeated terminal status", () => {
-    // A budget stop marks the child aborted while its loop is still unwinding,
-    // so the first terminal event carries pre-settlement totals. The daemon
-    // re-sends the same status once the run settles, and that second event has
-    // to land: the terminal-usage latch guards the incremental `usage_progress`
-    // path, not this one.
-    getState().spawnSubagent({
-      subagentId: "sa-1",
-      label: "Agent",
-      objective: "Task",
-      timestamp: NOW,
-    });
-
-    getState().changeStatus({
-      subagentId: "sa-1",
-      status: "aborted",
-      inputTokens: 10,
-      outputTokens: 5,
-    });
-    getState().changeStatus({
-      subagentId: "sa-1",
-      status: "aborted",
-      inputTokens: 900,
-      outputTokens: 400,
-    });
-
-    expect(getState().byId["sa-1"]!.status).toBe("aborted");
-    expect(getState().byId["sa-1"]!.inputTokens).toBe(900);
-    expect(getState().byId["sa-1"]!.outputTokens).toBe(400);
-  });
-
-  it("still ignores a straggling usage_progress after a terminal total", () => {
-    // The re-send above must not reopen the incremental path: a late
-    // `usage_progress` would stack on top of the settled totals.
-    getState().spawnSubagent({
-      subagentId: "sa-1",
-      label: "Agent",
-      objective: "Task",
-      timestamp: NOW,
-    });
-
-    getState().changeStatus({
-      subagentId: "sa-1",
-      status: "aborted",
-      inputTokens: 900,
-      outputTokens: 400,
-    });
-    getState().updateUsage({
-      subagentId: "sa-1",
-      inputTokens: 50,
-      outputTokens: 20,
-    });
-
-    expect(getState().byId["sa-1"]!.inputTokens).toBe(900);
-    expect(getState().byId["sa-1"]!.outputTokens).toBe(400);
-  });
-
-  it("updates token counts and cost when provided", () => {
-    getState().spawnSubagent({
-      subagentId: "sa-1",
-      label: "Agent",
-      objective: "Task",
-      timestamp: NOW,
-    });
-
-    getState().changeStatus({
-      subagentId: "sa-1",
-      status: "completed",
-      inputTokens: 1500,
-      outputTokens: 500,
-    });
-
-    expect(getState().byId["sa-1"]!.inputTokens).toBe(1500);
-    expect(getState().byId["sa-1"]!.outputTokens).toBe(500);
-  });
-
-  it("preserves existing values when optional fields are omitted", () => {
-    const store = getState();
-    store.spawnSubagent({
-      subagentId: "sa-1",
-      label: "Agent",
-      objective: "Task",
-      timestamp: NOW,
-    });
-    store.changeStatus({
-      subagentId: "sa-1",
-      status: "running",
-      inputTokens: 100,
-      outputTokens: 50,
-    });
-
-    getState().changeStatus({
-      subagentId: "sa-1",
-      status: "completed",
-    });
-
-    const entry = getState().byId["sa-1"]!;
-    expect(entry.status).toBe("completed");
-    expect(entry.inputTokens).toBe(100);
-    expect(entry.outputTokens).toBe(50);
-  });
-
-  it("preserves accumulated tokens when an abort ships zero usage", () => {
-    // Stop button → the daemon emits an abort status carrying `usage: {0,0,0}`.
-    // The already-spent tokens must survive (not flush to zero) — `||`, not
-    // `??`, so the incoming 0 falls back to the running tally.
-    const store = getState();
-    store.spawnSubagent({
-      subagentId: "sa-1",
-      label: "Agent",
-      objective: "Task",
-      timestamp: NOW,
-    });
-    store.changeStatus({
-      subagentId: "sa-1",
-      status: "running",
-      inputTokens: 1200,
-      outputTokens: 340,
-    });
-
-    getState().changeStatus({
-      subagentId: "sa-1",
-      status: "aborted",
-      inputTokens: 0,
-      outputTokens: 0,
-    });
-
-    const entry = getState().byId["sa-1"]!;
-    expect(entry.status).toBe("aborted");
-    expect(entry.inputTokens).toBe(1200);
-    expect(entry.outputTokens).toBe(340);
-  });
-
-  it("still applies a real non-zero terminal total over the running tally", () => {
-    const store = getState();
-    store.spawnSubagent({
-      subagentId: "sa-1",
-      label: "Agent",
-      objective: "Task",
-      timestamp: NOW,
-    });
-    store.changeStatus({
-      subagentId: "sa-1",
-      status: "running",
-      inputTokens: 1200,
-      outputTokens: 340,
-    });
-
-    // Completion ships the authoritative final totals — non-zero, so they
-    // replace the running tally (the abort guard only catches zeros).
-    getState().changeStatus({
-      subagentId: "sa-1",
-      status: "completed",
-      inputTokens: 1500,
-      outputTokens: 500,
-    });
-
-    const entry = getState().byId["sa-1"]!;
-    expect(entry.inputTokens).toBe(1500);
-    expect(entry.outputTokens).toBe(500);
   });
 
   it("silently ignores unknown subagent ID", () => {
@@ -1139,8 +975,6 @@ describe("reset", () => {
     store.changeStatus({
       subagentId: "sa-1",
       status: "completed",
-      inputTokens: 500,
-      outputTokens: 200,
     });
 
     expect(getState().orderedIds).toHaveLength(2);
@@ -1149,81 +983,6 @@ describe("reset", () => {
     getState().reset();
     expect(getState().byId).toEqual({});
     expect(getState().orderedIds).toEqual([]);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// updateUsage
-// ---------------------------------------------------------------------------
-
-describe("updateUsage", () => {
-  it("accumulates token deltas additively", () => {
-    getState().spawnSubagent({
-      subagentId: "sa-1",
-      label: "Agent",
-      objective: "Task",
-      timestamp: NOW,
-    });
-
-    getState().updateUsage({
-      subagentId: "sa-1",
-      inputTokens: 100,
-      outputTokens: 50,
-    });
-    getState().updateUsage({
-      subagentId: "sa-1",
-      inputTokens: 200,
-      outputTokens: 75,
-    });
-
-    const entry = getState().byId["sa-1"]!;
-    expect(entry.inputTokens).toBe(300);
-    expect(entry.outputTokens).toBe(125);
-  });
-
-  it("skips updates after terminal status with usage", () => {
-    getState().spawnSubagent({
-      subagentId: "sa-1",
-      label: "Agent",
-      objective: "Task",
-      timestamp: NOW,
-    });
-
-    getState().updateUsage({
-      subagentId: "sa-1",
-      inputTokens: 100,
-      outputTokens: 50,
-    });
-
-    // Terminal status with final usage data
-    getState().changeStatus({
-      subagentId: "sa-1",
-      status: "completed",
-      inputTokens: 500,
-      outputTokens: 200,
-    });
-
-    // This should be ignored — terminal guard
-    getState().updateUsage({
-      subagentId: "sa-1",
-      inputTokens: 9999,
-      outputTokens: 9999,
-    });
-
-    const entry = getState().byId["sa-1"]!;
-    expect(entry.inputTokens).toBe(500);
-    expect(entry.outputTokens).toBe(200);
-  });
-
-  it("no-ops for unknown subagentId", () => {
-    const before = { ...getState().byId };
-    getState().updateUsage({
-      subagentId: "sa-nonexistent",
-      inputTokens: 100,
-      outputTokens: 50,
-    });
-
-    expect(getState().byId).toEqual(before);
   });
 });
 
@@ -2293,7 +2052,6 @@ describe("reconcileFromDaemon", () => {
           status: "completed",
           conversationId: "conv-child-swept",
           label: "Swept",
-          usage: { inputTokens: 90, outputTokens: 20, estimatedCost: 0.003 },
         },
       },
     };
@@ -2301,7 +2059,6 @@ describe("reconcileFromDaemon", () => {
     await getState().reconcileFromDaemon("assistant-1", "conv-parent");
 
     expect(getState().byId["sa-swept"]?.status).toBe("completed");
-    expect(getState().byId["sa-swept"]?.inputTokens).toBe(90);
     expect(getState().byId["sa-gone"]?.status).toBe("interrupted");
   });
 
@@ -2666,7 +2423,7 @@ describe("reconcileFromDaemon", () => {
     expect(entry?.hydrationPending).toBeUndefined();
   });
 
-  it("restores terminal usage and error when the terminal event was lost", async () => {
+  it("restores the error when the terminal event was lost", async () => {
     getState().spawnSubagent({
       subagentId: "sa-1",
       label: "Agent",
@@ -2676,7 +2433,7 @@ describe("reconcileFromDaemon", () => {
       timestamp: NOW,
     });
     // A streamed timeline makes the detail auto-fetch refuse this entry, so
-    // the snapshot is the only thing that can restore its final numbers.
+    // the snapshot is the only thing that can restore its failure reason.
     getState().receiveEvent({
       subagentId: "sa-1",
       event: {
@@ -2685,22 +2442,12 @@ describe("reconcileFromDaemon", () => {
       } as SubagentInnerEvent,
       timestamp: NOW,
     });
-    getState().updateUsage({
-      subagentId: "sa-1",
-      inputTokens: 100,
-      outputTokens: 20,
-    });
     reconcileReply = {
       ok: true,
       subagents: {
         "sa-1": {
           status: "failed",
           error: "provider timed out",
-          usage: {
-            inputTokens: 1200,
-            outputTokens: 340,
-            estimatedCost: 0.021,
-          },
         },
       },
     };
@@ -2710,40 +2457,10 @@ describe("reconcileFromDaemon", () => {
     const entry = getState().byId["sa-1"];
     expect(entry?.status).toBe("failed");
     expect(entry?.error).toBe("provider timed out");
-    expect(entry?.inputTokens).toBe(1200);
-    expect(entry?.outputTokens).toBe(340);
     expect(entry?.events).toHaveLength(1);
   });
 
-  it("leaves existing tallies intact when the snapshot carries no usage", async () => {
-    getState().spawnSubagent({
-      subagentId: "sa-1",
-      label: "Agent",
-      objective: "Task",
-      status: "running",
-      parentConversationId: "conv-parent",
-      timestamp: NOW,
-    });
-    getState().updateUsage({
-      subagentId: "sa-1",
-      inputTokens: 100,
-      outputTokens: 20,
-    });
-    reconcileReply = {
-      ok: true,
-      subagents: { "sa-1": { status: "completed" } },
-    };
-
-    await getState().reconcileFromDaemon("assistant-1", "conv-parent");
-
-    const entry = getState().byId["sa-1"];
-    expect(entry?.status).toBe("completed");
-    expect(entry?.inputTokens).toBe(100);
-    expect(entry?.outputTokens).toBe(20);
-    expect(entry?.error).toBeUndefined();
-  });
-
-  it("stamps usage and error onto an entry materialized from the snapshot", async () => {
+  it("stamps the error onto an entry materialized from the snapshot", async () => {
     reconcileReply = {
       ok: true,
       subagents: {
@@ -2751,11 +2468,6 @@ describe("reconcileFromDaemon", () => {
           status: "failed",
           label: "Audit defenses",
           error: "provider timed out",
-          usage: {
-            inputTokens: 900,
-            outputTokens: 120,
-            estimatedCost: 0.014,
-          },
         },
       },
     };
@@ -2765,8 +2477,6 @@ describe("reconcileFromDaemon", () => {
     const entry = getState().byId["sa-1"];
     expect(entry?.status).toBe("failed");
     expect(entry?.error).toBe("provider timed out");
-    expect(entry?.inputTokens).toBe(900);
-    expect(entry?.outputTokens).toBe(120);
   });
 
   it("discards a snapshot that lands after the store was reset", async () => {

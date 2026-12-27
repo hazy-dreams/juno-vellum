@@ -48,6 +48,7 @@ import { injectMessageIntoParent } from "./notify.js";
 import {
   DEFAULT_SUBAGENT_ROLE,
   formatSubagentToolStats,
+  isOneShotSubagent,
   normalizeSubagentLabel,
   settleUnsupervisedStatus,
   SUBAGENT_LIMITS,
@@ -912,6 +913,7 @@ export class SubagentManager {
       objective: config.objective,
       isFork: config.fork ?? false,
       parentToolUseId: config.parentToolUseId,
+      ...(isOneShotSubagent(config) ? { oneShot: true } : {}),
     } as AssistantEvent);
 
     log.info(
@@ -1632,8 +1634,7 @@ export class SubagentManager {
     if (!managed) {
       return "not_found";
     }
-    const { role } = managed.state.config;
-    if (role === "advisor" || role === "browser") {
+    if (isOneShotSubagent(managed.state.config)) {
       return "one_shot";
     }
     if (TERMINAL_STATUSES.has(managed.state.status) || !managed.conversation) {

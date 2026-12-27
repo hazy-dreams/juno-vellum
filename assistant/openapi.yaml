@@ -36381,6 +36381,9 @@ paths:
                           type: boolean
                         parentToolUseId:
                           type: string
+                        oneShot:
+                          type: boolean
+                          const: true
                         usage:
                           type: object
                           properties:

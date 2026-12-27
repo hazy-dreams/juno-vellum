@@ -851,6 +851,25 @@ describe("SubagentManager.sendMessage on an advisor", () => {
     clearConversations();
   });
 
+  test("only a one-shot spawn tells the client it takes no messages", async () => {
+    const spawnedEvents: AssistantEvent[] = [];
+    const collect = (event: AssistantEvent) => {
+      if (event.type === "subagent_spawned") {
+        spawnedEvents.push(event);
+      }
+    };
+    const manager = new SubagentManager();
+    for (const role of ["advisor", "builder"] as const) {
+      const cfg = makeConfig({ role, label: role });
+      registerFakeParent(cfg.parentConversationId);
+      await manager.spawn(cfg, collect);
+    }
+
+    expect(spawnedEvents[0]).toMatchObject({ oneShot: true });
+    expect("oneShot" in spawnedEvents[1]!).toBe(false);
+    clearConversations();
+  });
+
   test("other roles still take follow-ups", async () => {
     // The refusal is the advisor's alone: delegated work is steerable mid-run,
     // which is what subagent_message is for.

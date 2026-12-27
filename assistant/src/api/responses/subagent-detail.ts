@@ -22,8 +22,9 @@ import {
 
 /**
  * A single reconstructed event in a subagent's history. Built from the
- * subagent conversation's stored message rows (assistant text, tool calls,
- * tool results), so `type` is an open string rather than a closed enum.
+ * subagent conversation's stored message rows (assistant text, tool calls, tool
+ * results, and each `user_message` sent to it mid-run), so `type` is an open
+ * string rather than a closed enum.
  */
 export const SubagentDetailEventSchema = z.object({
   type: z.string(),

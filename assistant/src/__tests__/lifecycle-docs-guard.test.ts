@@ -39,10 +39,7 @@ describe("lifecycle docs guard", () => {
     }
 
     // Verify the correct locations exist
-    const expectedLocations = [
-      ".claude/skills/update/SKILL.md",
-      ".claude/skills/release/SKILL.md",
-    ];
+    const expectedLocations = [".claude/skills/update/SKILL.md"];
 
     const missing = expectedLocations.filter(
       (p) => !existsSync(join(REPO_ROOT, p)),

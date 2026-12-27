@@ -78,8 +78,8 @@ export function resolveSubagentId(
 }
 
 /**
- * The subagent state the read-only subagent tools act on: live manager state,
- * else the durable row. The manager holds a bounded window (the TTL sweep drops
+ * The subagent state the subagent tools act on: live manager state, else the
+ * durable row. The manager holds a bounded window (the TTL sweep drops
  * terminal entries, a restart rebuilds only the most recently finished ones),
  * and the row outlives both, so this keeps the bound a memory optimization
  * instead of making an older subagent unaddressable.
@@ -88,8 +88,7 @@ export function resolveSubagentId(
  * read the record themselves and branch on whether live state existed.
  *
  * A row-backed state carries `parentConversationId`, so callers apply their
- * ownership check to it unchanged. Tools that need a live instance
- * (`subagent_message`) must keep using `getState()` directly.
+ * ownership check to it unchanged.
  */
 export function resolveSubagentState(
   subagentId: string,

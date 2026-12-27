@@ -29,13 +29,14 @@ import { getSubagentManager } from "../../subagent/index.js";
 import {
   boundRecentTerminal,
   isOneShotSubagent,
+  MESSAGE_REFUSALS,
   settleUnsupervisedStatus,
   type SubagentState,
   TERMINAL_STATUSES,
 } from "../../subagent/types.js";
 import { getLogger } from "../../util/logger.js";
 import { ACTOR_PRINCIPALS } from "../auth/route-policy.js";
-import { BadRequestError, NotFoundError } from "./errors.js";
+import { BadRequestError, ConflictError, NotFoundError } from "./errors.js";
 import type { RouteDefinition } from "./types.js";
 
 const log = getLogger("subagents-routes");
@@ -269,6 +270,8 @@ const ReconciledSubagentSchema = z.object({
   parentToolUseId: z.string().optional(),
   /** Set on a live subagent that takes no messages while it runs. */
   oneShot: z.literal(true).optional(),
+  /** Set on a finished subagent that a message starts again. */
+  messageable: z.literal(true).optional(),
   /**
    * Terminal metadata a client can otherwise only learn from the
    * `subagent_status_changed` event, which is exactly the event a
@@ -320,6 +323,9 @@ function liveReconciledEntry(
     isFork: child.isFork,
     parentToolUseId: child.config.parentToolUseId,
     oneShot: isOneShotSubagent(child.config) ? true : undefined,
+    messageable: getSubagentManager().canWake(child.config.id)
+      ? true
+      : undefined,
     usage: child.usage ? reportableUsage(child.usage) : undefined,
     error: child.error,
   };
@@ -523,7 +529,8 @@ export const ROUTES: RouteDefinition[] = [
       allowedPrincipalTypes: ACTOR_PRINCIPALS,
     },
     summary: "Send message to subagent",
-    description: "Send a text message to a running subagent.",
+    description:
+      "Send a text message to a subagent. A running one reads it when it can. One that completed within the last hour starts again and remembers its earlier work. Returns 409 with the reason when it can't take the message.",
     tags: ["subagents"],
     requestBody: z.object({
       conversationId: z.string(),
@@ -546,12 +553,13 @@ export const ROUTES: RouteDefinition[] = [
       }
 
       const manager = getSubagentManager();
+      const notFound = `Subagent "${pathParams!.id}" not found.`;
 
-      const state = manager.getState(pathParams!.id);
-      if (!state || state.config.parentConversationId !== conversationId) {
-        throw new NotFoundError(
-          `Subagent "${pathParams!.id}" not found or in terminal state.`,
-        );
+      const parentConversationId =
+        manager.getState(pathParams!.id)?.config.parentConversationId ??
+        getSubagentRecordById(pathParams!.id)?.parentConversationId;
+      if (parentConversationId !== conversationId) {
+        throw new NotFoundError(notFound);
       }
 
       const result = await manager.sendMessage(pathParams!.id, content);
@@ -560,10 +568,12 @@ export const ROUTES: RouteDefinition[] = [
         throw new BadRequestError(
           "Message content is empty or whitespace-only.",
         );
-      } else if (result !== "sent") {
-        throw new NotFoundError(
-          `Subagent "${pathParams!.id}" not found or in terminal state.`,
-        );
+      }
+      if (result === "not_found") {
+        throw new NotFoundError(notFound);
+      }
+      if (result !== "sent") {
+        throw new ConflictError(MESSAGE_REFUSALS[result]);
       }
 
       return { subagentId: pathParams!.id, sent: true };

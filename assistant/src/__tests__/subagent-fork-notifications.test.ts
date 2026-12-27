@@ -189,15 +189,17 @@ describe("Fork completion notifications", () => {
       id: "msg-1",
       deduplicated: false,
     });
-    managed.conversation!.runAgentLoop = async () => {};
-    // Leave a trailing assistant message so the completion notification inlines
-    // the fork's synthesis (the new behavior) rather than the empty-text path.
-    managed.conversation!.messages = [
-      {
-        role: "assistant",
-        content: [{ type: "text", text: "Internal analysis: revenue up 20%." }],
-      },
-    ];
+    managed.conversation!.runAgentLoop = async () => {
+      // Its synthesis, which the completion notification inlines.
+      managed.conversation!.messages = [
+        {
+          role: "assistant",
+          content: [
+            { type: "text", text: "Internal analysis: revenue up 20%." },
+          ],
+        },
+      ];
+    };
 
     await asInternals(manager).runSubagent(subagentId, "Analyze data");
 

@@ -19,10 +19,12 @@ import {
   removeSubagentConversation,
   setSubagentConversation,
 } from "../daemon/conversation-registry.js";
+import type { TrustContext } from "../daemon/trust-context-types.js";
 import { bootstrapConversation } from "../persistence/conversation-bootstrap.js";
 import {
   deleteAllSubagentRecords,
   deleteSubagentRecordsByParent,
+  getSubagentRecordById,
   loadRehydratableSubagentRecords,
   type SubagentRecord,
   upsertSubagentRecord,
@@ -35,9 +37,16 @@ import {
 import { RateLimitProvider } from "../providers/ratelimit.js";
 import { listProviders } from "../providers/registry.js";
 import type { Message, TextContent } from "../providers/types.js";
+import type { AuthContext } from "../runtime/auth/types.js";
 import {
   assignHelperPage,
+  closeUnusedHelperPages,
+  getHelperPage,
+  helperPageClosesAt,
   helperPageNote,
+  helperPageState,
+  holdHelperPage,
+  nextHelperPageClosing,
   releaseHelperPage,
 } from "../tools/browser/helper/helper-pages.js";
 import { createAbortReason } from "../util/abort-reasons.js";
@@ -49,8 +58,10 @@ import {
   DEFAULT_SUBAGENT_ROLE,
   formatSubagentToolStats,
   isOneShotSubagent,
+  type MessageRefusal,
   normalizeSubagentLabel,
   settleUnsupervisedStatus,
+  SUBAGENT_IDLE_MS,
   SUBAGENT_LIMITS,
   SUBAGENT_ROLE_REGISTRY,
   type SubagentConfig,
@@ -66,10 +77,6 @@ import {
 
 const log = getLogger("subagent-manager");
 
-/** How long to keep terminal subagent metadata after the live conversation is released (ms). */
-const TERMINAL_RETENTION_MS = 30 * 60 * 1000; // 30 minutes
-/** How often to sweep expired terminal entries (ms). */
-const SWEEP_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 /**
  * Cap on the terminal subagents a restart rebuilds in memory. Rows live as long
  * as their parent conversation, so the table is unbounded history, while a
@@ -394,15 +401,66 @@ export function buildSubagentTerminalMessage(opts: {
   );
 }
 
+/**
+ * The access a new subagent gets from its parent. Without it, tool execution
+ * falls back to `unknown` trust and guardian-owned desktop turns get denied as
+ * unverified.
+ *
+ * An explicit config trust context wins: a parent that stamps trust per turn
+ * (the live-voice bridge) has already cleared it by the time a detached spawn
+ * reads it, so its spawner resolves trust itself. Otherwise the parent's turn
+ * trust comes ahead of its conversation-level slot, which holds whichever actor
+ * sent most recently: a spawn during one actor's turn would otherwise run under
+ * another's privileges.
+ *
+ * The parent's plugin scope comes along so a subagent of a scoped chat can't
+ * see or execute plugins the user deselected.
+ */
+function inheritedAccess(config: Omit<SubagentConfig, "id">): SubagentAccess {
+  const parent = findConversation(config.parentConversationId);
+  const trust = config.trustContext ?? parent?.getTurnOrRestingTrust();
+  const auth = parent?.getAuthContext();
+  return {
+    trust: trust && { ...trust },
+    auth: auth && { ...auth },
+    assistantId: parent?.assistantId,
+    plugins:
+      parent && (parent.enabledPlugins ? [...parent.enabledPlugins] : null),
+  };
+}
+
 // ── Manager ─────────────────────────────────────────────────────────────
 
+/**
+ * What a subagent may do, taken from its parent when it is spawned. A subagent
+ * started again keeps this, since its parent may be serving someone else by
+ * then.
+ */
+interface SubagentAccess {
+  trust?: TrustContext;
+  auth?: AuthContext;
+  assistantId?: string;
+  /** `null` allows every plugin. */
+  plugins?: string[] | null;
+}
+
 interface ManagedSubagent {
-  /** Live conversation — null after the subagent reaches a terminal state and is released. */
+  /** Live conversation, null while the subagent is finished. */
   conversation: Conversation | null;
   state: SubagentState;
+  /** Absent on an entry rebuilt after a restart, which never runs again. */
+  access?: SubagentAccess;
+  /** Resolves once a finished subagent has started again, or could not. */
+  waking?: Promise<unknown>;
+  /** Whether the client was told this finished subagent takes messages. */
+  messageable?: boolean;
+  /** The counters of its earlier runs, for a rebuilt conversation to add to. */
+  toolStats?: Conversation["subagentToolStats"];
+  /** Set for a browsing helper: stops listening to its page. */
+  stopWatchingPage?: () => void;
   /** Mutable reference to the parent's current sendToClient. Updated on reconnect. */
   parentSendToClient: (msg: AssistantEvent) => void;
-  /** Epoch ms after which this terminal entry can be removed by the TTL sweep. */
+  /** Epoch ms until which this finished entry is kept. Its page can extend it. */
   retainedUntil?: number;
   /**
    * True for an entry the startup rehydration rebuilt from a durable row
@@ -413,12 +471,14 @@ interface ManagedSubagent {
    */
   rehydrated?: boolean;
   /**
-   * True once a follow-up message was queued for this run, and never cleared.
+   * True once a message was queued for this run, which stays so until the next.
    * The queue itself can't answer that: a drain takes the message off the queue
    * before it takes the processing lock, so in between the conversation looks
    * idle and empty while a turn is starting.
    */
   hadEnqueuedMessages?: boolean;
+  /** True once this run got a message while it was already working. */
+  followedUp?: boolean;
   /** True once the run has seen every queued follow-up through to its reply. */
   followUpsSettled?: boolean;
   /**
@@ -585,8 +645,8 @@ export class SubagentManager {
 
   /**
    * Perform all spawn-time setup shared by `spawn` and `spawnAndAwait`:
-   * enforce the depth limit, resolve role/provider/system prompt, construct
-   * the child Conversation, register it, and emit the `subagent_spawned`
+   * enforce the depth limit, resolve the role, construct the child
+   * Conversation, register it, and emit the `subagent_spawned`
    * event. Does NOT start the agent loop — the caller decides whether to run
    * fire-and-forget (`spawn`) or awaited (`spawnAndAwait`).
    */
@@ -620,8 +680,6 @@ export class SubagentManager {
         `Invalid subagent role "${config.role}". Must be one of: ${Object.keys(SUBAGENT_ROLE_REGISTRY).join(", ")}`,
       );
     }
-    const roleConfig = SUBAGENT_ROLE_REGISTRY[role];
-    const callSite = roleConfig.callSite ?? "subagentSpawn";
 
     // ── Resolve spawn mode ───────────────────────────────────────────
     // The spawning call site is the only layer that can tell an advisor
@@ -649,235 +707,34 @@ export class SubagentManager {
       subagentSpawnMode: spawnMode,
     });
 
-    // ── Build conversation dependencies ─────────────────────────────
-    const appConfig = getConfig();
-    // Connection-aware default-provider resolution. Throws
-    // `ConnectionResolutionError` if the resolved default config carries no
-    // provider_connection or the connection row is missing/mismatched
-    // (config bugs).
-    // Returns null on soft credential failures (missing credential,
-    // platform auth unavailable).
-    const baseProvider = await resolveDefaultProvider(appConfig);
-    if (!baseProvider) {
-      throw await mainAgentResolutionError(appConfig.llm, listProviders());
-    }
-    // Per-call `options.config.callSite` (e.g. `subagentSpawn`) can resolve
-    // to a profile that differs from the default's. The shared wrapper
-    // threads `appConfig` through so per-call alternate-profile routing is
-    // also connection-aware (matches the canonical dispatch path).
-    let provider = wrapWithCallSiteRouting(baseProvider, appConfig);
-    const { rateLimit } = appConfig;
-    if (rateLimit.maxRequestsPerMinute > 0) {
-      provider = new RateLimitProvider(
-        provider,
-        rateLimit,
-        this.sharedRequestTimestamps,
-      );
-    }
-
-    const parentConversation = findConversation(config.parentConversationId);
-
-    let systemPrompt: string;
-    if (isFork) {
-      // Forks default to the parent's system prompt verbatim (no subagent
-      // preamble) so the KV cache stays aligned with the parent. An explicit
-      // `systemPromptOverride` opts out of that alignment and takes precedence.
-      const resolved =
-        config.systemPromptOverride ??
-        config.parentSystemPrompt ??
-        parentConversation?.getCurrentSystemPrompt();
-      if (!resolved) {
-        throw new Error(
-          "Fork spawn requires a parent system prompt but neither config.parentSystemPrompt " +
-            "nor findConversation yielded one.",
-        );
-      }
-      systemPrompt = resolved;
-    } else {
-      systemPrompt =
-        config.systemPromptOverride ??
-        buildSubagentSystemPrompt({ ...config, id: subagentId }, role);
-    }
-    // Resolve under the same profile the run will use (forwarded via
-    // `SubagentConfig`) so the constructed conversation's default token cap
-    // matches the inherited profile rather than the static `subagentSpawn`
-    // default. Per-call routing re-resolves the model anyway; this keeps the
-    // initial value consistent.
-    const maxTokens = resolveCallSiteConfig(callSite, appConfig.llm, {
-      ...(config.overrideProfile
-        ? { overrideProfile: config.overrideProfile }
-        : {}),
-      ...(config.forceOverrideProfile ? { forceOverrideProfile: true } : {}),
-    }).maxTokens;
-    const workingDir = getSandboxWorkingDir();
-
     // ── Initialise state ────────────────────────────────────────────
-    const now = Date.now();
     // For forks, default sendResultToUser to false (silent) unless explicitly true.
     const resolvedSendResultToUser = isFork
       ? config.sendResultToUser === true
-        ? true
-        : false
       : config.sendResultToUser;
-    const state: SubagentState = {
-      config: {
-        ...config,
-        id: subagentId,
-        sendResultToUser: resolvedSendResultToUser,
-      },
-      status: "pending",
-      conversationId: conversationRecord.id,
-      isFork,
-      createdAt: now,
-      usage: { inputTokens: 0, outputTokens: 0, estimatedCost: 0 },
-    };
-
-    // Store the managed subagent early so the wrapper can read the mutable
-    // parentSendToClient reference — this ensures reconnects are picked up.
     const managed: ManagedSubagent = {
-      // Placeholder — replaced with the real Conversation a few lines below, before
-      // any code reads this field. Using null! avoids the `as unknown as` cast.
-      conversation: null! as Conversation,
-      state,
+      conversation: null,
+      state: {
+        config: {
+          ...config,
+          id: subagentId,
+          sendResultToUser: resolvedSendResultToUser,
+        },
+        status: "pending",
+        conversationId: conversationRecord.id,
+        isFork,
+        createdAt: Date.now(),
+        usage: { inputTokens: 0, outputTokens: 0, estimatedCost: 0 },
+      },
+      access: inheritedAccess(config),
       parentSendToClient,
       ...(opts?.synchronous ? { synchronous: true } : {}),
     };
+    const conversation = await this.buildConversation(managed);
 
-    // Wrap sendToClient to envelope all events with the subagent ID.
-    // Reads from managed.parentSendToClient so reconnects are picked up.
-    const wrappedSendToClient = (msg: AssistantEvent): void => {
-      managed.parentSendToClient({
-        type: "subagent_event",
-        subagentId,
-        conversationId: config.parentConversationId,
-        event: msg,
-      } as AssistantEvent);
-      // Tool-call budget, counted after the event is forwarded so the ceiling
-      // never swallows a child event on its way to the client.
-      this.countToolCallAgainstBudget(managed, msg);
-    };
-
-    const conversation = new Conversation(
-      conversationRecord.id,
-      provider,
-      systemPrompt,
-      wrappedSendToClient,
-      workingDir,
-      {
-        maxTokens,
-        cacheTtl: "5m",
-        // Records the parent at construction; drives isSubagent and notify
-        // routing from non-writable in-process state.
-        parentConversationId: config.parentConversationId,
-        // The advisor consult is scoped to read-only CLIENT tools and should
-        // also ground its guidance with provider-native web search when the
-        // resolved provider supports it. This is a server tool the provider
-        // runs itself, so no client tool is surfaced and the allowlist is
-        // unchanged.
-        // Other roles keep the default (no native search appended).
-        ...(role === "advisor" ? { enableNativeWebSearch: true } : {}),
-      },
-    );
-
-    // A subagent has no client of its own: its sink (above) re-envelopes
-    // events under the parent, and its turns run non-interactive, so
-    // interactive prompts (host attachment reads) fail fast.
-    // Subagents are created as background conversations (see the
-    // `bootstrapConversation` call above) and never call `loadFromDb`, so cache
-    // the type on the live conversation directly for the runtime-assembly path.
-    conversation.conversationType = "background";
-    conversation.subagentCallSite = callSite;
-    conversation.queuedTurnProfile = {
-      overrideProfile: config.overrideProfile,
-      forceOverrideProfile: config.forceOverrideProfile,
-    };
-
-    // Subagents execute as background child conversations, but their tool
-    // permissions must still be scoped to the actor that spawned them. Without
-    // this, tool execution falls back to `unknown` trust and guardian-owned
-    // desktop turns get denied as unverified. An explicit config trust context
-    // wins over parent inheritance: a parent that stamps trust per-turn (the
-    // live-voice bridge) has already cleared it by the time a detached spawn
-    // reads it, so its spawner resolves trust itself.
-    //
-    // Inherit the parent's *turn* trust ahead of its conversation-level slot:
-    // the slot holds whichever actor sent most recently, so a spawn during one
-    // actor's turn would otherwise run under another's privileges.
-    const parentTurnTrust = parentConversation?.getTurnOrRestingTrust();
-    if (config.trustContext) {
-      conversation.setTrustContext({ ...config.trustContext });
-    } else if (parentTurnTrust) {
-      conversation.setTrustContext({ ...parentTurnTrust });
-    }
-    const parentAuthContext = parentConversation?.getAuthContext();
-    if (parentAuthContext) {
-      conversation.setAuthContext({ ...parentAuthContext });
-    }
-    if (parentConversation?.assistantId) {
-      conversation.setAssistantId(parentConversation.assistantId);
-    }
-    // Inherit the parent chat's per-conversation plugin scope so a subagent
-    // spawned from a scoped chat can't see or execute plugins the user
-    // deselected. `null` (no per-chat restriction) is the default and
-    // propagates unchanged; a materialized scope is copied by value.
-    if (parentConversation) {
-      conversation.setEnabledPlugins(
-        parentConversation.enabledPlugins
-          ? [...parentConversation.enabledPlugins]
-          : null,
-      );
-    }
-
-    if (isFork && !config.systemPromptOverride) {
-      // A verbatim-prompt fork pins the parent's system prompt as-is, skipping
-      // the dynamic rebuild so the KV cache stays aligned with the parent. A
-      // fork that supplies its own override prompt opts out of that alignment,
-      // so leave `hasSystemPromptOverride` at its default.
-      conversation.hasSystemPromptOverride = true;
-    }
-
-    // Apply the role's tool allowlist when one is defined. `builder` defines
-    // none, so it keeps the full surface its conversation projects; the scoped
-    // roles are filtered to their own list whether or not this is a fork.
-    if (roleConfig.allowedTools) {
-      conversation.setSubagentAllowedTools(new Set(roleConfig.allowedTools));
-    }
-
-    // A read-only subagent refuses side-effecting tools regardless of trust
-    // class; the executor gate rejects any such dispatch and they are kept off
-    // the model's tool surface. The role carries the gate so a caller cannot
-    // spawn a role past it, and a spawn can still ask for it on top.
-    if (config.denySideEffectTools || roleConfig.denySideEffects) {
-      conversation.setSubagentDenySideEffects(true);
-    }
-
-    // A synchronous child's only parent channel is the awaiting caller: a
-    // mid-run notify_parent would inject a user-role turn into the live
-    // parent conversation (starting an unsolicited parent run) instead of
-    // reaching that caller, so suppress it — the same reason runSubagent
-    // skips the terminal parent-injection on this path.
-    if (opts?.synchronous) {
-      conversation.setSubagentSuppressParentNotifications(true);
-    }
-
-    // Pre-activate skills defined by the role config, merged with any caller-provided skill IDs.
-    const mergedSkillIds = mergeSkillIds(
-      roleConfig.skillIds,
-      config.preactivatedSkillIds,
-    );
-    if (mergedSkillIds.length > 0) {
-      conversation.setPreactivatedSkillIds(mergedSkillIds);
-    }
-
-    managed.conversation = conversation;
     this.subagents.set(subagentId, managed);
-    if (config.browserPage) {
-      assignHelperPage(config.browserPage, conversationRecord.id, subagentId);
-    }
-    // Index the live conversation so the per-conversation injectors (workspace
-    // context, disk-pressure warning) can resolve it by id; subagents are not
-    // in the eviction-managed conversation store.
-    setSubagentConversation(conversationRecord.id, conversation);
+    this.attachConversation(managed, conversation);
+    this.watchPage(managed);
     const labelKey = `${config.parentConversationId}:${normalizeSubagentLabel(config.label)}`;
     if (this.labelIndex.has(labelKey)) {
       log.warn(
@@ -923,6 +780,211 @@ export class SubagentManager {
     );
 
     return { subagentId, managed };
+  }
+
+  /**
+   * The live conversation a subagent runs in: a new one, or with its history to
+   * continue a finished one.
+   */
+  private async buildConversation(
+    managed: ManagedSubagent,
+    opts?: { withHistory?: boolean },
+  ): Promise<Conversation> {
+    const { state, access = {} } = managed;
+    const { config, isFork } = state;
+    const role: SubagentRole = config.role ?? DEFAULT_SUBAGENT_ROLE;
+    const roleConfig = SUBAGENT_ROLE_REGISTRY[role];
+    const callSite = roleConfig.callSite ?? "subagentSpawn";
+
+    const appConfig = getConfig();
+    // Connection-aware default-provider resolution. Throws
+    // `ConnectionResolutionError` if the resolved default config carries no
+    // provider_connection or the connection row is missing/mismatched
+    // (config bugs).
+    // Returns null on soft credential failures (missing credential,
+    // platform auth unavailable).
+    const baseProvider = await resolveDefaultProvider(appConfig);
+    if (!baseProvider) {
+      throw await mainAgentResolutionError(appConfig.llm, listProviders());
+    }
+    // Per-call `options.config.callSite` (e.g. `subagentSpawn`) can resolve
+    // to a profile that differs from the default's. The shared wrapper
+    // threads `appConfig` through so per-call alternate-profile routing is
+    // also connection-aware (matches the canonical dispatch path).
+    let provider = wrapWithCallSiteRouting(baseProvider, appConfig);
+    const { rateLimit } = appConfig;
+    if (rateLimit.maxRequestsPerMinute > 0) {
+      provider = new RateLimitProvider(
+        provider,
+        rateLimit,
+        this.sharedRequestTimestamps,
+      );
+    }
+
+    let systemPrompt: string;
+    if (isFork) {
+      // Forks default to the parent's system prompt verbatim (no subagent
+      // preamble) so the KV cache stays aligned with the parent. An explicit
+      // `systemPromptOverride` opts out of that alignment and takes precedence.
+      const resolved =
+        config.systemPromptOverride ??
+        config.parentSystemPrompt ??
+        findConversation(config.parentConversationId)?.getCurrentSystemPrompt();
+      if (!resolved) {
+        throw new Error(
+          "Fork spawn requires a parent system prompt but neither config.parentSystemPrompt " +
+            "nor findConversation yielded one.",
+        );
+      }
+      systemPrompt = resolved;
+    } else {
+      systemPrompt =
+        config.systemPromptOverride ?? buildSubagentSystemPrompt(config, role);
+    }
+    // Resolve under the same profile the run will use (forwarded via
+    // `SubagentConfig`) so the constructed conversation's default token cap
+    // matches the inherited profile rather than the static `subagentSpawn`
+    // default. Per-call routing re-resolves the model anyway; this keeps the
+    // initial value consistent.
+    const maxTokens = resolveCallSiteConfig(callSite, appConfig.llm, {
+      ...(config.overrideProfile
+        ? { overrideProfile: config.overrideProfile }
+        : {}),
+      ...(config.forceOverrideProfile ? { forceOverrideProfile: true } : {}),
+    }).maxTokens;
+    const workingDir = getSandboxWorkingDir();
+
+    // Wrap sendToClient to envelope all events with the subagent ID.
+    // Reads from managed.parentSendToClient so reconnects are picked up.
+    const wrappedSendToClient = (msg: AssistantEvent): void => {
+      managed.parentSendToClient({
+        type: "subagent_event",
+        subagentId: config.id,
+        conversationId: config.parentConversationId,
+        event: msg,
+      } as AssistantEvent);
+      // Tool-call budget, counted after the event is forwarded so the ceiling
+      // never swallows a child event on its way to the client.
+      this.countToolCallAgainstBudget(managed, msg);
+    };
+
+    const conversation = new Conversation(
+      state.conversationId,
+      provider,
+      systemPrompt,
+      wrappedSendToClient,
+      workingDir,
+      {
+        maxTokens,
+        cacheTtl: "5m",
+        // Records the parent at construction; drives isSubagent and notify
+        // routing from non-writable in-process state.
+        parentConversationId: config.parentConversationId,
+        // The advisor consult is scoped to read-only CLIENT tools and should
+        // also ground its guidance with provider-native web search when the
+        // resolved provider supports it. This is a server tool the provider
+        // runs itself, so no client tool is surfaced and the allowlist is
+        // unchanged.
+        // Other roles keep the default (no native search appended).
+        ...(role === "advisor" ? { enableNativeWebSearch: true } : {}),
+      },
+    );
+
+    // A subagent has no client of its own: its sink (above) re-envelopes
+    // events under the parent, and its turns run non-interactive, so
+    // interactive prompts (host attachment reads) fail fast.
+    conversation.subagentCallSite = callSite;
+    conversation.queuedTurnProfile = {
+      overrideProfile: config.overrideProfile,
+      forceOverrideProfile: config.forceOverrideProfile,
+    };
+
+    if (access.trust) {
+      conversation.setTrustContext({ ...access.trust });
+    }
+    if (access.auth) {
+      conversation.setAuthContext({ ...access.auth });
+    }
+    if (access.assistantId) {
+      conversation.setAssistantId(access.assistantId);
+    }
+    if (opts?.withHistory) {
+      // Loads what the trust set above may see, and resets the plugins and the
+      // conversation type set below.
+      try {
+        await conversation.loadFromDb();
+      } catch (err) {
+        conversation.dispose();
+        throw err;
+      }
+    }
+    if (access.plugins !== undefined) {
+      conversation.setEnabledPlugins(access.plugins && [...access.plugins]);
+    }
+    // A new conversation doesn't read its type from the database.
+    conversation.conversationType = "background";
+    if (managed.toolStats) {
+      conversation.subagentToolStats = managed.toolStats;
+    }
+
+    if (isFork && !config.systemPromptOverride) {
+      // A verbatim-prompt fork pins the parent's system prompt as-is, skipping
+      // the dynamic rebuild so the KV cache stays aligned with the parent. A
+      // fork that supplies its own override prompt opts out of that alignment,
+      // so leave `hasSystemPromptOverride` at its default.
+      conversation.hasSystemPromptOverride = true;
+    }
+
+    // Apply the role's tool allowlist when one is defined. `builder` defines
+    // none, so it keeps the full surface its conversation projects; the scoped
+    // roles are filtered to their own list whether or not this is a fork.
+    if (roleConfig.allowedTools) {
+      conversation.setSubagentAllowedTools(new Set(roleConfig.allowedTools));
+    }
+
+    // A read-only subagent refuses side-effecting tools regardless of trust
+    // class; the executor gate rejects any such dispatch and they are kept off
+    // the model's tool surface. The role carries the gate so a caller cannot
+    // spawn a role past it, and a spawn can still ask for it on top.
+    if (config.denySideEffectTools || roleConfig.denySideEffects) {
+      conversation.setSubagentDenySideEffects(true);
+    }
+
+    // A synchronous child's only parent channel is the awaiting caller: a
+    // mid-run notify_parent would inject a user-role turn into the live
+    // parent conversation (starting an unsolicited parent run) instead of
+    // reaching that caller, so suppress it — the same reason runSubagent
+    // skips the terminal parent-injection on this path.
+    if (managed.synchronous) {
+      conversation.setSubagentSuppressParentNotifications(true);
+    }
+
+    // Pre-activate skills defined by the role config, merged with any caller-provided skill IDs.
+    const mergedSkillIds = mergeSkillIds(
+      roleConfig.skillIds,
+      config.preactivatedSkillIds,
+    );
+    if (mergedSkillIds.length > 0) {
+      conversation.setPreactivatedSkillIds(mergedSkillIds);
+    }
+
+    return conversation;
+  }
+
+  /** Make a built conversation the one this subagent runs in. */
+  private attachConversation(
+    managed: ManagedSubagent,
+    conversation: Conversation,
+  ): void {
+    const { id, browserPage } = managed.state.config;
+    managed.conversation = conversation;
+    if (browserPage) {
+      assignHelperPage(browserPage, conversation.conversationId, id);
+    }
+    // Index the live conversation so the per-conversation injectors (workspace
+    // context, disk-pressure warning) can resolve it by id; subagents are not
+    // in the eviction-managed conversation store.
+    setSubagentConversation(conversation.conversationId, conversation);
   }
 
   // ── Spawn and await (synchronous) ─────────────────────────────────────
@@ -1004,10 +1066,29 @@ export class SubagentManager {
     if (!managed) {
       return "";
     }
+    return this.runToEnd(managed, (conversation) =>
+      this.runObjective(managed, conversation, objective),
+    );
+  }
 
-    // Capture the live conversation — it is non-null at this point because
-    // spawn() sets it before firing runSubagent.
+  /**
+   * Run a subagent from its first message, which `begin` handles, until it is
+   * finished, its parent knows and its conversation is released.
+   */
+  private async runToEnd(
+    managed: ManagedSubagent,
+    begin: (conversation: Conversation) => Promise<void>,
+  ): Promise<string> {
+    const subagentId = managed.state.config.id;
+
+    // Capture the live conversation, which is attached before every run.
     const conversation = managed.conversation!;
+    // What this run writes is told apart from an earlier run's by being new.
+    const earlier = new Set(conversation.messages);
+    const writtenText = () =>
+      extractFinalAssistantText(
+        conversation.messages.filter((message) => !earlier.has(message)),
+      );
 
     // The child's trailing assistant text, captured after runAgentLoop resolves
     // (before the `finally` releases the conversation). Returned to the
@@ -1046,68 +1127,7 @@ export class SubagentManager {
     this.setStatus(subagentId, "running", getSender());
 
     try {
-      // For forks, inject the parent's message history before the first message.
-      // This prepends the inherited context so the fork has full conversational
-      // awareness while the objective becomes the latest user turn.
-      if (managed.state.isFork && managed.state.config.parentMessages) {
-        conversation.injectInheritedContext(
-          managed.state.config.parentMessages,
-        );
-        // Release the parent message arrays now that they've been injected — holding
-        // them in SubagentState.config would retain significant memory until the TTL
-        // sweep disposes this entry (up to 30 minutes for terminal subagents).
-        managed.state.config.parentMessages = undefined;
-        managed.state.config.parentSystemPrompt = undefined;
-      }
-
-      // Send the objective as the first user message and process it.
-      // For forks, wrap the objective in directive framing so it overrides
-      // conversational momentum from the inherited context. Without this,
-      // the fork tends to continue the parent conversation instead of
-      // pivoting to the task: the inherited context is louder than a bare
-      // objective buried after 100k+ tokens of chat history.
-      //
-      // A fork's persona and output contract ride in this framing rather than
-      // the system prompt: the prompt is the parent's, inherited verbatim to
-      // keep the KV cache aligned, so the task message is the only place a
-      // fork-specific instruction can land.
-      const useForkFraming = managed.state.isFork;
-      const forkPersona = managed.state.config.persona;
-      const forkContract = subagentOutputContractText(
-        managed.state.config.outputContract,
-      );
-      const message = useForkFraming
-        ? [
-            "⎯⎯⎯ FORK TASK ⎯⎯⎯",
-            "You have been forked from the parent conversation to execute a specific task.",
-            "The conversation above is context — do NOT continue it. Do NOT spawn sub-agents.",
-            ...(forkPersona ? [`Act as ${forkPersona} for this task.`] : []),
-            ...(forkContract ? [`Output contract: ${forkContract}`] : []),
-            "Complete this task directly and return only your findings:",
-            "",
-            objective,
-            "⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯",
-          ].join("\n")
-        : objective;
-      const { id: messageId } = await conversation.persistUserMessage({
-        content: message,
-      });
-      const { role } = managed.state.config;
-      await conversation.runAgentLoop(message, messageId, {
-        callSite:
-          (role && SUBAGENT_ROLE_REGISTRY[role].callSite) ?? "subagentSpawn",
-        ...(managed.state.config.overrideProfile
-          ? { overrideProfile: managed.state.config.overrideProfile }
-          : {}),
-        ...(managed.state.config.forceOverrideProfile
-          ? { forceOverrideProfile: true }
-          : {}),
-        // Stamp the child's usage with the firing that spawned it so schedule
-        // cost reporting sees delegated spend.
-        ...(managed.state.config.cronRunId
-          ? { cronRunId: managed.state.config.cronRunId }
-          : {}),
-      });
+      await begin(conversation);
 
       // A queued follow-up ends the loop above early and runs as a turn of its
       // own, so the run is over only once those turns are.
@@ -1119,7 +1139,7 @@ export class SubagentManager {
       // Agent loop completed successfully.
       // Capture the trailing assistant text before any release nulls the
       // conversation reference. The fire-and-forget caller ignores the return.
-      finalText = extractFinalAssistantText(conversation.messages);
+      finalText = writtenText();
       // Capture any tools the subagent reached for but its role denied, before a
       // release nulls the conversation reference, so we can tell the parent.
       const deniedTools = [...conversation.subagentDeniedToolNames];
@@ -1160,7 +1180,7 @@ export class SubagentManager {
       // A run cut short still wrote whatever it had streamed. Capture it in the
       // same window as the usage and stats above, so a teardown that reports
       // partial output has it whichever way the loop ended.
-      finalText = extractFinalAssistantText(conversation.messages);
+      finalText = writtenText();
 
       // Only update status if not already terminal (e.g. aborted).
       if (!TERMINAL_STATUSES.has(managed.state.status)) {
@@ -1216,14 +1236,82 @@ export class SubagentManager {
           { subagentId },
           "Deferring conversation release — messages were enqueued during run",
         );
-        managed.retainedUntil = Date.now() + TERMINAL_RETENTION_MS;
-        this.ensureSweepRunning();
+        managed.retainedUntil = Date.now() + SUBAGENT_IDLE_MS;
+        this.scheduleSweep();
       } else {
         this.releaseConversation(managed);
       }
     }
 
     return finalText;
+  }
+
+  /** Give a new subagent its objective and wait for the turn that answers it. */
+  private async runObjective(
+    managed: ManagedSubagent,
+    conversation: Conversation,
+    objective: string,
+  ): Promise<void> {
+    // For forks, inject the parent's message history before the first message.
+    // This prepends the inherited context so the fork has full conversational
+    // awareness while the objective becomes the latest user turn.
+    if (managed.state.isFork && managed.state.config.parentMessages) {
+      conversation.injectInheritedContext(managed.state.config.parentMessages);
+      // Release the parent message arrays now that they've been injected — holding
+      // them in SubagentState.config would retain significant memory until the TTL
+      // sweep disposes this entry.
+      managed.state.config.parentMessages = undefined;
+      managed.state.config.parentSystemPrompt = undefined;
+    }
+
+    // Send the objective as the first user message and process it.
+    // For forks, wrap the objective in directive framing so it overrides
+    // conversational momentum from the inherited context. Without this,
+    // the fork tends to continue the parent conversation instead of
+    // pivoting to the task: the inherited context is louder than a bare
+    // objective buried after 100k+ tokens of chat history.
+    //
+    // A fork's persona and output contract ride in this framing rather than
+    // the system prompt: the prompt is the parent's, inherited verbatim to
+    // keep the KV cache aligned, so the task message is the only place a
+    // fork-specific instruction can land.
+    const useForkFraming = managed.state.isFork;
+    const forkPersona = managed.state.config.persona;
+    const forkContract = subagentOutputContractText(
+      managed.state.config.outputContract,
+    );
+    const message = useForkFraming
+      ? [
+          "⎯⎯⎯ FORK TASK ⎯⎯⎯",
+          "You have been forked from the parent conversation to execute a specific task.",
+          "The conversation above is context — do NOT continue it. Do NOT spawn sub-agents.",
+          ...(forkPersona ? [`Act as ${forkPersona} for this task.`] : []),
+          ...(forkContract ? [`Output contract: ${forkContract}`] : []),
+          "Complete this task directly and return only your findings:",
+          "",
+          objective,
+          "⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯",
+        ].join("\n")
+      : objective;
+    const { id: messageId } = await conversation.persistUserMessage({
+      content: message,
+    });
+    const { role } = managed.state.config;
+    await conversation.runAgentLoop(message, messageId, {
+      callSite:
+        (role && SUBAGENT_ROLE_REGISTRY[role].callSite) ?? "subagentSpawn",
+      ...(managed.state.config.overrideProfile
+        ? { overrideProfile: managed.state.config.overrideProfile }
+        : {}),
+      ...(managed.state.config.forceOverrideProfile
+        ? { forceOverrideProfile: true }
+        : {}),
+      // Stamp the child's usage with the firing that spawned it so schedule
+      // cost reporting sees delegated spend.
+      ...(managed.state.config.cronRunId
+        ? { cronRunId: managed.state.config.cronRunId }
+        : {}),
+    });
   }
 
   // ── Run budgets ───────────────────────────────────────────────────────
@@ -1602,25 +1690,23 @@ export class SubagentManager {
   // ── Send message to subagent ──────────────────────────────────────────
 
   /**
-   * Deliver a follow-up message to a live subagent.
+   * Send a message to a subagent. One that is working reads it when it can, and
+   * a completed one starts again with it.
    *
    * `opts.cronRunId` is the firing that produced THIS message, not the one the
    * subagent was spawned under: a continuation turn's spend belongs to the
-   * firing that asked for it. Both immediate turns and queued messages carry
-   * that ownership through the conversation loop.
+   * firing that asked for it.
    *
    * An advisor takes no follow-up (`one_shot`). A consult answers one question
-   * once, and a follow-up would escape the budget its spawn set: the drained
-   * turn starts after `runSubagent` has already settled the run and cleared the
-   * runtime timer, so it would run on the premium profile under no ceiling at
-   * all. Asking the advisor something else is a new consult, which gets its own
-   * budget and passes the repeat guard on the way in.
+   * once, and a follow-up would escape the budget its spawn set. Asking the
+   * advisor something else is a new consult, which gets its own budget and
+   * passes the repeat guard on the way in.
    */
   async sendMessage(
     subagentId: string,
     content: string,
     opts?: { cronRunId?: string | null },
-  ): Promise<"sent" | "empty" | "not_found" | "terminal" | "one_shot"> {
+  ): Promise<"sent" | "empty" | "not_found" | MessageRefusal> {
     const trimmed = content?.trim();
     if (!trimmed) {
       return "empty";
@@ -1628,19 +1714,32 @@ export class SubagentManager {
 
     const managed = this.subagents.get(subagentId);
     if (!managed) {
-      return "not_found";
+      return getSubagentRecordById(subagentId) ? "closed" : "not_found";
     }
     if (isOneShotSubagent(managed.state.config)) {
       return "one_shot";
     }
-    if (TERMINAL_STATUSES.has(managed.state.status) || !managed.conversation) {
-      return "terminal";
+    if (managed.waking) {
+      await managed.waking;
+      return this.sendMessage(subagentId, trimmed, opts);
+    }
+    if (TERMINAL_STATUSES.has(managed.state.status)) {
+      const refusal = this.wakeRefusal(managed);
+      if (refusal) {
+        return refusal;
+      }
+      const waking = this.wake(managed, trimmed, opts?.cronRunId);
+      managed.waking = waking;
+      return waking;
+    }
+    const { conversation } = managed;
+    if (!conversation) {
+      return "stopped";
     }
 
     // Always queued, never run directly: the conversation is briefly idle before
     // its run starts and between two of its turns, and a turn started from here
     // would race the one about to take the lock.
-    const { conversation } = managed;
     const result = conversation.enqueueMessage({
       content: trimmed,
       queueWhenIdle: true,
@@ -1650,11 +1749,121 @@ export class SubagentManager {
       return "sent"; // error event already delivered via sendToClient
     }
     managed.hadEnqueuedMessages = true;
+    managed.followedUp = true;
     // Before the run starts its own end-of-turn drain will pick this up. Once it
     // has, an idle conversation has no turn left to do that.
     if (managed.runInFlight && !conversation.isProcessing()) {
       void conversation.kickDrainQueue("loop_complete", "subagent_message");
     }
+    return "sent";
+  }
+
+  /** Why a finished subagent can't be started again, if it can't. */
+  private wakeRefusal(managed: ManagedSubagent): MessageRefusal | undefined {
+    const { state } = managed;
+    if (isOneShotSubagent(state.config)) {
+      return "one_shot";
+    }
+    if (state.isFork) {
+      return "fork";
+    }
+    if (managed.synchronous) {
+      return "synchronous";
+    }
+    const closesAt = this.closesAt(managed);
+    if (
+      managed.rehydrated ||
+      (closesAt !== undefined && closesAt <= Date.now())
+    ) {
+      return "closed";
+    }
+    // Still holding its conversation means a message got stuck in it.
+    if (state.status !== "completed" || managed.conversation) {
+      return "stopped";
+    }
+    const page = state.config.browserPage;
+    const pageState = page ? helperPageState(page) : "open";
+    if (pageState === "busy") {
+      return "page_busy";
+    }
+    return pageState === "gone" ? "page_closed" : undefined;
+  }
+
+  /**
+   * Whether a finished subagent takes messages. True while another helper is on
+   * its page, since it can continue after that one.
+   */
+  canWake(subagentId: string): boolean {
+    const managed = this.subagents.get(subagentId);
+    if (!managed || !TERMINAL_STATUSES.has(managed.state.status)) {
+      return false;
+    }
+    const refusal = this.wakeRefusal(managed);
+    return refusal === undefined || refusal === "page_busy";
+  }
+
+  /**
+   * Start a completed subagent again with a new message. Everything up to the
+   * first await happens at once, so a second message finds it running.
+   */
+  private async wake(
+    managed: ManagedSubagent,
+    content: string,
+    cronRunId?: string | null,
+  ): Promise<"sent" | MessageRefusal> {
+    const { state } = managed;
+    const { id, browserPage } = state.config;
+    const { completedAt } = state;
+    if (browserPage) {
+      holdHelperPage(browserPage);
+    }
+    managed.retainedUntil = undefined;
+    managed.messageable = false;
+    managed.followedUp = false;
+    managed.followUpsSettled = false;
+    state.config.cronRunId = cronRunId ?? undefined;
+    state.completedAt = undefined;
+    state.status = "running";
+    this.setStatus(id, "running", managed.parentSendToClient);
+
+    let conversation: Conversation | undefined;
+    try {
+      conversation = await this.buildConversation(managed, {
+        withHistory: true,
+      });
+    } catch (err) {
+      log.error({ subagentId: id, err }, "Could not start subagent again");
+    }
+    managed.waking = undefined;
+
+    if (this.subagents.get(id) !== managed) {
+      conversation?.dispose();
+      if (browserPage) {
+        releaseHelperPage(browserPage);
+      }
+      return "closed";
+    }
+    if (!conversation) {
+      if (!TERMINAL_STATUSES.has(state.status)) {
+        state.completedAt = completedAt;
+        this.setStatus(id, "completed", managed.parentSendToClient);
+      }
+      this.retain(managed);
+      return "not_started";
+    }
+    this.attachConversation(managed, conversation);
+    if (TERMINAL_STATUSES.has(state.status)) {
+      this.releaseConversation(managed);
+      return "stopped";
+    }
+
+    managed.hadEnqueuedMessages = true;
+    this.runToEnd(managed, async (live) => {
+      live.enqueueMessage({ content, queueWhenIdle: true, cronRunId });
+      await live.kickDrainQueue("loop_complete", "subagent_wake");
+    }).catch((err) => {
+      log.error({ subagentId: id, err }, "Subagent run failed unexpectedly");
+    });
     return "sent";
   }
 
@@ -1870,6 +2079,9 @@ export class SubagentManager {
         error: managed.state.error,
         usage: managed.state.usage,
       } as AssistantEvent);
+      if (managed.messageable) {
+        this.sendMessageable(managed, true);
+      }
     }
   }
 
@@ -1889,19 +2101,60 @@ export class SubagentManager {
     // includes it. Everything read after this point is this snapshot.
     this.refreshToolStats(managed);
     const conversation = managed.conversation;
+    managed.toolStats = conversation.subagentToolStats;
     removeSubagentConversation(conversation.conversationId, conversation);
     conversation.dispose();
     managed.conversation = null;
-    if (managed.state.config.browserPage) {
-      releaseHelperPage(managed.state.config.browserPage);
-    }
-    managed.retainedUntil = Date.now() + TERMINAL_RETENTION_MS;
-    this.ensureSweepRunning();
+    this.retain(managed);
 
     log.debug(
       { subagentId: managed.state.config.id },
       "Released live conversation for terminal subagent",
     );
+  }
+
+  /** Keep a finished subagent and its page for as long as they may be used. */
+  private retain(managed: ManagedSubagent): void {
+    const { browserPage } = managed.state.config;
+    managed.retainedUntil = Date.now() + SUBAGENT_IDLE_MS;
+    // What the client assumes from the status alone.
+    managed.messageable = managed.state.status === "completed";
+    if (browserPage) {
+      releaseHelperPage(browserPage);
+    }
+    this.announceMessageable(managed);
+    this.scheduleSweep();
+  }
+
+  /** Tell the client when a finished subagent starts or stops taking messages. */
+  private announceMessageable(managed: ManagedSubagent): void {
+    const messageable = this.canWake(managed.state.config.id);
+    if (messageable !== (managed.messageable ?? false)) {
+      managed.messageable = messageable;
+      this.sendMessageable(managed, messageable);
+    }
+  }
+
+  private sendMessageable(
+    managed: ManagedSubagent,
+    messageable: boolean,
+  ): void {
+    managed.parentSendToClient({
+      type: "subagent_messageable_changed",
+      subagentId: managed.state.config.id,
+      messageable,
+    });
+  }
+
+  /** A finished helper stops taking messages once its page is closed. */
+  private watchPage(managed: ManagedSubagent): void {
+    const { browserPage } = managed.state.config;
+    const page = browserPage ? getHelperPage(browserPage) : undefined;
+    if (page) {
+      const onChange = () => this.announceMessageable(managed);
+      page.on("change", onChange);
+      managed.stopWatchingPage = () => page.off("change", onChange);
+    }
   }
 
   /**
@@ -1938,6 +2191,7 @@ export class SubagentManager {
         releaseHelperPage(managed.state.config.browserPage);
       }
     }
+    managed.stopWatchingPage?.();
     this.subagents.delete(subagentId);
 
     // Remove from label index only if it still maps to this subagent
@@ -2052,7 +2306,7 @@ export class SubagentManager {
         conversation: null,
         state,
         parentSendToClient: () => {},
-        retainedUntil: now + TERMINAL_RETENTION_MS,
+        retainedUntil: now + SUBAGENT_IDLE_MS,
         rehydrated: true,
       };
       this.subagents.set(rec.id, managed);
@@ -2078,75 +2332,76 @@ export class SubagentManager {
         this.persistState(state);
       }
     }
-    if (records.length > 0) {
-      this.ensureSweepRunning();
-    }
+    this.scheduleSweep();
     return { rehydrated: records.length, interrupted };
   }
 
-  // ── TTL sweep for terminal metadata ──────────────────────────────────
+  // ── Closing unused subagents and pages ───────────────────────────────
 
-  private sweepTimer?: ReturnType<typeof setInterval>;
+  private sweepTimer?: ReturnType<typeof setTimeout>;
 
-  private ensureSweepRunning(): void {
-    if (this.sweepTimer) {
+  /**
+   * When a finished subagent closes unless it is used again. A helper and the
+   * page it left open close together, so using the page keeps the helper too.
+   */
+  private closesAt(managed: ManagedSubagent): number | undefined {
+    const { browserPage } = managed.state.config;
+    if (managed.retainedUntil === undefined) {
+      return undefined;
+    }
+    // With its conversation still live, the helper itself holds the page.
+    const pageClosesAt =
+      browserPage && !managed.conversation
+        ? helperPageClosesAt(browserPage)
+        : undefined;
+    return Math.max(managed.retainedUntil, pageClosesAt ?? 0);
+  }
+
+  /** Sweep when the next subagent or page is due. */
+  private scheduleSweep(): void {
+    this.stopSweep();
+    const due = [
+      ...[...this.subagents.values()].map((managed) => this.closesAt(managed)),
+      nextHelperPageClosing(),
+    ].filter((time) => time !== undefined);
+    if (due.length === 0 || this.shuttingDown) {
       return;
     }
-    this.sweepTimer = setInterval(
+    this.sweepTimer = setTimeout(
       () => this.sweepTerminal(),
-      SWEEP_INTERVAL_MS,
+      Math.max(0, due.reduce((a, b) => Math.min(a, b)) - Date.now()),
     );
     // Don't let the sweep timer keep the process alive.
-    if (
-      this.sweepTimer &&
-      typeof this.sweepTimer === "object" &&
-      "unref" in this.sweepTimer
-    ) {
-      (this.sweepTimer as { unref: () => void }).unref();
-    }
+    this.sweepTimer.unref();
   }
 
   private stopSweep(): void {
-    if (this.sweepTimer) {
-      clearInterval(this.sweepTimer);
-      this.sweepTimer = undefined;
-    }
+    clearTimeout(this.sweepTimer);
+    this.sweepTimer = undefined;
   }
 
-  /** Remove terminal entries whose retention period has expired. */
+  /** Close the pages and finished subagents nobody has used for a while. */
   private sweepTerminal(): void {
+    void closeUnusedHelperPages();
     const now = Date.now();
-    const expired: string[] = [];
-    for (const [id, managed] of this.subagents) {
-      if (!managed.retainedUntil || now < managed.retainedUntil) {
+    for (const [id, managed] of [...this.subagents]) {
+      const closesAt = this.closesAt(managed);
+      if (closesAt === undefined || closesAt > now) {
         continue;
       }
-      // If the retention window has expired and the conversation is still live,
-      // release it now — the drain has had ample time to complete.
+      // A message got stuck in it. Its page is only free from here on, so both
+      // are kept a while longer.
       if (managed.conversation) {
         this.releaseConversation(managed);
-        // releaseConversation resets retainedUntil to keep metadata around for
-        // another window; the entry will be swept on the next pass.
         continue;
       }
-      expired.push(id);
-    }
-    for (const id of expired) {
-      log.debug(
-        { subagentId: id },
-        "Sweeping expired terminal subagent metadata",
-      );
+      log.debug({ subagentId: id }, "Closing unused subagent");
+      this.announceMessageable(managed);
       // Metadata only: the durable row outlives the sweep so a client that
       // missed `subagent_spawned` can still resolve the child conversation.
       this.dispose(id);
     }
-    // Stop the timer if there are no more entries to sweep.
-    const hasTerminal = [...this.subagents.values()].some(
-      (s) => s.retainedUntil !== undefined,
-    );
-    if (!hasTerminal) {
-      this.stopSweep();
-    }
+    this.scheduleSweep();
   }
 
   // ── Internals ─────────────────────────────────────────────────────────
@@ -2218,8 +2473,8 @@ export class SubagentManager {
 
     // A queued follow-up turn means the snapshot we hold is stale; defer to a
     // read pointer so the parent picks up the queued turn's output instead.
-    const followedUp = managed.hadEnqueuedMessages === true;
-    const deferred = followedUp && !managed.followUpsSettled;
+    const deferred =
+      managed.hadEnqueuedMessages === true && !managed.followUpsSettled;
 
     const message = buildSubagentTerminalMessage({
       label: config.label,
@@ -2230,7 +2485,7 @@ export class SubagentManager {
       finalText,
       error: managed.state.error,
       deferred,
-      followedUp,
+      followedUp: managed.followedUp,
       deniedTools,
       ...(config.role === "advisor" ? { isAdvisor: true } : {}),
       ...(config.browserPage

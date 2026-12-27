@@ -9,7 +9,10 @@ import {
   test,
 } from "bun:test";
 
-import type { SubagentConfig } from "../../../../subagent/types.js";
+import {
+  SUBAGENT_IDLE_MS,
+  type SubagentConfig,
+} from "../../../../subagent/types.js";
 import type { ToolContext, ToolExecutionResult } from "../../../types.js";
 
 const calls: {
@@ -129,12 +132,12 @@ describe("helper pages", () => {
     expect(helperPageNote(page)).toBe("It left no page open.");
   });
 
-  test("closes pages nobody has used for a day, but never one in use", async () => {
+  test("closes pages nobody has used for an hour, but never one in use", async () => {
     const unused = pageInUse();
     releaseHelperPage(unused);
     const used = pageInUse();
     const now = spyOn(Date, "now").mockReturnValue(
-      Date.now() + 25 * 60 * 60 * 1000,
+      Date.now() + SUBAGENT_IDLE_MS,
     );
     try {
       await closeUnusedHelperPages();

@@ -25,7 +25,10 @@ export type SubagentStatus =
   // decide whether to re-spawn.
   | "interrupted";
 
-/** Terminal states — once entered, a subagent cannot transition out. */
+/**
+ * States in which a subagent isn't working. A message can start a completed one
+ * again; the others are final.
+ */
 export const TERMINAL_STATUSES: ReadonlySet<SubagentStatus> =
   new Set<SubagentStatus>(["completed", "failed", "aborted", "interrupted"]);
 
@@ -600,9 +603,35 @@ export const SUBAGENT_ROLE_REGISTRY: Record<SubagentRole, SubagentRoleConfig> =
  */
 export const DEFAULT_SUBAGENT_ROLE: SubagentRole = "builder";
 
-/** Whether a subagent answers once and takes no messages while it runs. */
+/** Whether a subagent answers once and takes no messages. */
 export function isOneShotSubagent(
   config: Pick<SubagentConfig, "role">,
 ): boolean {
   return config.role === "advisor";
 }
+
+/**
+ * How long a finished subagent and its browser page stay available without
+ * being used.
+ */
+export const SUBAGENT_IDLE_MS = 60 * 60 * 1000;
+
+/** Why a subagent doesn't take a message, in words for whoever sent it. */
+export const MESSAGE_REFUSALS = {
+  one_shot: "An advisor answers one question once. Start a new one instead.",
+  fork: "A fork takes no messages after it finishes. Start a new one instead.",
+  synchronous:
+    "This subagent only worked for the request that was waiting on it. Start a new one instead.",
+  stopped:
+    "This subagent failed or was stopped, so it can't continue. Start a new one instead.",
+  closed:
+    "This subagent has closed, because nobody used it for an hour or the assistant restarted. Its result can still be read. Start a new one for more work.",
+  page_busy:
+    "Another helper is using this one's page. Wait for it to finish, or message that helper instead.",
+  page_closed:
+    "This helper's page is closed, so it can't continue. Start a new one instead.",
+  not_started:
+    "The subagent could not be started again, so it did not get the message. Try again.",
+} as const;
+
+export type MessageRefusal = keyof typeof MESSAGE_REFUSALS;

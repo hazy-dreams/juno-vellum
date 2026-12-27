@@ -345,9 +345,7 @@ export function SkillsReferenceSubagentContent() {
             for the finish. Your assistant is notified automatically when a
             subagent ends and follows up with the result.
           </p>
-          <p className="mb-3 text-zinc-600">
-            While one is running, you can stay in the loop:
-          </p>
+          <p className="mb-3 text-zinc-600">You can stay in the loop:</p>
           <ul className="mb-4 list-disc space-y-2 pl-6 text-zinc-600">
             <li>
               <strong>Check status.</strong> Ask how a worker is doing, or what
@@ -358,8 +356,10 @@ export function SkillsReferenceSubagentContent() {
               produced once it finishes.
             </li>
             <li>
-              <strong>Send a follow-up.</strong> Hand a running subagent new
-              instructions or a course correction.
+              <strong>Send a follow-up.</strong> Hand a subagent new
+              instructions or a course correction. A finished one picks up where
+              it left off, until nobody has used it for an hour. One that failed
+              or was stopped can&apos;t continue.
             </li>
             <li>
               <strong>Cancel it.</strong> Stop a subagent you no longer need.

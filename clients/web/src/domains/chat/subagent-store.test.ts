@@ -79,9 +79,13 @@ const subagentsReconcileGet = mock(
     };
   },
 );
-const subagentsByIdMessagePost = mock(async (_options: unknown) => ({
-  data: undefined,
-}));
+const subagentsByIdMessagePost = mock(
+  async (
+    _options: unknown,
+  ): Promise<{ error?: unknown; response: Response }> => ({
+    response: new Response(null, { status: 202 }),
+  }),
+);
 mock.module("@/generated/daemon/sdk.gen", () => ({
   subagentsReconcileGet,
   subagentsByIdMessagePost,
@@ -1639,27 +1643,6 @@ describe("loadDetail identity backfill", () => {
     expect(getState().byToolUseId).toBe(byToolUseIdBefore);
   });
 
-  it("never walks a settled entry back to an active status", () => {
-    // The fetch was issued while the run was live; its answer landed after the
-    // terminal event. Nothing further is coming, so a regression here would
-    // strand the card `running` forever.
-    getState().spawnSubagent({
-      subagentId: "sa-1",
-      label: "agent",
-      objective: "",
-      status: "completed",
-      timestamp: NOW,
-    });
-
-    getState().loadDetail({
-      subagentId: "sa-1",
-      events: [],
-      status: "running",
-    });
-
-    expect(getState().byId["sa-1"]?.status).toBe("completed");
-  });
-
   it("applies a terminal status to a live entry", () => {
     getState().spawnSubagent({
       subagentId: "sa-1",
@@ -1787,6 +1770,25 @@ describe("fetchDetailIfNeeded detailSettled", () => {
     await getState().fetchDetailIfNeeded("assistant-1", "sa-1");
 
     expect(getState().byId["sa-1"]?.detailSettled).toBe(true);
+  });
+
+  it("keeps a status reported while the fetch was out", async () => {
+    getState().spawnSubagent({
+      subagentId: "sa-1",
+      label: "Agent",
+      objective: "",
+      status: "running",
+      conversationId: "conv-child",
+      timestamp: NOW,
+    });
+    fetchSubagentDetail.mockImplementationOnce(async () => {
+      getState().changeStatus({ subagentId: "sa-1", status: "completed" });
+      return { status: "running", events: [] } as never;
+    });
+
+    await getState().fetchDetailIfNeeded("assistant-1", "sa-1");
+
+    expect(getState().byId["sa-1"]?.status).toBe("completed");
   });
 
   it("is a no-op when the entry was disposed mid-flight", async () => {
@@ -2062,7 +2064,28 @@ describe("reconcileFromDaemon", () => {
     expect(getState().byId["sa-gone"]?.status).toBe("interrupted");
   });
 
-  it("never walks a settled entry back to an active status", async () => {
+  it("keeps a status reported while the request was out", async () => {
+    getState().spawnSubagent({
+      subagentId: "sa-1",
+      label: "Agent",
+      objective: "",
+      status: "running",
+      parentConversationId: "conv-parent",
+      timestamp: NOW,
+    });
+    reconcileReply = { ok: true, subagents: { "sa-1": { status: "running" } } };
+
+    const pending = getState().reconcileFromDaemon(
+      "assistant-1",
+      "conv-parent",
+    );
+    getState().changeStatus({ subagentId: "sa-1", status: "completed" });
+    await pending;
+
+    expect(getState().byId["sa-1"]?.status).toBe("completed");
+  });
+
+  it("shows a finished entry as running when it was started again unseen", async () => {
     getState().spawnSubagent({
       subagentId: "sa-1",
       label: "Agent",
@@ -2071,12 +2094,11 @@ describe("reconcileFromDaemon", () => {
       parentConversationId: "conv-parent",
       timestamp: NOW,
     });
-    // A snapshot taken before the terminal event landed over SSE.
     reconcileReply = { ok: true, subagents: { "sa-1": { status: "running" } } };
 
     await getState().reconcileFromDaemon("assistant-1", "conv-parent");
 
-    expect(getState().byId["sa-1"]?.status).toBe("completed");
+    expect(getState().byId["sa-1"]?.status).toBe("running");
   });
 
   it("leaves an entry spawned after the request went out alone", async () => {
@@ -3258,10 +3280,13 @@ describe("sendMessage", () => {
     });
   });
 
-  it("takes the message back out and rejects when the send fails", async () => {
-    subagentsByIdMessagePost.mockRejectedValueOnce(new Error("gone"));
+  it("takes the message back out and rejects with the assistant's reason", async () => {
+    subagentsByIdMessagePost.mockResolvedValueOnce({
+      error: { error: { code: "CONFLICT", message: "It closed." } },
+      response: new Response(null, { status: 409 }),
+    });
     await expect(getState().sendMessage("sa-1", "hello")).rejects.toThrow(
-      "gone",
+      "It closed.",
     );
     expect(unread()).toEqual([]);
   });

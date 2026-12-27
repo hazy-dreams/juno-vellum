@@ -345,7 +345,7 @@ export function SubagentDetailPanel({
       closeLabel={t("subagentDetailPanel.closeDetail")}
       onClose={onClose}
       footer={
-        isRunning &&
+        (isRunning || entry.messageable) &&
         !entry.oneShot && (
           <AgentMessageBox
             // Keyed so a draft stays with the agent it was written for.

@@ -199,28 +199,6 @@ describe("SubagentManager terminal disposal", () => {
     asInternals(manager).stopSweep();
   });
 
-  test("sendMessage returns 'terminal' after conversation is released", async () => {
-    const manager = new SubagentManager();
-    const subagentId = "sub-1";
-    const state = makeState(subagentId);
-    injectFakeSubagent(manager, subagentId, state);
-
-    const managed = asInternals(manager).subagents.get(subagentId)!;
-    managed.conversation!.persistUserMessage = () => ({
-      id: "msg-1",
-      deduplicated: false,
-    });
-    managed.conversation!.runAgentLoop = async () => {};
-
-    await asInternals(manager).runSubagent(subagentId, "Do something");
-
-    expect(managed.conversation).toBeNull();
-    const result = await manager.sendMessage(subagentId, "hello");
-    expect(result).toBe("terminal");
-
-    asInternals(manager).stopSweep();
-  });
-
   test("parent disposal removes terminal child state", () => {
     const manager = new SubagentManager();
     injectFakeSubagent(

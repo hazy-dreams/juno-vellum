@@ -38,7 +38,12 @@ import {
 import type { PaginatedHistoryResult } from "@/domains/chat/transcript/types";
 import { getSseEnvelopesSince } from "@/lib/streaming/stream-debug";
 import type { ToolActivityMetadata } from "@vellumai/assistant-api";
-import { isActiveStatus, shouldApplyStatus } from "@/utils/subagent-status";
+import {
+  ApiError,
+  assertHasResponse,
+  extractErrorMessage,
+} from "@/utils/api-errors";
+import { isActiveStatus } from "@/utils/subagent-status";
 import { supportsSubagentsReconcile } from "@/lib/backwards-compat/subagents-reconcile";
 import { fetchSubagentDetail } from "./fetch-subagent-detail";
 import { fetchSubagentHistory } from "./fetch-subagent-history";
@@ -104,6 +109,13 @@ export interface SubagentEntry {
   isFork: boolean;
   /** Answers once and takes no messages while it runs. */
   oneShot?: boolean;
+  /** Finished, and a message starts it again. */
+  messageable?: boolean;
+  /**
+   * How many times the assistant has reported its status. An answer to a
+   * request sent before the latest report is out of date.
+   */
+  statusReports?: number;
   error?: string;
   /** The model behind its latest reply. Absent until it has replied. */
   model?: string;
@@ -239,11 +251,19 @@ export interface SubagentActions {
     parentToolUseId?: string;
   }) => void;
 
+  /**
+   * Take the status the assistant reports. `messageable` is left out when only
+   * the status is known: one that just completed then counts as messageable,
+   * so its message box doesn't blink before the assistant says.
+   */
   changeStatus: (params: {
     subagentId: string;
     status: SubagentStatus;
     error?: string;
+    messageable?: boolean;
   }) => void;
+
+  setMessageable: (subagentId: string, messageable: boolean) => void;
 
   /**
    * Materialize an entry for a subagent this client learned about out of
@@ -276,6 +296,7 @@ export interface SubagentActions {
     objective?: string;
     isFork?: boolean;
     oneShot?: boolean;
+    messageable?: boolean;
     error?: string;
     parentToolUseId?: string;
   }) => void;
@@ -456,8 +477,9 @@ export interface SubagentActions {
   abortSubagent: (subagentId: string) => Promise<void>;
 
   /**
-   * Send a message to a running subagent. It is unread until the subagent's
-   * echo, and taken back out if the send fails, which rejects.
+   * Send a message to a subagent, which starts a finished one again. It is
+   * unread until the subagent's echo, and taken back out if the send fails,
+   * which rejects.
    */
   sendMessage: (subagentId: string, content: string) => Promise<void>;
 
@@ -788,6 +810,9 @@ type ReconcileApplySlice = Pick<
  * in place, including the identity a placeholder row is still missing, since
  * a stub created from a bare status event is "known" but blank; an unknown one
  * is materialized from whatever the daemon supplied.
+ *
+ * `reportsBefore` is the entry's `statusReports` when the request went out. A
+ * status reported since then is newer than the snapshot and stays.
  */
 function applyReconciledSubagent(
   store: ReconcileApplySlice,
@@ -795,10 +820,11 @@ function applyReconciledSubagent(
   info: ReconciledSubagent,
   status: SubagentStatus,
   parentConversationId: string,
+  reportsBefore: number,
 ): void {
   const existing = store.byId[subagentId];
   if (existing) {
-    if (shouldApplyStatus(existing.status, status)) {
+    if ((existing.statusReports ?? 0) === reportsBefore) {
       // The error rides along so an entry whose terminal
       // `subagent_status_changed` was lost still recovers its failure reason,
       // the detail fetch won't, since it refuses any entry that already has
@@ -808,6 +834,7 @@ function applyReconciledSubagent(
         subagentId,
         status,
         error: info.error,
+        messageable: info.messageable ?? false,
       });
     }
     store.backfillIdentity({
@@ -834,6 +861,7 @@ function applyReconciledSubagent(
     objective: info.objective,
     isFork: info.isFork,
     oneShot: info.oneShot,
+    messageable: info.messageable,
     error: info.error,
     conversationId: info.conversationId,
     parentConversationId,
@@ -855,7 +883,8 @@ async function runReconcile(
   // from `spawnedAt` afterwards: history hydration stamps that field at
   // hydration time, so a row recovered from an older run looks brand new and
   // would exempt itself from settling forever.
-  const candidateIds = Object.values(get().byId)
+  const byIdBefore = get().byId;
+  const candidateIds = Object.values(byIdBefore)
     .filter(
       (entry) =>
         entry.parentConversationId === parentConversationId &&
@@ -902,6 +931,7 @@ async function runReconcile(
       info,
       parsed.data,
       parentConversationId,
+      byIdBefore[subagentId]?.statusReports ?? 0,
     );
   }
 
@@ -999,6 +1029,9 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
       timestamp: params.timestamp,
       parentToolUseId: params.parentToolUseId,
     });
+    if (params.messageable) {
+      get().setMessageable(params.subagentId, true);
+    }
 
     const addressable = canAddressSubagentDetail({
       conversationId: params.conversationId,
@@ -1046,17 +1079,47 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
         ? false
         : existing.detailSettled;
 
+    // Started again before its earlier timeline was loaded: the fetch brings
+    // that along with the live events (see `hydrationPending`).
+    const hydrationPending =
+      !isActiveStatus(existing.status) &&
+      isActiveStatus(params.status) &&
+      existing.events.length === 0 &&
+      canAddressSubagentDetail(existing)
+        ? true
+        : existing.hydrationPending;
+
+    const messageable =
+      params.messageable ??
+      (params.status === "completed" &&
+        (existing.messageable || isActiveStatus(existing.status)));
+
     set({
       byId: {
         ...byId,
         [params.subagentId]: {
           ...existing,
           detailSettled,
+          hydrationPending,
+          messageable,
+          statusReports: (existing.statusReports ?? 0) + 1,
           status: params.status,
           error: params.error ?? existing.error,
         },
       },
     });
+  },
+
+  setMessageable: (subagentId, messageable) => {
+    const byId = patchedEntryField(
+      get().byId,
+      subagentId,
+      "messageable",
+      messageable,
+    );
+    if (byId) {
+      set({ byId });
+    }
   },
 
   receiveEvent: (params) => {
@@ -1318,15 +1381,6 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
         ? params.conversationId
         : existing.conversationId;
 
-    // A detail fetch issued while the run was live answers a round-trip late,
-    // so it can still report `running` for a subagent whose terminal event has
-    // since landed. Same rule as every other out-of-band source: a settled
-    // entry never walks back to active (see `shouldApplyStatus`).
-    const status =
-      params.status && shouldApplyStatus(existing.status, params.status)
-        ? params.status
-        : existing.status;
-
     set({
       byId: {
         ...byId,
@@ -1337,7 +1391,7 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
           // learned from `subagent_spawned` wins (same source of truth).
           label: existing.label || (params.label ?? ""),
           parentToolUseId,
-          status,
+          status: params.status ?? existing.status,
           objective: params.objective ?? existing.objective,
           model: existing.model ?? params.model,
           events:
@@ -1552,6 +1606,9 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
     }
 
     const events = mapDetailEvents(detail.events);
+    // A status reported since the request went out is newer than the answer.
+    const isCurrent =
+      get().byId[subagentId]?.statusReports === entry.statusReports;
 
     if (events.length === 0) {
       clearMarker();
@@ -1559,7 +1616,7 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
 
     get().loadDetail({
       subagentId,
-      status: detail.status,
+      status: isCurrent ? detail.status : undefined,
       objective: detail.objective,
       model: detail.model,
       events,
@@ -1656,11 +1713,18 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
       },
     });
     try {
-      await subagentsByIdMessagePost({
+      const { error, response } = await subagentsByIdMessagePost({
         path: { assistant_id: assistantId, id: subagentId },
         body: { conversationId: parentConversationId, content },
-        throwOnError: true,
+        throwOnError: false,
       });
+      assertHasResponse(response, error, "Failed to message the subagent");
+      if (!response.ok) {
+        throw new ApiError(
+          response.status,
+          extractErrorMessage(error, response),
+        );
+      }
     } catch (err) {
       get().dropUnreadMessage(subagentId, message.id);
       throw err;

@@ -1,13 +1,11 @@
 import { SubagentStatusSchema } from "@vellumai/assistant-api";
 
 import type { SubagentStore } from "@/domains/chat/subagent-store";
-import { shouldApplyStatus } from "@/utils/subagent-status";
 
 type SubagentStoreSlice = Pick<
   SubagentStore,
   | "byId"
   | "spawnSubagent"
-  | "changeStatus"
   | "backfillIdentity"
   | "attachParentMessage"
   | "setConversationId"
@@ -58,12 +56,8 @@ export function reconcileSubagentStoreFromNotifications(
     const parsed = SubagentStatusSchema.safeParse(n.status);
     const existing = priorById[n.subagentId];
     if (existing) {
-      // An unparseable status carries no information about an entry we
-      // already hold: keep what SSE or reconcile told us rather than
-      // flipping it terminal.
-      if (parsed.success && shouldApplyStatus(existing.status, parsed.data)) {
-        store.changeStatus({ subagentId: n.subagentId, status: parsed.data });
-      }
+      // Its status is left alone. A finished subagent can be working again, so
+      // an earlier outcome says nothing about now; SSE and reconcile do.
       // A stub materialized from a bare status event is "known" but blank:
       // the notification is the first thing to name it. Placeholder yields,
       // established identity wins.

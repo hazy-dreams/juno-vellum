@@ -440,7 +440,7 @@ describe("Subagent tool execute validation", () => {
       makeContext("sess-1"),
     );
     expect(result.isError).toBe(true);
-    expect(result.content).toContain("Could not send");
+    expect(result.content).toContain("No subagent found");
   });
 
   test("message returns error when missing required fields", async () => {
@@ -510,7 +510,7 @@ describe("Subagent tool ownership validation", () => {
       makeContext(otherConversation),
     );
     expect(result.isError).toBe(true);
-    expect(result.content).toContain("Could not send");
+    expect(result.content).toContain("No subagent found");
   });
 
   test("read rejects non-owner conversation", async () => {
@@ -1522,17 +1522,17 @@ describe("Subagent message success path", () => {
     expect(parsed.message).toContain("Message sent");
   });
 
-  test("message fails for terminal-state subagent", async () => {
+  test("message says why a stopped subagent doesn't take it", async () => {
     const manager = getSubagentManager();
-    const completedId = "msg-sub-completed";
-    injectSubagent(manager, completedId, ownerConversation, "completed");
+    const stoppedId = "msg-sub-stopped";
+    injectSubagent(manager, stoppedId, ownerConversation, "aborted");
 
     const result = await executeSubagentMessage(
-      { subagent_id: completedId, content: "Are you there?" },
+      { subagent_id: stoppedId, content: "Are you there?" },
       makeContext(ownerConversation),
     );
     expect(result.isError).toBe(true);
-    expect(result.content).toContain("Could not send");
+    expect(result.content).toContain("failed or was stopped");
   });
 });
 

@@ -1,6 +1,6 @@
 /**
  * The pages browsing helpers work on. A page outlives its helper, so the
- * assistant can check the result on it and send another helper back to it.
+ * assistant can check the result on it and send the helper back to it.
  *
  * The page's reference doubles as its browser session name, which is how
  * `assistant browser --session <reference>` reaches the same page.
@@ -10,11 +10,11 @@ import { randomUUID } from "node:crypto";
 
 import { getConfig } from "../../../config/loader.js";
 import { tryGetPublicBaseUrl } from "../../../inbound/public-ingress-urls.js";
+import { getLogger } from "../../../util/logger.js";
 import { browserManager } from "../browser-manager.js";
 import { HelperPage } from "./helper-page.js";
 
-/** How long a page no helper has used stays open. */
-const UNUSED_PAGE_MS = 24 * 60 * 60 * 1000;
+const log = getLogger("helper-pages");
 
 const pages = new Map<string, HelperPage>();
 
@@ -59,7 +59,9 @@ export function assignHelperPage(
   const page = pages.get(reference);
   if (page) {
     page.conversationId = conversationId;
-    page.helperIds.push(helperId);
+    // Last in the set is the latest, also when it comes back to the page.
+    page.helperIds.delete(helperId);
+    page.helperIds.add(helperId);
     page.lastUsedAt = Date.now();
   }
 }
@@ -76,7 +78,7 @@ export function releaseHelperPage(reference: string): void {
 
 /** The page this helper works on or worked on, open or not. */
 export function findPageOfHelper(helperId: string): HelperPage | undefined {
-  return [...pages.values()].find((page) => page.helperIds.includes(helperId));
+  return [...pages.values()].find((page) => page.helperIds.has(helperId));
 }
 
 /** The page the helper running in this conversation works on. */
@@ -86,14 +88,36 @@ export function findHelperPage(conversationId: string): HelperPage | undefined {
   );
 }
 
+/** When this page closes unless it is used again. Undefined once it is closed. */
+export function helperPageClosesAt(reference: string): number | undefined {
+  const page = pages.get(reference);
+  return page?.isOpen ? page.closesAt : undefined;
+}
+
+/** When the next page is due to close. */
+export function nextHelperPageClosing(): number | undefined {
+  return pages.size > 0
+    ? Math.min(...[...pages.values()].map((page) => page.closesAt))
+    : undefined;
+}
+
+/** Close the pages that are due. They count as gone right away. */
 export async function closeUnusedHelperPages(): Promise<void> {
-  const cutoff = Date.now() - UNUSED_PAGE_MS;
-  for (const [reference, page] of pages) {
-    if (!page.busy && page.lastUsedAt < cutoff) {
-      pages.delete(reference);
-      await browserManager.closeSessionPage(page.key);
-    }
+  const now = Date.now();
+  const due = [...pages.values()].filter((page) => page.closesAt <= now);
+  for (const page of due) {
+    pages.delete(page.reference);
   }
+  await Promise.all(
+    due.map(async (page) => {
+      try {
+        await browserManager.closeSessionPage(page.key);
+      } catch (err) {
+        log.warn({ err, key: page.key }, "Could not close an unused page");
+      }
+      page.emit("change");
+    }),
+  );
 }
 
 /** Where the user can watch the page and step in, when the app has an address. */
@@ -104,7 +128,8 @@ export function helperPageLink(reference: string): string | undefined {
 
 /** What the assistant is told about the page once its helper stops. */
 export function helperPageNote(reference: string): string {
-  if (!pages.get(reference)?.isOpen) {
+  const page = pages.get(reference);
+  if (!page?.isOpen) {
     return "It left no page open.";
   }
   const link = helperPageLink(reference);
@@ -113,7 +138,8 @@ export function helperPageNote(reference: string): string {
     "The page is still open. Check the result on it before you rely on it or report it:",
     `  ${command} extract`,
     "Other browser commands work on it the same way.",
-    `To send a helper back to it, call browse with page "${reference}".`,
+    `To have this helper fix or continue something on it, use subagent_message with subagent_id "${[...page.helperIds].at(-1)}". If it failed or was stopped, call browse with page "${reference}" instead.`,
+    "The page and its helper close after an hour without use.",
     ...(link
       ? [
           `If the user has to do something on it, such as signing in or passing a human check, send them this link. They can use the page there: ${link}`,

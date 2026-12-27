@@ -617,11 +617,15 @@ export async function runAgentLoopImpl(
   const config = getConfig();
 
   const readCurrentOverrideProfile = (): string | undefined =>
-    options?.overrideProfile ?? resolveOverrideProfile(ctx);
+    options?.overrideProfile ??
+    ctx.queuedTurnProfile?.overrideProfile ??
+    resolveOverrideProfile(ctx);
   const userExplicitOverride = readCurrentOverrideProfile();
 
   const turnOverrideProfile = userExplicitOverride;
-  const forceOverrideProfile = options?.forceOverrideProfile === true;
+  const forceOverrideProfile =
+    (options?.forceOverrideProfile ??
+      ctx.queuedTurnProfile?.forceOverrideProfile) === true;
 
   // Best-effort attribution for error classification: names the resolved
   // connection and profile so credential/connection errors point at the

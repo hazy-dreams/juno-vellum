@@ -593,6 +593,26 @@ describe("runAgentLoopImpl — per-conversation inferenceProfile", () => {
     }
   });
 
+  test("a subagent's queued turn keeps the profile it was spawned with", async () => {
+    const captured: CapturedAgentLoopRun[] = [];
+    const ctx = makeCtx(captured, {
+      conversationType: "background",
+      inferenceProfile: null,
+      queuedTurnProfile: {
+        overrideProfile: "fast",
+        forceOverrideProfile: true,
+      },
+    });
+
+    await runAgentLoopImpl(ctx, "hello", "msg-1", () => {});
+
+    expect(captured.length).toBeGreaterThan(0);
+    for (const call of captured) {
+      expect(call.overrideProfile).toBe("fast");
+      expect(call.forceOverrideProfile).toBe(true);
+    }
+  });
+
   test("explicit options.forceOverrideProfile is passed to AgentLoop.run", async () => {
     const captured: CapturedAgentLoopRun[] = [];
     const ctx = makeCtx(captured, {

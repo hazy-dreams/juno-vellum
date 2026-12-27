@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, mock, setSystemTime, test } from "bun:test";
 
 // ── Module mocks ──────────────────────────────────────────────────
 
@@ -54,6 +54,10 @@ interface FakeManagedSubagent {
     loadFromDb?: () => Promise<void>;
     persistUserMessage?: () => { id: string; deduplicated: boolean };
     runAgentLoop?: () => Promise<void>;
+    isProcessing?: () => boolean;
+    hasQueuedMessages?: () => boolean;
+    waitForIdle?: () => Promise<boolean>;
+    pendingQueuedDispatches?: Map<string, unknown>;
     usageStats: {
       inputTokens: number;
       outputTokens: number;
@@ -77,6 +81,8 @@ interface ManagerInternals {
   subagents: Map<string, FakeManagedSubagent>;
   parentToChildren: Map<string, Set<string>>;
   runSubagent: (subagentId: string, objective: string) => Promise<void>;
+  finishFollowUps: () => Promise<boolean>;
+  settleQueuedTurns: () => Promise<boolean>;
   releaseConversation: (managed: FakeManagedSubagent) => void;
   stopSweep: () => void;
 }
@@ -478,49 +484,96 @@ describe("SubagentManager notifyParent (via runSubagent)", () => {
     asInternals(manager).stopSweep();
   });
 
-  test("a queued follow-up turn's tool calls reach the reported stats", async () => {
+  test("a run stays open until its queued follow-up is answered", async () => {
     clearCaptured();
     const manager = new SubagentManager();
-    const subagentId = "sub-queued-stats";
+    const subagentId = "sub-follow-up";
     const state = makeState(subagentId);
     injectFakeSubagent(manager, subagentId, state);
 
     const managed = asInternals(manager).subagents.get(subagentId)!;
-    managed.conversation!.persistUserMessage = () => ({
+    const conversation = managed.conversation!;
+    const counters = conversation.subagentToolStats;
+    let followUpRunning = false;
+    let statusDuringFollowUp: string | undefined;
+    conversation.persistUserMessage = () => ({
       id: "msg-1",
       deduplicated: false,
     });
-    managed.conversation!.runAgentLoop = async () => {
-      const counters = managed.conversation!.subagentToolStats;
+    conversation.runAgentLoop = async () => {
       counters.calls += 2;
       counters.succeeded += 2;
+      // Someone messaged it mid-run: the loop hands off to the queued turn.
+      managed.hadEnqueuedMessages = true;
+      followUpRunning = true;
     };
-    // Guidance arrived while the run was processing: the conversation is
-    // retained past the run so it can drain that turn afterwards.
-    managed.hadEnqueuedMessages = true;
+    conversation.isProcessing = () => followUpRunning;
+    conversation.hasQueuedMessages = () => false;
+    conversation.waitForIdle = async () => {
+      statusDuringFollowUp = state.status;
+      counters.calls += 3;
+      counters.succeeded += 3;
+      conversation.messages.push({
+        role: "assistant",
+        content: [{ type: "text", text: "Checked that too." }],
+      });
+      followUpRunning = false;
+      return true;
+    };
 
     await asInternals(manager).runSubagent(subagentId, "Do something");
 
-    // The run's own harvest only ever sees its own calls.
-    expect(state.stats).toEqual({ calls: 2, succeeded: 2, filesWritten: 0 });
-    // Quoting it in a message that is never rewritten would under-report the
-    // queued turn permanently, so the deferred notification quotes nothing and
-    // sends the parent to subagent_read instead.
+    expect(statusDuringFollowUp).toBe("running");
+    expect(state.status).toBe("completed");
+    expect(state.stats).toEqual({ calls: 5, succeeded: 5, filesWritten: 0 });
+    expect(managed.conversation).toBeNull();
+    expect(capturedNotifications).toHaveLength(1);
+    const { message } = capturedNotifications[0];
+    expect(message).toContain("Checked that too.");
+    expect(message).toContain("this is only its last reply");
+    expect(message).toContain(`subagent_id "${subagentId}"`);
+
+    asInternals(manager).stopSweep();
+  });
+
+  test("a queue nothing is draining does not hold the run open forever", async () => {
+    clearCaptured();
+    const manager = new SubagentManager();
+    const subagentId = "sub-stalled";
+    const state = makeState(subagentId);
+    injectFakeSubagent(manager, subagentId, state);
+
+    const managed = asInternals(manager).subagents.get(subagentId)!;
+    const conversation = managed.conversation!;
+    conversation.persistUserMessage = () => ({
+      id: "msg-1",
+      deduplicated: false,
+    });
+    conversation.runAgentLoop = async () => {};
+    conversation.isProcessing = () => false;
+    conversation.pendingQueuedDispatches = new Map();
+    managed.hadEnqueuedMessages = true;
+    let now = Date.now();
+    let waits = 0;
+    asInternals(manager).settleQueuedTurns = async () => {
+      waits += 1;
+      now += 10_000;
+      setSystemTime(new Date(now));
+      return false;
+    };
+
+    try {
+      await asInternals(manager).runSubagent(subagentId, "Do something");
+    } finally {
+      setSystemTime();
+    }
+
+    expect(waits).toBeGreaterThan(1);
+    expect(state.status).toBe("completed");
+    expect(managed.conversation).not.toBeNull();
     expect(capturedNotifications[0].message).toContain(
       "Queued follow-up guidance is still being processed",
     );
-    expect(capturedNotifications[0].message).not.toContain("[stats:");
-
-    // The queued turn now drains, into the same retained conversation.
-    const counters = managed.conversation!.subagentToolStats;
-    counters.calls += 3;
-    counters.succeeded += 2;
-    counters.filesWritten.add("/queued-turn.md");
-
-    expect(manager.currentToolStats(subagentId)).toEqual({
-      kind: "counted",
-      stats: { calls: 5, succeeded: 4, filesWritten: 1 },
-    });
 
     asInternals(manager).stopSweep();
   });
@@ -542,6 +595,7 @@ describe("SubagentManager notifyParent (via runSubagent)", () => {
       managed.conversation!.subagentToolStats.succeeded += 1;
     };
     managed.hadEnqueuedMessages = true;
+    asInternals(manager).finishFollowUps = async () => false;
 
     await asInternals(manager).runSubagent(subagentId, "Do something");
 

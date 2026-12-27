@@ -155,9 +155,12 @@ class FakeConversation {
     return { id: "msg-id", deduplicated: false };
   }
 
-  /** A busy child queues a follow-up; `sendMessage` reads `queued` off this. */
+  /** A busy child queues a follow-up. */
   enqueueMessage() {
     return { queued: true, rejected: false, requestId: "req-child" };
+  }
+  isProcessing() {
+    return true;
   }
 
   async runAgentLoop() {

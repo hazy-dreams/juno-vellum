@@ -106,7 +106,7 @@ const noop = () => {};
 /**
  * Open every spawn group's control so its session rows mount.
  *
- * The group now renders the same marks-pill the floating cluster does, and the
+ * The group now renders the same marks-pill the row above the composer does, and the
  * rows live in the popover behind it, so a test that wants the rows has to
  * open it, and the rows land in a body portal rather than inside `container`.
  */

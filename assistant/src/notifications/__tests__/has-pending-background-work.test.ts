@@ -67,8 +67,8 @@ mock.module("../../daemon/conversation-registry.js", () => ({
             conversationId: "conv-child",
             parentConversationId: "conv-123",
             isProcessing: () => childProcessing,
-            pendingQueuedDispatches: childDispatches,
-            hasQueuedMessages: () => false,
+            hasUnansweredMessages: () =>
+              childProcessing || childDispatches.size > 0,
           },
         ]
       : [],
@@ -76,7 +76,11 @@ mock.module("../../daemon/conversation-registry.js", () => ({
     isProcessing: () => processing,
     currentTurnWorkOrigins: activeOrigins,
     pendingQueuedDispatches: parentDispatches,
-    hasQueuedMessages: () => queued || queuedMessages.length > 0,
+    hasUnansweredMessages: () =>
+      processing ||
+      queued ||
+      queuedMessages.length > 0 ||
+      parentDispatches.size > 0,
     snapshotQueuedMessages: () => queuedMessages,
   }),
 }));

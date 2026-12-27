@@ -16,10 +16,8 @@
  *   surfaces over the input's top edge, its lower half hidden behind
  *   the rim, while the input casts a soft unoffset shadow over it so
  *   the body reads as sitting behind the card. This peek is anchored
- *   toward the input's left side, and starts above the mobile status
- *   controls whenever that row reaches far enough left to sit between it
- *   and the card. In the browser the top dude retreats up off screen as
- *   it rises.
+ *   toward the input's left side. In the browser the top dude retreats up
+ *   off screen as it rises.
  *
  * On phone-sized windows the focus peek gives way to any banner docked
  * over the input's top edge (billing, setup, a draft notice): the banner
@@ -58,49 +56,27 @@ interface TargetRect {
   /** The card's own computed `border-radius`, so the shadow caster below
    *  can trace whatever corner the card is currently wearing. */
   radius: string;
-  /** How far above the card's top edge the focus peek has to start, so it
-   *  clears the status controls floating there. Zero whenever no row is up, or
-   *  whenever the row hangs clear of the avatar's own column. */
-  controlsClearance: number;
   /** True while a banner is docked over the card's top edge. */
   bannerAbove: boolean;
 }
 
 /** The composer card itself, which the overlays are measured against. */
 const COMPOSER_SELECTOR = '[data-slot="chat-composer"]';
-/** The wrapper around the card, which also holds controls that float
- *  outside it (the mobile status controls). */
+/** The wrapper around the card, which also holds what floats outside it. */
 const COMPOSER_SHELL_SELECTOR = '[data-slot="chat-composer-shell"]';
-/** Status controls above the mobile composer. */
-const COMPOSER_CONTROLS_SELECTOR = '[data-slot="composer-status-controls"]';
 /** Marks a shell whose card currently has a banner standing over it.
  *  `ChatComposer` publishes the stack's visibility for this overlay. */
 const BANNER_ABOVE_ATTRIBUTE = "data-banner-above";
 
 /**
  * Whether a focus target belongs to the composer. The shell is the
- * boundary, so tapping a status control above the card is not a leave.
+ * boundary, so tapping a control outside the card is not a leave.
  */
 function withinComposer(node: EventTarget | null): boolean {
   if (!(node instanceof Element)) {
     return false;
   }
   return Boolean(node.closest(COMPOSER_SHELL_SELECTOR));
-}
-
-/** The left edge of the leftmost visible control, or null for an empty row. */
-function leftmostControlEdge(row: HTMLElement): number | null {
-  let leftmost: number | null = null;
-  for (const control of Array.from(row.children)) {
-    const { left, width } = control.getBoundingClientRect();
-    if (width === 0) {
-      continue;
-    }
-    if (leftmost === null || left < leftmost) {
-      leftmost = left;
-    }
-  }
-  return leftmost;
 }
 
 /**
@@ -231,9 +207,6 @@ export function ComposerPeek({
       return;
     }
     let exitTimer: ReturnType<typeof setTimeout> | undefined;
-    // Preserve clearance through the exit animation if status controls disappear.
-    let exiting = false;
-    let heldControlsClearance = 0;
 
     // Re-queried on every measure, never captured: the composer form
     // remounts (e.g. as a draft conversation settles), and a held
@@ -250,51 +223,24 @@ export function ComposerPeek({
       // caster has to trace the card's real corner, and the card is a
       // 10px panel on desktop and a deep pill on mobile.
       const radius = window.getComputedStyle(element).borderRadius;
-      // Keep the focus peek clear of status controls above the card.
       const shell = element.closest<HTMLElement>(COMPOSER_SHELL_SELECTOR);
-      const controls = shell?.querySelector<HTMLElement>(
-        COMPOSER_CONTROLS_SELECTOR,
-      );
-      const controlsLeft = controls ? leftmostControlEdge(controls) : null;
-      const overlapsControls =
-        controlsLeft !== null &&
-        r.left + peekAnchorX(r.width, peekSize) + peekSize / 2 > controlsLeft;
-      const measuredClearance =
-        controls && overlapsControls
-          ? controls.offsetHeight +
-            (Number.parseFloat(
-              window.getComputedStyle(controls).marginBottom,
-            ) || 0)
-          : 0;
-      // Tracks the last measured value, zero included: holding only non-zero
-      // ones would let a blur taken after the row stopped overlapping (or
-      // unmounted) apply a stale clearance and teleport the exiting avatar up.
-      if (!exiting) {
-        heldControlsClearance = measuredClearance;
-      }
-      const controlsClearance =
-        measuredClearance || (exiting ? heldControlsClearance : 0);
       return {
         left: r.left,
         top: r.top,
         width: r.width,
         height: r.height,
         radius,
-        controlsClearance,
         bannerAbove: shell?.hasAttribute(BANNER_ABOVE_ATTRIBUTE) ?? false,
       };
     };
     const enter = () => {
       clearTimeout(exitTimer);
-      exiting = false;
       setMode("focus");
     };
     const leave = () => {
       setMode((m) => (m === "focus" ? "focus-exit" : m));
       clearTimeout(exitTimer);
-      exiting = true;
       exitTimer = setTimeout(() => {
-        exiting = false;
         setMode("rest");
       }, EXIT_MS);
     };
@@ -337,7 +283,6 @@ export function ComposerPeek({
           next.width !== last.width ||
           next.height !== last.height ||
           next.radius !== last.radius ||
-          next.controlsClearance !== last.controlsClearance ||
           next.bannerAbove !== last.bannerAbove)
       ) {
         last = next;
@@ -553,7 +498,7 @@ export function ComposerPeek({
           className="absolute overflow-hidden"
           style={{
             left: rect.left,
-            top: rect.top - rect.controlsClearance - clipHeight,
+            top: rect.top - clipHeight,
             width: rect.width,
             height: clipHeight,
           }}

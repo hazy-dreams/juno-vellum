@@ -1,4 +1,7 @@
 {
+  "agentMessageBox": {
+    "sendFailed": "消息发送失败，请重试。"
+  },
   "askQuestionDetail": {
     "heading": "{count, plural, other {问题}}"
   },
@@ -47,8 +50,6 @@
     "modelLabel": "模型",
     "objective": "目标",
     "outputLabel": "输出",
-    "sendSteerAria": "发送引导指令",
-    "steerAria": "引导指令",
     "steerPlaceholder": "引导运行…",
     "stopRunAria": "停止运行"
   },
@@ -1785,6 +1786,7 @@
     "backTooltip": "返回",
     "closeDetail": "关闭子代理详情",
     "input": "输入",
+    "messagePlaceholder": "给这个代理发消息",
     "noEventsYet": "暂无事件",
     "objective": "目标",
     "output": "输出",
@@ -1792,6 +1794,7 @@
     "timeline": "时间线"
   },
   "subagentPhaseTimeline": {
+    "message": "消息",
     "viewReasoning": "查看推理过程",
     "viewSearchDetails": "查看搜索详情",
     "viewSearchError": "查看搜索错误",

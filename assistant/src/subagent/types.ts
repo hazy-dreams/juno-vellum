@@ -599,3 +599,10 @@ export const SUBAGENT_ROLE_REGISTRY: Record<SubagentRole, SubagentRoleConfig> =
  * had, and a delegated task whose shape was never stated can still write.
  */
 export const DEFAULT_SUBAGENT_ROLE: SubagentRole = "builder";
+
+/** Whether a subagent answers once and takes no messages while it runs. */
+export function isOneShotSubagent(
+  config: Pick<SubagentConfig, "role">,
+): boolean {
+  return config.role === "advisor" || config.role === "browser";
+}

@@ -1,4 +1,7 @@
 {
+  "agentMessageBox": {
+    "sendFailed": "訊息傳送失敗，請再試一次。"
+  },
   "askQuestionDetail": {
     "heading": "{count, plural, other {問題}}"
   },
@@ -47,8 +50,6 @@
     "modelLabel": "模型",
     "objective": "目標",
     "outputLabel": "輸出",
-    "sendSteerAria": "傳送引導指令",
-    "steerAria": "引導指令",
     "steerPlaceholder": "引導執行...",
     "stopRunAria": "停止執行"
   },
@@ -1785,6 +1786,7 @@
     "backTooltip": "返回",
     "closeDetail": "關閉子代理詳細資料",
     "input": "輸入",
+    "messagePlaceholder": "傳訊息給這個代理",
     "noEventsYet": "尚無事件",
     "objective": "目標",
     "output": "輸出",
@@ -1792,6 +1794,7 @@
     "timeline": "時間軸"
   },
   "subagentPhaseTimeline": {
+    "message": "訊息",
     "viewReasoning": "檢視推論",
     "viewSearchDetails": "檢視搜尋詳細資料",
     "viewSearchError": "檢視搜尋錯誤",

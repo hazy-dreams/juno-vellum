@@ -16,7 +16,9 @@ import { SubagentDetailResponseSchema } from "../../api/responses/subagent-detai
 import {
   getMessages,
   type MessageRow,
+  parseMessageMetadata,
 } from "../../persistence/conversation-crud.js";
+import { isEchoSuppressedUserMessage } from "../../persistence/conversation-types.js";
 import { getConversationUsageTotals } from "../../persistence/llm-usage-store.js";
 import {
   getSubagentRecordById,
@@ -26,6 +28,7 @@ import {
 import { getSubagentManager } from "../../subagent/index.js";
 import {
   boundRecentTerminal,
+  isOneShotSubagent,
   settleUnsupervisedStatus,
   type SubagentState,
   TERMINAL_STATUSES,
@@ -66,6 +69,19 @@ const FORK_DIRECTIVE_RE =
 function stripForkDirectiveFraming(text: string): string {
   const match = FORK_DIRECTIVE_RE.exec(text);
   return match ? match[1] : text;
+}
+
+/**
+ * Whether a row is a message someone sent the subagent mid-run. A row carrying
+ * tool results belongs to the loop, and one the transcript never echoes is a
+ * machine signal.
+ */
+function isMessageToSubagent(m: MessageRow): boolean {
+  return (
+    m.role === "user" &&
+    !m.content.some((block) => block.type.endsWith("tool_result")) &&
+    !isEchoSuppressedUserMessage(parseMessageMetadata(m.metadata))
+  );
 }
 
 /**
@@ -111,6 +127,17 @@ export function parseSubagentMessages(
         typeof block.text === "string"
       ) {
         events.push({ type: "text", content: block.text, messageId: m.id });
+      } else if (
+        block.type === "text" &&
+        typeof block.text === "string" &&
+        m !== firstUser &&
+        isMessageToSubagent(m)
+      ) {
+        events.push({
+          type: "user_message",
+          content: block.text,
+          messageId: m.id,
+        });
       } else if (
         block.type === "tool_use" ||
         block.type === "server_tool_use" ||
@@ -234,6 +261,8 @@ const ReconciledSubagentSchema = z.object({
   objective: z.string().optional(),
   isFork: z.boolean().optional(),
   parentToolUseId: z.string().optional(),
+  /** Set on a live subagent that takes no messages while it runs. */
+  oneShot: z.literal(true).optional(),
   /**
    * Terminal metadata a client can otherwise only learn from the
    * `subagent_status_changed` event, which is exactly the event a
@@ -284,6 +313,7 @@ function liveReconciledEntry(
     objective: child.config.objective,
     isFork: child.isFork,
     parentToolUseId: child.config.parentToolUseId,
+    oneShot: isOneShotSubagent(child.config) ? true : undefined,
     usage: child.usage ? reportableUsage(child.usage) : undefined,
     error: child.error,
   };

@@ -155,9 +155,12 @@ class FakeConversation {
     return { id: "msg-id", deduplicated: false };
   }
 
-  /** A busy child queues a follow-up; `sendMessage` reads `queued` off this. */
+  /** A busy child queues a follow-up. */
   enqueueMessage() {
     return { queued: true, rejected: false, requestId: "req-child" };
+  }
+  isProcessing() {
+    return true;
   }
 
   async runAgentLoop() {
@@ -845,6 +848,25 @@ describe("SubagentManager.sendMessage on an advisor", () => {
     manager.abort(subagentId, () => {}, undefined, {
       suppressNotification: true,
     });
+    clearConversations();
+  });
+
+  test("only a one-shot spawn tells the client it takes no messages", async () => {
+    const spawnedEvents: AssistantEvent[] = [];
+    const collect = (event: AssistantEvent) => {
+      if (event.type === "subagent_spawned") {
+        spawnedEvents.push(event);
+      }
+    };
+    const manager = new SubagentManager();
+    for (const role of ["advisor", "builder"] as const) {
+      const cfg = makeConfig({ role, label: role });
+      registerFakeParent(cfg.parentConversationId);
+      await manager.spawn(cfg, collect);
+    }
+
+    expect(spawnedEvents[0]).toMatchObject({ oneShot: true });
+    expect("oneShot" in spawnedEvents[1]!).toBe(false);
     clearConversations();
   });
 

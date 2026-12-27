@@ -44,6 +44,7 @@ mock.module("@/generated/daemon/sdk.gen", () => ({
     return { data: { subagents: {} }, response: { ok: true, status: 200 } };
   },
   subagentsByIdGet: async () => ({ data: undefined, response: { ok: false } }),
+  subagentsByIdMessagePost: async () => ({ data: undefined }),
   subagentsByIdAbortPost: async () => ({
     data: undefined,
     response: { ok: true },

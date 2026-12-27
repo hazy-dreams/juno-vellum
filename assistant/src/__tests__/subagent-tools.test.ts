@@ -202,11 +202,12 @@ function injectSubagent(
     // wants a follow-up turn in flight drives it through `queuedFollowUpTurn`.
     processing: false,
     queueDepth: 0,
+    dispatching: false,
     isProcessing(): boolean {
       return this.processing;
     },
-    hasQueuedMessages(): boolean {
-      return this.queueDepth > 0;
+    hasUnansweredMessages(): boolean {
+      return this.queueDepth > 0 || this.dispatching || this.processing;
     },
     async waitForIdle({ timeoutMs }: { timeoutMs: number }): Promise<boolean> {
       // Resolve in slices rather than sitting on the caller's whole budget, so
@@ -271,6 +272,8 @@ function liveToolStats(
 interface QueuedTurnDrainState {
   /** Messages waiting in the child's queue. */
   queueDepth: number;
+  /** Whether a message has left the queue and its turn has yet to start. */
+  dispatching: boolean;
   /** Whether the child is mid-turn. */
   processing: boolean;
 }
@@ -2376,14 +2379,15 @@ describe("Subagent read while a queued follow-up turn is still in flight", () =>
     // turn taking the processing lock: nothing is queued and nothing is
     // running, yet the turn is on its way.
     drain.queueDepth = 0;
-    drain.processing = false;
+    drain.dispatching = true;
     setTimeout(() => {
       drain.processing = true;
-    }, 15);
+      drain.dispatching = false;
+    }, 100);
     setTimeout(() => {
       followUpLanded = true;
       drain.processing = false;
-    }, 40);
+    }, 120);
 
     try {
       const result = await executeSubagentRead(

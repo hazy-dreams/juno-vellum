@@ -26,6 +26,7 @@ export function handleSubagentSpawned(
     label: event.label,
     objective: event.objective,
     isFork: event.isFork,
+    oneShot: event.oneShot,
     timestamp: Date.now(),
     parentConversationId: event.parentConversationId,
     parentMessageStableId: ctx.currentAssistantMessageIdRef.current,

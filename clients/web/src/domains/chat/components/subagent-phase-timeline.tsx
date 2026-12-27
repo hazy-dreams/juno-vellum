@@ -14,11 +14,13 @@ import { useTranslation } from "@/i18n";
  * empty state, so this returns `null` for an empty input.
  */
 
-import { Brain, Globe } from "lucide-react";
+import { Brain, Globe, MessageSquare } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { memo, useCallback, useMemo, useState } from "react";
 
 import { Typography } from "@vellumai/design-library";
+
+import { ClampedContent } from "@/components/detail-primitives";
 
 import {
   DefaultStepPill,
@@ -238,6 +240,12 @@ export function SubagentPhaseTimeline({
       {sections.map((section, index) => {
         const key = sectionKey(section, index);
         const isLast = index === sections.length - 1;
+        const first = section.steps[0];
+        if (first?.kind === "message") {
+          return (
+            <SubagentMessageRow key={key} text={first.text} isLast={isLast} />
+          );
+        }
         return (
           <SubagentPhaseRow
             key={key}
@@ -256,6 +264,72 @@ export function SubagentPhaseTimeline({
     </div>
   );
 }
+
+/** Spans the 4px-from-dot gaps between two rows. See the phase row's note. */
+const ROW_CONNECTOR_CLASS = "top-[17.5px] -bottom-[4.5px]";
+
+function TimelineBullet() {
+  return (
+    <span
+      aria-hidden
+      className="flex h-[14px] w-[14px] shrink-0 items-center justify-center"
+    >
+      <span className="h-[5px] w-[5px] rounded-full bg-[var(--content-disabled)]" />
+    </span>
+  );
+}
+
+/**
+ * A message sent to the subagent, on the timeline at the point it arrived.
+ *
+ * It has the rail, icon and label of the phase rows around it, with the words
+ * open beneath rather than behind a toggle, on the same recessed fill as the
+ * panel's stat squares.
+ */
+const SubagentMessageRow = memo(function SubagentMessageRow({
+  text,
+  isLast,
+}: {
+  text: string;
+  isLast: boolean;
+}) {
+  const { t } = useTranslation("chat");
+  const label = t("subagentPhaseTimeline.message");
+  return (
+    <div
+      data-testid="subagent-message-row"
+      className={cn("relative flex flex-col gap-2", !isLast && "pb-4")}
+    >
+      {!isLast && <TimelineConnector className={ROW_CONNECTOR_CLASS} />}
+      <div className="flex h-[22px] items-center gap-2">
+        <TimelineBullet />
+        <MessageSquare
+          aria-hidden
+          className="h-[14px] w-[14px] shrink-0 text-[var(--content-secondary)]"
+        />
+        <Typography
+          variant="body-medium-default"
+          className="text-[var(--content-default)]"
+        >
+          {label}
+        </Typography>
+      </div>
+      <div className="pl-[22px]">
+        <div className="rounded-lg bg-[var(--surface-base)] px-3 py-2">
+          <ClampedContent label={label}>
+            <Typography
+              variant="body-medium-lighter"
+              as="p"
+              className="whitespace-pre-wrap break-words text-[var(--content-default)]"
+            >
+              {text}
+            </Typography>
+          </ClampedContent>
+        </div>
+      </div>
+    </div>
+  );
+});
 
 // Memoized so a single expand/collapse re-renders only the toggled row and a
 // no-op parent re-render re-renders none. The bail relies on every prop being
@@ -392,9 +466,7 @@ const SubagentPhaseRow = memo(function SubagentPhaseRow({
           that offset is relative to the container bottom it holds whether the
           row is collapsed or expanded. These override the shared connector's
           `top-6` / `bottom-0` defaults via tailwind-merge. */}
-      {!isLast && (
-        <TimelineConnector className="top-[17.5px] -bottom-[4.5px]" />
-      )}
+      {!isLast && <TimelineConnector className={ROW_CONNECTOR_CLASS} />}
 
       <button
         type="button"
@@ -417,12 +489,7 @@ const SubagentPhaseRow = memo(function SubagentPhaseRow({
         {/* Timeline bullet — the connector anchor. Its 14px box centres the
             dot under `TimelineConnector`'s vertical line (left-[6.5px]); the
             status icon below is no longer on the line and sits inline. */}
-        <span
-          aria-hidden
-          className="flex h-[14px] w-[14px] shrink-0 items-center justify-center"
-        >
-          <span className="h-[5px] w-[5px] rounded-full bg-[var(--content-disabled)]" />
-        </span>
+        <TimelineBullet />
 
         <TimelineNode
           status={nodePulses ? "running" : status}

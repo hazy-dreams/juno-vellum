@@ -139,6 +139,13 @@ export interface ChatBodyProps {
   bannerSlot?: ReactNode;
 
   /**
+   * Optional chat status controls (Progress, Agents), in a row of their own
+   * above everything docked to the composer, the queued-messages drawer
+   * included. Left out of the empty state, which has nothing to report.
+   */
+  statusControlsSlot?: ReactNode;
+
+  /**
    * Optional pre-rendered queued-messages drawer rendered inside the
    * max-width wrapper above the composer. Omitted by the app-editing
    * side panel.
@@ -234,6 +241,7 @@ export function ChatBody({
   genericChatError,
   onDismissChatError,
   bannerSlot,
+  statusControlsSlot,
   queuedDrawerSlot,
   channelFooterSlot,
   startersSlot,
@@ -396,6 +404,11 @@ export function ChatBody({
             >
               {genericChatError.message}
             </Notice>
+          </div>
+        )}
+        {!isEmptyState && (
+          <div className="mb-2 flex min-w-0 items-center px-1.5 empty:mb-0">
+            {statusControlsSlot}
           </div>
         )}
         {queuedDrawerSlot}

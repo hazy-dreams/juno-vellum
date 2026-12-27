@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 
 import { makeCtx } from "@/domains/chat/utils/stream-handlers/test-helpers";
 import { useChatSessionStore } from "@/domains/chat/chat-session-store";
@@ -13,6 +13,7 @@ import {
   handleGenerationHandoff,
   handleGenerationCancelled,
 } from "@/domains/chat/utils/stream-handlers/message-handlers";
+import { usePinnedAgentsStore } from "@/domains/chat/pinned-agents-store";
 import { useSubagentStore } from "@/domains/chat/subagent-store";
 import { useConversationStore } from "@/stores/conversation-store";
 import { useInteractionStore } from "@/domains/chat/interaction-store";
@@ -515,6 +516,23 @@ describe("handleUserMessageEcho", () => {
       ]);
     },
   );
+
+  it("releases the conversation's finished agents, but not for a camera frame", () => {
+    const releaseFinished = spyOn(
+      usePinnedAgentsStore.getState(),
+      "releaseFinished",
+    );
+    const event = {
+      type: "user_message_echo" as const,
+      text: "thanks",
+      conversationId: "conv-1",
+    };
+    handleUserMessageEcho({ ...event, cameraFrame: true }, makeCtx());
+    expect(releaseFinished).not.toHaveBeenCalled();
+    handleUserMessageEcho(event, makeCtx());
+    expect(releaseFinished).toHaveBeenCalledWith("conv-1");
+    releaseFinished.mockRestore();
+  });
 
   it("does NOT retire the optimistic send when the snapshot is unseeded (first-message flicker guard)", () => {
     // Regression: the first message of a freshly server-minted conversation has

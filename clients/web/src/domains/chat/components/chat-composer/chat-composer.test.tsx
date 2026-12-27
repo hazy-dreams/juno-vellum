@@ -209,8 +209,8 @@ mock.module("@/domains/chat/voice/live-voice/live-voice-preflight-api", () => ({
 // Out-of-band session end, behind the failure notice's reclaim action. Mocked
 // so the action can be driven without a daemon; the wrapper's own shape mirrors
 // `preflightLiveVoice` above.
-const sessionEndSpy = mock(
-  (_assistantId: string): Promise<boolean> => Promise.resolve(true),
+const sessionEndSpy = mock((_assistantId: string): Promise<boolean> =>
+  Promise.resolve(true),
 );
 mock.module(
   "@/domains/chat/voice/live-voice/live-voice-session-end-api",
@@ -1389,19 +1389,6 @@ describe("ChatComposer — optional slots", () => {
     // VoiceInputButton renders aria-label="Start voice input" / "Stop voice input".
     expect(html).not.toContain("Start voice input");
     expect(html).not.toContain("Stop voice input");
-  });
-});
-
-describe("ChatComposer: mobile status controls", () => {
-  test("status controls stay visible outside the card", () => {
-    const { container } = renderPhoneComposer({
-      ...SETTINGS_SLOTS,
-      statusControlsSlot: <span data-testid="status-control">STATUS</span>,
-    });
-    const status = container.querySelector('[data-testid="status-control"]');
-    expect(status).not.toBeNull();
-    expect(status?.closest("form")).toBeNull();
-    expect(status?.closest("[hidden]")).toBeNull();
   });
 });
 

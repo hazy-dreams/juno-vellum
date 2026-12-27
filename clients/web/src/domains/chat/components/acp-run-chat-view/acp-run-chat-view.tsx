@@ -17,9 +17,8 @@ import {
   ArrowUpFromLine,
   ChevronLeft,
   ChevronRight,
-  Send,
 } from "lucide-react";
-import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { Button, cn, Typography } from "@vellumai/design-library";
 
@@ -53,6 +52,7 @@ import { AcpModelStatCard } from "@/domains/chat/components/acp-run-chat-view/ac
 import { CommandOutputView } from "@/domains/chat/components/acp-run-chat-view/command-output-view";
 import { FileDiffView } from "@/domains/chat/components/file-diff-view";
 import { useStickToBottom } from "@/domains/chat/components/acp-run-chat-view/use-stick-to-bottom";
+import { AgentMessageBox } from "@/domains/chat/components/agent-message-box";
 import { AcpAgentIcon } from "@/domains/chat/components/acp-run-inline-card/acp-agent-icon";
 import { DetailPanelStopButton } from "@/components/detail-panel-stop-button";
 import {
@@ -535,73 +535,37 @@ function ChatBlock({
 
 function SteerComposer({ acpSessionId }: { acpSessionId: string }) {
   const { t } = useTranslation("chat");
-  const [input, setInput] = useState("");
-  const [pending, setPending] = useState(false);
 
-  const handleSubmit = useCallback(
-    (e: FormEvent) => {
-      e.preventDefault();
-      const instruction = input.trim();
-      if (!instruction || pending) {
-        return;
+  const handleSend = async (instruction: string) => {
+    // Optimistic user turn so the steer shows immediately ahead of the
+    // daemon's echoed events. Appended without advancing the dedup
+    // high-water mark so the daemon's first real post-steer event survives.
+    const markerId = useAcpRunStore.getState().appendLocalMarker({
+      acpSessionId,
+      content: `${STEER_MARKER_PREFIX}${instruction}`,
+    });
+    try {
+      await steerAcpRun(acpSessionId, instruction);
+    } catch (err) {
+      // The transcript must not keep showing a steer the agent never received.
+      if (markerId) {
+        useAcpRunStore.getState().removeLocalMarker({ acpSessionId, markerId });
       }
-      setPending(true);
-
-      // Optimistic user turn so the steer shows immediately ahead of the
-      // daemon's echoed events. Appended without advancing the dedup
-      // high-water mark so the daemon's first real post-steer event survives.
-      const markerId = useAcpRunStore.getState().appendLocalMarker({
-        acpSessionId,
-        content: `${STEER_MARKER_PREFIX}${instruction}`,
-      });
-
-      void steerAcpRun(acpSessionId, instruction)
-        .then(() => setInput(""))
-        .catch((err) => {
-          // Roll back the optimistic marker so the transcript doesn't keep
-          // showing a steer the agent never received.
-          if (markerId) {
-            useAcpRunStore
-              .getState()
-              .removeLocalMarker({ acpSessionId, markerId });
-          }
-          captureError(err, { context: "AcpRunChatView.steer" });
-        })
-        .finally(() => setPending(false));
-    },
-    [input, pending, acpSessionId],
-  );
+      throw err;
+    }
+  };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      data-testid="acp-chat-steer-form"
-      // Sticky footer: pinned as a shrink-0 flex child in the bounded side
-      // panel, and `sticky bottom-0` keeps it on-screen in any context where an
-      // unbounded-height ancestor would otherwise let it scroll past the fold.
-      // The solid panel background prevents transcript content showing through.
-      className="sticky bottom-0 z-10 shrink-0 border-t border-[var(--border-hover)] bg-[var(--surface-lift)] px-5 py-3"
-    >
-      <div className="flex items-center gap-2 rounded-md bg-[var(--surface-base)] px-3 py-2">
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={t("acpRunChatView.steerPlaceholder")}
-          disabled={pending}
-          aria-label={t("acpRunChatView.steerAria")}
-          className="text-body-medium-default min-w-0 flex-1 bg-transparent text-[color:var(--content-default)] placeholder:text-[color:var(--content-tertiary)] focus:outline-none disabled:opacity-50"
-        />
-        <Button
-          type="submit"
-          variant="primary"
-          size="compact"
-          iconOnly={<Send />}
-          disabled={pending || input.trim() === ""}
-          aria-label={t("acpRunChatView.sendSteerAria")}
-          className="shrink-0"
-        />
-      </div>
-    </form>
+    // Sticky footer: pinned as a shrink-0 flex child in the bounded side
+    // panel, and `sticky bottom-0` keeps it on-screen in any context where an
+    // unbounded-height ancestor would otherwise let it scroll past the fold.
+    // The solid panel background prevents transcript content showing through.
+    <div className="sticky bottom-0 z-10 shrink-0 border-t border-[var(--border-hover)] bg-[var(--surface-lift)] px-5 py-4">
+      <AgentMessageBox
+        data-testid="acp-chat-steer-form"
+        onSend={handleSend}
+        placeholder={t("acpRunChatView.steerPlaceholder")}
+      />
+    </div>
   );
 }

@@ -1,4 +1,7 @@
 {
+  "agentMessageBox": {
+    "sendFailed": "No se pudo enviar tu mensaje. Inténtalo de nuevo."
+  },
   "askQuestionDetail": {
     "heading": "{count, plural, one {Pregunta} other {Preguntas}}"
   },
@@ -47,8 +50,6 @@
     "modelLabel": "Modelo",
     "objective": "Objetivo",
     "outputLabel": "Salida",
-    "sendSteerAria": "Enviar instrucción de orientación",
-    "steerAria": "Instrucción de orientación",
     "steerPlaceholder": "Orientar la ejecución…",
     "stopRunAria": "Detener la ejecución"
   },
@@ -1753,6 +1754,7 @@
     "backTooltip": "Atrás",
     "closeDetail": "Cerrar detalle del subagente",
     "input": "Entrada",
+    "messagePlaceholder": "Enviar un mensaje a este agente",
     "noEventsYet": "Aún no hay eventos",
     "objective": "Objetivo",
     "output": "Salida",
@@ -1760,6 +1762,7 @@
     "timeline": "Línea de tiempo"
   },
   "subagentPhaseTimeline": {
+    "message": "Mensaje",
     "viewReasoning": "Ver el razonamiento",
     "viewSearchDetails": "Ver detalles de la búsqueda",
     "viewSearchError": "Ver error de la búsqueda",

@@ -29,9 +29,11 @@ const capturedRunAgentLoopOptions: CapturedRunAgentLoopOptions[] = [];
 // When set, `runAgentLoop` never settles, so the spawned subagent stays in a
 // non-terminal state and can accept a follow-up `sendMessage`.
 let holdRunAgentLoop = false;
-let queueFollowup = false;
+let conversationBusy = true;
+let drainKicks = 0;
 const capturedQueuedOptions: Array<{
   content: string;
+  queueWhenIdle?: boolean;
   cronRunId?: string | null;
 }> = [];
 
@@ -62,7 +64,14 @@ class FakeConversation {
   setForkParentSystemPrompt() {}
   enqueueMessage(options: { content: string; cronRunId?: string | null }) {
     capturedQueuedOptions.push(options);
-    return { rejected: false, queued: queueFollowup };
+    return { rejected: false, queued: true };
+  }
+  isProcessing() {
+    return conversationBusy;
+  }
+  kickDrainQueue() {
+    drainKicks += 1;
+    return Promise.resolve();
   }
   abort() {}
   dispose() {}
@@ -245,46 +254,11 @@ describe("SubagentManager: cronRunId reaches the child's agent loop", () => {
     expect("cronRunId" in capturedRunAgentLoopOptions[0]!).toBe(false);
   });
 
-  test("a continuation turn carries the messaging turn's cronRunId, not the spawn's", async () => {
-    capturedRunAgentLoopOptions.length = 0;
-    holdRunAgentLoop = true;
-
-    try {
-      const manager = new SubagentManager();
-      const subagentId = await manager.spawn(
-        {
-          parentConversationId: "parent-cron-3",
-          label: "child",
-          objective: "do the thing",
-          cronRunId: "cron-run-spawn",
-        },
-        () => {},
-      );
-      // The initial run is fire-and-forget; let it reach runAgentLoop.
-      await Promise.resolve();
-      await Promise.resolve();
-
-      const result = await manager.sendMessage(subagentId, "keep going", {
-        cronRunId: "cron-run-message",
-      });
-      expect(result).toBe("sent");
-
-      expect(capturedRunAgentLoopOptions).toHaveLength(2);
-      expect(capturedRunAgentLoopOptions[0]!.cronRunId).toBe("cron-run-spawn");
-      expect(capturedRunAgentLoopOptions[1]!.cronRunId).toBe(
-        "cron-run-message",
-      );
-    } finally {
-      holdRunAgentLoop = false;
-    }
-  });
-
   for (const cronRunId of ["cron-run-message", null, undefined]) {
     test(`a busy child queues the follow-up's owner (${cronRunId ?? "user"})`, async () => {
       capturedRunAgentLoopOptions.length = 0;
       capturedQueuedOptions.length = 0;
       holdRunAgentLoop = true;
-      queueFollowup = true;
       try {
         const manager = new SubagentManager();
         const subagentId = await manager.spawn(
@@ -302,40 +276,41 @@ describe("SubagentManager: cronRunId reaches the child's agent loop", () => {
           await manager.sendMessage(subagentId, "keep going", { cronRunId }),
         ).toBe("sent");
         expect(capturedQueuedOptions).toEqual([
-          { content: "keep going", cronRunId },
+          { content: "keep going", queueWhenIdle: true, cronRunId },
         ]);
         expect(capturedRunAgentLoopOptions).toHaveLength(1);
       } finally {
         holdRunAgentLoop = false;
-        queueFollowup = false;
       }
     });
   }
 
-  test("omits cronRunId on a continuation turn no schedule triggered", async () => {
+  test("a message landing between two turns starts the drain itself", async () => {
     capturedRunAgentLoopOptions.length = 0;
+    drainKicks = 0;
     holdRunAgentLoop = true;
+    conversationBusy = false;
 
     try {
       const manager = new SubagentManager();
       const subagentId = await manager.spawn(
         {
-          parentConversationId: "parent-cron-4",
+          parentConversationId: "parent-cron-idle",
           label: "child",
           objective: "do the thing",
-          cronRunId: "cron-run-spawn",
         },
         () => {},
       );
       await Promise.resolve();
       await Promise.resolve();
 
-      await manager.sendMessage(subagentId, "keep going", { cronRunId: null });
+      expect(await manager.sendMessage(subagentId, "keep going")).toBe("sent");
 
-      expect(capturedRunAgentLoopOptions).toHaveLength(2);
-      expect("cronRunId" in capturedRunAgentLoopOptions[1]!).toBe(false);
+      expect(drainKicks).toBe(1);
+      expect(capturedRunAgentLoopOptions).toHaveLength(1);
     } finally {
       holdRunAgentLoop = false;
+      conversationBusy = true;
     }
   });
 });

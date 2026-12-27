@@ -34,6 +34,11 @@ export const SubagentSpawnedEventSchema = z
      * tool call, independent of the (reconcile-volatile) parent message id.
      */
     parentToolUseId: z.string().optional(),
+    /**
+     * Set on a subagent that takes no messages once it is running. Omitted for
+     * every other one.
+     */
+    oneShot: z.literal(true).optional(),
   })
   .strict();
 

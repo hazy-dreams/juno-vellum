@@ -148,7 +148,9 @@ export type ToolCallCardStep =
       toolCallId: string;
       status: "running" | "completed" | "error" | "denied";
     }
-  | { kind: "tool_error"; message: string };
+  | { kind: "tool_error"; message: string }
+  /** A message sent to a subagent while it was working. */
+  | { kind: "message"; text: string };
 
 /**
  * Card-level data for the unified tool-call progress card.

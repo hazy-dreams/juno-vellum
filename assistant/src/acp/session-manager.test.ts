@@ -41,6 +41,7 @@ mock.module("./prepare-agent-env.js", () => ({
 }));
 
 import { createAbortReason } from "../util/abort-reasons.js";
+import { Mutex } from "../util/mutex.js";
 import { modelOption } from "./__tests__/helpers/acp-model-option.js";
 import { VellumAcpClientHandler } from "./client-handler.js";
 import { AcpSessionManager } from "./session-manager.js";
@@ -93,7 +94,10 @@ function mockConversation(opts?: { enqueueQueued?: boolean }) {
 }
 
 /** Fake AcpAgentProcess covering only the calls firePromptInBackground makes. */
-function fakeProcess(prompt: () => Promise<unknown>, stderr = "") {
+function fakeProcess(
+  prompt: (id: string, text: string) => Promise<unknown>,
+  stderr = "",
+) {
   return {
     markStderr: () => 0,
     stderrSince: () => stderr,
@@ -128,6 +132,7 @@ function injectSession(
     clientHandler,
     sendToVellum,
     currentPrompt: null as unknown,
+    steerLock: new Mutex(),
     parentConversationId,
     cwd: "/tmp",
     command: "noop",
@@ -724,6 +729,36 @@ describe("AcpSessionManager.steer: a stopped turn hands the agent nothing", () =
       manager.steer("sess-abort-2", "do it", { signal: controller.signal }),
     ).rejects.toThrow();
     expect(prompt).not.toHaveBeenCalled();
+  });
+});
+
+describe("AcpSessionManager.steer: instructions sent together", () => {
+  test("each replaces the one before it, in the order sent", async () => {
+    const manager = new AcpSessionManager(1);
+    const calls: string[] = [];
+    const prompt = mock((_id: string, text: string) => {
+      calls.push(text);
+      return new Promise(() => {});
+    });
+    const entry = injectSession(
+      manager,
+      "sess-steer-order",
+      "conv-1",
+      fakeProcess(prompt),
+    );
+    entry.currentPrompt = new Promise(() => {});
+    (entry.process as unknown as { cancel: () => Promise<void> }).cancel =
+      async () => {
+        calls.push("cancel");
+        await Bun.sleep(5);
+      };
+
+    await Promise.all([
+      manager.steer("sess-steer-order", "first"),
+      manager.steer("sess-steer-order", "second"),
+    ]);
+
+    expect(calls).toEqual(["cancel", "first", "cancel", "second"]);
   });
 });
 

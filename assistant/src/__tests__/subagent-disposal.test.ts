@@ -52,6 +52,7 @@ interface ManagerInternals {
   parentToChildren: Map<string, Set<string>>;
   labelIndex: Map<string, string>;
   runSubagent: (subagentId: string, objective: string) => Promise<void>;
+  finishFollowUps: () => Promise<boolean>;
   sweepTerminal: () => void;
   stopSweep: () => void;
 }
@@ -352,7 +353,7 @@ describe("SubagentManager terminal disposal", () => {
     asInternals(manager).stopSweep();
   });
 
-  test("defers release when messages were enqueued during run", async () => {
+  test("defers release when a follow-up was left unanswered", async () => {
     const manager = new SubagentManager();
     const subagentId = "sub-1";
     const state = makeState(subagentId);
@@ -364,8 +365,8 @@ describe("SubagentManager terminal disposal", () => {
       deduplicated: false,
     });
     managed.conversation!.runAgentLoop = async () => {};
-    // Simulate that a message was enqueued during the run.
     managed.hadEnqueuedMessages = true;
+    asInternals(manager).finishFollowUps = async () => false;
 
     await asInternals(manager).runSubagent(subagentId, "Do something");
 

@@ -32,8 +32,7 @@ let resultRows: MessageRow[] = [];
 mock.module("../../daemon/conversation-registry.js", () => ({
   allSubagentConversations: () => [],
   findConversation: () => ({
-    isProcessing: () => false,
-    hasQueuedMessages: () => queued,
+    hasUnansweredMessages: () => queued,
   }),
 }));
 

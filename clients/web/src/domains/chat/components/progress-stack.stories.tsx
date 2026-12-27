@@ -6,12 +6,7 @@
  * they align on one edge, and that the loading sweep runs across both in step
  * rather than each starting its own cycle.
  *
- * Both arrangements are covered. The harness mounts BOTH `ProgressStack`
- * instances the app does (the floating one and the composer-row one) inside a
- * real `SideControlPlacementBoundary`, so the stories exercise the actual
- * measurement rather than a mocked flag, and show which mount wins at a given
- * column width. Exactly one draws.
- *
+ * The harness lays the row out where the app does, directly above the input.
  */
 
 import { useEffect, useState, type CSSProperties } from "react";
@@ -22,7 +17,6 @@ import { avatarQueryKey } from "@/hooks/use-assistant-avatar";
 import { BUNDLED_COMPONENTS } from "@/utils/avatar-bundled-components";
 import { randomCharacterTraits } from "@/utils/avatar-random";
 import { ProgressStack } from "@/domains/chat/components/progress-stack";
-import { SideControlPlacementBoundary } from "@/domains/chat/components/side-control-placement";
 import { useAcpRunStore } from "@/domains/chat/acp-run-store";
 import { useChatSessionStore } from "@/domains/chat/chat-session-store";
 import { useSubagentStore } from "@/domains/chat/subagent-store";
@@ -171,19 +165,11 @@ function reset(): void {
 
 function Harness({
   loading,
-  columnWidth = 1120,
   customAvatar = false,
 }: {
   loading: boolean;
   /** Seeds a custom image instead of a character, dropping the takeover. */
   customAvatar?: boolean;
-  /**
-   * Width of the stand-in chat column. The boundary measures it to decide
-   * whether the controls can float, so it is the knob that exercises the
-   * fallback: a centred 800px transcript needs 140px of gutter either side, so
-   * 1120 floats and anything near 800 falls back to the composer row.
-   */
-  columnWidth?: number;
 }) {
   const queryClient = useQueryClient();
   const [accent, setAccent] = useState<string | null>(null);
@@ -208,29 +194,27 @@ function Harness({
 
   useEffect(() => reset, []);
 
-  // Stands in for the chat column, laid out the way the app lays it out: the
-  // floating mount at the top, the transcript, then the composer with the
-  // fallback row directly above it. The grey blocks are the thread and the
-  // input, there to show that neither arrangement overlaps them.
+  // The grey blocks stand in for the thread and the input.
   return (
     <div
       style={
         {
-          width: columnWidth,
+          width: 820,
           ...(accent ? { "--avatar-accent": accent } : {}),
         } as CSSProperties
       }
     >
-      <SideControlPlacementBoundary className="relative flex h-[360px] flex-col overflow-hidden rounded-lg bg-[var(--surface-base)]">
-        <ProgressStack placement="column" />
+      <div className="relative flex h-[360px] flex-col overflow-hidden rounded-lg bg-[var(--surface-base)]">
         <div className="mx-auto mt-3 w-full max-w-[800px] flex-1 px-4">
           <div className="h-24 rounded-lg bg-[var(--surface-lift)]" />
         </div>
         <div className="mx-auto w-full max-w-[800px] px-4 pb-3">
-          <ProgressStack placement="composer" />
+          <div className="mb-3 flex min-w-0 items-center gap-1.5 px-1.5 empty:mb-0">
+            <ProgressStack />
+          </div>
           <div className="h-12 rounded-xl bg-[var(--surface-lift)]" />
         </div>
-      </SideControlPlacementBoundary>
+      </div>
     </div>
   );
 }
@@ -245,40 +229,20 @@ export default meta;
 type Story = StoryObj<typeof Harness>;
 
 /**
- * A wide column: the cluster floats in the right gutter, clear of both the
- * thread and the input.
- *
- * At rest only Assets and Progress are present. Assets is always there, and
- * Progress is holding a finished, unacknowledged plan. Agents has left, because
- * nothing is working. That asymmetry is the design, not a gap.
+ * At rest. Progress is holding a finished, unacknowledged plan. Agents has
+ * left, because these finished before this client saw them running.
  */
-export const FloatingIdle: Story = {
+export const Idle: Story = {
   args: { loading: false },
 };
 
 /**
- * **Loading, floating.** A plan in progress and agents still working: both
- * pills sweep, phase-locked, so the glints travel together instead of each
- * running its own cycle.
+ * **Loading.** A plan in progress and agents still working: both pills sweep,
+ * phase-locked, so the glints travel together instead of each running its own
+ * cycle.
  */
-export const FloatingLoading: Story = {
+export const Loading: Story = {
   args: { loading: true },
-};
-
-/**
- * A column too narrow to hold a gutter, which is what a document viewer opening beside
- * the chat looks like. The floating mount stands down and the controls reappear
- * in the composer's settings row, the one strip that is free at any width. They
- * enter from the BOTTOM there rather than the right, following the edge they
- * are anchored to.
- */
-export const OverflowToComposer: Story = {
-  args: { loading: false, columnWidth: 820 },
-};
-
-/** The fallback arrangement mid-sweep. */
-export const OverflowToComposerLoading: Story = {
-  args: { loading: true, columnWidth: 820 },
 };
 
 /**

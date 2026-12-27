@@ -17,6 +17,8 @@ const conversations = new Map<string, MessageRow[]>();
 mock.module("../persistence/conversation-crud.js", () => ({
   getMessages: (conversationId: string) =>
     conversations.get(conversationId) ?? [],
+  parseMessageMetadata: (metadata: string | null) =>
+    metadata ? JSON.parse(metadata) : undefined,
 }));
 
 const usageByConversation = new Map<
@@ -172,6 +174,26 @@ describe("parseSubagentMessages", () => {
 
     const result = parseSubagentMessages("sub-1", messages);
     expect(result.objective).toBe("Research vampire lore");
+  });
+
+  test("reports messages sent mid-run, not the objective or the loop's own rows", () => {
+    const result = parseSubagentMessages("sub-1", [
+      msg("user", [{ type: "text", text: "Research pricing" }]),
+      msg("user", [
+        { type: "tool_result", tool_use_id: "tu-1", content: "ok" },
+        { type: "text", text: "Loop reminder" },
+      ]),
+      {
+        ...msg("user", [{ type: "text", text: "A machine signal" }]),
+        metadata: JSON.stringify({ hidden: true }),
+      },
+      msg("user", [{ type: "text", text: "Check the docs too" }]),
+    ]);
+
+    expect(result.objective).toBe("Research pricing");
+    expect(result.events.filter((e) => e.type !== "tool_result")).toMatchObject(
+      [{ type: "user_message", content: "Check the docs too" }],
+    );
   });
 
   test("strips fork directive framing from objective", () => {

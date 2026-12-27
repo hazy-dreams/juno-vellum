@@ -48,6 +48,7 @@ import { injectMessageIntoParent } from "./notify.js";
 import {
   DEFAULT_SUBAGENT_ROLE,
   formatSubagentToolStats,
+  isOneShotSubagent,
   normalizeSubagentLabel,
   settleUnsupervisedStatus,
   SUBAGENT_LIMITS,
@@ -82,18 +83,20 @@ const MAX_REHYDRATED_TERMINAL_RECORDS = 200;
 
 /**
  * How long {@link SubagentManager.settleQueuedTurns} waits for a queued
- * follow-up turn before reporting the subagent as still moving.
- *
- * Sized for the drain handoff, not for the turn itself: the queue is taken
- * some milliseconds before the processing lock, and a wait shorter than that
- * gap would mistake a turn that is starting for one that already finished. A
- * guidance turn that is genuinely mid-flight outlives any budget worth
- * blocking the parent's tool call for, so it is reported as unfinished instead
- * of waited out.
+ * follow-up turn before reporting the subagent as still moving. A guidance
+ * turn that is genuinely mid-flight outlives any budget worth blocking the
+ * parent's tool call for, so it is reported as unfinished instead of waited
+ * out.
  */
 const QUEUED_TURN_SETTLE_TIMEOUT_MS = 2_000;
-/** Gap between queue observations while a queued turn is waiting to start. */
+/** Gap between looks while a queued turn is waiting to start. */
 const QUEUED_TURN_POLL_MS = 25;
+/**
+ * How long a run waits on a queue nothing is draining before it finishes
+ * anyway. A drain that failed twice leaves its messages queued with no turn
+ * coming for them, and the run would otherwise never end.
+ */
+const STALLED_QUEUE_LIMIT_MS = 30_000;
 
 // ── Durable record → state mapping ─────────────────────────────────────
 
@@ -294,6 +297,8 @@ export function buildSubagentTerminalMessage(opts: {
   error?: string;
   /** A follow-up turn is still queued, so the current synthesis is a snapshot. */
   deferred?: boolean;
+  /** Follow-ups were answered during the run, so the synthesis is the last reply only. */
+  followedUp?: boolean;
   /** Tools the subagent attempted but that its role allowlist denied. */
   deniedTools?: string[];
   /** What the subagent actually ran, harvested when the run ended. */
@@ -312,6 +317,7 @@ export function buildSubagentTerminalMessage(opts: {
     finalText,
     error,
     deferred,
+    followedUp,
     deniedTools,
     stats,
     isAdvisor,
@@ -364,6 +370,9 @@ export function buildSubagentTerminalMessage(opts: {
         : silent
           ? `(Use these findings internally; do not relay the raw ${prefix.toLowerCase()} output to the user.)`
           : `(Incorporate this into your reply to the user as appropriate.)`) +
+      (followedUp
+        ? `\n\nNote: it was sent follow-up messages while it worked, so this is only its last reply. Use subagent_read with subagent_id "${subagentId}" for anything it reported before that.`
+        : "") +
       deniedNote +
       statsNote
     );
@@ -404,21 +413,14 @@ interface ManagedSubagent {
    */
   rehydrated?: boolean;
   /**
-   * Sticky monotonic flag: set to true when sendMessage enqueues a follow-up
-   * message while a run is in progress, and never cleared. Needed because the
-   * drain dispatch is racy against the observation window around runAgentLoop's
-   * `finally`: drainQueue is async — it awaits buildPassthroughBatch (which
-   * awaits resolveSlash) before shifting anything — and runAgentLoop fires it
-   * without awaiting. So between the moment `finally` schedules drainQueue and
-   * the moment a queued item is actually dispatched by drainBatch /
-   * drainSingleMessage, `hasQueuedMessages()` and `isProcessing()` can each
-   * flip in either direction (queue empties mid-await, or `processing` flips
-   * false while items are still pending). Checking this sticky flag lets the
-   * finally block in runSubagent reason about "any queued work existed for
-   * this subagent during the run" without racing drain dispatch, and defer
-   * the release to the TTL sweep rather than tearing down mid-drain.
+   * True once a follow-up message was queued for this run, and never cleared.
+   * The queue itself can't answer that: a drain takes the message off the queue
+   * before it takes the processing lock, so in between the conversation looks
+   * idle and empty while a turn is starting.
    */
   hadEnqueuedMessages?: boolean;
+  /** True once the run has seen every queued follow-up through to its reply. */
+  followUpsSettled?: boolean;
   /**
    * Set on the synchronous `spawnAndAwait` path. When true, `runSubagent`
    * skips the terminal parent-injection (`notifyParentTerminal`) — the awaiting
@@ -784,6 +786,10 @@ export class SubagentManager {
     // `bootstrapConversation` call above) and never call `loadFromDb`, so cache
     // the type on the live conversation directly for the runtime-assembly path.
     conversation.conversationType = "background";
+    conversation.queuedTurnProfile = {
+      overrideProfile: config.overrideProfile,
+      forceOverrideProfile: config.forceOverrideProfile,
+    };
 
     // Subagents execute as background child conversations, but their tool
     // permissions must still be scoped to the actor that spawned them. Without
@@ -903,6 +909,7 @@ export class SubagentManager {
       objective: config.objective,
       isFork: config.fork ?? false,
       parentToolUseId: config.parentToolUseId,
+      ...(isOneShotSubagent(config) ? { oneShot: true } : {}),
     } as AssistantEvent);
 
     log.info(
@@ -1101,6 +1108,13 @@ export class SubagentManager {
           : {}),
       });
 
+      // A queued follow-up ends the loop above early and runs as a turn of its
+      // own, so the run is over only once those turns are.
+      managed.followUpsSettled = await this.finishFollowUps(
+        managed,
+        conversation,
+      );
+
       // Agent loop completed successfully.
       // Capture the trailing assistant text before any release nulls the
       // conversation reference. The fire-and-forget caller ignores the return.
@@ -1111,10 +1125,8 @@ export class SubagentManager {
       // Copy usage stats from the conversation before sending status (which includes usage).
       managed.state.usage = { ...conversation.usageStats };
       // Same window for the tool-call counts: the terminal notification below
-      // reads them off the state. This is the first reading, not necessarily
-      // the last, since a follow-up turn queued during the run drains after
-      // this returns and keeps counting into the same conversation. Later
-      // readers go through `currentToolStats` for the settled numbers.
+      // reads them off the state. Later readers go through `currentToolStats`,
+      // which picks up a follow-up turn the run stopped waiting for.
       managed.state.stats = snapshotToolStats(conversation);
       // Only update state + notify if still non-terminal (guards against abort race).
       if (!TERMINAL_STATUSES.has(managed.state.status)) {
@@ -1194,18 +1206,11 @@ export class SubagentManager {
       // where the loop has unwound and the final flush is on disk, so the
       // guidance it inlines is the guidance a `subagent_read` would find.
       this.notifyParentBudgetStop(managed, finalText);
-      // Release the heavyweight Conversation — output is already persisted in DB.
-      // drainQueue is async: it awaits buildPassthroughBatch (which awaits
-      // resolveSlash) before shifting anything, and runAgentLoop fires it
-      // without awaiting. That means by the time this finally runs, a drain
-      // may already be scheduled but not yet dispatched — so checking
-      // hasQueuedMessages() / isProcessing() here races the dispatch and can
-      // observe an empty queue (or `processing === false`) while queued work
-      // is still pending. The hadEnqueuedMessages flag (set in sendMessage)
-      // is a sticky monotonic marker that any queued work existed during this
-      // run, letting us defer the release to the TTL sweep rather than
-      // tearing down mid-drain.
-      if (managed.hadEnqueuedMessages) {
+      // Release the heavyweight Conversation — output is already persisted in
+      // DB. With follow-ups still unanswered (the run failed or was stopped
+      // first) a drain may be about to dispatch, so the release is left to the
+      // TTL sweep rather than tearing down under it.
+      if (managed.hadEnqueuedMessages && !managed.followUpsSettled) {
         log.debug(
           { subagentId },
           "Deferring conversation release — messages were enqueued during run",
@@ -1625,46 +1630,30 @@ export class SubagentManager {
     if (!managed) {
       return "not_found";
     }
-    const { role } = managed.state.config;
-    if (role === "advisor" || role === "browser") {
+    if (isOneShotSubagent(managed.state.config)) {
       return "one_shot";
     }
     if (TERMINAL_STATUSES.has(managed.state.status) || !managed.conversation) {
       return "terminal";
     }
 
-    // If the conversation is busy, queue the message; otherwise process immediately.
-    const result = managed.conversation.enqueueMessage({
+    // Always queued, never run directly: the conversation is briefly idle before
+    // its run starts and between two of its turns, and a turn started from here
+    // would race the one about to take the lock.
+    const { conversation } = managed;
+    const result = conversation.enqueueMessage({
       content: trimmed,
+      queueWhenIdle: true,
       cronRunId: opts?.cronRunId,
     });
     if (result.rejected) {
       return "sent"; // error event already delivered via sendToClient
     }
-    if (result.queued) {
-      managed.hadEnqueuedMessages = true;
-    }
-    if (!result.queued) {
-      // Capture conversation before the await — managed.conversation may be
-      // nulled by an external dispose() while persistUserMessage is awaited.
-      const conversation = managed.conversation;
-      const { id: messageId } = await conversation.persistUserMessage({
-        content: trimmed,
-      });
-      conversation
-        .runAgentLoop(trimmed, messageId, {
-          callSite: "subagentSpawn",
-          ...(managed.state.config.overrideProfile
-            ? { overrideProfile: managed.state.config.overrideProfile }
-            : {}),
-          ...(managed.state.config.forceOverrideProfile
-            ? { forceOverrideProfile: true }
-            : {}),
-          ...(opts?.cronRunId ? { cronRunId: opts.cronRunId } : {}),
-        })
-        .catch((err) => {
-          log.error({ subagentId, err }, "Subagent message processing failed");
-        });
+    managed.hadEnqueuedMessages = true;
+    // Before the run starts its own end-of-turn drain will pick this up. Once it
+    // has, an idle conversation has no turn left to do that.
+    if (managed.runInFlight && !conversation.isProcessing()) {
+      void conversation.kickDrainQueue("loop_complete", "subagent_message");
     }
     return "sent";
   }
@@ -1709,28 +1698,20 @@ export class SubagentManager {
   /**
    * Wait for a follow-up turn queued during the subagent's run to finish.
    *
-   * `runSubagent` marks the subagent terminal as soon as its own agent loop
-   * returns, and the parent is told to read from there. Guidance queued during
-   * that run drains afterwards though, on the same retained conversation, so a
-   * read taken in that window sees the transcript and the counters from before
-   * the guidance landed and never comes back for the rest. Waiting here closes
-   * the window.
+   * Guidance queued during a run drains on the same conversation after the
+   * agent loop returns, so a read taken before then sees the transcript and the
+   * counters from before the guidance landed. Waiting here closes the window,
+   * for the run itself ({@link finishFollowUps}) and for a parent reading one
+   * that ended with guidance still queued.
    *
-   * Resolves `true` once the retained conversation is idle with an empty
-   * queue, and `false` when `timeoutMs` elapses first, so the reader always
+   * Resolves `true` once the retained conversation has no unanswered message,
+   * and `false` when `timeoutMs` elapses first, so the reader always
    * gets an answer within a bound and can say the subagent is still moving
    * rather than pass a partial result off as final.
    *
    * `true` comes back immediately when nothing can still be running: no
    * manager entry, no retained conversation (a released one has its transcript
    * and counters frozen), or a run that never had anything queued.
-   *
-   * Idle is confirmed across two observations a poll apart. The drain takes
-   * the queue before it takes the processing lock (`drainQueue` shifts the
-   * message, then `drainSingleMessage` awaits slash resolution and the
-   * user-message persist before `runAgentLoop` sets processing), so a single
-   * look into that gap finds an empty queue and an unlocked conversation while
-   * the turn is in fact starting.
    */
   async settleQueuedTurns(
     subagentId: string,
@@ -1742,8 +1723,7 @@ export class SubagentManager {
       return true;
     }
     const deadline = Date.now() + timeoutMs;
-    let idleObservations = 0;
-    for (;;) {
+    while (conversation.hasUnansweredMessages()) {
       // A release during the wait (the TTL sweep, or a dispose) freezes
       // everything a reader can see, so there is nothing left to wait for.
       if (managed.conversation !== conversation) {
@@ -1754,21 +1734,41 @@ export class SubagentManager {
         return false;
       }
       if (conversation.isProcessing()) {
-        idleObservations = 0;
         await conversation.waitForIdle({ timeoutMs: remainingMs });
-        continue;
-      }
-      if (conversation.hasQueuedMessages()) {
-        idleObservations = 0;
+      } else {
         await sleep(Math.min(QUEUED_TURN_POLL_MS, remainingMs));
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Keep a run open until its queued follow-ups have been answered. Resolves
+   * `false` when it stopped waiting instead: the subagent was stopped, or its
+   * queue has nothing draining it.
+   */
+  private async finishFollowUps(
+    managed: ManagedSubagent,
+    conversation: Conversation,
+  ): Promise<boolean> {
+    let stalledSince: number | undefined;
+    while (!(await this.settleQueuedTurns(managed.state.config.id))) {
+      if (TERMINAL_STATUSES.has(managed.state.status)) {
+        return false;
+      }
+      const stalled =
+        !conversation.isProcessing() &&
+        conversation.pendingQueuedDispatches.size === 0;
+      if (!stalled) {
+        stalledSince = undefined;
         continue;
       }
-      idleObservations += 1;
-      if (idleObservations >= 2) {
-        return true;
+      stalledSince ??= Date.now();
+      if (Date.now() - stalledSince >= STALLED_QUEUE_LIMIT_MS) {
+        return false;
       }
-      await sleep(Math.min(QUEUED_TURN_POLL_MS, remainingMs));
     }
+    return true;
   }
 
   /**
@@ -2218,7 +2218,8 @@ export class SubagentManager {
 
     // A queued follow-up turn means the snapshot we hold is stale; defer to a
     // read pointer so the parent picks up the queued turn's output instead.
-    const deferred = managed.hadEnqueuedMessages === true;
+    const followedUp = managed.hadEnqueuedMessages === true;
+    const deferred = followedUp && !managed.followUpsSettled;
 
     const message = buildSubagentTerminalMessage({
       label: config.label,
@@ -2229,6 +2230,7 @@ export class SubagentManager {
       finalText,
       error: managed.state.error,
       deferred,
+      followedUp,
       deniedTools,
       ...(config.role === "advisor" ? { isAdvisor: true } : {}),
       ...(config.browserPage

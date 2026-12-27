@@ -13,6 +13,7 @@ import type { AssistantEvent } from "../api/index.js";
 import type { Message, ProviderResponse } from "../providers/types.js";
 import { stampAndBuffer } from "../runtime/assistant-stream-state.js";
 import { createAbortReason } from "../util/abort-reasons.js";
+import { setOverridesForTesting } from "./feature-flag-test-helpers.js";
 import { setConfig } from "./helpers/set-config.js";
 
 // ---------------------------------------------------------------------------
@@ -390,6 +391,7 @@ type ConversationWithWorkspaceDeps = Conversation & {
 
 function makeConversation(
   sendToClient?: (msg: AssistantEvent) => void,
+  parentConversationId?: string,
 ): Conversation {
   const provider = {
     name: "mock",
@@ -408,7 +410,7 @@ function makeConversation(
     "system prompt",
     sendToClient ?? (() => {}),
     "/tmp",
-    { maxTokens: 4096 },
+    { maxTokens: 4096, parentConversationId },
   );
   const conversationWithWorkspaceDeps =
     conversationObj as ConversationWithWorkspaceDeps;
@@ -1111,6 +1113,7 @@ describe("Conversation message queue", () => {
               expect(
                 conversation.pendingQueuedDispatches.get(cronRunId)?.size,
               ).toBe(1);
+              expect(conversation.hasUnansweredMessages()).toBe(true);
               expect(conversation.hasInFlightWork()).toBe(true);
               if (cancel === "schedule") {
                 conversation.abortScheduledRun("run-scheduled");
@@ -3080,6 +3083,27 @@ describe("Conversation queue policy helpers", () => {
     expect(conversation.canHandoffAtCheckpoint()).toBe(true);
 
     // Cleanup
+    await resolveRun(0);
+    await waitForPendingRun(2);
+    await resolveRun(1);
+    await new Promise((r) => setTimeout(r, 10));
+  });
+
+  test("a subagent hands off to a queued message even under interrupt-on-send", async () => {
+    setOverridesForTesting({ "interrupt-on-send": true });
+    const conversation = makeConversation(undefined, "conv-parent");
+    await conversation.loadFromDb();
+    conversation.processMessage({
+      content: "msg-1",
+      attachments: [],
+      requestId: "req-1",
+    });
+    await waitForPendingRun(1);
+
+    conversation.enqueueMessage({ content: "msg-2", requestId: "req-2" });
+    expect(conversation.canHandoffAtCheckpoint()).toBe(true);
+
+    setOverridesForTesting({});
     await resolveRun(0);
     await waitForPendingRun(2);
     await resolveRun(1);

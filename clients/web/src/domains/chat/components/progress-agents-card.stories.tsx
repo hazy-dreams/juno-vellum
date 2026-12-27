@@ -9,10 +9,10 @@
  * The panel is a popover, so these stories show the TRIGGER: the stacked agent
  * marks that are its only label. Click it to see the rows.
  *
- * The control is present only while agents are actually WORKING, and slides out
- * once the last one finishes, so the all-finished fixtures render nothing.
- * Finished sessions are still listed inside while it is up; they just do not
- * hold it open on their own.
+ * The control is present while agents are working, and holds the ones that
+ * finished since the user's last message. Sessions that were already finished
+ * when this client loaded them live in the transcript, so the all-finished
+ * fixtures render nothing.
  */
 
 import { useEffect, useState, type CSSProperties } from "react";

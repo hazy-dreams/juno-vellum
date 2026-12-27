@@ -7,16 +7,12 @@
  * puts the whole burden of "notice me" on the motion, hence a slide with a
  * bounce rather than a fade, and an avatar-colored wash on top of it.
  *
- * Three parts:
+ * Two parts:
  *
- *  - **A slide with overshoot**, in from the edge the control is anchored to
- *    and back out the same way. The bounce is the repo's existing back-ease
+ *  - **A slide with overshoot**, up from the composer the control sits on and
+ *    back down the same way. The bounce is the repo's existing back-ease
  *    (`chat-layout`'s rail reveal uses the same curve), so this reads as part
  *    of the app rather than a new motion vocabulary.
- *  - **Direction follows the anchor**: from the right where the cluster floats
- *    in the chat's gutter, from the bottom where it sits above the composer.
- *    Coming from the wrong edge reads as a glitch, because it crosses content
- *    on its way in.
  *  - **The avatar takeover**, the same gesture the assistant page's cards use
  *    when the avatar takes one over (`IdentityOverview`'s flood overlay): an
  *    accent layer whose `clipPath` circle grows or shrinks from an anchor, with
@@ -43,7 +39,6 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { AssistantEyesMark } from "@/components/avatar/assistant-eyes-mark";
 import { useAssistantAvatar } from "@/hooks/use-assistant-avatar";
-import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useResolvedAssistantsStore } from "@/stores/resolved-assistants-store";
 
 /** How long the pill wears the avatar color before the wash drains. */
@@ -58,9 +53,11 @@ const BOUNCE_EASE = [0.34, 1.56, 0.64, 1] as const;
 /** Travel distance for the slide, in px. Far enough to read, short enough to stay quick. */
 const SLIDE_PX = 28;
 
+/** The wash drains toward the edge the control slides in from. */
+const FLOOD_ORIGIN = "50% 100%";
+
 export function SideControlPresence({ children }: { children: ReactNode }) {
   const reduceMotion = useReducedMotion();
-  const isMobile = useIsMobile();
   const assistantId = useResolvedAssistantsStore.use.activeAssistantId();
   const { components, traits, customImageUrl } =
     useAssistantAvatar(assistantId);
@@ -83,18 +80,11 @@ export function SideControlPresence({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(id);
   }, [takeover]);
 
-  // Above the composer the cluster's free edge is the bottom; in the chat's
-  // gutter it is the right.
-  const offset = isMobile ? { y: SLIDE_PX } : { x: SLIDE_PX };
-  const rest = isMobile ? { y: 0 } : { x: 0 };
-  // The wash follows the same edge, so color and motion agree.
-  const floodOrigin = isMobile ? "50% 100%" : "100% 50%";
-
   return (
     <motion.div
       className="relative"
-      initial={reduceMotion ? false : { opacity: 0, ...offset }}
-      animate={{ opacity: 1, ...rest }}
+      initial={reduceMotion ? false : { opacity: 0, y: SLIDE_PX }}
+      animate={{ opacity: 1, y: 0 }}
       // Leaves the way it came. No overshoot on the way out: a bounce on exit
       // draws attention to something that is finished with.
       exit={
@@ -102,7 +92,7 @@ export function SideControlPresence({ children }: { children: ReactNode }) {
           ? { opacity: 0 }
           : {
               opacity: 0,
-              ...offset,
+              y: SLIDE_PX,
               transition: { duration: 0.22, ease: "easeIn" },
             }
       }
@@ -125,8 +115,8 @@ export function SideControlPresence({ children }: { children: ReactNode }) {
             initial={false}
             animate={{
               clipPath: flooded
-                ? `circle(141% at ${floodOrigin})`
-                : `circle(0% at ${floodOrigin})`,
+                ? `circle(141% at ${FLOOD_ORIGIN})`
+                : `circle(0% at ${FLOOD_ORIGIN})`,
             }}
             transition={
               reduceMotion

@@ -15,6 +15,7 @@ import { create } from "zustand";
 import { useResolvedAssistantsStore } from "@/stores/resolved-assistants-store";
 import {
   subagentsByIdAbortPost,
+  subagentsByIdMessagePost,
   subagentsReconcileGet,
 } from "@/generated/daemon/sdk.gen";
 import type { SubagentsReconcileGetResponse } from "@/generated/daemon/types.gen";
@@ -59,7 +60,7 @@ import {
 
 export interface SubagentTimelineEvent {
   id: string;
-  type: "text" | "tool_call" | "tool_result" | "error";
+  type: "text" | "tool_call" | "tool_result" | "error" | "user_message";
   content: string;
   toolName?: string;
   isError?: boolean;
@@ -89,17 +90,27 @@ export interface SubagentTimelineEvent {
   searchQuery?: string;
 }
 
+/** A message sent from this client that the subagent has not read yet. */
+export interface UnreadSubagentMessage {
+  id: string;
+  content: string;
+}
+
 export interface SubagentEntry {
   subagentId: string;
   label: string;
   objective: string;
   status: SubagentStatus;
   isFork: boolean;
+  /** Answers once and takes no messages while it runs. */
+  oneShot?: boolean;
   error?: string;
   inputTokens: number;
   outputTokens: number;
   spawnedAt: number;
   events: SubagentTimelineEvent[];
+  /** Joins `events` where the subagent reads it, as its echo announces. */
+  unreadMessages?: UnreadSubagentMessage[];
   /**
    * The subagent's own conversation in the transcript's canonical form: the
    * child's `/messages` snapshot advanced by folding its `subagent_event`
@@ -221,6 +232,7 @@ export interface SubagentActions {
     label: string;
     objective: string;
     isFork?: boolean;
+    oneShot?: boolean;
     timestamp: number;
     conversationId?: string;
     parentConversationId?: string;
@@ -278,6 +290,7 @@ export interface SubagentActions {
     label?: string;
     objective?: string;
     isFork?: boolean;
+    oneShot?: boolean;
     error?: string;
     parentToolUseId?: string;
     inputTokens?: number;
@@ -366,6 +379,7 @@ export interface SubagentActions {
     label?: string;
     objective?: string;
     parentToolUseId?: string;
+    oneShot?: boolean;
   }) => void;
 
   /**
@@ -461,6 +475,14 @@ export interface SubagentActions {
    * so callers don't need to pass or close over those values.
    */
   abortSubagent: (subagentId: string) => Promise<void>;
+
+  /**
+   * Send a message to a running subagent. It is unread until the subagent's
+   * echo, and taken back out if the send fails, which rejects.
+   */
+  sendMessage: (subagentId: string, content: string) => Promise<void>;
+
+  dropUnreadMessage: (subagentId: string, messageId: string) => void;
 
   reset: () => void;
 }
@@ -601,6 +623,8 @@ function mapInnerEventType(
       return "tool_call";
     case "tool_result":
       return "tool_result";
+    case "user_message_echo":
+      return "user_message";
     default:
       return "text";
   }
@@ -815,6 +839,7 @@ function applyReconciledSubagent(
       label: info.label,
       objective: info.objective,
       parentToolUseId: info.parentToolUseId,
+      oneShot: info.oneShot,
     });
     if (info.conversationId) {
       store.setConversationId(subagentId, info.conversationId);
@@ -832,6 +857,7 @@ function applyReconciledSubagent(
     label: info.label,
     objective: info.objective,
     isFork: info.isFork,
+    oneShot: info.oneShot,
     error: info.error,
     conversationId: info.conversationId,
     parentConversationId,
@@ -945,6 +971,7 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
       objective: params.objective,
       status: params.status ?? "pending",
       isFork: params.isFork ?? false,
+      oneShot: params.oneShot,
       error: params.error,
       inputTokens: params.inputTokens ?? 0,
       outputTokens: params.outputTokens ?? 0,
@@ -1002,6 +1029,7 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
       objective: params.objective ?? "",
       status,
       isFork: params.isFork,
+      oneShot: params.oneShot,
       error: params.error,
       conversationId: params.conversationId,
       parentConversationId,
@@ -1089,6 +1117,15 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
   },
 
   receiveEvent: (params) => {
+    if (params.event.type === "user_message_echo") {
+      const read = get().byId[params.subagentId]?.unreadMessages?.find(
+        (message) => message.content === params.event.text?.trim(),
+      );
+      if (read) {
+        get().dropUnreadMessage(params.subagentId, read.id);
+      }
+    }
+
     const { byId } = get();
     const existing = byId[params.subagentId];
     if (!existing) {
@@ -1384,8 +1421,10 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
     const label = existing.label || (params.label ?? "");
     const objective = existing.objective || (params.objective ?? "");
     const parentToolUseId = existing.parentToolUseId ?? params.parentToolUseId;
+    const oneShot = existing.oneShot ?? params.oneShot;
     if (
       label === existing.label &&
+      oneShot === existing.oneShot &&
       objective === existing.objective &&
       parentToolUseId === existing.parentToolUseId
     ) {
@@ -1400,6 +1439,7 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
           label,
           objective,
           parentToolUseId,
+          oneShot,
         },
       },
       byToolUseId: setToolUseAnchor(
@@ -1667,6 +1707,55 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
       });
     } catch {
       // Best-effort — the daemon may have already completed
+    }
+  },
+
+  sendMessage: async (subagentId, content) => {
+    const assistantId = useResolvedAssistantsStore.getState().activeAssistantId;
+    const { byId } = get();
+    const entry = byId[subagentId];
+    const parentConversationId = entry?.parentConversationId;
+    if (!assistantId || !parentConversationId) {
+      throw new Error("Subagent has no conversation to message it through");
+    }
+
+    const message = { id: generateTimelineEventId(), content };
+    set({
+      byId: {
+        ...byId,
+        [subagentId]: {
+          ...entry,
+          unreadMessages: [...(entry.unreadMessages ?? []), message],
+        },
+      },
+    });
+    try {
+      await subagentsByIdMessagePost({
+        path: { assistant_id: assistantId, id: subagentId },
+        body: { conversationId: parentConversationId, content },
+        throwOnError: true,
+      });
+    } catch (err) {
+      get().dropUnreadMessage(subagentId, message.id);
+      throw err;
+    }
+  },
+
+  dropUnreadMessage: (subagentId, messageId) => {
+    const { byId } = get();
+    const entry = byId[subagentId];
+    if (entry?.unreadMessages) {
+      set({
+        byId: {
+          ...byId,
+          [subagentId]: {
+            ...entry,
+            unreadMessages: entry.unreadMessages.filter(
+              (message) => message.id !== messageId,
+            ),
+          },
+        },
+      });
     }
   },
 

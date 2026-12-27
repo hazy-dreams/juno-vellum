@@ -33,6 +33,9 @@ export function mapDetailEvents(
       case "error":
         type = "error";
         break;
+      case "user_message":
+        type = "user_message";
+        break;
       default:
         continue;
     }

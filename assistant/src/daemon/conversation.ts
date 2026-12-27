@@ -617,6 +617,16 @@ export class Conversation {
    * @internal
    */
   readonly parentConversationId?: string;
+  /**
+   * The model profile a subagent was spawned with, for the turns it runs off
+   * its queue. Those start from the drain, which has no spawn config to read,
+   * and would otherwise answer on the workspace default.
+   * @internal
+   */
+  queuedTurnProfile?: {
+    overrideProfile?: string;
+    forceOverrideProfile?: boolean;
+  };
   /** @internal */ headlessLock = false;
   /** @internal */ taskRunId?: string;
   /** @internal */ callSessionId?: string;
@@ -2634,6 +2644,18 @@ export class Conversation {
     return !this.queue.isEmpty;
   }
 
+  /**
+   * True until every message this conversation accepted has been answered:
+   * waiting in the queue, on its way from there to a turn, or in a turn.
+   */
+  hasUnansweredMessages(): boolean {
+    return (
+      this.isProcessing() ||
+      this.hasQueuedMessages() ||
+      this.pendingQueuedDispatches.size > 0
+    );
+  }
+
   acquireLiveVoiceResidency(): () => void {
     this.liveVoiceResidencyLeases += 1;
     let released = false;
@@ -2655,9 +2677,7 @@ export class Conversation {
    */
   hasInFlightWork(): boolean {
     return (
-      this.isProcessing() ||
-      this.hasQueuedMessages() ||
-      this.pendingQueuedDispatches.size > 0 ||
+      this.hasUnansweredMessages() ||
       this.liveVoiceResidencyLeases > 0 ||
       this.modeSessions.hasResidentWork() ||
       getSubagentManager().hasActiveChildren(this.conversationId)
@@ -2691,7 +2711,8 @@ export class Conversation {
    * keeps the loop from taking the branch on a queue that only holds entries
    * the interrupt path deliberately left there (another actor's send falling
    * back to the queue, a daemon-internal enqueue): those run on the ordinary
-   * end-of-turn drain rather than by cutting a turn short.
+   * end-of-turn drain rather than by cutting a turn short. A subagent has no
+   * interrupt path, so its queue is always the message someone sent it.
    */
   canHandoffAtCheckpoint(): boolean {
     if (!this._processing) {
@@ -2705,7 +2726,10 @@ export class Conversation {
     ) {
       return true;
     }
-    return !isInterruptOnSendEnabled() && this.hasQueuedMessages();
+    return (
+      (this.isSubagent || !isInterruptOnSendEnabled()) &&
+      this.hasQueuedMessages()
+    );
   }
 
   hasPendingConfirmation(requestId: string): boolean {

@@ -1350,7 +1350,6 @@ export function ChatMainPanel({
         onCancelEdit={isEditing ? handleCancelEdit : undefined}
         textareaMaxHeightPx={isEmptyConversation ? 320 : undefined}
         hasBillingBanner={showProviderBillingBanner}
-        statusControlsSlot={<ProgressStack placement="composer" />}
         contextWindowIndicatorSlot={
           <ContextWindowIndicator
             usage={contextWindowUsage}
@@ -1539,6 +1538,7 @@ export function ChatMainPanel({
       genericChatError={genericChatBanner}
       onDismissChatError={handleDismissChatError}
       bannerSlot={isSidePanel ? undefined : mainBannerWithNotices}
+      statusControlsSlot={<ProgressStack />}
       queuedDrawerSlot={isSidePanel ? undefined : mainQueuedDrawerSlot}
       startersSlot={startersSlot}
       belowFoldSlot={belowFoldSlot}

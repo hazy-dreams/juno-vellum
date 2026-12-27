@@ -39,7 +39,7 @@ There are three subagent types. Every one of them runs in the background: the sp
 | `builder` | Yes | Work done | Your whole tool surface, unrestricted: shell, file writes and edits, and every connector, MCP, and browser tool you can reach | Code changes, file output, build/test runs, anything that must run a command or act on an outside system |
 | `advisor` | No | Guidance | Read-only fact checking in the workspace: `file_read`, `file_list`, `code_search` | Read-only senior-advisor consult. Reads the brief you write in `objective` and answers on a stronger model |
 
-For work in a web browser, use the `browse` tool instead of spawning a subagent. It starts a browsing helper with its own page and tells you when it is done.
+For work in a web browser, use the `browse` tool instead of spawning a subagent. It starts a browsing helper with its own page, which takes `subagent_message` follow-ups while it works, and tells you when it is done.
 
 `researcher` and `builder` can call `notify_parent` for mid-run communication with the parent.
 

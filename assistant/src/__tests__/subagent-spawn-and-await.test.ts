@@ -91,6 +91,8 @@ let lastSuppressParentNotifications: boolean | undefined;
 let lastTrustContext: unknown;
 /** Options the most recent `bootstrapConversation` call received. */
 let lastBootstrapOptions: Record<string, unknown> | undefined;
+/** The `subagentCallSite` set on the most recent FakeConversation. */
+let lastSubagentCallSite: string | undefined;
 
 class FakeConversation {
   messages: Message[];
@@ -103,6 +105,9 @@ class FakeConversation {
   };
   conversationType = "background";
   hasSystemPromptOverride = false;
+  set subagentCallSite(callSite: string) {
+    lastSubagentCallSite = callSite;
+  }
 
   private sendToClient: (msg: AssistantEvent) => void;
   private readonly cfg: FakeConversationConfig;
@@ -870,25 +875,32 @@ describe("SubagentManager.sendMessage on an advisor", () => {
     clearConversations();
   });
 
-  test("other roles still take follow-ups", async () => {
-    // The refusal is the advisor's alone: delegated work is steerable mid-run,
-    // which is what subagent_message is for.
-    const cfg = makeConfig({ role: "researcher" });
-    registerFakeParent(cfg.parentConversationId);
-    nextConversationConfig = { waitForAbort: true };
+  test.each([
+    ["researcher", "subagentSpawn"],
+    ["browser", "browsing"],
+  ] as const)(
+    "a %s takes follow-ups, and runs them as %s",
+    async (role, callSite) => {
+      // The refusal is the advisor's alone: delegated work is steerable mid-run.
+      // The call site is what keeps the owner's context from a browsing helper.
+      const cfg = makeConfig({ role });
+      registerFakeParent(cfg.parentConversationId);
+      nextConversationConfig = { waitForAbort: true };
 
-    const manager = new SubagentManager();
-    const subagentId = await manager.spawn(cfg, () => {});
+      const manager = new SubagentManager();
+      const subagentId = await manager.spawn(cfg, () => {});
 
-    await expect(
-      manager.sendMessage(subagentId, "also check the queue"),
-    ).resolves.not.toBe("one_shot");
+      await expect(
+        manager.sendMessage(subagentId, "also check the queue"),
+      ).resolves.toBe("sent");
+      expect(lastSubagentCallSite).toBe(callSite);
 
-    manager.abort(subagentId, () => {}, undefined, {
-      suppressNotification: true,
-    });
-    clearConversations();
-  });
+      manager.abort(subagentId, () => {}, undefined, {
+        suppressNotification: true,
+      });
+      clearConversations();
+    },
+  );
 });
 
 // ── Run budgets ─────────────────────────────────────────────────────────────

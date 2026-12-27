@@ -604,5 +604,5 @@ export const DEFAULT_SUBAGENT_ROLE: SubagentRole = "builder";
 export function isOneShotSubagent(
   config: Pick<SubagentConfig, "role">,
 ): boolean {
-  return config.role === "advisor" || config.role === "browser";
+  return config.role === "advisor";
 }

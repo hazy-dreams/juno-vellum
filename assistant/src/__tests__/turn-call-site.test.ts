@@ -26,4 +26,13 @@ describe("resolveTurnCallSite", () => {
       "subagentSpawn",
     );
   });
+
+  test("keeps a subagent on the call site of its role", () => {
+    expect(
+      resolveTurnCallSite(undefined, {
+        isSubagent: true,
+        subagentCallSite: "browsing",
+      }),
+    ).toBe("browsing");
+  });
 });

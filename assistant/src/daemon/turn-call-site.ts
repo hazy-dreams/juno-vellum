@@ -3,8 +3,8 @@ import type { Conversation } from "./conversation.js";
 
 /**
  * The call site a turn runs under: the caller's explicit one, or a default
- * derived from the conversation. Subagent conversations default to
- * `subagentSpawn` (not `mainAgent`) so that turns which omit an explicit call
+ * derived from the conversation. Subagent conversations default to the call site
+ * of their role (not `mainAgent`) so that turns which omit an explicit call
  * site — queue-drained follow-ups, background-command wakes — stay tagged as
  * subagent turns. They then resolve the subagent inference config, and
  * post-tool-use hooks gate on them correctly (e.g. exempting subagents from the
@@ -16,10 +16,11 @@ import type { Conversation } from "./conversation.js";
  */
 export function resolveTurnCallSite(
   explicitCallSite: LLMCallSite | undefined,
-  conversation: Pick<Conversation, "isSubagent">,
+  conversation: Pick<Conversation, "isSubagent" | "subagentCallSite">,
 ): LLMCallSite {
   return (
     explicitCallSite ??
+    conversation.subagentCallSite ??
     (conversation.isSubagent ? "subagentSpawn" : "mainAgent")
   );
 }

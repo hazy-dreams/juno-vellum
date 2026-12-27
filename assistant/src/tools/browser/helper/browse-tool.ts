@@ -80,7 +80,7 @@ export const browseTool = {
         return {
           content:
             state === "busy"
-              ? `A helper is still working on page "${existing}". Wait for it to finish, or stop it first.`
+              ? `A helper is still working on page "${existing}". Send it a message with subagent_message, wait for it to finish, or stop it first.`
               : `Page "${existing}" is no longer open. Start again without "page".`,
           isError: true,
         };

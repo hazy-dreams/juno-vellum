@@ -786,6 +786,7 @@ export class SubagentManager {
     // `bootstrapConversation` call above) and never call `loadFromDb`, so cache
     // the type on the live conversation directly for the runtime-assembly path.
     conversation.conversationType = "background";
+    conversation.subagentCallSite = callSite;
     conversation.queuedTurnProfile = {
       overrideProfile: config.overrideProfile,
       forceOverrideProfile: config.forceOverrideProfile,
@@ -1613,8 +1614,7 @@ export class SubagentManager {
    * turn starts after `runSubagent` has already settled the run and cleared the
    * runtime timer, so it would run on the premium profile under no ceiling at
    * all. Asking the advisor something else is a new consult, which gets its own
-   * budget and passes the repeat guard on the way in. A browsing helper takes
-   * none either: `browse` sends a new one to the same page.
+   * budget and passes the repeat guard on the way in.
    */
   async sendMessage(
     subagentId: string,

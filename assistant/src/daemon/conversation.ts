@@ -618,6 +618,12 @@ export class Conversation {
    */
   readonly parentConversationId?: string;
   /**
+   * The call site of the role a subagent was spawned as, for turns that name
+   * none. It also keeps the owner's context away from a browsing helper.
+   * @internal
+   */
+  subagentCallSite?: LLMCallSite;
+  /**
    * The model profile a subagent was spawned with, for the turns it runs off
    * its queue. Those start from the drain, which has no spawn config to read,
    * and would otherwise answer on the workspace default.

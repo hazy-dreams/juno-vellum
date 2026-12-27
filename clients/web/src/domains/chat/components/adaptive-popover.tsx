@@ -90,11 +90,11 @@ export function AdaptivePopover({
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>{trigger}</Popover.Trigger>
-      {/* `align="end"`: these triggers sit against the right edge of the chat
-          column, so a centred panel would resolve flush against the window. */}
+      {/* `align="start"`: these triggers sit at the left edge of the chat
+          column, so the panel opens over the column rather than outside it. */}
       <Popover.Content
         side="bottom"
-        align="end"
+        align="start"
         sideOffset={8}
         className={className}
       >

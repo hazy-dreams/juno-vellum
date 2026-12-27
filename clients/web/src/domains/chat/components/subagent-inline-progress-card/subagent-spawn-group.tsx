@@ -1,27 +1,23 @@
 /**
  * The subagents a message spawned, shown where it spawned them.
  *
- * Renders the SAME control as the floating status cluster ({@link AgentsControl}):
+ * Renders the SAME control as the row above the composer ({@link AgentsControl}):
  * the stacked agent marks, opening the same list of sessions, so one set of
  * agents has one appearance wherever it is met.
  *
- * The two mounts do not compete. While this control is on screen the floating
- * copy stands down (see {@link useInlineAgentsVisibilityStore}), because two
- * copies of one control on one screen is noise and this one is anchored to the
- * work. Scroll it away and the floating copy returns.
- *
- * Visibility is reported through an `IntersectionObserver` rather than a scroll
- * calculation: the transcript's scrollport, the message's position in it, and
- * the drawer that may be covering it are all things the observer already knows
- * and a computation here would have to re-derive.
+ * An agent the composer's control is showing is left out here, so each is in
+ * one place at a time (see {@link usePinnedAgentsStore}).
  */
 
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 
 import { AgentsControl } from "@/domains/chat/components/agents-control";
-import { useInlineAgentsVisibilityStore } from "@/domains/chat/inline-agents-visibility-store";
+import {
+  pinnedAgentKey,
+  usePinnedAgentsStore,
+} from "@/domains/chat/pinned-agents-store";
 import { useSubagentStore } from "@/domains/chat/subagent-store";
-import { useInView } from "@/hooks/use-in-view";
 import { isActiveStatus } from "@/utils/subagent-status";
 
 import type { ConversationActivity } from "@/domains/chat/hooks/use-conversation-activity";
@@ -37,33 +33,25 @@ export function SubagentSpawnGroup({
   onSubagentClick,
   onStopSubagent,
 }: SubagentSpawnGroupProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref);
-  const acquire = useInlineAgentsVisibilityStore.use.acquire();
-  const release = useInlineAgentsVisibilityStore.use.release();
-
-  // Held for exactly as long as this control is on screen. The cleanup runs on
-  // unmount too, so a group scrolled out of a virtualised transcript releases
-  // its claim rather than suppressing the floating copy forever.
-  useEffect(() => {
-    if (!inView) {
-      return;
-    }
-    acquire();
-    return release;
-  }, [inView, acquire, release]);
+  const visibleIds = usePinnedAgentsStore(
+    useShallow((s) =>
+      subagentIds.filter(
+        (id) => !s.shown.has(pinnedAgentKey({ kind: "subagent", id })),
+      ),
+    ),
+  );
 
   // Subscribe to just these ids' statuses, so another subagent's token stream
   // doesn't re-render this row.
   const statuses = useSubagentStore((s) =>
-    subagentIds.map((id) => s.byId[id]?.status).join("|"),
+    visibleIds.map((id) => s.byId[id]?.status).join("|"),
   );
 
   const activity = useMemo<ConversationActivity>(() => {
     const byId = useSubagentStore.getState().byId;
     const running: ConversationActivity["running"] = [];
     const completed: ConversationActivity["completed"] = [];
-    for (const id of subagentIds) {
+    for (const id of visibleIds) {
       const status = byId[id]?.status;
       // An unknown status is treated as still working: a spawn whose entry has
       // not landed yet is in flight, not finished.
@@ -77,19 +65,21 @@ export function SubagentSpawnGroup({
     return { running, completed, total: running.length + completed.length };
     // `statuses` is the subscription; `byId` is read fresh so the memo doesn't
     // hold a stale map.
-  }, [subagentIds, statuses]);
+  }, [visibleIds, statuses]);
 
-  if (subagentIds.length === 0) {
+  if (visibleIds.length === 0) {
     return null;
   }
 
   return (
-    <div ref={ref} className="flex w-full">
+    <div className="flex w-full">
       <AgentsControl
         activity={activity}
         data-testid="subagent-spawn-group-trigger"
         onOpenRow={(_kind, id) => onSubagentClick?.(id)}
-        onStopRow={onStopSubagent ? (_kind, id) => onStopSubagent(id) : undefined}
+        onStopRow={
+          onStopSubagent ? (_kind, id) => onStopSubagent(id) : undefined
+        }
       />
     </div>
   );

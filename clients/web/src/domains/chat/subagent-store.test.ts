@@ -79,8 +79,12 @@ const subagentsReconcileGet = mock(
     };
   },
 );
+const subagentsByIdMessagePost = mock(async (_options: unknown) => ({
+  data: undefined,
+}));
 mock.module("@/generated/daemon/sdk.gen", () => ({
   subagentsReconcileGet,
+  subagentsByIdMessagePost,
   subagentsByIdAbortPost: mock(async () => ({
     data: undefined,
     response: { ok: true },
@@ -3455,5 +3459,65 @@ describe("history", () => {
     fetchSubagentHistory.mockResolvedValueOnce(snapshotAt(null));
     await getState().loadHistoryIfNeeded("assistant-1", "sa-1");
     expect(fetchSubagentHistory).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("sendMessage", () => {
+  const events = () => getState().byId["sa-1"]!.events;
+  const receive = (event: SubagentInnerEvent) =>
+    getState().receiveEvent({ subagentId: "sa-1", event, timestamp: NOW });
+
+  beforeEach(() => {
+    subagentsByIdMessagePost.mockClear();
+    useResolvedAssistantsStore.setState({ activeAssistantId: "assistant-1" });
+    getState().spawnSubagent({
+      subagentId: "sa-1",
+      label: "Researcher",
+      objective: "",
+      status: "running",
+      parentConversationId: "conv-parent",
+      timestamp: NOW,
+    });
+  });
+
+  it("shows the message once, through the echo that says it was read", async () => {
+    await getState().sendMessage("sa-1", "only the geography");
+    expect(subagentsByIdMessagePost.mock.calls[0]![0]).toMatchObject({
+      path: { assistant_id: "assistant-1", id: "sa-1" },
+      body: { conversationId: "conv-parent", content: "only the geography" },
+    });
+
+    receive({ type: "user_message_echo", text: "only the geography" });
+    expect(events()).toHaveLength(1);
+    expect(events()[0]).toMatchObject({
+      type: "user_message",
+      content: "only the geography",
+      awaitingEcho: false,
+    });
+  });
+
+  it("shows a message sent from somewhere else", () => {
+    receive({ type: "user_message_echo", text: "from the assistant" });
+    expect(events()).toMatchObject([
+      { type: "user_message", content: "from the assistant" },
+    ]);
+  });
+
+  it("does not split a sentence it lands in the middle of", async () => {
+    receive({ type: "assistant_text_delta", text: "Checking the " });
+    await getState().sendMessage("sa-1", "hurry");
+    receive({ type: "assistant_text_delta", text: "map." });
+    expect(events().map((event) => event.content)).toEqual([
+      "Checking the map.",
+      "hurry",
+    ]);
+  });
+
+  it("takes the message back out and rejects when the send fails", async () => {
+    subagentsByIdMessagePost.mockRejectedValueOnce(new Error("gone"));
+    await expect(getState().sendMessage("sa-1", "hello")).rejects.toThrow(
+      "gone",
+    );
+    expect(events()).toEqual([]);
   });
 });

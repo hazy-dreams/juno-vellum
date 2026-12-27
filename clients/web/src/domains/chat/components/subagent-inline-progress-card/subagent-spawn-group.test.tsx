@@ -1,7 +1,7 @@
 /**
  * Tests for `SubagentSpawnGroup`.
  *
- * The group renders the SAME control as the floating status cluster: a pill of
+ * The group renders the SAME control as the row above the composer: a pill of
  * stacked agent marks that opens the session list in a popover. So the rows are
  * not in the tree at rest. Opening the pill is what mounts them, which is also
  * what triggers their timeline fetches.
@@ -10,8 +10,22 @@
  * asserts the rows and their handlers.
  */
 
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 
 // Pin the platform to a pointer device, so the control opens its POPOVER and
 // not the touch bottom sheet. Unmocked, `matchMedia` in the test DOM does not
@@ -25,13 +39,11 @@ mock.module("@/hooks/use-touch-mobile", () => ({
   TOUCH_MOBILE_MEDIA_QUERY: "(width < 48rem) and (pointer: coarse)",
 }));
 
-const { SubagentSpawnGroup } = await import(
-  "@/domains/chat/components/subagent-inline-progress-card/subagent-spawn-group"
-);
+const { SubagentSpawnGroup } =
+  await import("@/domains/chat/components/subagent-inline-progress-card/subagent-spawn-group");
 const { useSubagentStore } = await import("@/domains/chat/subagent-store");
-const { useResolvedAssistantsStore } = await import(
-  "@/stores/resolved-assistants-store"
-);
+const { useResolvedAssistantsStore } =
+  await import("@/stores/resolved-assistants-store");
 
 const NOW = 1700000000000;
 
@@ -81,14 +93,14 @@ describe("SubagentSpawnGroup", () => {
     const ids = spawnIds(3);
     render(<SubagentSpawnGroup subagentIds={ids} />);
 
-    // At rest it is the same pill the floating cluster shows: the marks, no
+    // At rest it is the same pill the row above the composer shows: the marks, no
     // rows, and none of the old bespoke disclosure chrome.
     expect(screen.getByTestId("subagent-spawn-group-trigger")).toBeTruthy();
     expect(rows()).toHaveLength(0);
     expect(screen.queryAllByTestId("subagent-avatar-badge")).toHaveLength(0);
-    expect(
-      screen.queryAllByTestId("subagent-avatar-row-details"),
-    ).toHaveLength(0);
+    expect(screen.queryAllByTestId("subagent-avatar-row-details")).toHaveLength(
+      0,
+    );
 
     openControl();
     expect(rows()).toHaveLength(3);

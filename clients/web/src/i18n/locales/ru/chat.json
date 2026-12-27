@@ -1,4 +1,7 @@
 {
+  "agentMessageBox": {
+    "sendFailed": "Не удалось отправить сообщение. Попробуйте ещё раз."
+  },
   "allChatsPage": {
     "close": "Закрыть все чаты",
     "openChat": "Перейти к чату",

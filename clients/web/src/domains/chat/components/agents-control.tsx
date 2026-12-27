@@ -1,7 +1,7 @@
 /**
  * The agents control: stacked agent marks that open the list of sessions.
  *
- * One component, two mounts. The floating status cluster shows the whole
+ * One component, two mounts. The row above the composer shows the
  * conversation's agents; the transcript shows the ones a particular turn
  * spawned, where it spawned them. They look and behave identically because they
  * ARE the same control; the only difference is which rows they are handed.
@@ -31,11 +31,17 @@ export interface AgentsControlProps {
   activity: ConversationActivity;
   /**
    * Opens a session's detail. Defaults to the descriptor's own route, which is
-   * what the floating cluster wants; the transcript passes its own handler so
+   * what the row above the composer wants; the transcript passes its own handler so
    * the click stays on the callbacks that message was rendered with.
    */
-  onOpenRow?: (kind: ConversationActivity["running"][number]["kind"], id: string) => void;
-  onStopRow?: (kind: ConversationActivity["running"][number]["kind"], id: string) => void;
+  onOpenRow?: (
+    kind: ConversationActivity["running"][number]["kind"],
+    id: string,
+  ) => void;
+  onStopRow?: (
+    kind: ConversationActivity["running"][number]["kind"],
+    id: string,
+  ) => void;
   "data-testid"?: string;
 }
 

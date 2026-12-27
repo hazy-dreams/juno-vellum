@@ -299,6 +299,36 @@ describe("shared document presentation", () => {
   });
 });
 
+describe("ChatBody status controls", () => {
+  const slots = {
+    statusControlsSlot: <div data-testid="status">Agents</div>,
+    queuedDrawerSlot: <div data-testid="queue">Queued message</div>,
+    composerSlot: <textarea aria-label="Message" />,
+  };
+
+  afterEach(cleanup);
+
+  test("sit above the queue, which sits above the composer", () => {
+    const view = render(<ChatBody {...baseProps(slots)} />);
+    const follows = (first: HTMLElement, second: HTMLElement) =>
+      Boolean(
+        first.compareDocumentPosition(second) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    expect(follows(view.getByTestId("status"), view.getByTestId("queue"))).toBe(
+      true,
+    );
+    expect(follows(view.getByTestId("queue"), view.getByRole("textbox"))).toBe(
+      true,
+    );
+  });
+
+  test("are left out of the empty state", () => {
+    const view = render(<ChatBody {...withEmptyState()} {...slots} />);
+    expect(view.queryByTestId("status")).toBeNull();
+  });
+});
+
 describe("ChatBody — empty-state centering (LUM-1566)", () => {
   test("applies safe_center and overflow-y-auto when empty state is visible", () => {
     const html = renderToStaticMarkup(<ChatBody {...withEmptyState()} />);

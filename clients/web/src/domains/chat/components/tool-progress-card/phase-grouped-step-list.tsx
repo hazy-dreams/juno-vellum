@@ -83,6 +83,9 @@ export function phaseFromStep(step: ToolCallCardStep): string {
   if (step.kind === "tool_error") {
     return "Error";
   }
+  if (step.kind === "message") {
+    return "Message";
+  }
   // step.kind === "tool"
   const title = step.title;
   if (isWorkingPhaseLabel(title)) {
@@ -262,13 +265,16 @@ export interface PhaseSection {
   steps: ToolCallCardStep[];
 }
 
-/** Collapse contiguous same-phase steps into sections preserving order. */
+/**
+ * Collapse contiguous same-phase steps into sections preserving order. A
+ * message always gets a section of its own.
+ */
 export function groupStepsByPhase(steps: ToolCallCardStep[]): PhaseSection[] {
   const sections: PhaseSection[] = [];
   for (const step of steps) {
     const label = phaseFromStep(step);
     const last = sections[sections.length - 1];
-    if (last && last.label === label) {
+    if (last && last.label === label && step.kind !== "message") {
       last.steps.push(step);
     } else {
       sections.push({ label, steps: [step] });
@@ -634,6 +640,7 @@ function PhaseHeaderRow({
  *
  *  - `thinking` → always renders a pill.
  *  - `tool` → renders only when its resolved label is non-empty.
+ *  - `message` → always renders its text.
  *  - `tool_error` / `web_search_error` → always render a message.
  *  - `web_search` → always renders its title.
  */
@@ -652,6 +659,7 @@ export function stepRendersPill(
           fallback: step.info,
         }),
       );
+    case "message":
     case "tool_error":
     case "web_search_error":
     case "web_search":
@@ -701,6 +709,13 @@ export function DefaultStepPill({ step }: { step: ToolCallCardStep }) {
             fallback: step.info,
           })}
         </PillText>
+      </StepPill>
+    );
+  }
+  if (step.kind === "message") {
+    return (
+      <StepPill>
+        <PillText>{step.text}</PillText>
       </StepPill>
     );
   }

@@ -898,3 +898,84 @@ describe("SubagentDetailPanel — nested tool detail", () => {
     expect(screen.queryByText("Technical details")).toBeNull();
   });
 });
+
+describe("SubagentDetailPanel message box", () => {
+  const box = () => screen.queryByTestId("subagent-message-form");
+  const field = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+  const originalSend = useSubagentStore.getState().sendMessage;
+
+  afterEach(() => useSubagentStore.setState({ sendMessage: originalSend }));
+
+  test("shows only while an agent that takes messages is working", () => {
+    const { rerender } = render(
+      <SubagentDetailPanel entry={makeEntry()} onClose={noop} />,
+    );
+    expect(box()).not.toBeNull();
+
+    rerender(
+      <SubagentDetailPanel
+        entry={makeEntry({ oneShot: true })}
+        onClose={noop}
+      />,
+    );
+    expect(box()).toBeNull();
+
+    rerender(
+      <SubagentDetailPanel
+        entry={makeEntry({ status: "completed" })}
+        onClose={noop}
+      />,
+    );
+    expect(box()).toBeNull();
+  });
+
+  test("Enter sends the trimmed text and clears the field", () => {
+    const sendMessage = mock(async () => {});
+    useSubagentStore.setState({ sendMessage });
+    render(<SubagentDetailPanel entry={makeEntry()} onClose={noop} />);
+
+    fireEvent.change(field(), { target: { value: "  skip the history " } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+
+    expect(sendMessage).toHaveBeenCalledWith("sub-1", "skip the history");
+    expect(field().value).toBe("");
+  });
+
+  test("a failed send gives the text back", async () => {
+    useSubagentStore.setState({
+      sendMessage: mock(async () => {
+        throw new Error("gone");
+      }),
+    });
+    render(<SubagentDetailPanel entry={makeEntry()} onClose={noop} />);
+
+    fireEvent.change(field(), { target: { value: "hello" } });
+    await act(async () => {
+      fireEvent.submit(box()!);
+    });
+    expect(field().value).toBe("hello");
+  });
+
+  test("a draft and a message go to the agent on screen, never the last one", () => {
+    const sent: [string, string][] = [];
+    useSubagentStore.setState({
+      sendMessage: async (id, text) => {
+        sent.push([id, text]);
+      },
+    });
+    const panel = (subagentId: string) => (
+      <SubagentDetailPanel
+        entry={makeEntry({ subagentId, status: "running" })}
+        onClose={noop}
+      />
+    );
+    const { rerender } = render(panel("sa-1"));
+    fireEvent.change(field(), { target: { value: "for the first" } });
+
+    rerender(panel("sa-2"));
+    expect(field().value).toBe("");
+    fireEvent.change(field(), { target: { value: "for the second" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(sent).toEqual([["sa-2", "for the second"]]);
+  });
+});

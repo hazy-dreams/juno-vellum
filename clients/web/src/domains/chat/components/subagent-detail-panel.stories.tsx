@@ -83,6 +83,61 @@ export const Running: Story = {
 };
 
 /**
+ * Messages sent while the agent works, in the timeline where they arrived. The
+ * second is long enough to fold.
+ */
+export const WithMessages: Story = {
+  args: {
+    entry: {
+      ...runningEntry,
+      events: [
+        {
+          id: "te-think",
+          type: "text",
+          content:
+            "I'll start with the city itself, then the region around it.",
+          timestamp: now,
+        },
+        completedEntry.events[0]!,
+        completedEntry.events[1]!,
+        {
+          id: "te-message",
+          type: "user_message",
+          content: "Skip the history, I only need the geography.",
+          timestamp: now + 2000,
+        },
+        {
+          id: "te-think-2",
+          type: "text",
+          content: "Dropping the history section.",
+          timestamp: now + 3000,
+        },
+        {
+          id: "te-message-2",
+          type: "user_message",
+          content: Array.from(
+            { length: 14 },
+            (_, i) => `${i + 1}. Check the area against a second source.`,
+          ).join("\n"),
+          timestamp: now + 4000,
+        },
+        {
+          id: "te-call-2",
+          type: "tool_call",
+          content: "greater toronto area map",
+          toolName: "web_search",
+          toolUseId: "tool-2",
+          input: { query: "greater toronto area map" },
+          timestamp: now + 5000,
+        },
+      ],
+    },
+    onClose: () => {},
+    onStop: () => {},
+  },
+};
+
+/**
  * An objective long enough to fold. It folds the way every long value in a
  * detail panel does, behind the shared Show more.
  */

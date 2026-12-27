@@ -37,6 +37,7 @@ import { useComposerAttachmentPickers } from "@/domains/chat/components/chat-com
 import { StreamingWaveform } from "@/domains/chat/components/chat-composer/streaming-waveform";
 import { useComposerConfigurationContext } from "@/domains/chat/components/composer-configuration-provider";
 import { ComposerSettingsMenu } from "@/domains/chat/components/composer-settings-menu";
+import { AutogrowTextarea } from "@/domains/chat/components/chat-composer/autogrow-textarea";
 import {
   COMPOSER_MOBILE_RADIUS_CLASS,
   COMPOSER_RADIUS_CLASS,
@@ -84,10 +85,7 @@ import { useIsMobile } from "@/hooks/use-is-mobile";
 import { isElectron } from "@/runtime/is-electron";
 import { isPopoutWindowLifetime } from "@/runtime/popout-window";
 import { useIsNativePlatform } from "@/runtime/native-auth";
-import {
-  isNativeIOS,
-  useIsNativeAndroid,
-} from "@/runtime/platform-detection";
+import { isNativeIOS, useIsNativeAndroid } from "@/runtime/platform-detection";
 import { isPointerCoarse, usePointerCoarse } from "@/utils/pointer";
 import { routes } from "@/utils/routes";
 import { usePlatformGate } from "@/hooks/use-platform-gate";
@@ -192,8 +190,6 @@ export interface ChatComposerProps {
   // silent room.
   conversationIsEmpty?: boolean;
 
-  /** Chat status controls (Progress, Agents) above the mobile composer. */
-  statusControlsSlot?: ReactNode;
   contextWindowIndicatorSlot?: ReactNode;
   // Slot rendered above the form (between the max-width wrapper and the form).
   // The main variant uses this for attachment-error / voice-error / disk-pressure
@@ -320,7 +316,6 @@ export function ChatComposer({
   assistantId,
   conversationId,
   conversationIsEmpty = false,
-  statusControlsSlot,
   contextWindowIndicatorSlot,
   noticesAboveFormSlot,
   hasBillingBanner = false,
@@ -862,7 +857,6 @@ export function ChatComposer({
 
   // Only the main chat composer owns conversation configuration.
   const isMainComposer = Boolean(configuration);
-  const isMobileMainComposer = isMobile && isMainComposer;
 
   const [addSheetOpen, setAddSheetOpen] = useState(false);
   // Latched on the first open and never reset. The sheet closes itself before
@@ -905,8 +899,7 @@ export function ChatComposer({
   // menu: the web bundle cannot add a photo picker the binary lacks.
   const iosNativeAttach = isNativeIOS() && nativePickers;
   const usesAddSheet =
-    iosNativeAttach ||
-    (isMobile && (isNativeAndroidShell || nativePickers));
+    iosNativeAttach || (isMobile && (isNativeAndroidShell || nativePickers));
 
   // Touch presses keep the textarea focused while activating a control.
   const holdsFocusOnPress = isMobile && pointerCoarseNow;
@@ -1228,14 +1221,6 @@ export function ChatComposer({
     </div>
   ) : null;
 
-  // CSS Grid hidden-mirror technique for an auto-growing textarea. A hidden
-  // div mirrors the textarea content in the same grid cell, so the grid
-  // auto-sizes to max(mirror_height, textarea_intrinsic_height) and the
-  // textarea stretches to fit with no JS height measurement. That avoids the
-  // iOS WKWebView re-dispatch bug entirely: no DOM geometry mutation means no
-  // re-fired input events.
-  // https://css-tricks.com/the-cleanest-trick-for-autogrowing-textareas/
-  //
   // One element serves both layouts (the mobile row wraps it, the desktop card
   // stacks it above the action row), so a breakpoint swap can't strand the
   // draft or the caret in a second textarea.
@@ -1274,19 +1259,7 @@ export function ChatComposer({
           {input}
         </div>
       )}
-      <div
-        aria-hidden
-        className={`pointer-events-none col-start-1 row-start-1 overflow-hidden whitespace-pre-wrap break-words text-chat ${textFieldPaddingClass}`}
-        style={{
-          fontFamily: "inherit",
-          letterSpacing: "inherit",
-          maxHeight: `${textareaMaxHeightPx}px`,
-        }}
-      >
-        <span className="invisible">{input}</span>
-        <span className="invisible"> </span>
-      </div>
-      <textarea
+      <AutogrowTextarea
         ref={inputRef}
         value={input}
         autoComplete="off"
@@ -1446,9 +1419,8 @@ export function ChatComposer({
         // the session, and typing alongside it is the point of moving
         // the bar out of the card.
         disabled={typingDisabled}
-        rows={1}
-        className={`col-start-1 row-start-1 w-full resize-none overflow-y-auto border-none bg-transparent text-chat text-[var(--content-default)] placeholder:text-[var(--content-disabled)] focus:outline-none disabled:opacity-50 ${textFieldPaddingClass}`}
-        style={{ maxHeight: `${textareaMaxHeightPx}px` }}
+        paddingClassName={textFieldPaddingClass}
+        maxHeightPx={textareaMaxHeightPx}
       />
     </div>
   );
@@ -1597,14 +1569,6 @@ export function ChatComposer({
         }}
       >
         <>
-          {isMobileMainComposer && (
-            <div
-              data-slot="composer-status-controls"
-              className="mb-3 flex min-w-0 items-center gap-1.5 px-1.5 empty:mb-0"
-            >
-              {statusControlsSlot}
-            </div>
-          )}
           <Popover.Root open={emoji.show || slash.show}>
             <Popover.Anchor asChild>
               <form

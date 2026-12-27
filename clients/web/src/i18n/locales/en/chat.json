@@ -1,4 +1,7 @@
 {
+  "agentMessageBox": {
+    "sendFailed": "Couldn't send your message. Try again."
+  },
   "askQuestionDetail": {
     "heading": "{count, plural, one {Question} other {Questions}}"
   },
@@ -47,8 +50,6 @@
     "modelLabel": "Model",
     "objective": "Objective",
     "outputLabel": "Output",
-    "sendSteerAria": "Send steering instruction",
-    "steerAria": "Steering instruction",
     "steerPlaceholder": "Steer the run…",
     "stopRunAria": "Stop run"
   },
@@ -1802,6 +1803,7 @@
     "backTooltip": "Back",
     "closeDetail": "Close subagent detail",
     "input": "Input",
+    "messagePlaceholder": "Message this agent",
     "noEventsYet": "No events yet",
     "objective": "Objective",
     "output": "Output",
@@ -1809,6 +1811,7 @@
     "timeline": "Timeline"
   },
   "subagentPhaseTimeline": {
+    "message": "Message",
     "viewReasoning": "View reasoning",
     "viewSearchDetails": "View search details",
     "viewSearchError": "View search error",

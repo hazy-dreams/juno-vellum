@@ -15,6 +15,7 @@ import { create } from "zustand";
 import { useResolvedAssistantsStore } from "@/stores/resolved-assistants-store";
 import {
   subagentsByIdAbortPost,
+  subagentsByIdMessagePost,
   subagentsReconcileGet,
 } from "@/generated/daemon/sdk.gen";
 import type { SubagentsReconcileGetResponse } from "@/generated/daemon/types.gen";
@@ -59,8 +60,14 @@ import {
 
 export interface SubagentTimelineEvent {
   id: string;
-  type: "text" | "tool_call" | "tool_result" | "error";
+  type: "text" | "tool_call" | "tool_result" | "error" | "user_message";
   content: string;
+  /**
+   * Set on a `user_message` sent from this client until the subagent reads it,
+   * so the echo that announces the read settles this event instead of adding a
+   * second one.
+   */
+  awaitingEcho?: boolean;
   toolName?: string;
   isError?: boolean;
   timestamp: number;
@@ -95,6 +102,8 @@ export interface SubagentEntry {
   objective: string;
   status: SubagentStatus;
   isFork: boolean;
+  /** Answers once and takes no messages while it runs. */
+  oneShot?: boolean;
   error?: string;
   inputTokens: number;
   outputTokens: number;
@@ -221,6 +230,7 @@ export interface SubagentActions {
     label: string;
     objective: string;
     isFork?: boolean;
+    oneShot?: boolean;
     timestamp: number;
     conversationId?: string;
     parentConversationId?: string;
@@ -278,6 +288,7 @@ export interface SubagentActions {
     label?: string;
     objective?: string;
     isFork?: boolean;
+    oneShot?: boolean;
     error?: string;
     parentToolUseId?: string;
     inputTokens?: number;
@@ -366,6 +377,7 @@ export interface SubagentActions {
     label?: string;
     objective?: string;
     parentToolUseId?: string;
+    oneShot?: boolean;
   }) => void;
 
   /**
@@ -461,6 +473,12 @@ export interface SubagentActions {
    * so callers don't need to pass or close over those values.
    */
   abortSubagent: (subagentId: string) => Promise<void>;
+
+  /**
+   * Send a message to a running subagent. It shows in the timeline at once and
+   * is taken back out if the send fails, which rejects.
+   */
+  sendMessage: (subagentId: string, content: string) => Promise<void>;
 
   reset: () => void;
 }
@@ -601,6 +619,8 @@ function mapInnerEventType(
       return "tool_call";
     case "tool_result":
       return "tool_result";
+    case "user_message_echo":
+      return "user_message";
     default:
       return "text";
   }
@@ -815,6 +835,7 @@ function applyReconciledSubagent(
       label: info.label,
       objective: info.objective,
       parentToolUseId: info.parentToolUseId,
+      oneShot: info.oneShot,
     });
     if (info.conversationId) {
       store.setConversationId(subagentId, info.conversationId);
@@ -832,6 +853,7 @@ function applyReconciledSubagent(
     label: info.label,
     objective: info.objective,
     isFork: info.isFork,
+    oneShot: info.oneShot,
     error: info.error,
     conversationId: info.conversationId,
     parentConversationId,
@@ -945,6 +967,7 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
       objective: params.objective,
       status: params.status ?? "pending",
       isFork: params.isFork ?? false,
+      oneShot: params.oneShot,
       error: params.error,
       inputTokens: params.inputTokens ?? 0,
       outputTokens: params.outputTokens ?? 0,
@@ -1002,6 +1025,7 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
       objective: params.objective ?? "",
       status,
       isFork: params.isFork,
+      oneShot: params.oneShot,
       error: params.error,
       conversationId: params.conversationId,
       parentConversationId,
@@ -1113,17 +1137,42 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
         params.event.content ?? params.event.text ?? params.event.result ?? "";
     }
 
+    if (eventType === "user_message") {
+      const index = existing.events.findIndex(
+        (event) => event.awaitingEcho && event.content === innerContent.trim(),
+      );
+      if (index !== -1) {
+        set({
+          byId: {
+            ...byId,
+            [params.subagentId]: {
+              ...existing,
+              events: existing.events.with(index, {
+                ...existing.events[index]!,
+                awaitingEcho: false,
+              }),
+            },
+          },
+        });
+        return;
+      }
+    }
+
     // Coalesce consecutive text deltas into a single timeline event
     // (matches macOS behaviour where assistant_text_delta events are
     // accumulated into one "Response" row instead of creating many).
     if (eventType === "text" && params.event.type === "assistant_text_delta") {
-      const lastEvent = existing.events[existing.events.length - 1];
+      // A message the subagent has not read yet can land mid-sentence. The
+      // sentence carries on in its own event rather than splitting around it.
+      const lastIndex = existing.events.findLastIndex(
+        (event) => !event.awaitingEcho,
+      );
+      const lastEvent = existing.events[lastIndex];
       if (lastEvent && lastEvent.type === "text") {
-        const updatedEvents = [...existing.events];
-        updatedEvents[updatedEvents.length - 1] = {
+        const updatedEvents = existing.events.with(lastIndex, {
           ...lastEvent,
           content: lastEvent.content + innerContent,
-        };
+        });
         set({
           byId: {
             ...byId,
@@ -1384,8 +1433,10 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
     const label = existing.label || (params.label ?? "");
     const objective = existing.objective || (params.objective ?? "");
     const parentToolUseId = existing.parentToolUseId ?? params.parentToolUseId;
+    const oneShot = existing.oneShot ?? params.oneShot;
     if (
       label === existing.label &&
+      oneShot === existing.oneShot &&
       objective === existing.objective &&
       parentToolUseId === existing.parentToolUseId
     ) {
@@ -1400,6 +1451,7 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
           label,
           objective,
           parentToolUseId,
+          oneShot,
         },
       },
       byToolUseId: setToolUseAnchor(
@@ -1667,6 +1719,50 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
       });
     } catch {
       // Best-effort — the daemon may have already completed
+    }
+  },
+
+  sendMessage: async (subagentId, content) => {
+    const assistantId = useResolvedAssistantsStore.getState().activeAssistantId;
+    const parentConversationId = get().byId[subagentId]?.parentConversationId;
+    if (!assistantId || !parentConversationId) {
+      throw new Error("Subagent has no conversation to message it through");
+    }
+
+    const message: SubagentTimelineEvent = {
+      id: generateTimelineEventId(),
+      type: "user_message",
+      content,
+      awaitingEcho: true,
+      timestamp: Date.now(),
+    };
+    const updateEvents = (
+      update: (events: SubagentTimelineEvent[]) => SubagentTimelineEvent[],
+    ) => {
+      const { byId } = get();
+      const entry = byId[subagentId];
+      if (entry) {
+        set({
+          byId: {
+            ...byId,
+            [subagentId]: { ...entry, events: update(entry.events) },
+          },
+        });
+      }
+    };
+
+    updateEvents((events) => [...events, message]);
+    try {
+      await subagentsByIdMessagePost({
+        path: { assistant_id: assistantId, id: subagentId },
+        body: { conversationId: parentConversationId, content },
+        throwOnError: true,
+      });
+    } catch (err) {
+      updateEvents((events) =>
+        events.filter((event) => event.id !== message.id),
+      );
+      throw err;
     }
   },
 

@@ -23,9 +23,13 @@ import {
   AnimatedStatSquare,
   formatNumber,
 } from "@/domains/chat/components/animated-stat-square";
+import { AgentMessageBox } from "@/domains/chat/components/agent-message-box";
 import { StatusBadge } from "@/domains/chat/components/subagent-status-badge";
 import { canAddressSubagentDetail } from "@/domains/chat/store-helpers/subagent-detail-addressability";
-import type { SubagentEntry } from "@/domains/chat/subagent-store";
+import {
+  useSubagentStore,
+  type SubagentEntry,
+} from "@/domains/chat/subagent-store";
 import { useSubagentHistory } from "@/domains/chat/hooks/use-subagent-history";
 import { subagentTraits } from "@/utils/avatar-subagent";
 import { isActiveStatus } from "@/utils/subagent-status";
@@ -184,7 +188,6 @@ export function SubagentDetailPanel({
     setExpandedSectionKeys(new Set());
   }
 
-
   // The panel is where a settled subagent's timeline is fetched: the
   // conversation-load auto-fetch only covers live rows, so opening one of the
   // many terminal rows reconcile materializes is what pays for its detail.
@@ -214,6 +217,23 @@ export function SubagentDetailPanel({
   // collapse state), so the timeline reopens exactly as the user left it.
   // Shared by the header Back button and the breadcrumb's subagent crumb.
   const handleBack = useCallback(() => setSelectedDetailKey(null), []);
+
+  // A message sent lands at the end of the timeline, so sending brings that
+  // into view, from a nested step's detail too.
+  const sendMessage = useSubagentStore.use.sendMessage();
+  const timelineEndRef = useRef<HTMLDivElement>(null);
+  const [sendCount, setSendCount] = useState(0);
+  useEffect(() => {
+    if (sendCount > 0) {
+      timelineEndRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [sendCount]);
+  const handleSend = (text: string) => {
+    const sent = sendMessage(entry.subagentId, text);
+    handleBack();
+    setSendCount((count) => count + 1);
+    return sent;
+  };
 
   // The nested step's label: the breadcrumb tail and the header title while a
   // detail is open, read the same way every panel that opens a step reads it.
@@ -321,137 +341,151 @@ export function SubagentDetailPanel({
       }
       closeLabel={t("subagentDetailPanel.closeDetail")}
       onClose={onClose}
+      footer={
+        isRunning &&
+        !entry.oneShot && (
+          <AgentMessageBox
+            // Keyed so a draft stays with the agent it was written for.
+            key={entry.subagentId}
+            data-testid="subagent-message-form"
+            onSend={handleSend}
+            placeholder={t("subagentDetailPanel.messagePlaceholder")}
+            // Its timeline is still loading, and would drop a message that
+            // landed first.
+            disabled={entry.hydrationPending}
+          />
+        )
+      }
     >
       {/* Body: swaps to a step's nested detail when one is selected, keeping
           the header above mounted in both views. */}
       <motion.div
-          className="flex flex-col gap-5"
-          key={activeDetail ? "detail" : "list"}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={
-            reduce
-              ? { duration: 0 }
-              : { duration: 0.18, ease: [0.16, 1, 0.3, 1] }
-          }
-        >
-          {activeDetail ? (
-            <>
-              {/* Navigation back to the timeline lives in the header (Back button)
+        className="flex flex-col gap-5"
+        key={activeDetail ? "detail" : "list"}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={
+          reduce ? { duration: 0 } : { duration: 0.18, ease: [0.16, 1, 0.3, 1] }
+        }
+      >
+        {activeDetail ? (
+          <>
+            {/* Navigation back to the timeline lives in the header (Back button)
               and the breadcrumb; this body only renders the step's detail. A
               thinking step's payload names no chat message, so the shared body
               renders its text as recorded; every tool goes through
               `ToolDetailBody`, which picks its renderer. */}
-              {activeDetail.kind === "thinking" ? (
-                <ThinkingDetailMarkdown
-                  detail={activeDetail}
-                  assistantId={assistantId}
-                />
-              ) : (
-                <ToolDetailBody
-                  detail={activeDetail}
-                  source={SNAPSHOT_TOOL_CALL_SOURCE}
-                  assistantId={assistantId}
-                />
-              )}
-            </>
-          ) : (
-            <>
-              {/* Metrics row */}
-              <div className="grid grid-cols-2 gap-3">
-                <AnimatedStatSquare
-                  icon={<ArrowDownToLine />}
-                  target={entry.inputTokens}
-                  format={(n) => formatNumber(Math.round(n))}
-                  label={t("subagentDetailPanel.input")}
-                />
-                <AnimatedStatSquare
-                  icon={<ArrowUpFromLine />}
-                  target={entry.outputTokens}
-                  format={(n) => formatNumber(Math.round(n))}
-                  label={t("subagentDetailPanel.output")}
-                />
-              </div>
+            {activeDetail.kind === "thinking" ? (
+              <ThinkingDetailMarkdown
+                detail={activeDetail}
+                assistantId={assistantId}
+              />
+            ) : (
+              <ToolDetailBody
+                detail={activeDetail}
+                source={SNAPSHOT_TOOL_CALL_SOURCE}
+                assistantId={assistantId}
+              />
+            )}
+          </>
+        ) : (
+          <>
+            {/* Metrics row */}
+            <div className="grid grid-cols-2 gap-3">
+              <AnimatedStatSquare
+                icon={<ArrowDownToLine />}
+                target={entry.inputTokens}
+                format={(n) => formatNumber(Math.round(n))}
+                label={t("subagentDetailPanel.input")}
+              />
+              <AnimatedStatSquare
+                icon={<ArrowUpFromLine />}
+                target={entry.outputTokens}
+                format={(n) => formatNumber(Math.round(n))}
+                label={t("subagentDetailPanel.output")}
+              />
+            </div>
 
-              {assistantId && (
-                <HelperPagePreview
-                  key={entry.subagentId}
-                  assistantId={assistantId}
-                  helperId={entry.subagentId}
-                />
-              )}
+            {assistantId && (
+              <HelperPagePreview
+                key={entry.subagentId}
+                assistantId={assistantId}
+                helperId={entry.subagentId}
+              />
+            )}
 
-              {/* Objective section */}
-              {entry.objective && (
-                <div>
-                  <SectionLabel as="h3">
-                    {t("subagentDetailPanel.objective")}
-                  </SectionLabel>
-                  {/* Keyed by subagent so the next subagent's objective is
-                      measured afresh; its open state resets with the switch. */}
-                  <ClampedContent
-                    key={entry.subagentId}
-                    label={t("subagentDetailPanel.objective")}
-                    expanded={objectiveExpanded}
-                    onExpandedChange={setObjectiveExpanded}
-                  >
-                    <Typography
-                      variant="body-medium-lighter"
-                      as="p"
-                      className="whitespace-pre-wrap break-words leading-relaxed text-[var(--content-default)]"
-                    >
-                      {entry.objective}
-                    </Typography>
-                  </ClampedContent>
-                  {/* The rule closes the objective, so it sits inside the
-                      section rather than between two of them. */}
-                  <div className="mt-5 h-px w-full bg-[var(--border-hover)]" />
-                </div>
-              )}
-
-              {/* Timeline section */}
+            {/* Objective section */}
+            {entry.objective && (
               <div>
                 <SectionLabel as="h3">
-                  {t("subagentDetailPanel.timeline")}
+                  {t("subagentDetailPanel.objective")}
                 </SectionLabel>
-                {/*
-                 * Key by subagent id so the timeline remounts on subagent switch,
-                 * resetting the expand/collapse state it holds. The drawer keeps this
-                 * component mounted across switches, so without a per-subagent reset
-                 * an expanded phase would leak its expanded state onto the next
-                 * subagent's same-positioned phase.
-                 */}
-                {/*
-                 * Gate the empty state on the RAW `entry.events`, not on the
-                 * projected `steps`. `computeSubagentSteps` can intentionally
-                 * DROP events (e.g. a `tool_result` with no preceding in-flight
-                 * `tool_call`), so `entry.events` can be non-empty while `steps`
-                 * is empty. Gating on steps would show a false "No events yet"
-                 * AND — because `entry.events.length !== 0` — the detail-refetch
-                 * effect above wouldn't fire to recover. When the store has events
-                 * we render the timeline (which returns null for zero steps, an
-                 * acceptable no-op).
-                 */}
-                {entry.events.length > 0 ? (
-                  <SubagentPhaseTimeline
-                    key={entry.subagentId}
-                    steps={steps}
-                    expandedKeys={expandedSectionKeys}
-                    onExpandedKeysChange={setExpandedSectionKeys}
-                    onStepDetailClick={handleStepDetailClick}
-                    // Keeps the last phase's node pulsing while the subagent is
-                    // still active but its last phase has settled.
-                    isRunning={isRunning}
-                  />
-                ) : (
-                  <DetailShellNotice placement="section">
-                    {t("subagentDetailPanel.noEventsYet")}
-                  </DetailShellNotice>
-                )}
+                {/* Keyed by subagent so the next subagent's objective is
+                      measured afresh; its open state resets with the switch. */}
+                <ClampedContent
+                  key={entry.subagentId}
+                  label={t("subagentDetailPanel.objective")}
+                  expanded={objectiveExpanded}
+                  onExpandedChange={setObjectiveExpanded}
+                >
+                  <Typography
+                    variant="body-medium-lighter"
+                    as="p"
+                    className="whitespace-pre-wrap break-words leading-relaxed text-[var(--content-default)]"
+                  >
+                    {entry.objective}
+                  </Typography>
+                </ClampedContent>
+                {/* The rule closes the objective, so it sits inside the
+                      section rather than between two of them. */}
+                <div className="mt-5 h-px w-full bg-[var(--border-hover)]" />
               </div>
-            </>
-          )}
-        </motion.div>
+            )}
+
+            {/* Timeline section */}
+            <div>
+              <SectionLabel as="h3">
+                {t("subagentDetailPanel.timeline")}
+              </SectionLabel>
+              {/*
+               * Key by subagent id so the timeline remounts on subagent switch,
+               * resetting the expand/collapse state it holds. The drawer keeps this
+               * component mounted across switches, so without a per-subagent reset
+               * an expanded phase would leak its expanded state onto the next
+               * subagent's same-positioned phase.
+               */}
+              {/*
+               * Gate the empty state on the RAW `entry.events`, not on the
+               * projected `steps`. `computeSubagentSteps` can intentionally
+               * DROP events (e.g. a `tool_result` with no preceding in-flight
+               * `tool_call`), so `entry.events` can be non-empty while `steps`
+               * is empty. Gating on steps would show a false "No events yet"
+               * AND — because `entry.events.length !== 0` — the detail-refetch
+               * effect above wouldn't fire to recover. When the store has events
+               * we render the timeline (which returns null for zero steps, an
+               * acceptable no-op).
+               */}
+              {entry.events.length > 0 ? (
+                <SubagentPhaseTimeline
+                  key={entry.subagentId}
+                  steps={steps}
+                  expandedKeys={expandedSectionKeys}
+                  onExpandedKeysChange={setExpandedSectionKeys}
+                  onStepDetailClick={handleStepDetailClick}
+                  // Keeps the last phase's node pulsing while the subagent is
+                  // still active but its last phase has settled.
+                  isRunning={isRunning}
+                />
+              ) : (
+                <DetailShellNotice placement="section">
+                  {t("subagentDetailPanel.noEventsYet")}
+                </DetailShellNotice>
+              )}
+              <div ref={timelineEndRef} />
+            </div>
+          </>
+        )}
+      </motion.div>
     </DetailShell>
   );
 }

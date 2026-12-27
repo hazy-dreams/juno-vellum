@@ -15,6 +15,7 @@ import type {
   MessageCompleteEvent,
   UserMessageEchoEvent,
 } from "@vellumai/assistant-api";
+import { usePinnedAgentsStore } from "@/domains/chat/pinned-agents-store";
 import { useSubagentStore } from "@/domains/chat/subagent-store";
 import { useChatSessionStore } from "@/domains/chat/chat-session-store";
 import { useInteractionStore } from "@/domains/chat/interaction-store";
@@ -372,6 +373,9 @@ export function handleUserMessageEcho(
 ): void {
   if (event.cameraFrame) {
     return;
+  }
+  if (event.conversationId) {
+    usePinnedAgentsStore.getState().releaseFinished(event.conversationId);
   }
   if (event.clientMessageId) {
     // No snapshot yet → the paired fold can't materialize this row, so retiring

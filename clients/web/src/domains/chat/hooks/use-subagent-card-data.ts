@@ -378,6 +378,12 @@ export function applyTimelineEvent(
     return;
   }
 
+  if (event.type === "user_message") {
+    steps.push({ kind: "message", text: event.content });
+    toolMeta.push(undefined);
+    return;
+  }
+
   if (event.type === "tool_call") {
     const toolName = event.toolName ?? "";
     // Route web tools to the dedicated step kinds so their phase labels match
@@ -605,7 +611,8 @@ export function deriveSubagentCardData(
     toolMeta,
   );
 
-  const stepCount = `${steps.length} step${steps.length === 1 ? "" : "s"}`;
+  const count = steps.filter((step) => step.kind !== "message").length;
+  const stepCount = `${count} step${count === 1 ? "" : "s"}`;
 
   return {
     state,
@@ -647,7 +654,11 @@ function deriveCurrentStep(
     entry.status === "aborted" ||
     entry.status === "interrupted";
 
-  if (steps.length === 0) {
+  // What the subagent is doing, which a message sent to it is not.
+  const latestIndex = steps.findLastIndex((step) => step.kind !== "message");
+  const latest = steps[latestIndex];
+
+  if (!latest) {
     // Branch on the actual terminal status so a subagent that failed, aborted,
     // or was interrupted before emitting any events doesn't read as "Finished".
     let title: string;
@@ -670,8 +681,6 @@ function deriveCurrentStep(
       currentStepInfo: entry.error || entry.label,
     };
   }
-
-  const latest = steps[steps.length - 1]!;
 
   if (latest.kind === "thinking") {
     // Subagent has emitted text most recently. If it's still running
@@ -700,7 +709,7 @@ function deriveCurrentStep(
         currentStepInfo: latest.info,
       };
     }
-    const toolName = toolMeta[steps.length - 1]?.toolName ?? "";
+    const toolName = toolMeta[latestIndex]?.toolName ?? "";
     return {
       currentStepTitle: toolName
         ? `Used ${titleCaseToolName(toolName)}`

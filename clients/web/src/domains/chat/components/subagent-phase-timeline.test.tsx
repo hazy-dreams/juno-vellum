@@ -937,3 +937,20 @@ describe("SubagentPhaseTimeline — row render isolation", () => {
     }
   });
 });
+
+test("each message is its own open row between the phases around it", () => {
+  const { getAllByTestId } = render(
+    <SubagentPhaseTimeline
+      steps={[
+        bash("ls", "completed", "1s", "tc-a"),
+        { kind: "message", text: "Only the docs folder." },
+        { kind: "message", text: "And skip drafts." },
+        bash("ls docs", "completed", "1s", "tc-b"),
+      ]}
+    />,
+  );
+  expect(
+    getAllByTestId("subagent-message-row").map((row) => row.textContent),
+  ).toEqual(["MessageOnly the docs folder.", "MessageAnd skip drafts."]);
+  expect(getAllByTestId("subagent-phase-section")).toHaveLength(2);
+});

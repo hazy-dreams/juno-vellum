@@ -180,7 +180,7 @@ describe("AcpRunChatView", () => {
     render(<AcpRunChatView entry={e} onClose={() => {}} />);
 
     const form = screen.getByTestId("acp-chat-steer-form");
-    const input = within(form).getByLabelText("Steering instruction");
+    const input = within(form).getByLabelText("Steer the run…");
     fireEvent.change(input, { target: { value: "use the new API" } });
     fireEvent.submit(form);
 
@@ -361,7 +361,7 @@ describe("AcpRunChatView", () => {
     // Dirty the run-specific subcomponent state: type a steer instruction.
     const input = within(
       view.getByTestId("acp-chat-steer-form"),
-    ).getByLabelText("Steering instruction") as HTMLInputElement;
+    ).getByLabelText("Steer the run…") as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: "leftover instruction" } });
     expect(input.value).toBe("leftover instruction");
 
@@ -373,7 +373,7 @@ describe("AcpRunChatView", () => {
     // Composer remounts fresh (keyed on acpSessionId): no stale input.
     const nextInput = within(
       view.getByTestId("acp-chat-steer-form"),
-    ).getByLabelText("Steering instruction") as HTMLInputElement;
+    ).getByLabelText("Steer the run…") as HTMLTextAreaElement;
     expect(nextInput.value).toBe("");
 
     // Header remounts fresh: the Stop button is not stuck disabled from the

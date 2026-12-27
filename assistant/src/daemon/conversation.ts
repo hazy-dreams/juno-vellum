@@ -2644,6 +2644,18 @@ export class Conversation {
     return !this.queue.isEmpty;
   }
 
+  /**
+   * True until every message this conversation accepted has been answered:
+   * waiting in the queue, on its way from there to a turn, or in a turn.
+   */
+  hasUnansweredMessages(): boolean {
+    return (
+      this.isProcessing() ||
+      this.hasQueuedMessages() ||
+      this.pendingQueuedDispatches.size > 0
+    );
+  }
+
   acquireLiveVoiceResidency(): () => void {
     this.liveVoiceResidencyLeases += 1;
     let released = false;
@@ -2665,9 +2677,7 @@ export class Conversation {
    */
   hasInFlightWork(): boolean {
     return (
-      this.isProcessing() ||
-      this.hasQueuedMessages() ||
-      this.pendingQueuedDispatches.size > 0 ||
+      this.hasUnansweredMessages() ||
       this.liveVoiceResidencyLeases > 0 ||
       this.modeSessions.hasResidentWork() ||
       getSubagentManager().hasActiveChildren(this.conversationId)

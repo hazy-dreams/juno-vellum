@@ -256,9 +256,7 @@ export function buildSlashContext(
  * a contiguous passthrough run is identified. This keeps byte-budget
  * accounting centralized in `MessageQueue` rather than mutating mid-walk.
  */
-async function buildPassthroughBatch(
-  conversation: Conversation,
-): Promise<QueuedMessage[]> {
+function buildPassthroughBatch(conversation: Conversation): QueuedMessage[] {
   const head = conversation.queue.peek(0);
   if (head === undefined) {
     return [];
@@ -529,7 +527,7 @@ export async function drainQueue(
     );
   }
 
-  const batch = await buildPassthroughBatch(conversation);
+  const batch = buildPassthroughBatch(conversation);
   if (batch.length === 0) {
     // Head is a slash / verification intent / empty queue. If the queue has
     // an item the builder rejected, pop it and hand it to the single-message

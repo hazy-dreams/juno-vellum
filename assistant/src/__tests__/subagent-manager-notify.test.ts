@@ -55,7 +55,7 @@ interface FakeManagedSubagent {
     persistUserMessage?: () => { id: string; deduplicated: boolean };
     runAgentLoop?: () => Promise<void>;
     isProcessing?: () => boolean;
-    hasQueuedMessages?: () => boolean;
+    hasUnansweredMessages?: () => boolean;
     waitForIdle?: () => Promise<boolean>;
     pendingQueuedDispatches?: Map<string, unknown>;
     usageStats: {
@@ -508,7 +508,7 @@ describe("SubagentManager notifyParent (via runSubagent)", () => {
       followUpRunning = true;
     };
     conversation.isProcessing = () => followUpRunning;
-    conversation.hasQueuedMessages = () => false;
+    conversation.hasUnansweredMessages = () => followUpRunning;
     conversation.waitForIdle = async () => {
       statusDuringFollowUp = state.status;
       counters.calls += 3;

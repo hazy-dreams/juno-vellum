@@ -1113,6 +1113,7 @@ describe("Conversation message queue", () => {
               expect(
                 conversation.pendingQueuedDispatches.get(cronRunId)?.size,
               ).toBe(1);
+              expect(conversation.hasUnansweredMessages()).toBe(true);
               expect(conversation.hasInFlightWork()).toBe(true);
               if (cancel === "schedule") {
                 conversation.abortScheduledRun("run-scheduled");

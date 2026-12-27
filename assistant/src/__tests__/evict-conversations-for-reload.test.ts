@@ -72,6 +72,7 @@ function register(
       hasResidentWork: () => state.modeSessionWork === true,
     },
     isStale: () => state.stale === true || fake.markedStale,
+    hasUnansweredMessages: Conversation.prototype.hasUnansweredMessages,
     hasInFlightWork() {
       return Conversation.prototype.hasInFlightWork.call(
         fake as unknown as Conversation,

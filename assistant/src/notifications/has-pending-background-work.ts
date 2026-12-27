@@ -19,21 +19,17 @@ function hasPendingTurn(
   if (!conversation) {
     return false;
   }
+  if (startedAfter === undefined) {
+    return conversation.hasUnansweredMessages();
+  }
   if (
     conversation.isProcessing() &&
-    (startedAfter === undefined ||
-      conversation.currentTurnWorkOrigins === undefined ||
+    (conversation.currentTurnWorkOrigins === undefined ||
       conversation.currentTurnWorkOrigins.some((origin) =>
         workStartedAfter(origin, startedAfter),
       ))
   ) {
     return true;
-  }
-  if (startedAfter === undefined) {
-    return (
-      conversation.hasQueuedMessages() ||
-      (conversation.pendingQueuedDispatches?.size ?? 0) > 0
-    );
   }
   return (
     conversation

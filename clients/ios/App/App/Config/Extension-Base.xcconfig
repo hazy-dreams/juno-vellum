@@ -36,7 +36,7 @@
 // BUNDLE_DISPLAY_NAME: App Store Connect requires CFBundleDisplayName on
 // a widget extension and rejects the entire upload without it. Nothing
 // catches that locally — the archive builds and signs clean, and the
-// failure surfaces at the altool step in release-ios.yaml.
+// failure surfaces only at upload.
 //
 // The extension's entitlements file carries exactly the App Group and
 // nothing else. That group is the shared container for widget snapshot
@@ -57,8 +57,7 @@
 //
 // MARKETING_VERSION and CURRENT_PROJECT_VERSION are local-build
 // placeholders, for the same reason as in Base.xcconfig: release builds
-// inject them as xcodebuild CLI overrides at archive time (see
-// .github/workflows/release-ios.yaml). Because that override applies to
+// inject them as xcodebuild CLI overrides at archive time. Because that override applies to
 // every target in the archive, the extension's CFBundleVersion always
 // matches its containing app's — which App Store validation requires.
 //

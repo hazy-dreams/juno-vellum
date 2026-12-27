@@ -38,8 +38,7 @@ automatically; no manual generation step is needed.
 agent-facing markdown mirrors, then `next build` produces a standalone server.
 `Dockerfile` packages it on a Node runtime (port 3000, non-root), copying in
 `public/` and `generated/md/` since standalone output omits them.
-`.github/workflows/publish-docs-image.yaml` publishes the image as
-`sandbox-images/docs-site`; CI is `pr-docs.yaml` / `ci-main-docs.yaml`.
+CI is `pr-docs.yaml` / `ci-main-docs.yaml`.
 
 ## Where things live
 

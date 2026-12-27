@@ -59,12 +59,6 @@ for dir in cli gateway assistant credential-executor; do
 done
 
 # ---------------------------------------------------------------------------
-# Install dependencies for scripts/
-# ---------------------------------------------------------------------------
-info "Installing dependencies in scripts/"
-(cd "${REPO_ROOT}/scripts" && bun install)
-
-# ---------------------------------------------------------------------------
 # Link local packages into meta so it resolves to local source
 # ---------------------------------------------------------------------------
 info "Linking local packages into meta/"

@@ -6,21 +6,6 @@ import { readSetting } from "./xcconfig-fixtures";
 
 const APP_DIR = join(import.meta.dir, "../../App/App");
 const NSE_DIR = join(import.meta.dir, "../../App/NotificationService");
-const REPO_ROOT = join(import.meta.dir, "../../../..");
-
-const RELEASE_WORKFLOW = readFileSync(
-  join(REPO_ROOT, ".github/workflows/release-ios.yaml"),
-  "utf8",
-);
-
-function workflowOutputs(key: string): string[] {
-  return RELEASE_WORKFLOW.split("\n")
-    .flatMap((line) => {
-      const match = line.match(new RegExp(`${key}=(.+?)"`));
-      return match ? [match[1]] : [];
-    })
-    .sort();
-}
 
 const PAIRS = [
   { app: "App.xcconfig", nse: "NotificationService.xcconfig" },
@@ -72,62 +57,6 @@ describe("Communication Notifications is declared on both sides", () => {
     expect(readFileSync(join(NSE_DIR, "Info.plist"), "utf8")).not.toContain(
       "IntentsSupported",
     );
-  });
-});
-
-describe("NSE profile names agree with release-ios.yaml", () => {
-  // Three places have to hold the same string character for character: the
-  // Apple Developer portal, the xcconfig, and the workflow. The portal cannot
-  // be checked from here, but a drift between the other two fails the archive
-  // with "No profile for team ... matching '<name>' found", which names
-  // neither file.
-  const workflowNames = workflowOutputs("nse_profile_name");
-
-  test("the workflow names one profile per environment", () => {
-    expect(workflowNames).toHaveLength(PAIRS.length);
-  });
-
-  test("every xcconfig specifier appears in the workflow", () => {
-    const configNames = PAIRS.map(({ nse }) =>
-      readSetting(nse, "PROVISIONING_PROFILE_SPECIFIER_Manual"),
-    ).sort();
-    expect(configNames).toEqual(workflowNames);
-  });
-});
-
-describe("NSE bundle ids agree with release-ios.yaml", () => {
-  // The workflow writes one ExportOptions.plist entry per signed bundle, and
-  // `-exportArchive` fails on an entry that names a bundle the archive does
-  // not contain, with an error that names neither.
-  const workflowIds = workflowOutputs("nse_bundle_id");
-
-  test("the workflow names one bundle id per environment", () => {
-    expect(workflowIds).toHaveLength(PAIRS.length);
-  });
-
-  test("every xcconfig bundle id appears in the workflow", () => {
-    const configIds = PAIRS.map(({ nse }) =>
-      readSetting(nse, "PRODUCT_BUNDLE_IDENTIFIER"),
-    ).sort();
-    expect(configIds).toEqual(workflowIds);
-  });
-});
-
-describe("App Group ids agree with release-ios.yaml", () => {
-  // The workflow asserts each installed profile grants this environment's group
-  // by name, so a drift between it and the xcconfigs would either reject a
-  // correct profile or accept one issued against another environment's App ID.
-  const workflowGroups = workflowOutputs("app_group");
-
-  test("the workflow names one App Group per environment", () => {
-    expect(workflowGroups).toHaveLength(PAIRS.length);
-  });
-
-  test("every xcconfig App Group appears in the workflow", () => {
-    const configGroups = PAIRS.map(({ app }) =>
-      readSetting(app, "APP_GROUP_ID"),
-    ).sort();
-    expect(configGroups).toEqual(workflowGroups);
   });
 });
 

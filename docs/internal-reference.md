@@ -562,7 +562,6 @@ This repo includes Claude Code slash commands for agent-driven development. Most
 
 | Command                | Purpose                                                                                                                                                                                                                       |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/release [bump]`      | Cut a release in two steps: dispatch `create-release-branch.yml` (cuts `release/vX.Y.Z` from main → staging bake), then after the bake is green dispatch `release.yml` on the release branch for the full production release. |
 | `/update`              | Pull latest from `main`, kill stale processes, rebuild and launch the macOS app. The app manages its own assistant and gateway lifecycle (hatching on first launch). Prints a startup summary.                                |
 | `/add-mcp-integration` | Add a vendor's remote MCP server to the bundled integrations catalog: check its OAuth support, add the icon and package files, run the generators and CI checks, and open the PR.                                             |
 
@@ -587,36 +586,7 @@ All workflows use squash-merge (no merge commits), worktree isolation for parall
 
 ### Release Management
 
-Releases are cut using the `/release` Claude Code command and follow a two-step pipeline: a branch cut with a staging bake, then a production dispatch on the release branch.
-
-#### Cutting a release
-
-Run `/release [patch|minor|major|hotfix]` in Claude Code. The command:
-
-1. Pulls the latest `main` branch and shows the commits the release will carry
-2. Dispatches `create-release-branch.yml` with the bump type. The workflow computes the version from the latest tag, deletes any stale `release/vX.Y.Z` branch, cuts a fresh one from `main` HEAD with the version-bump commit ("Release vX.Y.Z"), and pushes it, which triggers a **staging** `Release` run on the branch (push-triggered and main-dispatched `Release` runs are always staging). The Tue/Thu 7:52am ET cron on `create-release-branch.yml` is disabled, so this step runs only from `/release` or a manual dispatch
-3. Waits for the staging bake to succeed — it is the CI bake for the exact release payload; a failure means fixing `main` and re-cutting
-4. Dispatches `release.yml` on `release/vX.Y.Z` — "manual dispatch on a release branch" is the **full production release**: tags `vX.Y.Z`, publishes npm packages, builds/signs/notarizes and publishes the macOS DMG, pushes Docker Hub images, uploads iOS to TestFlight, creates the GitHub Release, updates the `vellum-assistant-platform` dependency, and merges the release branch back to `main`
-
-A lingering `release/vX.Y.Z` branch with no matching GitHub Release means a branch cut was never promoted to production; re-running step 2 refreshes it from current `main`.
-
-#### What happens after a release is created
-
-Creating the GitHub Release triggers three workflows in parallel:
-
-- **Build Electron macOS App** (`build-electron` job in `release.yml`): Builds the Electron `.app` for each architecture, code-signs it with a Developer ID certificate, notarizes it with Apple, creates a DMG installer, and publishes the per-arch update artifacts to the Google Cloud Storage generic feed at `mac-electron/{channel}/{arch}/`. The arm64 DMG is also attached to the GitHub Release as `vellum-assistant.dmg`.
-- **Publish velly to npm** (`publish-velly.yml`): Publishes the `velly` CLI package to npm with provenance.
-- **Slack Release Notification** (`slack-release-notification.yml`): Posts a summary message to the releases Slack channel with a threaded changelog.
-
-- **Release Windows** (`build-windows` and `release-windows` jobs): The reusable `release-windows.yaml` builds, signs, and verifies the NSIS installers as soon as version resolution succeeds. `publish-windows.yaml` publishes the verified artifacts from the same run to `win-electron/{arch}/` only after the Windows build and existing channel gates succeed: release registration and the Chrome extension build for dev, or release images and channel metadata for staging and production. The installer and blockmap upload before the `{env}.yml` manifest; dev also publishes a stable installer alias. Signing credentials are an explicit gate documented in `clients/windows/README.md`.
-
-#### Auto-updates for macOS clients
-
-The macOS app updates via [`electron-updater`](https://www.electron.build/auto-update), which polls the GCS generic feed at `mac-electron/{arch}/`. Existing installations detect a newer version, download it in the background, and install it on the next launch. The feed is independent of GitHub Release assets.
-
-#### First-time installation
-
-New users download `vellum-assistant.dmg` from the [releases page](https://github.com/vellum-ai/vellum-assistant/releases/latest), open it, and drag the app to their Applications folder. All subsequent updates are handled automatically by `electron-updater`.
+Releases are built, signed and published from the owner's Mac by `clients/macos/scripts/release.ts`. See [`FORKING.md`](../FORKING.md).
 
 ---
 

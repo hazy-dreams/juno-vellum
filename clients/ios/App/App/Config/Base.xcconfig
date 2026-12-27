@@ -5,9 +5,8 @@
 
 // MARKETING_VERSION and CURRENT_PROJECT_VERSION are placeholders that only
 // ever apply to local builds. Release builds inject the real values as
-// xcodebuild CLI overrides at archive time (see
-// .github/workflows/release-ios.yaml), and a command-line build setting beats
-// an xcconfig, so these never reach a shipped build and cannot go stale.
+// xcodebuild CLI overrides at archive time, and a command-line build setting
+// beats an xcconfig, so these never reach a shipped build and cannot go stale.
 //
 // They are not optional, despite only mattering locally: an embedded app
 // extension whose Info.plist resolves CFBundleVersion to an empty string

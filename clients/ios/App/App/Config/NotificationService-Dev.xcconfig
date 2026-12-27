@@ -8,5 +8,5 @@ APP_GROUP_ID = group.ai.vocify-inc.vellum-assistant-ios.dev
 BUNDLE_DISPLAY_NAME = Vellum Dev
 PRODUCT_BUNDLE_IDENTIFIER = ai.vocify-inc.vellum-assistant-ios.dev.NotificationService
 
-// Exact portal profile name; must equal release-ios.yaml's `nse_profile_name`.
+// Exact portal profile name.
 PROVISIONING_PROFILE_SPECIFIER_Manual = Vellum Assistant iOS Dev NotificationService Distribution

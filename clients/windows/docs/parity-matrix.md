@@ -9,7 +9,7 @@ nested surface against the macOS preload; the only permitted deltas are the
 ones documented there and below.
 
 Evidence columns name the focused test (under `src/`) or the packaged smoke
-(`scripts/package-smoke.ts`, run by `.github/workflows/windows-package-smoke.yaml`)
+(`scripts/package-smoke.ts`)
 that exercises the Windows behavior.
 
 ## Notification sender parity

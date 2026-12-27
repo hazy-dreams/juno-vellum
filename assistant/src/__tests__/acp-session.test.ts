@@ -4,6 +4,7 @@ import { VellumAcpClientHandler } from "../acp/client-handler.js";
 import { AcpSessionManager } from "../acp/session-manager.js";
 import type { AssistantEvent } from "../api/index.js";
 import * as pendingInteractions from "../runtime/pending-interactions.js";
+import { Mutex } from "../util/mutex.js";
 
 // ---------------------------------------------------------------------------
 // VellumAcpClientHandler tests
@@ -287,6 +288,7 @@ describe("AcpSessionManager", () => {
         clientHandler: fakeHandler,
         sendToVellum,
         currentPrompt: null as any,
+        steerLock: new Mutex(),
         parentConversationId: "conv-1",
         cwd: "/tmp",
       };
@@ -348,6 +350,7 @@ describe("AcpSessionManager", () => {
         clientHandler: fakeHandler,
         sendToVellum,
         currentPrompt: null as any,
+        steerLock: new Mutex(),
         parentConversationId: "conv-2",
         cwd: "/tmp",
       };

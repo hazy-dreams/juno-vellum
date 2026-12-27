@@ -18,6 +18,7 @@ import { acpSessionHistory } from "../persistence/schema/index.js";
 import * as pendingInteractions from "../runtime/pending-interactions.js";
 import { isAbortLikeError } from "../tools/shared/abort.js";
 import { getLogger } from "../util/logger.js";
+import { Mutex } from "../util/mutex.js";
 import {
   acpAuthMarkerStillCurrent,
   noteClaudeTokenRefused,
@@ -123,6 +124,8 @@ interface SessionEntry {
   /** Wrapped sender that also appends to the ring buffer. */
   sendToVellum: (msg: AssistantEvent) => void;
   currentPrompt: Promise<unknown> | null;
+  /** Held while an instruction replaces the prompt in flight. */
+  steerLock: Mutex;
   parentConversationId: string;
   cwd: string;
   /** Tool-use id of the `acp_spawn` call that spawned this session, if any. */
@@ -696,6 +699,7 @@ export class AcpSessionManager {
       clientHandler,
       sendToVellum: wrappedSend,
       currentPrompt: null,
+      steerLock: new Mutex(),
       parentConversationId: opts.parentConversationId,
       cwd: opts.cwd,
       parentToolUseId: opts.parentToolUseId,
@@ -1092,6 +1096,7 @@ export class AcpSessionManager {
    *
    * Cancels any in-flight prompt first, then fires the new prompt in the
    * background with completion/error event handlers (matching spawn's pattern).
+   * Instructions take effect one at a time, in the order they arrive.
    */
   async steer(
     acpSessionId: string,
@@ -1103,38 +1108,40 @@ export class AcpSessionManager {
       throw new AcpSessionNotFoundError(acpSessionId);
     }
 
-    if (entry.state.status !== "running") {
-      throw new Error(
-        `ACP session "${acpSessionId}" is not running (status: ${entry.state.status})`,
-      );
-    }
-
-    // Cancel any in-flight prompt before starting a new one.
-    // Clear currentPrompt BEFORE awaiting cancel so the old prompt's
-    // catch handler sees currentPrompt !== promptPromise and skips teardown.
-    if (entry.currentPrompt) {
-      entry.currentPrompt = null;
-      try {
-        await entry.process.cancel(entry.state.acpSessionId);
-      } catch (err) {
-        log.warn(
-          { acpSessionId, err },
-          "Failed to cancel in-flight prompt before steer",
+    await entry.steerLock.withLock(async () => {
+      if (entry.state.status !== "running") {
+        throw new Error(
+          `ACP session "${acpSessionId}" is not running (status: ${entry.state.status})`,
         );
       }
-    }
 
-    // Recheck: cancelling the in-flight prompt above is an await, and the
-    // call below hands a paid agent a new instruction that outlives this turn.
-    opts?.signal?.throwIfAborted();
+      // Cancel any in-flight prompt before starting a new one.
+      // Clear currentPrompt BEFORE awaiting cancel so the old prompt's
+      // catch handler sees currentPrompt !== promptPromise and skips teardown.
+      if (entry.currentPrompt) {
+        entry.currentPrompt = null;
+        try {
+          await entry.process.cancel(entry.state.acpSessionId);
+        } catch (err) {
+          log.warn(
+            { acpSessionId, err },
+            "Failed to cancel in-flight prompt before steer",
+          );
+        }
+      }
 
-    // Fire new prompt in the background with event handlers
-    entry.currentPrompt = this.firePromptInBackground(
-      acpSessionId,
-      entry,
-      entry.state.acpSessionId,
-      instruction,
-    );
+      // Recheck: cancelling the in-flight prompt above is an await, and the
+      // call below hands a paid agent a new instruction that outlives this turn.
+      opts?.signal?.throwIfAborted();
+
+      // Fire new prompt in the background with event handlers
+      entry.currentPrompt = this.firePromptInBackground(
+        acpSessionId,
+        entry,
+        entry.state.acpSessionId,
+        instruction,
+      );
+    });
   }
 
   /**

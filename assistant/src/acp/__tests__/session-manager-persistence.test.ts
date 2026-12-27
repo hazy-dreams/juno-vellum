@@ -14,6 +14,7 @@ import type { AcpSessionUpdateEvent } from "../../api/events/acp-session-update.
 import type { AssistantEvent } from "../../api/index.js";
 import { getSqlite } from "../../persistence/db-connection.js";
 import { initializeDb } from "../../persistence/db-init.js";
+import { Mutex } from "../../util/mutex.js";
 import { VellumAcpClientHandler } from "../client-handler.js";
 import { AcpSessionManager } from "../session-manager.js";
 import type { AcpUsageSnapshot } from "../types.js";
@@ -117,6 +118,7 @@ function buildSessionWithFakeProcess(opts: {
     clientHandler,
     sendToVellum: wrappedSend,
     currentPrompt: null as Promise<unknown> | null,
+    steerLock: new Mutex(),
     parentConversationId: opts.parentConversationId,
     cwd: opts.cwd ?? "/tmp",
     command: "claude-agent-acp",

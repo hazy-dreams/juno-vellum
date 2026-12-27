@@ -152,20 +152,18 @@ function deliverToParent(
  * (set at spawn, not writable by the subagent), so a subagent cannot redirect
  * the notification to another conversation by tampering with its durable record.
  *
- * Returns `false` when `childConversationId` is not a live subagent, or when the
- * subagent has already reached a terminal status (the parent receives the
- * terminal summary through a separate path); `true` when the notification was
- * injected into the parent.
+ * A finished subagent is refused because the parent receives its terminal
+ * summary through a separate path.
  */
 export function notifyParentFromChild(
   childConversationId: string,
   message: string,
   urgency: string,
-): boolean {
+): "sent" | "not_subagent" | "suppressed" | "finished" {
   const child = findConversationOrSubagent(childConversationId);
   const parentConversationId = child?.parentConversationId;
   if (parentConversationId === undefined) {
-    return false;
+    return "not_subagent";
   }
 
   // A synchronous (spawnAndAwait) child's only parent channel is the awaiting
@@ -173,14 +171,14 @@ export function notifyParentFromChild(
   // start an unsolicited parent run (e.g. unprompted activity on a live voice
   // call whose continuation is meant to stay silent until resurfaced).
   if (child?.subagentSuppressParentNotifications) {
-    return false;
+    return "suppressed";
   }
 
   // Cosmetic metadata only — a tampered record can at most mislabel a
   // notification to the child's own (routing is fixed to the live parent above).
   const record = getSubagentRecordByConversationId(childConversationId);
   if (record && TERMINAL_STATUSES.has(record.status as SubagentStatus)) {
-    return false;
+    return "finished";
   }
   const label = record?.label ?? "subagent";
   const isFork = record?.isFork ?? false;
@@ -200,5 +198,5 @@ export function notifyParentFromChild(
       objective: record?.objective ?? "",
     },
   });
-  return true;
+  return "sent";
 }

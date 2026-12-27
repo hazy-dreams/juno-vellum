@@ -1785,11 +1785,10 @@
     "backToTimelineAria": "返回時間軸",
     "backTooltip": "返回",
     "closeDetail": "關閉子代理詳細資料",
-    "input": "輸入",
     "messagePlaceholder": "傳訊息給這個代理",
+    "model": "模型",
     "noEventsYet": "尚無事件",
     "objective": "目標",
-    "output": "輸出",
     "stopSubagentAria": "停止子代理",
     "timeline": "時間軸"
   },

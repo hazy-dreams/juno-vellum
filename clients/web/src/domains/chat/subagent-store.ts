@@ -105,8 +105,8 @@ export interface SubagentEntry {
   /** Answers once and takes no messages while it runs. */
   oneShot?: boolean;
   error?: string;
-  inputTokens: number;
-  outputTokens: number;
+  /** The model behind its latest reply. Absent until it has replied. */
+  model?: string;
   spawnedAt: number;
   events: SubagentTimelineEvent[];
   /** Joins `events` where the subagent reads it, as its echo announces. */
@@ -168,10 +168,6 @@ export interface SubagentEntry {
 export interface SubagentState {
   byId: Record<string, SubagentEntry>;
   orderedIds: string[];
-  /** Subagent IDs whose terminal status event carried final usage data.
-   *  Further `updateUsage` calls for these IDs are no-ops to prevent
-   *  double-counting. */
-  terminalUsageIds: Set<string>;
   /**
    * Indexed view of `byId` keyed by parent assistant message id. Each entry
    * is registered under up to two keys — `parentMessageStableId` (set during
@@ -241,23 +237,12 @@ export interface SubagentActions {
     parentMessageStableId?: string;
     parentMessageId?: string;
     parentToolUseId?: string;
-    /**
-     * Final tallies for a run materialized after the fact, a reconcile
-     * snapshot carries them alongside the identity. A live spawn omits them
-     * and starts at zero. Supplied on a terminal spawn they also mark the
-     * entry in `terminalUsageIds`, so a late `usage_progress` can't stack on
-     * top of totals that already include it.
-     */
-    inputTokens?: number;
-    outputTokens?: number;
   }) => void;
 
   changeStatus: (params: {
     subagentId: string;
     status: SubagentStatus;
     error?: string;
-    inputTokens?: number;
-    outputTokens?: number;
   }) => void;
 
   /**
@@ -293,8 +278,6 @@ export interface SubagentActions {
     oneShot?: boolean;
     error?: string;
     parentToolUseId?: string;
-    inputTokens?: number;
-    outputTokens?: number;
   }) => void;
 
   receiveEvent: (params: {
@@ -346,8 +329,7 @@ export interface SubagentActions {
     subagentId: string;
     status?: SubagentStatus;
     objective?: string;
-    inputTokens?: number;
-    outputTokens?: number;
+    model?: string;
     events: SubagentTimelineEvent[];
     /** Backfills a stub entry's placeholder label (0.11.0+ daemons). */
     label?: string;
@@ -416,11 +398,8 @@ export interface SubagentActions {
    */
   reanchorToMessage: (params: { stableId: string; messageId: string }) => void;
 
-  updateUsage: (params: {
-    subagentId: string;
-    inputTokens: number;
-    outputTokens: number;
-  }) => void;
+  /** No-ops when unchanged: every LLM call reports its model. */
+  setModel: (subagentId: string, model: string) => void;
 
   /**
    * Fetch detail from the daemon for a single subagent if not already
@@ -496,7 +475,6 @@ export type SubagentStore = SubagentState & SubagentActions;
 const INITIAL_STATE: SubagentState = {
   byId: {},
   orderedIds: [],
-  terminalUsageIds: new Set<string>(),
   byParent: new Map<string, SubagentEntry[]>(),
   byToolUseId: new Map<string, string>(),
   fetchedAt: new Map<string, number>(),
@@ -821,17 +799,15 @@ function applyReconciledSubagent(
   const existing = store.byId[subagentId];
   if (existing) {
     if (shouldApplyStatus(existing.status, status)) {
-      // Usage and error ride along so an entry whose terminal
-      // `subagent_status_changed` was lost still recovers its final totals and
-      // failure reason, the detail fetch won't, since it refuses any entry
-      // that already has events. `changeStatus` preserves what it already
-      // holds when the snapshot omits these.
+      // The error rides along so an entry whose terminal
+      // `subagent_status_changed` was lost still recovers its failure reason,
+      // the detail fetch won't, since it refuses any entry that already has
+      // events. `changeStatus` preserves what it already holds when the
+      // snapshot omits it.
       store.changeStatus({
         subagentId,
         status,
         error: info.error,
-        inputTokens: info.usage?.inputTokens,
-        outputTokens: info.usage?.outputTokens,
       });
     }
     store.backfillIdentity({
@@ -862,8 +838,6 @@ function applyReconciledSubagent(
     conversationId: info.conversationId,
     parentConversationId,
     parentToolUseId: info.parentToolUseId,
-    inputTokens: info.usage?.inputTokens,
-    outputTokens: info.usage?.outputTokens,
   });
 }
 
@@ -973,8 +947,6 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
       isFork: params.isFork ?? false,
       oneShot: params.oneShot,
       error: params.error,
-      inputTokens: params.inputTokens ?? 0,
-      outputTokens: params.outputTokens ?? 0,
       spawnedAt: params.timestamp,
       events: [],
       history: null,
@@ -1000,15 +972,6 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
       byParent: addEntryToByParent(get().byParent, entry),
       byToolUseId: nextByToolUseId,
     });
-
-    // Mirrors `changeStatus`: totals stamped onto an already-terminal row are
-    // final, so a straggling `usage_progress` must not add to them.
-    if (
-      !isActiveStatus(entry.status) &&
-      (params.inputTokens != null || params.outputTokens != null)
-    ) {
-      get().terminalUsageIds.add(params.subagentId);
-    }
   },
 
   ensureEntry: (params) => {
@@ -1035,8 +998,6 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
       parentConversationId,
       timestamp: params.timestamp,
       parentToolUseId: params.parentToolUseId,
-      inputTokens: params.inputTokens,
-      outputTokens: params.outputTokens,
     });
 
     const addressable = canAddressSubagentDetail({
@@ -1093,27 +1054,9 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
           detailSettled,
           status: params.status,
           error: params.error ?? existing.error,
-          // Preserve the accumulated usage when a status event carries
-          // zero/absent totals. An ABORT (stop button) ships `usage: {0, 0}`,
-          // and `??` would let that 0 overwrite tokens we've already spent,
-          // flushing the panel to zero. A real terminal total (e.g. on
-          // completion) is non-zero, so `||` still lets it replace the running
-          // tally — only the zero-on-abort case falls back to `existing`.
-          inputTokens: params.inputTokens || existing.inputTokens,
-          outputTokens: params.outputTokens || existing.outputTokens,
         },
       },
     });
-
-    // Mark as terminal so subsequent updateUsage calls are ignored,
-    // preventing double-counting when the daemon ships final totals
-    // alongside the terminal status event.
-    if (
-      !isActiveStatus(params.status) &&
-      (params.inputTokens != null || params.outputTokens != null)
-    ) {
-      get().terminalUsageIds.add(params.subagentId);
-    }
   },
 
   receiveEvent: (params) => {
@@ -1396,8 +1339,7 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
           parentToolUseId,
           status,
           objective: params.objective ?? existing.objective,
-          inputTokens: params.inputTokens ?? existing.inputTokens,
-          outputTokens: params.outputTokens ?? existing.outputTokens,
+          model: existing.model ?? params.model,
           events:
             params.events.length > 0 && existing.events.length === 0
               ? params.events
@@ -1534,26 +1476,11 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
     });
   },
 
-  updateUsage: (params) => {
-    const { byId, terminalUsageIds } = get();
-    if (terminalUsageIds.has(params.subagentId)) {
-      return;
+  setModel: (subagentId, model) => {
+    const byId = patchedEntryField(get().byId, subagentId, "model", model);
+    if (byId) {
+      set({ byId });
     }
-    const existing = byId[params.subagentId];
-    if (!existing) {
-      return;
-    }
-
-    set({
-      byId: {
-        ...byId,
-        [params.subagentId]: {
-          ...existing,
-          inputTokens: existing.inputTokens + params.inputTokens,
-          outputTokens: existing.outputTokens + params.outputTokens,
-        },
-      },
-    });
   },
 
   fetchDetailIfNeeded: async (assistantId, subagentId) => {
@@ -1634,8 +1561,7 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
       subagentId,
       status: detail.status,
       objective: detail.objective,
-      inputTokens: detail.usage?.inputTokens,
-      outputTokens: detail.usage?.outputTokens,
+      model: detail.model,
       events,
       label: detail.label,
       parentToolUseId: detail.parentToolUseId,
@@ -1771,7 +1697,6 @@ const useSubagentStoreBase = create<SubagentStore>()((set, get) => ({
     set({
       byId: {},
       orderedIds: [],
-      terminalUsageIds: new Set<string>(),
       byParent: new Map<string, SubagentEntry[]>(),
       byToolUseId: new Map<string, string>(),
       fetchedAt: new Map<string, number>(),

@@ -1753,11 +1753,10 @@
     "backToTimelineAria": "Volver a la línea de tiempo",
     "backTooltip": "Atrás",
     "closeDetail": "Cerrar detalle del subagente",
-    "input": "Entrada",
     "messagePlaceholder": "Enviar un mensaje a este agente",
+    "model": "Modelo",
     "noEventsYet": "Aún no hay eventos",
     "objective": "Objetivo",
-    "output": "Salida",
     "stopSubagentAria": "Detener subagente",
     "timeline": "Línea de tiempo"
   },

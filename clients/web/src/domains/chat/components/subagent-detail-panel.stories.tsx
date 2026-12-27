@@ -37,8 +37,7 @@ const runningEntry: SubagentEntry = {
     "Determine which province and country Toronto is located in, and summarise its geographic context.",
   status: "running",
   isFork: false,
-  inputTokens: 1200,
-  outputTokens: 340,
+  model: "claude-opus-5-5",
   spawnedAt: now,
   history: null,
   events: [
@@ -58,8 +57,6 @@ const completedEntry: SubagentEntry = {
   ...runningEntry,
   subagentId: "sub-toronto-done",
   status: "completed",
-  inputTokens: 2400,
-  outputTokens: 680,
   events: [
     ...runningEntry.events,
     {

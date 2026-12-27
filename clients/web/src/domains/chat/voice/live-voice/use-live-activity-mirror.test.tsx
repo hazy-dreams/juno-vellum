@@ -678,8 +678,6 @@ describe("updating the activity", () => {
             objective: "Find flights",
             status: "running",
             isFork: false,
-            inputTokens: 0,
-            outputTokens: 0,
             spawnedAt: 1_000,
             events: [],
             history: null,

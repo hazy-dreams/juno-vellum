@@ -1,9 +1,4 @@
-import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 
 import {
   useCallback,
@@ -19,10 +14,6 @@ import { motion, useReducedMotion } from "motion/react";
 import { ClampedContent, SectionLabel } from "@/components/detail-primitives";
 import { AvatarRenderer } from "@/components/avatar-renderer";
 import { DetailShell, DetailShellNotice } from "@/components/detail-shell";
-import {
-  AnimatedStatSquare,
-  formatNumber,
-} from "@/domains/chat/components/animated-stat-square";
 import { AgentMessageBox } from "@/domains/chat/components/agent-message-box";
 import { StatusBadge } from "@/domains/chat/components/subagent-status-badge";
 import { canAddressSubagentDetail } from "@/domains/chat/store-helpers/subagent-detail-addressability";
@@ -35,6 +26,7 @@ import { subagentTraits } from "@/utils/avatar-subagent";
 import { isActiveStatus } from "@/utils/subagent-status";
 import { useBundledAvatarComponents } from "@/utils/use-bundled-avatar-components";
 import { Button, Typography } from "@vellumai/design-library";
+import { StatSquare } from "@vellumai/design-library/components/stat-square";
 
 import { DetailPanelStopButton } from "@/components/detail-panel-stop-button";
 import { HelperPagePreview } from "@/domains/chat/helper-page/helper-page-preview";
@@ -100,7 +92,7 @@ export function SubagentDetailPanel({
   );
   // The panel re-renders when `entry` changes via the store subscription in
   // chat-content-layout.tsx. The store bumps `entry` identity on every
-  // token/status/usage update but keeps `entry.events` reference-stable. Rather
+  // token/status update but keeps `entry.events` reference-stable. Rather
   // than rebuild the whole timeline on each tick, `useSubagentSteps` replays
   // only the events that changed since the last render (append / text-coalesce),
   // and preserves the `steps` array identity when nothing visible changed so the
@@ -398,21 +390,13 @@ export function SubagentDetailPanel({
           </>
         ) : (
           <>
-            {/* Metrics row */}
-            <div className="grid grid-cols-2 gap-3">
-              <AnimatedStatSquare
-                icon={<ArrowDownToLine />}
-                target={entry.inputTokens}
-                format={(n) => formatNumber(Math.round(n))}
-                label={t("subagentDetailPanel.input")}
+            {entry.model && (
+              <StatSquare
+                icon={<Sparkles />}
+                value={entry.model}
+                label={t("subagentDetailPanel.model")}
               />
-              <AnimatedStatSquare
-                icon={<ArrowUpFromLine />}
-                target={entry.outputTokens}
-                format={(n) => formatNumber(Math.round(n))}
-                label={t("subagentDetailPanel.output")}
-              />
-            </div>
+            )}
 
             {assistantId && (
               <HelperPagePreview

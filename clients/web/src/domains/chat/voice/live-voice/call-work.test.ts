@@ -21,8 +21,6 @@ const entry = (overrides: Partial<SubagentEntry> = {}): SubagentEntry => ({
   objective: "Find flights",
   status: "running",
   isFork: false,
-  inputTokens: 0,
-  outputTokens: 0,
   spawnedAt: 500,
   events: [],
   history: null,

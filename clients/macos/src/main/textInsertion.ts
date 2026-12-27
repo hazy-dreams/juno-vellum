@@ -1,15 +1,14 @@
-import {
-  BrowserWindow,
-  app,
-  clipboard,
-  shell,
-  type Data,
-} from "electron";
+import { BrowserWindow, app, clipboard, shell } from "electron";
 import { z } from "zod";
 
 import type { TextInsertionResult } from "@vellumai/ipc-contract";
 
 import { runAppleScript } from "./appleScriptExecutor";
+import {
+  type ClipboardSnapshot,
+  readClipboardSnapshot,
+  restoreClipboardSnapshot,
+} from "./clipboard-snapshot";
 import {
   type FrontAppFocus,
   postFrontAppShortcut,
@@ -28,26 +27,14 @@ const UNDO_SHORTCUT_SCRIPT =
 const AUTOMATION_SETTINGS_URL =
   "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation";
 
-const FILE_CLIPBOARD_FORMATS = [
-  "NSFilenamesPboardType",
-  "public.file-url",
-  "public/url",
-  "text/uri-list",
-];
-
 export type { TextInsertionResult };
-
-export type ClipboardSnapshot =
-  | { kind: "structured"; data: Data }
-  | { kind: "raw"; format: string; buffer: Buffer }
-  | { kind: "empty" };
 
 export type TextInsertionDeps = {
   getFocusedWindow: () => BrowserWindow | null;
-  readClipboardSnapshot: () => ClipboardSnapshot;
-  restoreClipboardSnapshot: (snapshot: ClipboardSnapshot) => void;
-  readClipboardText: () => string;
-  writeClipboardText: (text: string) => void;
+  readClipboardSnapshot: () => Promise<ClipboardSnapshot>;
+  restoreClipboardSnapshot: (snapshot: ClipboardSnapshot) => Promise<void>;
+  readClipboardText: () => Promise<string>;
+  writeClipboardText: (text: string) => Promise<void>;
 
   /**
    * Whether the application in front has something focused that takes text,
@@ -67,7 +54,7 @@ export type TextInsertionDeps = {
   postShortcut: (key: "v" | "z") => Promise<ShortcutOutcome>;
   runAppleScript: (script: string) => Promise<unknown>;
   warn: (...args: unknown[]) => void;
-  setTimeout: (callback: () => void, ms: number) => unknown;
+  setTimeout: (callback: () => Promise<void>, ms: number) => unknown;
   sleep: (ms: number) => Promise<void>;
 };
 
@@ -75,77 +62,6 @@ const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
-
-const readRawClipboardSnapshot = (
-  formats: string[],
-  preferredFormats = formats,
-): ClipboardSnapshot | null => {
-  for (const format of preferredFormats) {
-    if (!formats.includes(format)) continue;
-    try {
-      const buffer = clipboard.readBuffer(format);
-      if (buffer.byteLength > 0) {
-        return { kind: "raw", format, buffer };
-      }
-    } catch (err) {
-      log.warn("[text-insertion] failed to snapshot clipboard format:", format, err);
-    }
-  }
-  return null;
-};
-
-const hasStructuredClipboardData = (data: Data): boolean =>
-  Boolean(
-    data.text ||
-      data.html ||
-      data.rtf ||
-      data.bookmark ||
-      (data.image && !data.image.isEmpty()),
-  );
-
-const readClipboardSnapshot = (): ClipboardSnapshot => {
-  const formats = clipboard.availableFormats();
-  const fileSnapshot = readRawClipboardSnapshot(formats, FILE_CLIPBOARD_FORMATS);
-  if (fileSnapshot) {
-    return fileSnapshot;
-  }
-
-  const data: Data = {};
-  const text = clipboard.readText();
-  const html = clipboard.readHTML();
-  const rtf = clipboard.readRTF();
-  const image = clipboard.readImage();
-  const bookmark = clipboard.readBookmark();
-
-  if (text) data.text = text;
-  if (html) data.html = html;
-  if (rtf) data.rtf = rtf;
-  if (!image.isEmpty()) data.image = image;
-  if (bookmark.url || bookmark.title) {
-    data.text ??= bookmark.url;
-    if (bookmark.title) data.bookmark = bookmark.title;
-  }
-
-  if (hasStructuredClipboardData(data)) {
-    return { kind: "structured", data };
-  }
-
-  return readRawClipboardSnapshot(formats) ?? { kind: "empty" };
-};
-
-const restoreClipboardSnapshot = (snapshot: ClipboardSnapshot): void => {
-  switch (snapshot.kind) {
-    case "structured":
-      clipboard.write(snapshot.data);
-      break;
-    case "raw":
-      clipboard.writeBuffer(snapshot.format, snapshot.buffer);
-      break;
-    case "empty":
-      clipboard.clear();
-      break;
-  }
-};
 
 const defaultDeps: TextInsertionDeps = {
   getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
@@ -200,8 +116,8 @@ const sendShortcut = async (
   label: string,
   {
     useHelper = true,
-    stillOwned = () => true,
-  }: { useHelper?: boolean; stillOwned?: () => boolean } = {},
+    stillOwned = () => Promise.resolve(true),
+  }: { useHelper?: boolean; stillOwned?: () => Promise<boolean> } = {},
 ): Promise<TextInsertionResult> => {
   if (useHelper) {
     const outcome = await deps.postShortcut(key);
@@ -212,7 +128,7 @@ const sendShortcut = async (
       return { status: "blocked" };
     }
   }
-  if (!stillOwned()) {
+  if (!(await stillOwned())) {
     return { status: "blocked" };
   }
   try {
@@ -231,9 +147,13 @@ const scheduleClipboardRestore = (
   previousClipboard: ClipboardSnapshot,
   insertedText: string,
 ): void => {
-  deps.setTimeout(() => {
-    if (deps.readClipboardText() === insertedText) {
-      deps.restoreClipboardSnapshot(previousClipboard);
+  deps.setTimeout(async () => {
+    try {
+      if ((await deps.readClipboardText()) === insertedText) {
+        await deps.restoreClipboardSnapshot(previousClipboard);
+      }
+    } catch (err) {
+      deps.warn("[text-insertion] failed to restore the clipboard:", err);
     }
   }, CLIPBOARD_RESTORE_DELAY_MS);
 };
@@ -266,14 +186,14 @@ export const typeIntoFrontAppWithDeps = async (
   // is all or nothing: the companion goes off the screen with everything else,
   // and a window ordered back un-hides the whole application rather than
   // itself, which pulls Vellum in front of the thing the words just went into.
-  const previousClipboard = deps.readClipboardSnapshot();
-  deps.writeClipboardText(text);
+  const previousClipboard = await deps.readClipboardSnapshot();
+  await deps.writeClipboardText(text);
 
   // The helper is asked only when it has just answered the focus read, which
   // bounds the time the clipboard is held for a helper that will not reply.
   const result = await sendShortcut(deps, "v", PASTE_SHORTCUT_SCRIPT, "paste", {
     useHelper: focus.helperAnswered,
-    stillOwned: () => deps.readClipboardText() === text,
+    stillOwned: async () => (await deps.readClipboardText()) === text,
   });
   scheduleClipboardRestore(deps, previousClipboard, text);
   return result;

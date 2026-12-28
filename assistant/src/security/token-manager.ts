@@ -20,7 +20,9 @@ import {
   RefreshDeduplicator,
   type SecureKeyBackend,
 } from "@vellumai/credential-storage";
+import { z } from "zod";
 
+import { cliIpcCall } from "../ipc/cli-client.js";
 import { getConnectionAccessTokenResult } from "../oauth/credential-token-resolver.js";
 import {
   getApp,
@@ -29,6 +31,7 @@ import {
   getProvider,
   updateConnection,
 } from "../oauth/oauth-store.js";
+import { isMainDaemonProcess } from "../runtime/process-role.js";
 import { getLogger } from "../util/logger.js";
 import { refreshOAuth2Token, type TokenEndpointAuthMethod } from "./oauth2.js";
 import { getSecureKeyAsync, setSecureKeyAsync } from "./secure-keys.js";
@@ -301,6 +304,50 @@ async function doRefresh(service: string, connId: string): Promise<string> {
   return persisted.accessToken;
 }
 
+/** IPC method other processes call to have the assistant refresh a token. */
+export const OAUTH_REFRESH_IPC_METHOD = "refresh_oauth_connection";
+
+/** `errorCode` of a refresh that failed because the user must reconnect. */
+export const TOKEN_EXPIRED_ERROR_CODE = "TOKEN_EXPIRED";
+
+/**
+ * Refresh a connection's access token. The assistant does every refresh: it can
+ * always save the new expiry (a guarded shell can't write the database), and
+ * commands running side by side share one refresh and one circuit breaker.
+ */
+export function refreshAccessToken(
+  service: string,
+  connId: string,
+): Promise<string> {
+  return refreshDeduplicator.deduplicate(connId, () =>
+    isMainDaemonProcess()
+      ? doRefresh(service, connId)
+      : requestRefresh(service, connId),
+  );
+}
+
+const RefreshReplySchema = z.object({ token: z.string().min(1) });
+
+async function requestRefresh(
+  service: string,
+  connId: string,
+): Promise<string> {
+  const result = await cliIpcCall<unknown>(OAUTH_REFRESH_IPC_METHOD, {
+    body: { service, connectionId: connId },
+  });
+  if (result.ok) {
+    const reply = RefreshReplySchema.safeParse(result.result);
+    if (!reply.success) {
+      throw new Error(`Token refresh for "${service}" returned no token`);
+    }
+    return reply.data.token;
+  }
+  if (result.errorCode === TOKEN_EXPIRED_ERROR_CODE) {
+    throw new TokenExpiredError(service, result.error);
+  }
+  throw new Error(result.error ?? `Token refresh failed for "${service}"`);
+}
+
 /**
  * Execute a callback with a valid access token for the given service.
  *
@@ -337,18 +384,14 @@ export async function withValidToken<T>(
 
   // Proactively refresh if expired or about to expire.
   if (isTokenExpired(conn.expiresAt)) {
-    token = await refreshDeduplicator.deduplicate(conn.id, () =>
-      doRefresh(service, conn.id),
-    );
+    token = await refreshAccessToken(service, conn.id);
   }
 
   try {
     return await callback(token);
   } catch (err: unknown) {
     if (is401Error(err)) {
-      token = await refreshDeduplicator.deduplicate(conn.id, () =>
-        doRefresh(service, conn.id),
-      );
+      token = await refreshAccessToken(service, conn.id);
       return callback(token);
     }
     throw err;

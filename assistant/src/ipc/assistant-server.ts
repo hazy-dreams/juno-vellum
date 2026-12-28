@@ -68,6 +68,7 @@ import { DOCUMENTS_SYNC_IPC_METHODS } from "./routes/documents-sync-ipc-routes.j
 import { EVENTS_IPC_METHODS } from "./routes/events-ipc-routes.js";
 import { GUARDIAN_LABEL_IPC_METHODS } from "./routes/guardian-label-ipc-routes.js";
 import { INVITE_IPC_METHODS } from "./routes/invite-ipc-routes.js";
+import { OAUTH_REFRESH_IPC_METHODS } from "./routes/oauth-refresh-ipc-routes.js";
 import { routeDefinitionsToIpcMethods } from "./routes/route-adapter.js";
 import { ensureSocketPathFree } from "./socket-cleanup.js";
 import { resolveIpcSocketPath } from "./socket-path.js";
@@ -217,6 +218,7 @@ export class AssistantIpcServer {
       GUARDIAN_LABEL_IPC_METHODS,
       CONVERSATION_SYNC_IPC_METHODS,
       DOCUMENTS_SYNC_IPC_METHODS,
+      OAUTH_REFRESH_IPC_METHODS,
       ACTIVATION_SYNC_IPC_METHODS,
       EVENTS_IPC_METHODS,
     ]) {

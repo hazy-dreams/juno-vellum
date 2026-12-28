@@ -67,7 +67,7 @@ export const RpcEnvelopeSchema = z.object({
   kind: z.enum(["request", "response"]),
   method: z.string(),
   /** JSON-serialisable payload; schema depends on `method`. */
-  payload: z.unknown(),
+  payload: z.unknown().optional(),
   /** ISO-8601 timestamp of when the message was created. */
   timestamp: z.string(),
 });

@@ -219,7 +219,7 @@ export interface ServerToolUseContent {
 export interface WebSearchToolResultContent {
   type: "web_search_tool_result";
   tool_use_id: string;
-  content: unknown; // Opaque — encrypted_content in search results is provider-specific
+  content?: unknown; // Opaque — encrypted_content in search results is provider-specific
 }
 
 /**

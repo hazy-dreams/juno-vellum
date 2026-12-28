@@ -7,7 +7,7 @@ index 50e325e84c01305ac5b7a909856b56662eeb6ea7..a7a049147a7d182d60c1e84f291c036b
      ],
      dependencies: [
 -        .package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", from: "8.0.2")
-+        .package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", exact: "8.3.4")
++        .package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", exact: "8.4.3")
      ],
      targets: [
          .target(

@@ -117,8 +117,8 @@ describe("package boundary", () => {
       "@vellumai/avatar-manifest": "workspace:*",
       "@vellumai/environments": "workspace:*",
       "@vellumai/service-contracts": "workspace:*",
-      nanoid: "5.1.7",
-      zod: "4.3.6",
+      nanoid: "5.1.16",
+      zod: "4.6.6",
     });
   });
 });

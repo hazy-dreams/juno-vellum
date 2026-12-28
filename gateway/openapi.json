@@ -122,11 +122,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {
-                    "threshold": {
-                      "anyOf": [{ "type": "string" }, { "type": "null" }]
-                    }
-                  },
+                  "properties": { "threshold": { "type": ["string", "null"] } },
                   "required": ["threshold"],
                   "additionalProperties": false
                 }
@@ -234,12 +230,8 @@
                               "strangers"
                             ]
                           },
-                          "note": {
-                            "anyOf": [{ "type": "string" }, { "type": "null" }]
-                          },
-                          "updatedAt": {
-                            "anyOf": [{ "type": "number" }, { "type": "null" }]
-                          }
+                          "note": { "type": ["string", "null"] },
+                          "updatedAt": { "type": ["number", "null"] }
                         },
                         "required": [
                           "channelType",
@@ -292,9 +284,7 @@
                       "strangers"
                     ]
                   },
-                  "note": {
-                    "anyOf": [{ "type": "string" }, { "type": "null" }]
-                  }
+                  "note": { "type": ["string", "null"] }
                 },
                 "required": ["policy"]
               }
@@ -323,12 +313,8 @@
                             "strangers"
                           ]
                         },
-                        "note": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
-                        "updatedAt": {
-                          "anyOf": [{ "type": "number" }, { "type": "null" }]
-                        }
+                        "note": { "type": ["string", "null"] },
+                        "updatedAt": { "type": ["number", "null"] }
                       },
                       "required": [
                         "channelType",
@@ -630,9 +616,7 @@
                             "type": "string",
                             "enum": ["none", "low", "medium", "high"]
                           },
-                          "note": {
-                            "anyOf": [{ "type": "string" }, { "type": "null" }]
-                          },
+                          "note": { "type": ["string", "null"] },
                           "updatedAt": { "type": "number" }
                         },
                         "required": [
@@ -729,9 +713,7 @@
                     "type": "string",
                     "enum": ["none", "low", "medium", "high"]
                   },
-                  "note": {
-                    "anyOf": [{ "type": "string" }, { "type": "null" }]
-                  }
+                  "note": { "type": ["string", "null"] }
                 },
                 "required": ["selector", "contactType", "threshold"]
               }
@@ -826,9 +808,7 @@
                           "type": "string",
                           "enum": ["none", "low", "medium", "high"]
                         },
-                        "note": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
+                        "note": { "type": ["string", "null"] },
                         "updatedAt": { "type": "number" }
                       },
                       "required": [
@@ -1044,9 +1024,7 @@
                     "minLength": 1,
                     "description": "Required on every upsert, including updates by id"
                   },
-                  "notes": {
-                    "anyOf": [{ "type": "string" }, { "type": "null" }]
-                  },
+                  "notes": { "type": ["string", "null"] },
                   "autoApproveThreshold": {
                     "description": "Per-contact auto-approve ceiling. Omit to preserve; null clears.",
                     "anyOf": [
@@ -1115,24 +1093,14 @@
                         "id": { "type": "string" },
                         "displayName": { "type": "string" },
                         "role": { "type": "string" },
-                        "notes": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
-                        "contactType": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
-                        "principalId": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
-                        "userFile": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
+                        "notes": { "type": ["string", "null"] },
+                        "contactType": { "type": ["string", "null"] },
+                        "principalId": { "type": ["string", "null"] },
+                        "userFile": { "type": ["string", "null"] },
                         "createdAt": { "type": "number" },
                         "updatedAt": { "type": "number" },
                         "interactionCount": { "type": "number" },
-                        "lastInteraction": {
-                          "anyOf": [{ "type": "number" }, { "type": "null" }]
-                        },
+                        "lastInteraction": { "type": ["number", "null"] },
                         "autoApproveThreshold": {
                           "anyOf": [
                             {
@@ -1176,83 +1144,23 @@
                               "type": { "type": "string" },
                               "address": { "type": "string" },
                               "isPrimary": { "type": "boolean" },
-                              "externalChatId": {
-                                "anyOf": [
-                                  { "type": "string" },
-                                  { "type": "null" }
-                                ]
-                              },
+                              "externalChatId": { "type": ["string", "null"] },
                               "externalUserId": {
                                 "type": "string",
                                 "description": "Compat alias for address (older macOS clients)"
                               },
-                              "status": {
-                                "anyOf": [
-                                  { "type": "string" },
-                                  { "type": "null" }
-                                ]
-                              },
-                              "policy": {
-                                "anyOf": [
-                                  { "type": "string" },
-                                  { "type": "null" }
-                                ]
-                              },
-                              "verifiedAt": {
-                                "anyOf": [
-                                  { "type": "number" },
-                                  { "type": "null" }
-                                ]
-                              },
-                              "verifiedVia": {
-                                "anyOf": [
-                                  { "type": "string" },
-                                  { "type": "null" }
-                                ]
-                              },
-                              "inviteId": {
-                                "anyOf": [
-                                  { "type": "string" },
-                                  { "type": "null" }
-                                ]
-                              },
-                              "revokedReason": {
-                                "anyOf": [
-                                  { "type": "string" },
-                                  { "type": "null" }
-                                ]
-                              },
-                              "blockedReason": {
-                                "anyOf": [
-                                  { "type": "string" },
-                                  { "type": "null" }
-                                ]
-                              },
-                              "lastSeenAt": {
-                                "anyOf": [
-                                  { "type": "number" },
-                                  { "type": "null" }
-                                ]
-                              },
+                              "status": { "type": ["string", "null"] },
+                              "policy": { "type": ["string", "null"] },
+                              "verifiedAt": { "type": ["number", "null"] },
+                              "verifiedVia": { "type": ["string", "null"] },
+                              "inviteId": { "type": ["string", "null"] },
+                              "revokedReason": { "type": ["string", "null"] },
+                              "blockedReason": { "type": ["string", "null"] },
+                              "lastSeenAt": { "type": ["number", "null"] },
                               "interactionCount": { "type": "number" },
-                              "lastInteraction": {
-                                "anyOf": [
-                                  { "type": "number" },
-                                  { "type": "null" }
-                                ]
-                              },
-                              "createdAt": {
-                                "anyOf": [
-                                  { "type": "number" },
-                                  { "type": "null" }
-                                ]
-                              },
-                              "updatedAt": {
-                                "anyOf": [
-                                  { "type": "number" },
-                                  { "type": "null" }
-                                ]
-                              }
+                              "lastInteraction": { "type": ["number", "null"] },
+                              "createdAt": { "type": ["number", "null"] },
+                              "updatedAt": { "type": ["number", "null"] }
                             },
                             "required": [
                               "id",
@@ -1425,9 +1333,7 @@
                     "type": "string"
                   },
                   "displayName": { "type": "string" },
-                  "notes": {
-                    "anyOf": [{ "type": "string" }, { "type": "null" }]
-                  },
+                  "notes": { "type": ["string", "null"] },
                   "expectedChannels": {
                     "description": "The channels the delete confirmation listed. The delete is refused if the contact's channels changed since.",
                     "type": "array",
@@ -1506,43 +1412,19 @@
                         "type": { "type": "string" },
                         "address": { "type": "string" },
                         "isPrimary": { "type": "boolean" },
-                        "externalChatId": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
-                        "status": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
-                        "policy": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
-                        "verifiedAt": {
-                          "anyOf": [{ "type": "number" }, { "type": "null" }]
-                        },
-                        "verifiedVia": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
-                        "inviteId": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
-                        "revokedReason": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
-                        "blockedReason": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
-                        "lastSeenAt": {
-                          "anyOf": [{ "type": "number" }, { "type": "null" }]
-                        },
+                        "externalChatId": { "type": ["string", "null"] },
+                        "status": { "type": ["string", "null"] },
+                        "policy": { "type": ["string", "null"] },
+                        "verifiedAt": { "type": ["number", "null"] },
+                        "verifiedVia": { "type": ["string", "null"] },
+                        "inviteId": { "type": ["string", "null"] },
+                        "revokedReason": { "type": ["string", "null"] },
+                        "blockedReason": { "type": ["string", "null"] },
+                        "lastSeenAt": { "type": ["number", "null"] },
                         "interactionCount": { "type": "number" },
-                        "lastInteraction": {
-                          "anyOf": [{ "type": "number" }, { "type": "null" }]
-                        },
-                        "createdAt": {
-                          "anyOf": [{ "type": "number" }, { "type": "null" }]
-                        },
-                        "updatedAt": {
-                          "anyOf": [{ "type": "number" }, { "type": "null" }]
-                        }
+                        "lastInteraction": { "type": ["number", "null"] },
+                        "createdAt": { "type": ["number", "null"] },
+                        "updatedAt": { "type": ["number", "null"] }
                       },
                       "required": [
                         "id",
@@ -1608,9 +1490,7 @@
                       "properties": {
                         "service": { "type": "string" },
                         "field": { "type": "string" },
-                        "label": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
+                        "label": { "type": ["string", "null"] },
                         "expiresAt": { "type": "number" }
                       },
                       "required": ["service", "field", "label", "expiresAt"],
@@ -1729,18 +1609,8 @@
                         "properties": {
                           "key": { "type": "string" },
                           "label": { "type": "string" },
-                          "enabled": {
-                            "anyOf": [
-                              { "type": "boolean" },
-                              { "type": "string" }
-                            ]
-                          },
-                          "defaultEnabled": {
-                            "anyOf": [
-                              { "type": "boolean" },
-                              { "type": "string" }
-                            ]
-                          },
+                          "enabled": { "type": ["boolean", "string"] },
+                          "defaultEnabled": { "type": ["boolean", "string"] },
                           "description": { "type": "string" }
                         },
                         "required": [
@@ -1784,11 +1654,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {
-                  "enabled": {
-                    "anyOf": [{ "type": "boolean" }, { "type": "string" }]
-                  }
-                },
+                "properties": { "enabled": { "type": ["boolean", "string"] } },
                 "required": ["enabled"]
               }
             }
@@ -1803,9 +1669,7 @@
                   "type": "object",
                   "properties": {
                     "key": { "type": "string" },
-                    "enabled": {
-                      "anyOf": [{ "type": "boolean" }, { "type": "string" }]
-                    }
+                    "enabled": { "type": ["boolean", "string"] }
                   },
                   "required": ["key", "enabled"],
                   "additionalProperties": false
@@ -1879,9 +1743,7 @@
                           },
                           "userModified": { "type": "boolean" },
                           "deleted": { "type": "boolean" },
-                          "scope": {
-                            "anyOf": [{ "type": "string" }, { "type": "null" }]
-                          },
+                          "scope": { "type": ["string", "null"] },
                           "createdAt": { "type": "string" },
                           "updatedAt": { "type": "string" }
                         },
@@ -1964,9 +1826,7 @@
                         },
                         "userModified": { "type": "boolean" },
                         "deleted": { "type": "boolean" },
-                        "scope": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
+                        "scope": { "type": ["string", "null"] },
                         "createdAt": { "type": "string" },
                         "updatedAt": { "type": "string" }
                       },
@@ -2079,9 +1939,7 @@
                       "properties": {
                         "pattern": { "type": "string" },
                         "risk": { "type": "string" },
-                        "scope": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
+                        "scope": { "type": ["string", "null"] },
                         "description": { "type": "string" },
                         "scopeOptions": {
                           "type": "array",
@@ -2189,9 +2047,7 @@
                         },
                         "userModified": { "type": "boolean" },
                         "deleted": { "type": "boolean" },
-                        "scope": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
+                        "scope": { "type": ["string", "null"] },
                         "createdAt": { "type": "string" },
                         "updatedAt": { "type": "string" }
                       },
@@ -2290,9 +2146,7 @@
                         },
                         "userModified": { "type": "boolean" },
                         "deleted": { "type": "boolean" },
-                        "scope": {
-                          "anyOf": [{ "type": "string" }, { "type": "null" }]
-                        },
+                        "scope": { "type": ["string", "null"] },
                         "createdAt": { "type": "string" },
                         "updatedAt": { "type": "string" }
                       },

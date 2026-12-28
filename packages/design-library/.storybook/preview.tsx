@@ -15,7 +15,7 @@ import { useEffect, useState } from "react";
 import type { PropsWithChildren } from "react";
 import type { ReactRenderer } from "@storybook/react-vite";
 
-// @storybook/addon-themes@10.4.0 ships ESM code but its package.json omits
+// @storybook/addon-themes@10.6.10 ships ESM code but its package.json omits
 // `"type": "module"`, so TypeScript NodeNext resolution misreads the default
 // export. The cast preserves the runtime call signature.
 const themesAddon = themesAddonImport as unknown as () => ReturnType<

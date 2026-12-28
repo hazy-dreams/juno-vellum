@@ -75,11 +75,13 @@ This fork's releases are built and signed on the owner's Mac by `clients/macos/s
 
 ## Testing
 
+**GitHub runs all the tests for the parts a PR touches.** While you work, run only the tests for what you changed.
+
 **If an assistant lives on this machine, tests refuse to run here. Use the [test box](scripts/testbox/README.md)**, a sealed Linux VM (Lima) that can't see the assistant's files, processes or ports. `scripts/testbox/testbox setup` installs it once, then:
 
 `scripts/testbox/testbox test assistant src/path/to/file.test.ts`
 
-- This covers throwaway assistants and the scripts around them too. Send the whole script to `testbox run`, cleanup included.
+- Use it for the tests of what you changed, to reproduce a failure from GitHub, and for throwaway assistants and the scripts around them. Send the whole script to `testbox run`, cleanup included.
 - Never pick a process to stop by its name or command line. A live assistant matches the same patterns as a test copy, so stop only a process ID your own script started.
 - The refusal is `scripts/testbox/guard.ts`, the first test preload in every package's `bunfig.toml`. A new package with tests needs that line too.
 - If a check can't run in the box (it needs macOS), ask the owner before running it next to a live assistant.

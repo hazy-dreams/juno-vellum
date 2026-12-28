@@ -43,10 +43,12 @@ vellum sleep   # stop but do not remove an existing assistant
 
 ### Running Tests
 
+GitHub runs all the tests for the parts a PR touches. While you work, run only the tests for what you changed.
+
 Tests refuse to run on a machine where an assistant lives, because a bad one could delete its files or stop it. Run them in the test box:
 
 ```bash
-scripts/testbox/testbox test assistant   # any package, or add file paths
+scripts/testbox/testbox test assistant src/path/to/file.test.ts
 ```
 
 On a machine with no assistant, run them directly:

@@ -22,6 +22,7 @@
 import singlefileAsyncVariant from "@jitl/quickjs-singlefile-mjs-release-asyncify";
 import {
   newQuickJSAsyncWASMModuleFromVariant,
+  newVariant,
   type QuickJSAsyncContext,
   type QuickJSHandle,
 } from "quickjs-emscripten";
@@ -29,6 +30,11 @@ import {
 import { deterministicStringify } from "./deterministic-stringify.js";
 
 const DEFAULT_MEMORY_LIMIT_BYTES = 256 * 1024 * 1024;
+
+/** What the engine's WASM build needs to start. */
+const INITIAL_MEMORY_BYTES = 16 * 1024 * 1024;
+
+const WASM_PAGE_BYTES = 64 * 1024;
 
 /**
  * CPU budget for a single *contiguous* stretch of script execution between host
@@ -99,7 +105,7 @@ export interface CreateWorkflowSandboxOptions {
   onLog?: (msg: string) => void;
   /** Aborts an in-flight run; the VM is interrupted and torn down. */
   signal?: AbortSignal;
-  /** Runtime memory ceiling. Defaults to 256 MiB. */
+  /** Memory ceiling, at least 16 MiB. Defaults to 256 MiB. */
   memoryLimitBytes?: number;
   /**
    * CPU budget, in milliseconds, for a single contiguous stretch of script
@@ -266,11 +272,17 @@ export function createWorkflowSandbox(
       // run aborts with ENOENT. The singlefile variant rides along with the JS
       // bundle and works in source, Docker, and the compiled binary alike.
       const QuickJS = await newQuickJSAsyncWASMModuleFromVariant(
-        singlefileAsyncVariant,
+        newVariant(singlefileAsyncVariant, {
+          // QuickJS's own memory limit counts allocations, not their size, so
+          // the cap is on the memory the VM can grow into.
+          wasmMemory: new WebAssembly.Memory({
+            initial: INITIAL_MEMORY_BYTES / WASM_PAGE_BYTES,
+            maximum: Math.floor(memoryLimitBytes / WASM_PAGE_BYTES),
+          }),
+        }),
       );
       const vm = QuickJS.newContext() as QuickJSAsyncContext;
       const runtime = vm.runtime;
-      runtime.setMemoryLimit(memoryLimitBytes);
 
       // The deadline bounds CONTIGUOUS script CPU between host calls, not total
       // run wall-clock. It is held in a one-element box so the native bridge can

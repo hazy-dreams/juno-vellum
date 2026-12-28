@@ -564,8 +564,8 @@
           "display-name": "MCP Setup"
         }
       },
-      "compatibility": "Works on both the Vellum desktop app (local daemon) and the Vellum web app (platform-hosted). Auth flow differs by environment.",
-      "updatedAt": "2026-09-14T10:34:19.000Z"
+      "compatibility": "Works on both the Vellum desktop app (local daemon) and the Vellum web app (platform-hosted).",
+      "updatedAt": "2026-12-28T18:55:51.000Z"
     },
     {
       "id": "meme-generator",
@@ -835,7 +835,7 @@
         }
       },
       "compatibility": "Designed for Vellum personal assistants",
-      "updatedAt": "2026-12-28T16:50:38.000Z"
+      "updatedAt": "2026-12-28T16:50:56.000Z"
     },
     {
       "id": "sentry-app-setup",

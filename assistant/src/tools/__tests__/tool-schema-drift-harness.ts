@@ -66,8 +66,8 @@ function structural(node: unknown): unknown {
  * - drop the safe-integer `minimum`/`maximum` bounds `z.int()` emits;
  * - drop the empty `properties` block `z.looseObject({})` (an "any object"
  *   passthrough) emits that TOOLS.json's bare `{type: "object"}` doesn't;
- * - collapse `anyOf: [X, {type: "null"}]` (Zod's nullable encoding) into
- *   TOOLS.json's `type: [t, "null"]` array form;
+ * - collapse `anyOf: [X, {type: "null"}]` (Zod's nullable encoding for
+ *   anything but a plain type) into TOOLS.json's `type: [t, "null"]` form;
  * - when `stripNull` is set (`nullableAtRuntime` fields), drop the null
  *   branch entirely so the runtime-only null tolerance is not advertised.
  */
@@ -85,6 +85,10 @@ function canonicalize(prop: JsonSchema, stripNull: boolean): JsonSchema {
     Object.keys(out.properties).length === 0
   ) {
     delete out.properties;
+  }
+  if (stripNull && Array.isArray(out.type)) {
+    const types = out.type.filter((type) => type !== "null");
+    out.type = types.length === 1 ? types[0] : types;
   }
   const anyOf = out.anyOf;
   if (Array.isArray(anyOf) && anyOf.length === 2) {

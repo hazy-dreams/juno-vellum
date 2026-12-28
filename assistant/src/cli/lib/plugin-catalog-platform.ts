@@ -46,7 +46,7 @@ const platformPluginRowSchema = z.object({
   category: z.string().nullable().optional(),
   homepage: z.string().nullable().optional(),
   license: z.string().nullable().optional(),
-  integration: z.unknown(),
+  integration: z.unknown().optional(),
 });
 
 const integrationSchema = mcpIntegrationSchema.nullable().optional();

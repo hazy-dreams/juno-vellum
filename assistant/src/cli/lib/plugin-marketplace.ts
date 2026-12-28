@@ -184,7 +184,7 @@ const fetchedMarketplaceManifestSchema = marketplaceManifestBaseSchema.extend({
 });
 
 const marketplaceSourceDiscriminatorSchema = z.object({
-  source: z.object({ source: z.unknown() }),
+  source: z.object({ source: z.unknown().optional() }),
 });
 
 function readSourceDiscriminator(entry: unknown): unknown {

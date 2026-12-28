@@ -211,7 +211,7 @@ export const LinqWebhookEnvelopeSchema = z
     event_type: z.string().min(1),
     event_id: z.string().min(1),
     created_at: z.string().optional(),
-    data: z.unknown(),
+    data: z.unknown().optional(),
   })
   .passthrough();
 export type LinqWebhookEnvelope = z.infer<typeof LinqWebhookEnvelopeSchema>;

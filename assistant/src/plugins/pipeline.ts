@@ -222,6 +222,28 @@ const HOOK_OUTPUT_SCHEMAS: Partial<
 };
 
 /**
+ * Whether `value` contains itself. Messages are saved and sent as JSON, which
+ * throws on a loop, and the schemas accept one.
+ */
+function containsItself(
+  value: unknown,
+  ancestors = new Set<object>(),
+): boolean {
+  if (value === null || typeof value !== "object") {
+    return false;
+  }
+  if (ancestors.has(value)) {
+    return true;
+  }
+  ancestors.add(value);
+  const found = Object.values(value).some((child) =>
+    containsItself(child, ancestors),
+  );
+  ancestors.delete(value);
+  return found;
+}
+
+/**
  * Detect malformed message data in a hook's output. Read-only: a non-empty
  * result means the caller discards the hook's entire mutation and keeps the
  * previous context.
@@ -242,6 +264,9 @@ function findHookOutputIssues<TInput extends object>(
   for (const key of Object.keys(schema.shape)) {
     if (key in rec && rec[key] === undefined) {
       issues.push(`${key}: replaced with undefined`);
+    }
+    if (containsItself(rec[key])) {
+      issues.push(`${key}: contains itself`);
     }
   }
   const parsed = schema.safeParse(ctx);

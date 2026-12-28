@@ -30,6 +30,7 @@ import type { RenderedChannelCopy } from "./types.js";
 /** Accepts string, null, or any other type — coerces non-strings to undefined. */
 const optStr = z
   .unknown()
+  .optional()
   .transform((v) => (typeof v === "string" ? v : undefined));
 
 /**
@@ -37,7 +38,7 @@ const optStr = z
  * `false` is preserved as a positive platform resolution, everything
  * non-boolean is unknown.
  */
-const optBool = z.unknown().transform(coerceSignalBoolean);
+const optBool = z.unknown().optional().transform(coerceSignalBoolean);
 
 export const AccessRequestPayloadSchema = z.object({
   requestId: optStr,

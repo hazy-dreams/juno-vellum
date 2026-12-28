@@ -52,7 +52,7 @@ const idString = () => z.string().catch("");
  */
 export const DiscordGatewayPayloadSchema = z.object({
   op: optionalNumber(),
-  d: z.unknown(),
+  d: z.unknown().optional(),
   s: z.number().nullable().optional().catch(undefined),
   t: z.string().nullable().optional().catch(undefined),
 });

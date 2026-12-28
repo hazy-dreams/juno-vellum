@@ -33,7 +33,7 @@ import { ipcCall } from "../ipc/gateway-client.js";
 
 const CACHE_TTL_MS = 5_000;
 const AdmissionPolicyResponseSchema = z.object({
-  policy: z.unknown(),
+  policy: z.unknown().optional(),
 });
 
 // Short IPC timeout so admission fails closed PROMPTLY: a gateway that accepts

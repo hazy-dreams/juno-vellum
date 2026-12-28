@@ -121,7 +121,7 @@ tree is a no-op. Two underlying scripts are also available individually:
   Day-to-day local flow.
 
 First-time open takes ~30s while Xcode resolves the SPM graph and
-caches `capacitor-swift-pm@8.3.4` (pinned exactly in
+caches `capacitor-swift-pm@8.4.3` (pinned exactly in
 `CapApp-SPM/Package.swift`).
 
 > **No `App.xcworkspace`** — CocoaPods-based Capacitor projects ship

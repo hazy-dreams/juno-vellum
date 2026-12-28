@@ -141,7 +141,7 @@ const webSearchToolResultContentSchema = z
   .object({
     type: z.literal("web_search_tool_result"),
     tool_use_id: z.string(),
-    content: z.unknown(),
+    content: z.unknown().optional(),
   })
   .passthrough();
 

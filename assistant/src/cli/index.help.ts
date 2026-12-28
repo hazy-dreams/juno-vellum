@@ -57,6 +57,7 @@ import { toolsHelp } from "./commands/tools.help.js";
 import { trustHelp } from "./commands/trust.help.js";
 import { ttsHelp } from "./commands/tts.help.js";
 import { uiHelp } from "./commands/ui.help.js";
+import { upgradeHelp } from "./commands/upgrade.help.js";
 import { usageHelp } from "./commands/usage.help.js";
 import { watchersHelp } from "./commands/watchers.help.js";
 import { webhooksHelp } from "./commands/webhooks.help.js";
@@ -110,6 +111,7 @@ export const CLI_COMMAND_HELP: readonly CliCommandHelp[] = [
   trustHelp,
   ttsHelp,
   uiHelp,
+  upgradeHelp,
   usageHelp,
   watchersHelp,
   webhooksHelp,

@@ -12,7 +12,7 @@
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Fragment, useState } from "react";
 import { useNavigate } from "react-router";
 
@@ -229,7 +229,6 @@ function PersonalityBody({
             </>
           ) : (
             <>
-              <Sparkles className="h-4 w-4" aria-hidden />
               {t("personalityPage.updatePersonality")}
             </>
           )}

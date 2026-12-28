@@ -6,7 +6,6 @@ import { useTranslation } from "@/i18n";
 import { captureError } from "@/lib/sentry/capture-error";
 
 import {
-  addMcpServer,
   fetchMcpServers,
   fetchMcpToolsSummary,
   removeMcpServer,
@@ -15,15 +14,10 @@ import {
 import { mcpQueryKeys } from "./mcp-query-keys";
 import { useMcpConnect } from "./use-mcp-connect";
 
-export type McpCustomConfig = Parameters<typeof addMcpServer>[1] & {
-  autoAuth?: boolean;
-};
-
 export function useMcpConnections(assistantId: string) {
   const { t } = useTranslation("settings");
   const queryClient = useQueryClient();
   const auth = useMcpConnect(assistantId);
-  const [addOpen, setAddOpen] = useState(false);
   const [configureServerId, setConfigureServerId] = useState<string | null>(
     null,
   );
@@ -53,17 +47,6 @@ export function useMcpConnections(assistantId: string) {
       queryKey: mcpQueryKeys.details(assistantId),
     });
   };
-  const add = useMutation({
-    mutationFn: (config: McpCustomConfig) => addMcpServer(assistantId, config),
-    onSuccess: () => {
-      invalidate();
-      setAddOpen(false);
-    },
-    onError: (error) => {
-      captureError(error, { context: "mcp.add" });
-      toast.error(t("mcpConnect.addFailed"));
-    },
-  });
   const save = useMutation({
     mutationFn: (updates: Parameters<typeof updateMcpServer>[1]) =>
       updateMcpServer(assistantId, updates),
@@ -92,30 +75,13 @@ export function useMcpConnections(assistantId: string) {
       toast.error(t("mcpPage.toastRemoveFailed", { serverId }));
     },
   });
-  const addCustom = (config: McpCustomConfig) => {
-    if (config.autoAuth) {
-      auth.connect(
-        config.name,
-        async () => {
-          await add.mutateAsync(config);
-        },
-        config.name,
-      );
-    } else {
-      add.mutate(config);
-    }
-  };
 
   return {
     list,
     details,
     auth,
-    add,
     save,
     remove,
-    addCustom,
-    addOpen,
-    setAddOpen,
     configureServer,
     configureServerId,
     setConfigureServerId,

@@ -39,8 +39,6 @@ let heldPluginRemoval: (() => void) | null = null;
 let holdPluginRemoval = false;
 let assistantAvailable = true;
 let platformGate = "full";
-let allowAdd = true;
-let hydrated = true;
 let platformHosted = true;
 let managedStatus: "idle" | "attempting" | "connected" = "attempting";
 let managedError: string | null = null;
@@ -75,14 +73,6 @@ mock.module("@/assistant/use-active-assistant-id", () => ({
 mock.module("@/utils/conversation-navigation", () =>
   conversationNavigationMock({ navigateToNewConversation: setupConversation }),
 );
-mock.module("@/stores/assistant-feature-flag-store", () => ({
-  useAssistantFeatureFlagStore: {
-    use: {
-      mcpAddServer: () => allowAdd,
-      hasHydrated: () => hydrated,
-    },
-  },
-}));
 const daemonReactQueryActual =
   await import("@/generated/daemon/@tanstack/react-query.gen");
 mock.module("@/generated/daemon/@tanstack/react-query.gen", () => ({
@@ -223,7 +213,6 @@ mock.module("@/domains/settings/mcp/mcp-api", () => ({
     return { servers: seededServers };
   },
   fetchMcpToolsSummary: async () => ({ servers: seededTools }),
-  addMcpServer: async () => {},
   updateMcpServer: async () => {},
   removeMcpServer: async () => {},
   startMcpAuth: async (_assistantId: string, serverId: string) => {
@@ -409,8 +398,6 @@ afterEach(() => {
   platformHosted = true;
   managedStatus = "attempting";
   managedError = null;
-  allowAdd = true;
-  hydrated = true;
   installedPluginNames.length = 0;
   removedPluginNames.length = 0;
   disconnectedConnectionIds.length = 0;
@@ -1444,26 +1431,12 @@ describe("IntegrationsPage", () => {
     await settle();
   });
 
-  test("custom setup preserves the assistant-guided feature fallback", async () => {
-    allowAdd = false;
+  test("custom setup starts a conversation with the assistant", async () => {
     render(<IntegrationsPage />, { wrapper: Wrapper });
     await screen.findByText("No integrations are available.");
     fireEvent.click(
       screen.getByRole("button", { name: "Add custom integration" }),
     );
     expect(setupConversation).toHaveBeenCalledTimes(1);
-  });
-
-  test("custom setup waits for feature hydration", async () => {
-    hydrated = false;
-    render(<IntegrationsPage />, { wrapper: Wrapper });
-    await screen.findByText("No integrations are available.");
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Add custom integration",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
   });
 });

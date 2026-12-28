@@ -1,4 +1,4 @@
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { ArrowLeft, House } from "lucide-react";
 import { motion, useReducedMotion, type Variants } from "motion/react";
 import { useNavigate } from "react-router";
 
@@ -98,7 +98,7 @@ export function NotFound() {
         >
           <Button
             variant="primary"
-            leftIcon={<Sparkles />}
+            leftIcon={<House />}
             onClick={() => navigate(routes.assistant)}
           >
             {t("notFound.backToAssistant")}

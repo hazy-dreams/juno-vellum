@@ -9,7 +9,7 @@ import {
   Pin,
   PinOff,
   RefreshCw,
-  Sparkles,
+  ScanSearch,
   Trash2,
   X,
 } from "lucide-react";
@@ -364,7 +364,7 @@ export function renderConversationMenuItems({
   ) : null;
 
   const inspectItem = onInspect ? (
-    <Primitive.Item leftIcon={<Sparkles size={14} />} onSelect={onInspect}>
+    <Primitive.Item leftIcon={<ScanSearch size={14} />} onSelect={onInspect}>
       {t("conversationActions.inspect")}
     </Primitive.Item>
   ) : null;
@@ -697,7 +697,7 @@ export function renderConversationMenuItemsAsPanelItems({
   const inspectItem = onInspect
     ? buildSheetMenuItem({
         key: "inspect",
-        icon: Sparkles,
+        icon: ScanSearch,
         label: t("conversationActions.inspect"),
         run: onInspect,
         onClose,

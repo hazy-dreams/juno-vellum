@@ -1,4 +1,4 @@
-import { ArrowRight, Search } from "lucide-react";
+import { Search, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@vellumai/design-library/components/button";
@@ -194,12 +194,12 @@ export function LinkAccountDialog({
           {onInviteInstead ? (
             <Button
               variant="link"
-              className="shrink-0"
+              className="inline-flex shrink-0 items-center gap-1.5"
+              leftIcon={<Sparkles />}
               onClick={onInviteInstead}
               disabled={linking}
             >
               {t("linkAccountDialog.inviteInstead")}
-              <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           ) : null}
         </Modal.Footer>

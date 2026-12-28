@@ -8,6 +8,7 @@ import {
   MessageSquare,
   Phone,
   Send,
+  Sparkles,
 } from "lucide-react";
 import { createElement, useId, useRef, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
@@ -468,6 +469,7 @@ function ChannelRow({
               ) : null}
               <Button
                 variant="outlined"
+                leftIcon={<Sparkles />}
                 onClick={onSetup}
                 disabled={!onSetup || actionsDisabled}
               >

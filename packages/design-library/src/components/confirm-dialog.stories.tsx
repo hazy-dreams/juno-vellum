@@ -22,6 +22,7 @@ const meta: Meta<ConfirmDialogProps> = {
     confirmDisabled: { control: "boolean" },
     open: { control: false },
     icon: { control: false },
+    confirmIcon: { control: false },
     onConfirm: { control: false },
     onCancel: { control: false },
     children: { control: false },

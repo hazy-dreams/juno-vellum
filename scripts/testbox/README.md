@@ -8,6 +8,15 @@ A test started on the machine that runs your assistant is the same user as the a
 
 So tests refuse to run on a machine where an assistant lives. `guard.ts` is the first thing every package's tests load. It looks for the lockfile the `vellum` command keeps in your home folder, and there is no switch to turn it off.
 
+## When to use it
+
+GitHub runs all the tests for the parts a PR touches, so the box is for what GitHub can't do quickly or at all:
+
+- the few test files for what you're changing
+- reproducing a failure from GitHub, which takes a minute here instead of ten
+- throwaway assistants, for example to rehearse an upgrade
+- any script that deletes files or stops processes
+
 ## Use it
 
 ```bash

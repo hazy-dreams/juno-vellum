@@ -19,6 +19,11 @@ mock.module("playwright", () => {
   };
 });
 
+// The machine running this may have Chrome installed.
+mock.module("../tools/browser/system-chrome.js", () => ({
+  findSystemChrome: () => null,
+}));
+
 // Re-import after mocks
 const { checkBrowserRuntime } =
   await import("../tools/browser/runtime-check.js");

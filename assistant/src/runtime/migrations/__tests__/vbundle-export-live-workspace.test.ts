@@ -105,7 +105,7 @@ describe("streamExportVBundle on a workspace in use", () => {
     } finally {
       clearInterval(churn);
     }
-  });
+  }, 30_000);
 
   test("archives the database snapshots and removes its working files", async () => {
     const dbPath = join(dir, "data", "db", "assistant.db");

@@ -20,6 +20,7 @@ import {
   RefreshDeduplicator,
   type SecureKeyBackend,
 } from "@vellumai/credential-storage";
+import { z } from "zod";
 
 import { cliIpcCall } from "../ipc/cli-client.js";
 import { getConnectionAccessTokenResult } from "../oauth/credential-token-resolver.js";
@@ -325,15 +326,21 @@ export function refreshAccessToken(
   );
 }
 
+const RefreshReplySchema = z.object({ token: z.string().min(1) });
+
 async function requestRefresh(
   service: string,
   connId: string,
 ): Promise<string> {
-  const result = await cliIpcCall<{ token: string }>(OAUTH_REFRESH_IPC_METHOD, {
+  const result = await cliIpcCall<unknown>(OAUTH_REFRESH_IPC_METHOD, {
     body: { service, connectionId: connId },
   });
   if (result.ok) {
-    return result.result!.token;
+    const reply = RefreshReplySchema.safeParse(result.result);
+    if (!reply.success) {
+      throw new Error(`Token refresh for "${service}" returned no token`);
+    }
+    return reply.data.token;
   }
   if (result.errorCode === TOKEN_EXPIRED_ERROR_CODE) {
     throw new TokenExpiredError(service, result.error);

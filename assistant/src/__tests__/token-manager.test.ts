@@ -590,5 +590,18 @@ describe("withValidToken refresh deduplication", () => {
       mockIpcResult = { ok: false, error: "assistant is not running" };
       await expect(refresh()).rejects.not.toBeInstanceOf(TokenExpiredError);
     });
+
+    test("never uses a reply without a token", async () => {
+      await setupService("google", { expired: true });
+      const callback = mock(async (token: string) => token);
+
+      for (const result of [undefined, {}, { token: 1 }, { token: "" }]) {
+        mockIpcResult = { ok: true, result };
+        await expect(withValidToken("google", callback)).rejects.toThrow(
+          "returned no token",
+        );
+      }
+      expect(callback).not.toHaveBeenCalled();
+    });
   });
 });

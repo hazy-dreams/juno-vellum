@@ -69,6 +69,7 @@ import { EVENTS_IPC_METHODS } from "./routes/events-ipc-routes.js";
 import { GUARDIAN_LABEL_IPC_METHODS } from "./routes/guardian-label-ipc-routes.js";
 import { INVITE_IPC_METHODS } from "./routes/invite-ipc-routes.js";
 import { routeDefinitionsToIpcMethods } from "./routes/route-adapter.js";
+import { UPGRADE_IPC_METHODS } from "./routes/upgrade-ipc-routes.js";
 import { ensureSocketPathFree } from "./socket-cleanup.js";
 import { resolveIpcSocketPath } from "./socket-path.js";
 
@@ -219,6 +220,7 @@ export class AssistantIpcServer {
       DOCUMENTS_SYNC_IPC_METHODS,
       ACTIVATION_SYNC_IPC_METHODS,
       EVENTS_IPC_METHODS,
+      UPGRADE_IPC_METHODS,
     ]) {
       for (const [operationId, handler] of Object.entries(methodMap)) {
         this.methods.set(operationId, handler);

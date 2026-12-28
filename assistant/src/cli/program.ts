@@ -52,6 +52,7 @@ import { registerToolsCommand } from "./commands/tools.js";
 import { registerTrustCommand } from "./commands/trust.js";
 import { registerTtsCommand } from "./commands/tts.js";
 import { registerUiCommand } from "./commands/ui.js";
+import { registerUpgradeCommand } from "./commands/upgrade.js";
 import { registerUsageCommand } from "./commands/usage.js";
 import { registerWatchersCommand } from "./commands/watchers.js";
 import { registerWebhooksCommand } from "./commands/webhooks.js";
@@ -150,6 +151,7 @@ Examples:
   registerTrustCommand(program);
   registerTtsCommand(program);
   registerUiCommand(program);
+  registerUpgradeCommand(program);
   registerUsageCommand(program);
   registerWatchersCommand(program);
   registerWebhooksCommand(program);

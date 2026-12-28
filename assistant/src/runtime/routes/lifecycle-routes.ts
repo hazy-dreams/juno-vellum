@@ -26,7 +26,7 @@ import { listRunningScheduleRuns } from "../../schedule/schedule-store.js";
 import { getLogger } from "../../util/logger.js";
 import { listRuns as listWorkflowRuns } from "../../workflows/journal-store.js";
 import { ACTOR_PRINCIPALS } from "../auth/route-policy.js";
-import { beginSelfRestart, PROCESS_STARTED_AT } from "../self-restart.js";
+import { beginSelfRestart, PROCESS_STARTED_AT } from "../self-lifecycle.js";
 import { BadRequestError } from "./errors.js";
 import type { RouteDefinition, RouteHandlerArgs } from "./types.js";
 

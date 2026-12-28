@@ -105,12 +105,12 @@ export function getWorkspaceDirOverride(): string | undefined {
 }
 
 /**
- * VELLUM_SELF_RESTART: JSON object, default: undefined
- * How this assistant restarts itself, set by the CLI that started it. Absent
- * when it has no CLI to call, as in a container.
+ * VELLUM_LIFECYCLE_CLI: JSON object, default: undefined
+ * How this assistant calls the CLI that started it, to restart or upgrade
+ * itself. Absent when it has no CLI to call, as in a container.
  */
-export function getSelfRestartSpec(): string | undefined {
-  return str("VELLUM_SELF_RESTART");
+export function getLifecycleCliSpec(): string | undefined {
+  return str("VELLUM_LIFECYCLE_CLI");
 }
 
 /**
@@ -242,7 +242,7 @@ const KNOWN_VELLUM_VARS = new Set([
   "VELLUM_PROFILER_MODE",
   "VELLUM_PROFILER_RUN_ID",
   "VELLUM_ROOT_DIR",
-  "VELLUM_SELF_RESTART",
+  "VELLUM_LIFECYCLE_CLI",
   "VELLUM_SSH_USER",
   "VELLUM_WEB_URL",
   "VELLUM_WORKSPACE_DIR",

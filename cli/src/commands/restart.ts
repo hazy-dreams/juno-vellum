@@ -1,10 +1,8 @@
-import { readFileSync } from "fs";
-
 import { type CliInvocation, runSleep, runWake } from "@vellumai/local-mode";
 
 import { resolveTargetAssistant } from "../lib/assistant-config.js";
 import { parseAssistantTargetArg } from "../lib/assistant-target-args.js";
-import { relaunchDetached } from "../lib/detached-process.js";
+import { hasLogged, relaunchDetached } from "../lib/detached-process.js";
 import { isCompiledCli } from "../lib/local.js";
 
 const DETACHED_LOG_FILE = "restart.log";
@@ -58,13 +56,7 @@ async function restartDetached(assistantId: string): Promise<void> {
     args: ["restart", assistantId],
     logFile: DETACHED_LOG_FILE,
     timeoutMs: DETACHED_START_TIMEOUT_MS,
-    isReady: (path) => {
-      try {
-        return readFileSync(path, "utf-8").includes(STARTED_LINE);
-      } catch {
-        return false;
-      }
-    },
+    isReady: hasLogged(STARTED_LINE),
   });
   if (!ready) {
     console.error(`Error: the restart did not begin. See ${logPath}`);

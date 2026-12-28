@@ -826,7 +826,7 @@
     {
       "id": "self-upgrade",
       "name": "self-upgrade",
-      "description": "Upgrade the assistant to the latest release with `vellum upgrade`, which switches to it and rolls back on failure",
+      "description": "Upgrade the assistant to a new release with `assistant upgrade`, which switches to it and rolls back on failure",
       "metadata": {
         "emoji": "⬆️",
         "vellum": {

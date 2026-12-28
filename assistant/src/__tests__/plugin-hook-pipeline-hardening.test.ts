@@ -130,10 +130,9 @@ describe("hook output validation", () => {
     expect(final.latestMessages).toEqual([validUserMessage, injected]);
   });
 
-  test("a validator throw discards the hook's mutation entirely", async () => {
+  test("a message that contains itself discards the hook's mutation", async () => {
     const final = await runUserPromptHook((ctx) => {
-      // Self-referencing contentBlocks overflow the recursive validation; the
-      // throw must revert to the pre-hook context, not commit this.
+      // Saving or sending this as JSON would throw on every later turn.
       const block: Record<string, unknown> = {
         type: "tool_result",
         tool_use_id: "tu-1",

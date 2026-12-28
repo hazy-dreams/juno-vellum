@@ -7,7 +7,7 @@
 export function assertOutsideShellGuard(): void {
   if (process.env.VELLUM_SHELL_GUARD) {
     throw new Error(
-      "The assistant's shell can't start, stop, upgrade or back up an assistant. To upgrade, run `assistant upgrade <version>`. For the rest, use a terminal or the assistant's host_bash tool.",
+      "The assistant's shell can't start, stop, upgrade or back up an assistant. To upgrade, run `assistant upgrade`. For the rest, use a terminal or the assistant's host_bash tool.",
     );
   }
 }

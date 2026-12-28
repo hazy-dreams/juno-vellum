@@ -71,6 +71,11 @@ describe("beginSelfUpgrade", () => {
     );
   });
 
+  test("leaves finding the latest release to the CLI", async () => {
+    setCli("console.log(process.argv.slice(1).join(' '))");
+    expect(await beginSelfUpgrade("latest")).toBe("upgrade alice --detach");
+  });
+
   test("passes on why the upgrade did not begin", async () => {
     setCli("console.error('older version'); process.exit(1)");
     await expect(beginSelfUpgrade("1.2.3")).rejects.toThrow("older version");

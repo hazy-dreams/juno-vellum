@@ -10,9 +10,8 @@ import { BadRequestError } from "../../runtime/routes/errors.js";
 import type { RouteHandlerArgs } from "../../runtime/routes/types.js";
 import { beginSelfUpgrade } from "../../runtime/self-lifecycle.js";
 
-/** One exact release, never "latest", so nothing newer than agreed installs. */
 const UpgradeParamsSchema = z.object({
-  version: z.string().regex(/^v?\d+\.\d+\.\d+[0-9A-Za-z.+-]*$/),
+  version: z.string().regex(/^(latest|v?\d+\.\d+\.\d+[0-9A-Za-z.+-]*)$/),
 });
 
 async function handleUpgrade({
@@ -21,7 +20,7 @@ async function handleUpgrade({
   const params = UpgradeParamsSchema.safeParse(body);
   if (!params.success) {
     throw new BadRequestError(
-      "Name one exact release to upgrade to, like `assistant upgrade 1.2.3`.",
+      'Name a release to upgrade to, like "1.2.3" or "latest".',
     );
   }
   return { message: await beginSelfUpgrade(params.data.version) };

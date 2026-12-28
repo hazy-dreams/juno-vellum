@@ -15,7 +15,7 @@ export function registerUpgradeCommand(program: Command): void {
     build: (cmd) => {
       applyCommandHelp(cmd, upgradeHelp);
 
-      cmd.action(async (version: string) => {
+      cmd.action(async (version = "latest") => {
         const r = await cliIpcCall<{ message: string }>("upgrade_assistant", {
           body: { version },
         });

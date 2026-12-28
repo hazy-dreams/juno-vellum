@@ -20,9 +20,9 @@ curl -fsSL "https://api.github.com/repos/${VELLUM_RELEASES_REPO:-hazy-dreams/jun
 
 If the assistant already runs the newest release, say so and stop.
 
-## Step 2: Get a yes for that version
+## Step 2: Get a yes
 
-Skip this if the user already said yes to this exact version. A yes covers one version, once.
+Skip this if the user already asked for this upgrade, by version or as "the latest". A yes covers one upgrade.
 
 Where the conversation can show buttons, use a card:
 
@@ -38,8 +38,10 @@ The upgrade restarts the assistant, so schedule the follow-up first. It survives
 
 ```bash
 assistant conversations defer --in 10m --hint "Read the upgrade log and tell the user how the upgrade went"
-assistant upgrade 1.2.3
+assistant upgrade
 ```
+
+That installs the newest release. For another one, name it: `assistant upgrade 1.2.3`.
 
 If the upgrade doesn't begin, report why and cancel the follow-up. Otherwise tell the user it has started and where the log is, then end your turn: the upgrade waits for this reply to finish before it restarts anything.
 

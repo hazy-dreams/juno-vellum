@@ -72,9 +72,13 @@ export async function beginSelfRestart(): Promise<void> {
 }
 
 /**
- * The assistant keeps running while the CLI builds `version`, then stops when
- * it is idle. Resolves with the CLI's own account of what it started.
+ * The assistant keeps running while the CLI builds the new version, then stops
+ * when it is idle. "latest" is the CLI's own default. Resolves with the CLI's
+ * account of what it started.
  */
 export function beginSelfUpgrade(version: string): Promise<string> {
-  return launchDetached("upgrade", ["--version", version]);
+  return launchDetached(
+    "upgrade",
+    version === "latest" ? [] : ["--version", version],
+  );
 }

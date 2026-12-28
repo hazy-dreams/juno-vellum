@@ -4,16 +4,15 @@ import type { CliCommandHelp } from "../lib/cli-command-help.js";
 
 export const upgradeHelp: CliCommandHelp = {
   name: "upgrade",
-  description: "Upgrade this assistant to one exact release, then restart it",
+  description: "Upgrade this assistant to a new release, then restart it",
   arguments: [
     {
-      name: "<version>",
-      description: 'Release to install, e.g. 1.2.3 ("latest" is refused)',
+      name: "[version]",
+      description: 'Release to install, e.g. 1.2.3 (default: "latest")',
     },
   ],
   helpText: `
-Restarts the assistant, so run it only after the user said yes to this exact
-version.
+Restarts the assistant, so run it only after the user said yes to this upgrade.
 
 Returns once the upgrade has begun. The new version is built while the
 assistant keeps running. Then the upgrade waits for the assistant to be idle,
@@ -25,5 +24,6 @@ it survives the restart.
 
 Examples:
   $ assistant conversations defer --in 10m --hint "Read the upgrade log and report"
+  $ assistant upgrade
   $ assistant upgrade 1.2.3`,
 };

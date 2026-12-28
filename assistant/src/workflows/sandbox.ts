@@ -19,12 +19,13 @@
  * only unwind the main eval stack, never a promise continuation, so scripts
  * must stay synchronous; see {@link buildRunner}.)
  */
-import singlefileAsyncVariant from "@jitl/quickjs-singlefile-mjs-release-asyncify";
+import wasmPath from "@jitl/quickjs-wasmfile-release-asyncify/wasm" with { type: "file" };
 import {
   newQuickJSAsyncWASMModuleFromVariant,
   newVariant,
   type QuickJSAsyncContext,
   type QuickJSHandle,
+  RELEASE_ASYNC,
 } from "quickjs-emscripten";
 
 import { deterministicStringify } from "./deterministic-stringify.js";
@@ -35,6 +36,24 @@ const DEFAULT_MEMORY_LIMIT_BYTES = 256 * 1024 * 1024;
 const INITIAL_MEMORY_BYTES = 16 * 1024 * 1024;
 
 const WASM_PAGE_BYTES = 64 * 1024;
+
+/**
+ * The engine's code, compiled once and shared by every run. Compiled per run,
+ * Bun would optimize the same code again each time: many seconds of CPU and
+ * about 1 GB, with new runs waiting behind it.
+ */
+let engineModule: Promise<WebAssembly.Module> | undefined;
+
+function getEngineModule(): Promise<WebAssembly.Module> {
+  engineModule ??= Bun.file(wasmPath)
+    .arrayBuffer()
+    .then((bytes) => WebAssembly.compile(bytes))
+    .catch((err) => {
+      engineModule = undefined;
+      throw err;
+    });
+  return engineModule;
+}
 
 /**
  * CPU budget for a single *contiguous* stretch of script execution between host
@@ -259,20 +278,15 @@ export function createWorkflowSandbox(
         );
       }
 
-      // A fresh WASM module/runtime/context per run is the isolation boundary:
+      // A fresh WASM instance/runtime/context per run is the isolation boundary:
       // no realm, heap, or host-ref state is shared between workflow runs.
       // The context is created via the module-level `newContext()` so the
       // runtime is an *owned lifetime* of the context — disposing the context
       // tears down the runtime in the correct internal order (disposing the
       // runtime separately mis-orders host-ref teardown and aborts the VM).
-      // Use the SINGLE-FILE async variant (WASM embedded in the JS module). The
-      // default loader fetches a sidecar `emscripten-module.wasm`, which is
-      // absent from the compiled daemon's virtual `/$bunfs/` filesystem
-      // (`bun build --compile` bundles JS but not the .wasm), so every workflow
-      // run aborts with ENOENT. The singlefile variant rides along with the JS
-      // bundle and works in source, Docker, and the compiled binary alike.
       const QuickJS = await newQuickJSAsyncWASMModuleFromVariant(
-        newVariant(singlefileAsyncVariant, {
+        newVariant(RELEASE_ASYNC, {
+          wasmModule: getEngineModule,
           // QuickJS's own memory limit counts allocations, not their size, so
           // the cap is on the memory the VM can grow into.
           wasmMemory: new WebAssembly.Memory({

@@ -530,9 +530,6 @@ async function main(): Promise<void> {
   const fixturesRoot = mkdtempSync(join(tmpdir(), "vellum-test-fixtures-"));
   await buildMigratedFixture(join(fixturesRoot, "migrated"));
   process.env.VELLUM_TEST_FIXTURES_DIR = fixturesRoot;
-  // Bun's top WASM optimizer spends many seconds of CPU and 1 GB on the
-  // workflow engine once a script loops, and new sandboxes wait behind it.
-  process.env.BUN_JSC_useOMGJIT = "0";
 
   console.log(`Running ${testFiles.length} test files (${WORKERS} workers)`);
 

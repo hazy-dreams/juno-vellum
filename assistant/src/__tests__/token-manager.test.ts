@@ -105,12 +105,30 @@ mock.module("../oauth/oauth-store.js", () => ({
 }));
 
 // ---------------------------------------------------------------------------
+// Mock the IPC client other processes reach the assistant through
+// ---------------------------------------------------------------------------
+
+const ipcCalls: unknown[][] = [];
+let mockIpcResult: CliIpcCallResult = { ok: false };
+
+mock.module("../ipc/cli-client.js", () => ({
+  cliIpcCall: async (...args: unknown[]) => {
+    ipcCalls.push(args);
+    return mockIpcResult;
+  },
+}));
+
+// ---------------------------------------------------------------------------
 // Import the modules under test
 // ---------------------------------------------------------------------------
 
+import type { CliIpcCallResult } from "../ipc/cli-client.js";
 import {
   _resetInflightRefreshes,
   _resetRefreshBreakers,
+  OAUTH_REFRESH_IPC_METHOD,
+  TOKEN_EXPIRED_ERROR_CODE,
+  TokenExpiredError,
   withValidToken,
 } from "../security/token-manager.js";
 import { _setMetadataPath } from "../tools/credentials/metadata-store.js";
@@ -529,6 +547,48 @@ describe("withValidToken refresh deduplication", () => {
       expect(mockRefreshOAuth2Token.mock.calls[0]?.[0]).toBe(
         "https://oauth.example.com/token",
       );
+    });
+  });
+
+  describe("outside the assistant process", () => {
+    beforeEach(() => {
+      globalThis.vellumAssistant!.mainDaemonProcess = false;
+      ipcCalls.length = 0;
+    });
+
+    afterEach(() => {
+      globalThis.vellumAssistant!.mainDaemonProcess = true;
+    });
+
+    test("asks the assistant to refresh instead of refreshing itself", async () => {
+      await setupService("google", { expired: true });
+      mockIpcResult = { ok: true, result: { token: "from-assistant" } };
+
+      expect(await withValidToken("google", async (token) => token)).toBe(
+        "from-assistant",
+      );
+      expect(ipcCalls).toEqual([
+        [
+          OAUTH_REFRESH_IPC_METHOD,
+          { body: { service: "google", connectionId: "conn-google" } },
+        ],
+      ]);
+      expect(mockRefreshOAuth2Token).not.toHaveBeenCalled();
+    });
+
+    test("only a dead sign-in asks the user to reconnect", async () => {
+      await setupService("google", { expired: true });
+      const refresh = () => withValidToken("google", async (token) => token);
+
+      mockIpcResult = {
+        ok: false,
+        error: "revoked",
+        errorCode: TOKEN_EXPIRED_ERROR_CODE,
+      };
+      await expect(refresh()).rejects.toBeInstanceOf(TokenExpiredError);
+
+      mockIpcResult = { ok: false, error: "assistant is not running" };
+      await expect(refresh()).rejects.not.toBeInstanceOf(TokenExpiredError);
     });
   });
 });

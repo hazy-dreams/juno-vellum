@@ -11,6 +11,8 @@
  * visible at a time since they're gated by Zustand store booleans.
  */
 
+import { Sparkles } from "lucide-react";
+
 import { VercelTokenDialog } from "@/components/vercel-token-dialog";
 import { useTranslation } from "@/i18n";
 import { useDeployStore } from "@/stores/deploy-store";
@@ -62,6 +64,7 @@ export function DeployDialogs({
             ? t("deployDialogs.confirmLabelNamed", { assistantName })
             : t("deployDialogs.confirmLabel")
         }
+        confirmIcon={Sparkles}
         onConfirm={() => {
           const appName =
             useDeployStore.getState().complexDeployApp?.name ?? "this app";

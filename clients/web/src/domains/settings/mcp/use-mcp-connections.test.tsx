@@ -49,7 +49,6 @@ mock.module("./mcp-api", () => ({
     new Promise((resolve) => {
       resolveDetails = resolve;
     }),
-  addMcpServer: async () => {},
   updateMcpServer: async () => {},
   removeMcpServer: async () => {},
   startMcpAuth: async () => ({ auth_url: "https://example.com/auth", state: "state" }),

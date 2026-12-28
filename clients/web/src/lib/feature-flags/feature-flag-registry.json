@@ -339,14 +339,6 @@
       "defaultEnabled": true
     },
     {
-      "id": "mcp-add-server",
-      "scope": "assistant",
-      "key": "mcp-add-server",
-      "label": "MCP Add Server",
-      "description": "Show the Add Server action on the MCP settings page. The MCP page itself remains visible; this flag gates only creating new Model Context Protocol server connections.",
-      "defaultEnabled": false
-    },
-    {
       "id": "mcp-catalog-qa-integrations",
       "scope": "assistant",
       "key": "mcp-catalog-qa-integrations",

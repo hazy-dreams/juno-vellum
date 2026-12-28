@@ -125,9 +125,15 @@ describe("feature flag catalog", () => {
     expect("assistantSwitcher" in ASSISTANT_FLAG_DEFAULTS).toBe(false);
   });
 
-  test("exposes the MCP add-server gate without a page-level MCP gate", () => {
+  test("does not gate the MCP settings page behind a feature flag", () => {
     expect("mcpSettings" in ASSISTANT_FLAG_DEFAULTS).toBe(false);
-    expect(ASSISTANT_FLAG_DEFAULTS.mcpAddServer).toBe(false);
+  });
+
+  test("does not expose the retired MCP add-server form as a feature flag", () => {
+    expect("mcpAddServer" in CLIENT_FLAG_DEFAULTS).toBe(false);
+    expect("mcpAddServer" in ASSISTANT_FLAG_DEFAULTS).toBe(false);
+    expect("mcpAddServer" in CLIENT_STRING_FLAG_DEFAULTS).toBe(false);
+    expect("mcpAddServer" in ASSISTANT_STRING_FLAG_DEFAULTS).toBe(false);
   });
 
   test("does not expose the GA iOS avatar app icon as a feature flag", () => {

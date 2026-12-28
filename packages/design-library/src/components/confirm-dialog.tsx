@@ -34,6 +34,8 @@ interface ConfirmDialogProps {
   /** Header glyph. Takes precedence over the `destructive` warning icon. */
   icon?: LucideIcon;
   confirmLabel?: string;
+  /** Glyph before the confirm label. */
+  confirmIcon?: LucideIcon;
   cancelLabel?: string;
   destructive?: boolean;
   isPending?: boolean;
@@ -53,6 +55,7 @@ function ConfirmDialog({
   error,
   icon,
   confirmLabel = "Confirm",
+  confirmIcon: ConfirmIcon,
   cancelLabel = "Cancel",
   destructive = false,
   isPending = false,
@@ -120,6 +123,7 @@ function ConfirmDialog({
             }}
             disabled={confirmInert}
             loading={isPending}
+            leftIcon={ConfirmIcon ? <ConfirmIcon /> : undefined}
             {...{ [CONFIRM_BUTTON_ATTR]: "" }}
           >
             {confirmLabel}

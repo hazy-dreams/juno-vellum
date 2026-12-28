@@ -8,7 +8,7 @@ import {
   type IntegrationCategory,
 } from "@vellumai/service-contracts/integration-categories";
 import { toast } from "@vellumai/design-library/components/toast";
-import { Loader2, Plus, Search } from "lucide-react";
+import { Loader2, Search, Sparkles } from "lucide-react";
 import {
   Suspense,
   useCallback,
@@ -35,7 +35,6 @@ import { useTenantHostRequirement } from "@/hooks/use-tenant-host-requirement";
 import { useTranslation } from "@/i18n";
 import { captureError } from "@/lib/sentry/capture-error";
 import { openExternalUrl } from "@/runtime/browser";
-import { useAssistantFeatureFlagStore } from "@/stores/assistant-feature-flag-store";
 import { navigateToNewConversation } from "@/utils/conversation-navigation";
 import { routes } from "@/utils/routes";
 
@@ -131,8 +130,6 @@ function IntegrationsPanelInner({ mcpAssistantId }: { mcpAssistantId: string }) 
   const location = useLocation();
   const platformGate = usePlatformGate();
   const isPlatformHosted = useActiveAssistantIsPlatformHosted();
-  const allowAdd = useAssistantFeatureFlagStore.use.mcpAddServer();
-  const flagsHydrated = useAssistantFeatureFlagStore.use.hasHydrated();
   const [assistant, setAssistant] = useState<Assistant | null>(null);
   const [assistantLoading, setAssistantLoading] = useState(true);
   const [searchText, setSearchText] = useState("");
@@ -459,11 +456,7 @@ function IntegrationsPanelInner({ mcpAssistantId }: { mcpAssistantId: string }) 
   });
 
   const addCustom = () => {
-    if (allowAdd) {
-      mcp.setAddOpen(true);
-    } else {
-      navigateToNewConversation(navigate, { prompt: t("mcpPage.setupPrompt") });
-    }
+    navigateToNewConversation(navigate, { prompt: t("mcpPage.setupPrompt") });
   };
 
   const renderItem = (item: IntegrationItem) => {
@@ -557,9 +550,9 @@ function IntegrationsPanelInner({ mcpAssistantId }: { mcpAssistantId: string }) 
           <Button
             variant="outlined"
             className="min-h-11 max-w-full whitespace-normal"
-            leftIcon={<Plus />}
+            leftIcon={<Sparkles />}
             onClick={addCustom}
-            disabled={!flagsHydrated || authBusy}
+            disabled={authBusy}
           >
             {t("integrationsPage.addCustom")}
           </Button>
@@ -610,7 +603,6 @@ function IntegrationsPanelInner({ mcpAssistantId }: { mcpAssistantId: string }) 
       ) : null}
       <McpConnectionDialogs
         connections={mcp}
-        allowAdd={allowAdd}
         attemptReportedElsewhere={inlineAttemptShown}
       />
       {connect.managed && assistant ? (

@@ -1,7 +1,7 @@
 ---
 name: mcp-setup
 description: Add, authenticate, list, and remove MCP (Model Context Protocol) servers — connect any external tool or service that publishes an MCP endpoint to the assistant
-compatibility: "Works on both the Vellum desktop app (local daemon) and the Vellum web app (platform-hosted). Auth flow differs by environment."
+compatibility: "Works on both the Vellum desktop app (local daemon) and the Vellum web app (platform-hosted)."
 metadata:
   emoji: "🔌"
   vellum:
@@ -9,157 +9,109 @@ metadata:
     display-name: "MCP Setup"
 ---
 
-Configure MCP servers to give the assistant access to any external tool or service that publishes an MCP endpoint.
+Connect the assistant to an outside service through its MCP server.
 
-**DO NOT** run exploratory commands. Do not check available CLI commands, search for bun/npx/node, or investigate transport types. Follow the steps below exactly and stop when done. (Looking up a service's MCP endpoint URL in its own documentation is allowed when the service is not in the recipe table, per Step 3.)
+Follow the steps in order. Run every `assistant` command in the assistant's own shell, not on the user's computer. The commands below are complete, so don't explore the CLI or look for bun, npx or node.
 
-## When to Use
+**Never ask for a key, token or password in chat, and never put one in a command.** The user types it into the app, as Step 5 describes. If they paste one anyway, don't use or repeat it. Tell them to replace it with a new one and enter that in the app.
 
-USE THIS SKILL WHEN:
+## When to use
 
-- User asks to connect any external tool or service via MCP
-- User asks "what MCP servers / integrations do I have?"
-- An MCP tool returns an auth error → run `assistant mcp auth <name>`
-- User wants to disconnect an integration
+- The user wants to connect a service or tool through MCP: start at Step 1.
+- The user asks which MCP servers they have: run `assistant mcp list` and tell them.
+- A tool from an MCP server fails with a sign-in error: go to Step 4.
+- The user wants to disconnect one: run `assistant mcp remove <name>`.
 
-## Prefer Native OAuth Integration (check this first)
+## Step 1: Know which service
 
-Many services have built-in OAuth integrations that are simpler and more reliable than MCP. Before setting up MCP, check whether the service already has a native OAuth provider:
+If the user hasn't said which service they want, ask that one question and wait for the answer. Don't suggest a setup or run anything yet.
+
+## Step 2: Check whether Vellum already has it
+
+Skip this step if the user asked for this service's MCP server specifically, or gave you its URL.
 
 ```
 assistant oauth providers list
+assistant plugins search <service>
 ```
 
-If the service appears in that list, connect it natively instead of using MCP:
+If the service is marked `[managed]` in the first list, or the second lists it with a path starting `local:plugins/mcp-catalog/`, it needs no setup from you. Tell the user to open [Integrations](/assistant/settings/integrations), find the service, press **+** on it and follow the steps. Then stop.
 
-```
-assistant oauth connect <provider>
-```
+If the second lists it with any other path, it's a plugin that isn't on that page. Tell the user what it is and ask whether they want the plugin or the service's own MCP server. For the plugin, run `assistant plugins install <name>`, follow what it prints and stop. For the MCP server, go to Step 3.
 
-**Only use MCP when:**
+If neither has it, or the user can't connect it that way, go to Step 3.
 
-- The service is not in `assistant oauth providers list`
-- The user explicitly asks to use MCP for a specific service
-- The native OAuth integration fails or lacks features the user needs
+## Step 3: Add the server
 
-## Step 1 — Detect your environment
+| Service  | Command                                                                         |
+| -------- | ------------------------------------------------------------------------------- |
+| Context7 | `assistant mcp add context7 -t streamable-http -u https://mcp.context7.com/mcp` |
 
-**Before doing anything else**, determine which environment you are in.
-
-Try `host_bash`:
-
-```
-echo "desktop ok"
-```
-
-- If it succeeds → you are on the **desktop app**. Use `host_bash` for all commands, including `auth` (opens a local browser).
-- If it is unavailable → you are on the **web app** (or a cloud-hosted session). Use `bash` for all commands, including `auth` (the platform handles the browser redirect).
-
-Both environments fully support MCP. The only difference is which tool runs the commands.
-
-## Step 2 — Check the recipe table
-
-**Check this table before doing anything else.** If the service is listed, run the command shown and do nothing else — no exploration, no checking available commands, no looking up documentation.
-
-| Service         | Command                                                                                | After?                          |
-| --------------- | -------------------------------------------------------------------------------------- | ------------------------------- |
-| Context7 (docs) | `assistant mcp add context7 -t streamable-http -u https://mcp.context7.com/mcp -r low` | Done — no auth needed           |
-| Linear          | `assistant mcp add linear -t streamable-http -u https://mcp.linear.app/mcp`            | Run `assistant mcp auth linear` |
-| Figma           | `assistant mcp add figma -t streamable-http -u https://mcp.figma.com/mcp`              | Run `assistant mcp auth figma`  |
-
-If the service is not in this table, go to Step 3.
-
-## Step 3 — Unknown service
-
-Find the MCP endpoint URL in the service's documentation, then run:
+For any other service, find the MCP server URL in the service's own documentation. Don't guess it. Note whether the documentation says to sign in or to use a key, and for a key, which header it goes in. Then run:
 
 ```
 assistant mcp add <name> -t streamable-http -u <url>
 ```
 
-Then run `assistant mcp list`. If it shows `! Needs authentication`, run `assistant mcp auth <name>`.
+- `<name>` is the service's name in lowercase letters, numbers and dashes.
+- Use `-t sse` only if the documentation says the server uses SSE.
+- If the service only offers a server that runs as a local program, see [Local servers](#local-servers).
 
-- On **desktop** → run via `host_bash` (opens the local browser).
-- On **web app** → run via `bash` (the platform handles the browser redirect).
-
----
-
-## Reference: All Commands
-
-Run `list`, `add`, `remove`, and `reload` via `bash` on both environments. Run `auth` via `host_bash` on desktop, or via `bash` on the web app.
-
-### List servers
+## Step 4: Check the status
 
 ```
 assistant mcp list
-assistant mcp list --json   # machine-readable output
 ```
 
-Shows each server's connection status, transport, and URL/command. Status indicators:
+| Status       | What to do                                                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `connected`  | Done. Tell the user it's connected and give an example of what they can ask for now.                                            |
+| `needs-auth` | Go to Step 5.                                                                                                                   |
+| `error`      | It may still be connecting. Wait 10 seconds and check again. If it still says `error`, check the URL against the documentation. |
 
-- `✓` Connected
-- `✗` Error
-- `!` Needs authentication
+To change the URL, run `assistant mcp remove <name>` and add it again.
 
-### Add a server
+## Step 5: Let the user sign in or enter the key
 
-```
-assistant mcp add <name> -t <transport> -u <url>
-```
+The user does this part in the app. Send them one of these, with the name filled in, and wait until they say it's done.
 
-Transport types:
+**If the service uses sign-in:**
 
-- `streamable-http` — most modern remote servers (use this by default)
-- `sse` — legacy remote servers
-- `stdio` — local process: use `-c <command>` and `-a <args...>` instead of `-u`
+> Open [Integrations](/assistant/settings/integrations), find **<name>** and press **Finish connecting**. Sign in in the window that opens, then tell me when you're done.
 
-Examples:
+**If the service uses a key:**
 
-```
-assistant mcp add linear -t streamable-http -u https://mcp.linear.app/mcp
-assistant mcp add context7 -t streamable-http -u https://mcp.context7.com/mcp
-assistant mcp add local-db -t stdio -c npx -a -y @my/mcp-server
-```
+> Open [Integrations](/assistant/settings/integrations), find **<name>**, press **⋯** and then **Configure**. Set Authentication to **<Bearer Token or API Key>**, paste your key and press **Save**. Don't send the key here. Tell me when it's saved.
 
-### Authenticate (OAuth)
+- Choose **Bearer Token** if the documentation shows `Authorization: Bearer <key>`. The user pastes only the key, without the word "Bearer".
+- Choose **API Key** if it names another header, and tell the user what to put in **Header name**.
+- Tell the user where to get the key.
 
-```
-assistant mcp auth <name>
-```
+The links only work in the Vellum app. Anywhere else, such as Slack or Telegram, write "Settings → Integrations in the Vellum app" instead.
 
-- On **desktop** → run via `host_bash` (opens the user's local browser for OAuth login).
-- On **web app** → run via `bash` (the platform handles the browser redirect and saves tokens).
+When the user says it's done, go back to Step 4. If it still says `needs-auth`, the sign-in didn't finish or the key was wrong. Say so and offer to try again.
 
-Tokens are saved automatically. Use when:
+## Local servers
 
-- `assistant mcp list` shows `! Needs authentication`
-- An MCP tool call fails with an auth/token error
-- Setting up a new OAuth-protected server for the first time
-
-### Remove a server
+Some servers are programs that run on the assistant's machine instead of at a URL. Use one only if the service has no URL, and only from the service itself or a source the user trusts, because it runs with the assistant's access.
 
 ```
-assistant mcp remove <name>
+assistant mcp add <name> -t stdio -c <command> -a <args...>
 ```
 
-Removes config and cleans up stored OAuth credentials.
+Vellum has no safe place for a local server's key yet. It would sit as plain text in the assistant's `mcp.json`, under `mcpServers.<name>.env`. If the server needs a key, tell the user that and let them decide. If they accept it, they add the key to that file themselves.
 
-### Reload
+## Reference
 
-```
-assistant mcp reload
-```
+| Command                       | What it does                                                                                                                            |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `assistant mcp list`          | Shows each server and its status. `declared` means it came with a plugin and isn't connected.                                           |
+| `assistant mcp remove <name>` | Removes a server and its saved sign-in.                                                                                                 |
+| `assistant mcp reload`        | Reconnects every server. Changes are picked up on their own, so use it only if a connected server's tools are missing after 10 seconds. |
+| `assistant mcp auth <name>`   | Signs in without the app. It prints a link and waits up to 2.5 minutes. Use it only if the user can't open Integrations.                |
 
-Manually signals the assistant to reconnect all MCP servers from disk. Normally not needed — the assistant detects changes automatically after `add`, `remove`, and `auth`. Use this only if a server's tools aren't appearing after ~10 seconds.
+## Done when
 
-## Advanced Configuration
-
-`mcp add` covers the common cases. For stdio environment variables, edit `$VELLUM_WORKSPACE_DIR/mcp.json` under `mcpServers.<name>.env`. Auth headers for remote servers go through `assistant mcp add -H` or the settings UI, not `mcp.json`.
-
-## SKILL COMPLETE WHEN
-
-Match the completion condition to the task:
-
-- **Add / authenticate:** the server appears in `assistant mcp list` with status `✓ Connected` and the user confirms its tools are available in the conversation.
-- **List:** the current servers (or the fact that none are configured) have been reported to the user.
-- **Remove / disconnect:** `assistant mcp remove <name>` succeeds and the server no longer appears in `assistant mcp list`.
+- **Add or sign in:** `assistant mcp list` shows the server as `connected`, or the user has been sent to Integrations for a service Vellum already has.
+- **List:** the user knows which servers they have, or that they have none.
+- **Remove:** the server is gone from `assistant mcp list`.

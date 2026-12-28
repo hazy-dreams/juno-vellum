@@ -13,7 +13,6 @@ key exists in `terraform/gcp/env/prod/vellum-assistant/main.tf`.
 | `inline-assistant-intermediates` | deferred; local opt-out only |
 | `interrupt-on-send` | vellum-assistant-platform #10474; default off; scope both |
 | `local-notification-avatar` | [vellum-assistant-platform #10502](https://github.com/vellum-ai/vellum-assistant-platform/pull/10502); default off; scope client |
-| `mcp-add-server` | not opened; default off |
 | `mcp-catalog-qa-integrations` | not opened; default off; scope assistant |
 | `paired-devices-ui` | not opened; default off |
 | `quiet-turn-activity` | not opened; default off; scope client |

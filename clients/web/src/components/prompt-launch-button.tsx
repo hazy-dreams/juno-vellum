@@ -12,7 +12,9 @@ import { navigateToNewConversation } from "@/utils/conversation-navigation";
 
 /**
  * A button that starts a new conversation pre-seeded with a prompt message.
- * Always displays the Sparkles icon to indicate LLM token usage.
+ * Always displays the Sparkles icon. On a button, Sparkles means "this opens a
+ * chat and sends a message", so use it on every button that does, and on no
+ * button that doesn't.
  *
  * Uses the `?prompt=` URL parameter mechanism consumed by `useAutoSendEffects`
  * to auto-send the message once the new conversation mounts. The send is

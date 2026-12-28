@@ -3,7 +3,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronUp,
-  MessageCircle,
   Sparkles,
   X,
 } from "lucide-react";
@@ -381,7 +380,7 @@ export function ConceptDetailPanel({
               variant="outlined"
               size="regular"
               className="flex-1"
-              leftIcon={<MessageCircle size={16} aria-hidden />}
+              leftIcon={<Sparkles size={16} aria-hidden />}
               onClick={() =>
                 onOpenThread(t("conceptDetailPanel.askPrompt", { title }))
               }

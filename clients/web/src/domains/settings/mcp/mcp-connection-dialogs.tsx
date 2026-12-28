@@ -4,17 +4,14 @@ import { Notice } from "@vellumai/design-library/components/notice";
 
 import { useTranslation } from "@/i18n";
 
-import { McpAddServerModal } from "./mcp-add-server-modal";
 import { McpServerDetailModal } from "./mcp-server-detail-modal";
 import type { useMcpConnections } from "./use-mcp-connections";
 
 export function McpConnectionDialogs({
   connections,
-  allowAdd,
   attemptReportedElsewhere = false,
 }: {
   connections: ReturnType<typeof useMcpConnections>;
-  allowAdd: boolean;
   /**
    * Set while another surface already draws the sign-in in flight, so the
    * same attempt is not reported twice on one page. The notice stays for
@@ -24,7 +21,7 @@ export function McpConnectionDialogs({
   attemptReportedElsewhere?: boolean;
 }) {
   const { t } = useTranslation("settings");
-  const { auth, add, save, remove, details, configureServer } = connections;
+  const { auth, save, remove, details, configureServer } = connections;
 
   return (
     <>
@@ -53,14 +50,6 @@ export function McpConnectionDialogs({
             </div>
           </div>
         </Notice>
-      ) : null}
-      {allowAdd ? (
-        <McpAddServerModal
-          open={connections.addOpen}
-          onClose={() => connections.setAddOpen(false)}
-          onAdd={connections.addCustom}
-          isPending={add.isPending}
-        />
       ) : null}
       <McpServerDetailModal
         server={configureServer}

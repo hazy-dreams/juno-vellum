@@ -1,3 +1,4 @@
+import { Sparkles } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@vellumai/design-library/components/button";
@@ -307,6 +308,7 @@ export function ChannelPanel({
               <Button
                 type="button"
                 variant="outlined"
+                leftIcon={<Sparkles />}
                 onClick={onSetup}
                 disabled={!onSetup || pending}
               >

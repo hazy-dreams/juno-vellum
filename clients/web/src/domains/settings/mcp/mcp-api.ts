@@ -101,27 +101,6 @@ export async function updateMcpServer(
   }
 }
 
-export async function addMcpServer(
-  assistantId: string,
-  body: {
-    name: string;
-    transportType: string;
-    url?: string;
-    command?: string;
-    args?: string[];
-    headers?: Record<string, string>;
-  },
-): Promise<void> {
-  const { response } = await client.post({
-    url: "/v1/assistants/{assistant_id}/internal/mcp/add" as "/v1/assistants/{assistant_id}/config",
-    path: { assistant_id: assistantId },
-    body: body as Record<string, unknown>,
-  });
-  if (!response?.ok) {
-    throw new Error(`Failed to add MCP server: ${response?.status}`);
-  }
-}
-
 export async function removeMcpServer(
   assistantId: string,
   name: string,

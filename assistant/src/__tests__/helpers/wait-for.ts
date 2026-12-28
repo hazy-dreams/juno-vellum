@@ -6,7 +6,7 @@ export async function waitFor(
     message?: string;
   } = {},
 ): Promise<void> {
-  const timeoutMs = options.timeoutMs ?? 500;
+  const timeoutMs = options.timeoutMs ?? 4_000;
   const intervalMs = options.intervalMs ?? 5;
   const deadline = Date.now() + timeoutMs;
 

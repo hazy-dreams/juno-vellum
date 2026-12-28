@@ -54,6 +54,7 @@ setup() {
 # Copies this checkout's tracked and new files into the box, replacing the last copy, then
 # runs the given script there. Holds the copy until done, so a second test of the same
 # checkout waits instead of swapping files under the first.
+# Unpacked in memory first, so only files that differ are written to the Mac's disk.
 # Committed there, because some tests read files from HEAD.
 # Ignored files stay behind on both sides, so the box keeps its own node_modules.
 with_copy() {
@@ -61,8 +62,11 @@ with_copy() {
     set -euo pipefail
     cd "$0"
     [ -d .git ] || git init -q
-    git ls-files -z | xargs -0 -r rm -f --
-    tar -xf -
+    new=$(mktemp -d)
+    tar -xf - -C "$new"
+    git -C "$new" --git-dir="$PWD/.git" ls-files -dz | xargs -0 -r rm -f --
+    rsync -rlpc --force "$new/" ./
+    rm -r "$new"
     git add -A
     git -c core.hooksPath=/dev/null -c user.name=testbox \
       -c user.email=testbox@localhost commit -q --allow-empty -m copy

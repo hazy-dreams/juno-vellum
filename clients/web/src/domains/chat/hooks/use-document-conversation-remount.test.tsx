@@ -16,7 +16,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 
 import { useResolvedAssistantsStore } from "@/stores/resolved-assistants-store";
@@ -86,7 +86,8 @@ mock.module(
   (): Partial<typeof Editor> => ({
     TiptapDocumentEditor: ({ content, editable, onContentChange }) => {
       const input = useRef<HTMLTextAreaElement>(null);
-      useEffect(() => {
+      // Runs with the first render, so it can't overwrite a test's first edit.
+      useLayoutEffect(() => {
         if (input.current) {
           input.current.value = content;
         }

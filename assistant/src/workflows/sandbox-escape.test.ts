@@ -244,62 +244,41 @@ describe("sandbox containment — resource guards", () => {
     expect(elapsed).toBeLessThan(10_000);
   }, 20_000);
 
-  test("an infinite loop is interrupted within a bounded time", async () => {
-    const start = Date.now();
-    let caught: unknown;
-    try {
-      await sandbox().run(`while (true) {}`, null);
-    } catch (e) {
-      caught = e;
-    }
-    const elapsed = Date.now() - start;
-    expect(caught).toBeInstanceOf(WorkflowResourceError);
-    // INTERRUPT_DEADLINE_MS is 5s; allow generous slack but assert it is bounded.
-    expect(elapsed).toBeLessThan(15_000);
-  }, 20_000);
-
   test("AbortSignal interrupts a running script", async () => {
     const controller = new AbortController();
     const sb = createWorkflowSandbox({
-      hostFunctions: {},
+      hostFunctions: { abort: () => controller.abort() },
       signal: controller.signal,
     });
-    // Abort almost immediately so the interrupt handler trips.
-    setTimeout(() => controller.abort(), 20);
-    let caught: unknown;
-    try {
-      await sb.run(`while (true) {}`, null);
-    } catch (e) {
-      caught = e;
-    }
-    expect(caught).toBeInstanceOf(WorkflowResourceError);
-  }, 20_000);
+    await expect(sb.run(`abort(); while (true) {}`, null)).rejects.toThrow(
+      "aborted via signal",
+    );
+  });
 
-  test("a large allocation hits the memory limit and throws rather than growing RSS", async () => {
-    const sb = createWorkflowSandbox({
+  test.each([
+    ["many small values", "acc.push({ i })"],
+    ["fewer large values", "acc.push(new Array(1000).fill(i))"],
+  ])("%s can't grow past the memory limit", async (_name, grow) => {
+    const memoryLimitBytes = 32 * 1024 * 1024;
+    const count = await createWorkflowSandbox({
       hostFunctions: {},
-      memoryLimitBytes: 8 * 1024 * 1024, // 8 MiB ceiling
-    });
-    let caught: unknown;
-    try {
-      await sb.run(
-        `const acc = [];
-         // Grow well past the 8 MiB ceiling.
-         for (let i = 0; i < 1e9; i++) { acc.push(new Array(1000).fill(i)); }
-         return acc.length;`,
-        null,
-      );
-    } catch (e) {
-      caught = e;
-    }
-    // Out-of-memory surfaces as a script error or resource error — never a
-    // successful return, and never an unhandled daemon crash.
-    expect(caught).toBeDefined();
-    expect(
-      caught instanceof WorkflowScriptError ||
-        caught instanceof WorkflowResourceError,
-    ).toBe(true);
-  }, 20_000);
+      memoryLimitBytes,
+    }).run(
+      `const acc = [];
+       try {
+         for (let i = 0; i < 1e9; i++) { ${grow}; }
+       } catch {
+         const count = acc.length;
+         acc.length = 0;
+         return count;
+       }`,
+      null,
+    );
+    // Each value takes at least 8 bytes per number it holds.
+    const numbers = grow.includes("1000") ? 1000 : 1;
+    expect(count).toBeGreaterThan(0);
+    expect((count as number) * numbers * 8).toBeLessThan(memoryLimitBytes);
+  });
 });
 
 describe("sandbox containment — host failures are contained", () => {

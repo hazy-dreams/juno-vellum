@@ -212,11 +212,17 @@ describe("restoreFromSnapshot", () => {
     const { path } = writeTinyPlaintextBundle("plain.vbundle");
     const workspace = makeWorkspace();
 
-    const first = restoreFromSnapshot(path, workspace);
-    await expect(restoreFromSnapshot(path, workspace)).rejects.toThrow(
-      /still running/,
-    );
-    expect((await first).restoredFiles).toBe(3);
+    // Either one can get there first.
+    const results = await Promise.allSettled([
+      restoreFromSnapshot(path, workspace),
+      restoreFromSnapshot(path, workspace),
+    ]);
+    const done = results.filter((r) => r.status === "fulfilled");
+    const refused = results.filter((r) => r.status === "rejected");
+    expect(done.map((r) => r.value.restoredFiles)).toEqual([3]);
+    expect(refused.map((r) => String(r.reason))).toEqual([
+      expect.stringContaining("still running"),
+    ]);
 
     expect((await restoreFromSnapshot(path, workspace)).restoredFiles).toBe(3);
   });

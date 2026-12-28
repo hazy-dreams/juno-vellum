@@ -41,7 +41,7 @@ mock.module("@vellumai/local-mode", () => ({
 }));
 
 const { restart } = await import("../commands/restart.js");
-const { applySelfRestartEnv } = await import("../lib/local.js");
+const { applyLifecycleCliEnv } = await import("../lib/local.js");
 
 const originalArgv = process.argv;
 const exit = spyOn(process, "exit").mockImplementation((code) => {
@@ -103,19 +103,19 @@ describe("vellum restart", () => {
   });
 });
 
-describe("applySelfRestartEnv", () => {
-  test("lists what only the assistant was given, so a restart drops it", () => {
+describe("applyLifecycleCliEnv", () => {
+  test("lists what only the assistant was given, so a command it launches drops it", () => {
     const env: Record<string, string | undefined> = {
       ...process.env,
       ACTOR_TOKEN_SIGNING_KEY: "private",
     };
-    applySelfRestartEnv(env, "alice");
+    applyLifecycleCliEnv(env, "alice");
 
-    const spec = JSON.parse(env.VELLUM_SELF_RESTART!);
-    expect(spec.command.slice(-3)).toEqual(["restart", "alice", "--detach"]);
+    const spec = JSON.parse(env.VELLUM_LIFECYCLE_CLI!);
+    expect(spec.assistantId).toBe("alice");
     expect(spec.unsetEnv.toSorted()).toEqual([
       "ACTOR_TOKEN_SIGNING_KEY",
-      "VELLUM_SELF_RESTART",
+      "VELLUM_LIFECYCLE_CLI",
     ]);
   });
 
@@ -126,7 +126,7 @@ describe("applySelfRestartEnv", () => {
       process.env[name] = "custom";
       const env: Record<string, string | undefined> = {};
       try {
-        applySelfRestartEnv(env, "alice");
+        applyLifecycleCliEnv(env, "alice");
       } finally {
         if (original === undefined) {
           delete process.env[name];
@@ -134,15 +134,15 @@ describe("applySelfRestartEnv", () => {
           process.env[name] = original;
         }
       }
-      expect(JSON.parse(env.VELLUM_SELF_RESTART!).setEnv).toMatchObject({
+      expect(JSON.parse(env.VELLUM_LIFECYCLE_CLI!).setEnv).toMatchObject({
         [name]: "custom",
       });
     },
   );
 
-  test("never keeps another assistant's restart command", () => {
-    const env = { VELLUM_SELF_RESTART: "someone else's" };
-    applySelfRestartEnv(env, undefined);
+  test("never keeps another assistant's CLI", () => {
+    const env = { VELLUM_LIFECYCLE_CLI: "someone else's" };
+    applyLifecycleCliEnv(env, undefined);
     expect(env).toEqual({} as typeof env);
   });
 });

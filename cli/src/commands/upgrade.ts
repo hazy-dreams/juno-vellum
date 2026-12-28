@@ -1,5 +1,6 @@
 import { resolveExistingLocalSigningKey } from "@vellumai/local-mode";
 import { spawnSync } from "child_process";
+import { readFileSync } from "fs";
 import { join } from "path";
 
 import cliPkg from "../../package.json";
@@ -45,6 +46,7 @@ import {
   restoreBackup,
 } from "../lib/backup-ops.js";
 import { emitCliError, categorizeUpgradeError } from "../lib/cli-error.js";
+import { hasLogged, relaunchDetached } from "../lib/detached-process.js";
 import { parseAssistantTargetArg } from "../lib/assistant-target-args.js";
 import { exec } from "../lib/step-runner.js";
 import {
@@ -94,7 +96,12 @@ interface UpgradeArgs {
   noWait: boolean;
   force: boolean;
   dryRun: boolean;
+  detach: boolean;
 }
+
+const DETACHED_LOG_FILE = "upgrade.log";
+const DETACHED_START_TIMEOUT_MS = 20_000;
+const INSTALLING_LINE = "⬇️  Installing ";
 
 // Flags that consume the following argv token as a value, rather than a
 // boolean switch. Passed to `parseAssistantTargetArg` so an unquoted
@@ -111,6 +118,7 @@ function parseArgs(): UpgradeArgs {
   let noWait = false;
   let force = false;
   let dryRun = false;
+  let detach = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -158,6 +166,12 @@ function parseArgs(): UpgradeArgs {
       console.log(
         "  --dry-run            Local assistants only: download, build and check the release without switching to it",
       );
+      console.log(
+        "  -d, --detach         Local assistants only: upgrade from a separate background process and return",
+      );
+      console.log(
+        "                       once it has begun. Progress is written to upgrade.log.",
+      );
       console.log("");
       console.log("Examples:");
       console.log(
@@ -194,6 +208,8 @@ function parseArgs(): UpgradeArgs {
       force = true;
     } else if (arg === "--dry-run") {
       dryRun = true;
+    } else if (arg === "--detach" || arg === "-d") {
+      detach = true;
     } else if (!arg.startsWith("-")) {
       // Positional token, part of a possibly multi-word display name.
       // Collected up front via `parseAssistantTargetArg` above.
@@ -227,7 +243,17 @@ function parseArgs(): UpgradeArgs {
     process.exit(1);
   }
 
-  return { name, version, latest, prepare, finalize, noWait, force, dryRun };
+  return {
+    name,
+    version,
+    latest,
+    prepare,
+    finalize,
+    noWait,
+    force,
+    dryRun,
+    detach,
+  };
 }
 
 /**
@@ -852,6 +878,32 @@ async function fetchLocalUpgradeState(
 /** How long a local upgrade waits for the assistant to finish its work before restarting it anyway. */
 const IDLE_WAIT_MS = 10 * 60_000;
 
+/**
+ * Relaunch this same command in the background. A problem it can see before
+ * building anything, like a version that is already running, is reported here.
+ */
+async function upgradeDetached(assistantId: string): Promise<void> {
+  const { exitCode, logPath } = await relaunchDetached({
+    args: process.argv
+      .slice(2)
+      .filter((arg) => arg !== "--detach" && arg !== "-d"),
+    logFile: DETACHED_LOG_FILE,
+    timeoutMs: DETACHED_START_TIMEOUT_MS,
+    isReady: hasLogged(INSTALLING_LINE),
+  });
+  if (exitCode === undefined) {
+    console.log(`Upgrade of ${assistantId} has begun. Progress: ${logPath}`);
+    return;
+  }
+  const output = readFileSync(logPath, "utf-8").trim();
+  if (exitCode === 0) {
+    console.log(output);
+    return;
+  }
+  console.error(`Error: the upgrade did not begin. See ${logPath}\n${output}`);
+  process.exit(1);
+}
+
 async function upgradeLocal(
   entry: AssistantEntry,
   version: string | null,
@@ -902,7 +954,7 @@ async function upgradeLocal(
   }
 
   console.log(
-    `⬇️  Installing ${targetVersion} (the assistant keeps running)...`,
+    `${INSTALLING_LINE}${targetVersion} (the assistant keeps running)...`,
   );
   const install = await installLocalRuntime(resources, targetVersion, {
     force,
@@ -1557,8 +1609,17 @@ async function resolveLatestAndMaybeSelfUpdate(
 }
 
 export async function upgrade(): Promise<void> {
-  const { name, version, latest, prepare, finalize, noWait, force, dryRun } =
-    parseArgs();
+  const {
+    name,
+    version,
+    latest,
+    prepare,
+    finalize,
+    noWait,
+    force,
+    dryRun,
+    detach,
+  } = parseArgs();
   const entry = resolveTargetAssistant(name);
 
   if (prepare) {
@@ -1576,11 +1637,15 @@ export async function upgrade(): Promise<void> {
   // as the explicit target for the rest of the upgrade flow.
   let effectiveVersion = version;
   const cloud = entry.cloud;
-  if (dryRun && cloud !== "local") {
-    const msg = "--dry-run is only supported for local assistants.";
+  if ((dryRun || detach) && cloud !== "local") {
+    const msg = `${dryRun ? "--dry-run" : "--detach"} is only supported for local assistants.`;
     console.error(`Error: ${msg}`);
     emitCliError("UNSUPPORTED_TOPOLOGY", msg);
     process.exit(1);
+  }
+  if (detach) {
+    await upgradeDetached(entry.assistantId);
+    return;
   }
   if (latest && cloud !== "local") {
     effectiveVersion = await resolveLatestAndMaybeSelfUpdate(name, {

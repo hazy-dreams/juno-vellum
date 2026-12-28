@@ -616,6 +616,7 @@ describe("command-registry", () => {
         "trust",
         "tts",
         "ui",
+        "upgrade",
         "usage",
         "watchers",
         "webhooks",

@@ -322,6 +322,7 @@ const ASSISTANT_SUPPORTED_COMMAND_PATHS = [
   "ui request",
   "ui confirm",
   "ui snapshot",
+  "upgrade",
   "usage",
   "usage totals",
   "usage daily",
@@ -970,6 +971,11 @@ const riskOverrides: AssistantRiskOverride[] = [
   // Mutates the active provider's voice config (via config_set) — same
   // low-risk class as `config set`.
   { path: "tts voice", risk: "low" },
+  {
+    path: "upgrade",
+    risk: "high",
+    reason: "Replaces the running version and restarts the assistant",
+  },
   { path: "watchers create", risk: "medium" },
   { path: "watchers update", risk: "medium" },
   { path: "watchers delete", risk: "medium" },

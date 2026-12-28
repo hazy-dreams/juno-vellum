@@ -826,7 +826,7 @@
     {
       "id": "self-upgrade",
       "name": "self-upgrade",
-      "description": "Upgrade the assistant to the latest release with `vellum upgrade`, which switches to it and rolls back on failure",
+      "description": "Upgrade the assistant to a new release with `assistant upgrade`, which switches to it and rolls back on failure",
       "metadata": {
         "emoji": "⬆️",
         "vellum": {
@@ -835,7 +835,7 @@
         }
       },
       "compatibility": "Designed for Vellum personal assistants",
-      "updatedAt": "2026-12-17T19:20:20.000Z"
+      "updatedAt": "2026-12-28T16:50:38.000Z"
     },
     {
       "id": "sentry-app-setup",

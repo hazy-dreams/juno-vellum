@@ -500,7 +500,7 @@ export function generateLocalSigningKey(): string {
 }
 
 type DaemonStartOptions = {
-  /** Lets the assistant restart itself through this CLI. */
+  /** Lets the assistant restart or upgrade itself through this CLI. */
   assistantId?: string;
   foreground?: boolean;
   defaultWorkspaceConfigPath?: string;
@@ -572,14 +572,14 @@ function applyDaemonEnvOverrides(
   env.CES_BOOTSTRAP_SOCKET_DIR = bootstrapDir;
   mkdirSync(bootstrapDir, { recursive: true });
   applyIpcSocketDirOverride(env);
-  applySelfRestartEnv(env, options?.assistantId);
+  applyLifecycleCliEnv(env, options?.assistantId);
 }
 
 /**
- * Settings a restart needs that a packaged assistant is not given: the ones the
- * CLI reads to stop and start everything, and the ones the gateway inherits.
+ * Settings a restart or upgrade needs that a packaged assistant is not given:
+ * the ones the CLI reads, and the ones the gateway inherits.
  */
-const RESTART_ENV = [
+const LIFECYCLE_ENV = [
   "VELLUM_LOCKFILE_DIR",
   "XDG_CONFIG_HOME",
   "XDG_DATA_HOME",
@@ -594,36 +594,32 @@ const RESTART_ENV = [
   "RUNTIME_TIMEOUT_MS",
   "VELAY_BASE_URL",
   "VELLUM_BACKUP_DIR",
+  "VELLUM_RELEASES_REPO",
 ];
 
 /**
- * Tell the assistant how to restart itself through this CLI. `unsetEnv` names
- * what only the assistant was given, so a restart it launches does not hand
- * its settings and signing key on to the other services. `setEnv` holds
- * the {@link RESTART_ENV} this CLI was started with.
+ * Tell the assistant how to restart or upgrade itself through this CLI.
+ * `unsetEnv` names what only the assistant was given, so a command it launches
+ * does not hand its settings and signing key on to the other services. `setEnv`
+ * holds the {@link LIFECYCLE_ENV} this CLI was started with.
  */
-export function applySelfRestartEnv(
+export function applyLifecycleCliEnv(
   env: Record<string, string | undefined>,
   assistantId: string | undefined,
 ): void {
-  delete env.VELLUM_SELF_RESTART;
+  delete env.VELLUM_LIFECYCLE_CLI;
   if (!assistantId) {
     return;
   }
-  env.VELLUM_SELF_RESTART = JSON.stringify({
-    command: [
-      process.execPath,
-      ...(isCompiledCli() ? [] : [process.argv[1]]),
-      "restart",
-      assistantId,
-      "--detach",
-    ],
+  env.VELLUM_LIFECYCLE_CLI = JSON.stringify({
+    command: [process.execPath, ...(isCompiledCli() ? [] : [process.argv[1]])],
+    assistantId,
     unsetEnv: [
-      "VELLUM_SELF_RESTART",
+      "VELLUM_LIFECYCLE_CLI",
       ...Object.keys(env).filter((key) => process.env[key] === undefined),
     ],
     setEnv: Object.fromEntries(
-      RESTART_ENV.flatMap((key) => {
+      LIFECYCLE_ENV.flatMap((key) => {
         const value = process.env[key];
         return value === undefined ? [] : [[key, value]];
       }),

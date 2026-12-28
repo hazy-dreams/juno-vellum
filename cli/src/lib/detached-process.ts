@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync } from "node:fs";
+import { closeSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { isCompiledCli } from "./local.js";
@@ -26,6 +26,17 @@ export interface DetachedRelaunchResult {
   ready: boolean;
   /** The child's exit code, or `null` for a spawn error. Undefined while still running. */
   exitCode: number | null | undefined;
+}
+
+/** An `isReady` check: the background command has printed `line`. */
+export function hasLogged(line: string): (logPath: string) => boolean {
+  return (logPath) => {
+    try {
+      return readFileSync(logPath, "utf-8").includes(line);
+    } catch {
+      return false;
+    }
+  };
 }
 
 /**

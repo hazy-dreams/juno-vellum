@@ -34,10 +34,10 @@ from two places: the workspace mcp.json, and the root mcp.json of any
 installed plugin that declares one.
 
   Name         The server identifier
-  Status       Health check result for workspace servers:
-                 ✓  Connected and responding
-                 ✗  Error
-                 !  Needs authentication (OAuth required)
+  Status       Connection state of workspace servers:
+                 connected    Connected and responding
+                 needs-auth   Needs a sign-in or an API key
+                 error        Failed, or still connecting
                Plugin-declared servers report "declared" instead. They are
                listed but not connected by the assistant, and they are not
                health-checked, so no stored credential can reach a URL a

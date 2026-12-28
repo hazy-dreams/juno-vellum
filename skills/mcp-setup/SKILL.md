@@ -35,7 +35,9 @@ assistant oauth providers list
 assistant plugins search <service>
 ```
 
-If the service is marked `[managed]` in the first list, or the second finds it, it needs no setup from you. Tell the user to open [Integrations](/assistant/settings/integrations), find the service, press **+** on it and follow the steps. Then stop.
+If the service is marked `[managed]` in the first list, or the second lists it with a path starting `local:plugins/mcp-catalog/`, it needs no setup from you. Tell the user to open [Integrations](/assistant/settings/integrations), find the service, press **+** on it and follow the steps. Then stop.
+
+If the second lists it with any other path, it's a plugin that isn't on that page. Tell the user what it is and ask whether they want the plugin or the service's own MCP server. For the plugin, run `assistant plugins install <name>`, follow what it prints and stop. For the MCP server, go to Step 3.
 
 If neither has it, or the user can't connect it that way, go to Step 3.
 

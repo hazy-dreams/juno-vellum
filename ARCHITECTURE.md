@@ -11,7 +11,7 @@ This file is the cross-system architecture index. Detailed designs live in domai
 | Browser extension                           | [`clients/chrome-extension/README.md`](clients/chrome-extension/README.md)                         |
 | Clients (web, iOS, Android, macOS, Windows) | [`clients/README.md`](clients/README.md)                                                           |
 | Mobile document chat session                | [`clients/web/docs/DOCUMENT_CHAT.md`](clients/web/docs/DOCUMENT_CHAT.md)                           |
-| Native live camera sampling                 | [`clients/android/README.md`](clients/android/README.md#live-camera-sampling)                       |
+| Native live camera sampling                 | [`clients/android/README.md`](clients/android/README.md#live-camera-sampling)                      |
 | Conversation assets                         | [`clients/web/docs/CONVERSATION_ASSETS.md`](clients/web/docs/CONVERSATION_ASSETS.md)               |
 | Public docs site (`clients/docs`)           | [`clients/docs/README.md`](clients/docs/README.md)                                                 |
 | Assistant memory deep dive                  | [`assistant/docs/architecture/memory.md`](assistant/docs/architecture/memory.md)                   |
@@ -28,9 +28,10 @@ This file is the cross-system architecture index. Detailed designs live in domai
 | Docker volume architecture                  | [Docker Volume Architecture](#docker-volume-architecture) (this file)                              |
 | Web search failure normalization            | [Web Search Failure Normalization](#web-search-failure-normalization) (this file)                  |
 | Workflow orchestration engine               | [Workflow Orchestration Engine](#workflow-orchestration-engine) (this file)                        |
+| Subagents and the browsing helper           | [Subagents and the Browsing Helper](#subagents-and-the-browsing-helper) (this file)                |
 | Watch sessions                              | [Watch Sessions](#watch-sessions) (this file)                                                      |
 | Screen annotation                           | [Screen Annotation](#screen-annotation) (this file)                                                |
-| Completion notifications                    | [Completion Notifications](#completion-notifications) (this file)                                 |
+| Completion notifications                    | [Completion Notifications](#completion-notifications) (this file)                                  |
 | From me chat notifications                  | [From Me Chat Notifications](#from-me-chat-notifications) (this file)                              |
 | Notification sender avatars                 | [Notification Sender Avatars](#notification-sender-avatars) (this file)                            |
 | Workflow authoring guide                    | [`assistant/docs/workflows.md`](assistant/docs/workflows.md)                                       |
@@ -40,8 +41,7 @@ This file is the cross-system architecture index. Detailed designs live in domai
 ## Cross-Cutting Invariants
 
 - Public ingress is gateway-only; external webhook/API routes are implemented in `gateway/` and forwarded internally.
-- Bundled-skill outbound API calls that require credentials use the Credential Execution Service (CES) tools (`make_authenticated_request`, `run_authenticated_command`) rather than manual token plumbing or proxied shell execution. See `assistant/docs/credential-execution-service.md`.
-- Managed shared-identity channel routing runs in a separate managed-gateway service lane from the per-assistant `gateway/` lane. The deployable managed-gateway runtime is platform-owned; this repo keeps public contracts/fixtures under `gateway-managed/`.
+- Stored credentials reach an outbound call through the `CredentialBroker` (`assistant/src/tools/credentials/broker.ts`), an OAuth connection, or the script proxy that injects them into a shell command's requests (`credential_ids` on `bash`), not through manual token plumbing. See [Credential Storage and Secret Security](assistant/docs/architecture/security.md#credential-storage-and-secret-security).
 - Production LLM calls go through the provider abstraction, not provider SDKs in feature code.
 - Transcript mode sessions use one conversation-owned coordinator to connect guarded computer-use, browser, and camera sources to immutable message membership. Source retirement stops future claims while captured turns and accepted frame writes settle. Durable lifecycle and display-boundary writes use compare-and-swap revisions. Startup recovery interrupts leftover active records while preserving last confirmed activity and unknown end; an auxiliary recovery failure disables tracking for that boot while ordinary assistant work remains available. Tracking errors are isolated from authorized actions and accepted content. History batches session descriptors with messages, uses the existing conversation-messages invalidation path, and reconciles revisions in the client query cache. See [`assistant/docs/mode-sessions.md`](assistant/docs/mode-sessions.md).
 - Google-style MCP approval forms use the existing question card: in the app, or through the guardian-request pipeline on channels that take question cards (Telegram, Slack, iMessage).
@@ -58,25 +58,24 @@ This file is the cross-system architecture index. Detailed designs live in domai
   [`clients/windows/README.md`](clients/windows/README.md#packaged-cli-provisioning).
 - Notification producers emit through `emitNotificationSignal()` to preserve decisioning and audit invariants. Reminder routing metadata (`routingIntent`, `routingHints`) flows through the signal and is enforced post-decision to control multi-channel fanout. The decision engine produces per-channel conversation actions (`start_new` / `reuse_existing`) validated against a candidate set; `notification_conversation_created` is emitted only on actual creation, not on reuse.
 - Memory extraction/recall must enforce actor-role provenance gates for untrusted actors.
-- **Credential Execution Service (CES)** is a separate top-level package (`credential-executor/`) and a separate managed container image that enforces hard process-boundary isolation for credential-bearing operations. The assistant communicates with CES via Unix-socket (or Windows named-pipe) RPC in every environment. In Docker mode, the gateway still accesses credential CRUD via the CES HTTP API (`CES_CREDENTIAL_URL`), authenticated with `CES_SERVICE_TOKEN`; the assistant uses that HTTP API only as failover if the RPC transport dies. CES exposes three tools (`run_authenticated_command`, `make_authenticated_request`, `manage_secure_command_tool`) as a deliberate exception to the skill-first tool direction. These require hard isolation that skills cannot provide. Shared contract types, credential-storage abstractions, egress-proxy session management, and typed service clients live in seven private packages under `packages/`. These are the only allowed shared-code path; direct source imports between `assistant/` and `credential-executor/` remain banned:
-  - `@vellumai/service-contracts` — CES wire-protocol schemas (RPC methods, handshake types, Zod validators) and shared trust-rule types. Consumed via explicit domain subpaths: `@vellumai/service-contracts/credential-rpc`, `@vellumai/service-contracts/trust-rules`, `@vellumai/service-contracts/handles`, `@vellumai/service-contracts/grants`, `@vellumai/service-contracts/rpc`, `@vellumai/service-contracts/rendering`, `@vellumai/service-contracts/error`.
-  - `@vellumai/credential-storage` — Credential-storage abstractions shared by assistant and CES.
-  - `@vellumai/egress-proxy` — Egress-proxy session management for CES secure commands.
-  - `@vellumai/gateway-client` — Typed HTTP client for assistant-to-gateway calls (trust API, feature flags, log export, deliver).
-  - `@vellumai/assistant-client` — Typed HTTP client for gateway-to-assistant calls (runtime proxy, export).
-  - `@vellumai/ces-client` — Typed HTTP and RPC client for assistant/gateway-to-CES calls (credential CRUD, log export, RPC handshake/envelope). Sub-module exports: `@vellumai/ces-client/http-credentials`, `@vellumai/ces-client/http-log-export`, `@vellumai/ces-client/rpc-client`.
+- **Credential Execution Service (CES)** is a separate top-level package (`credential-executor/`) and a separate process, or a separate container in Docker mode, that owns credential storage. It serves secret values and non-secret credential records (identity and policy) through one RPC contract, `CesRpcMethod` in `packages/service-contracts/src/rpc.ts`. The assistant communicates with CES via Unix-socket (or Windows named-pipe) RPC in every environment. In Docker mode, the gateway reads credentials via the CES HTTP API (`CES_CREDENTIAL_URL`), authenticated with `CES_SERVICE_TOKEN`; the assistant uses that HTTP API only as failover if the RPC transport dies. A gateway without `CES_CREDENTIAL_URL` reads the encrypted store in the instance's `protected/` directory. Shared contract types, credential-storage abstractions, and typed service clients live in private packages under `packages/`. These are the only allowed shared-code path; direct source imports between `assistant/` and `credential-executor/` remain banned:
+  - `@vellumai/service-contracts`: CES wire-protocol schemas (RPC methods, handshake types, Zod validators) and other contracts shared across services. Service code imports an explicit domain subpath such as `@vellumai/service-contracts/credential-rpc`, never the package root.
+  - `@vellumai/credential-storage`: Credential-storage abstractions shared by assistant and CES.
+  - `@vellumai/egress-proxy`: Outbound proxy session management behind the assistant's script proxy (`assistant/src/tools/network/script-proxy/`).
+  - `@vellumai/gateway-client`: Assistant-to-gateway IPC contracts, IPC client, and HTTP delivery helpers.
+  - `@vellumai/assistant-client`: Gateway-to-assistant HTTP proxy forwarding and WebSocket upstream helpers.
+  - `@vellumai/ces-client`: HTTP and RPC clients for calling CES (credential CRUD, log export, RPC handshake and envelope).
 
-  Secure commands are manifest-driven: each bundle declares an auth adapter (`env_var`, `temp_file`, or `credential_process`), an egress mode (`proxy_required` or `no_network`), and allowed argv patterns; generic HTTP clients, interpreters, and shell trampolines are structurally denied as entrypoints. CES-owned durable state (grants and audit logs) is never read or written by the assistant directly. Credential key files (`keys.enc`, `store.key`) are stored on the CES security volume (`/ces-security`) in Docker mode — no other container has access to this volume. `host_bash` is outside the strong CES secrecy guarantee. Response/output filtering (header stripping, body clamping, secret scrubbing) is defense-in-depth, not the primary protection. Managed rollout requires a third runtime image alongside the assistant and gateway images, with corresponding `vembda` pod-template changes; rollout is gated by five feature flags (`ces-tools`, `ces-shell-lockdown`, `ces-secure-install`, `ces-grant-audit`, `ces-managed-sidecar`; keys are simple kebab-case, e.g. `ces-tools`), all defaulting to off. See [`assistant/docs/credential-execution-service.md`](assistant/docs/credential-execution-service.md).
+  Credential key files (`keys.enc`, `store.key`) are stored on the CES security volume (`/ces-security`) in Docker mode; no other container has access to this volume. On a bare-metal install they sit under the instance's `protected/` directory with the user's own file permissions, so `host_bash` is outside the CES isolation boundary.
 
 - Trusted contact ingress ACL is channel-agnostic; identity binding adapts per channel (chat ID, E.164 phone, external user ID) without channel-specific branching.
-- macOS managed sign-in connects the desktop app to a platform-hosted assistant via Django assistant-scoped proxy endpoints (`/v1/assistants/{id}/...`). The `HTTPDaemonClient` operates in `platformAssistantProxy` route mode with `X-Session-Token` auth. Managed lockfile entries have `cloud: "vellum"`. Startup guardrails skip local daemon hatching and actor credential bootstrap.
-- The macOS host-proxy bridge connects to local loopback assistants and Vellum-managed assistants. Paired lockfile entries retain their desktop data-plane routing, but the app does not open `/v1/events` or result-posting connections that expose the Mac's host tools to paired assistants.
-- **Assistant feature flags** control skill availability at runtime. The canonical key format is simple kebab-case (e.g., `browser`, `ces-tools`); the legacy `feature_flags.<id>.enabled` and `skills.<id>.enabled` formats are no longer supported. All declared flags live in the unified registry at `meta/feature-flags/feature-flag-registry.json`, scoped by `scope` (`assistant` or `client`). Labels come from the registry. Bundled copies exist at `assistant/src/config/feature-flag-registry.json` and `gateway/src/feature-flag-registry.json`. The gateway owns the `/v1/feature-flags` REST API and the IPC `get_feature_flags` method (see [`gateway/ARCHITECTURE.md`](gateway/ARCHITECTURE.md)); the assistant resolves effective flag state via IPC to the gateway socket (`gateway.sock`) — see [`assistant/ARCHITECTURE.md`](assistant/ARCHITECTURE.md). When a flag is OFF, the corresponding skill is excluded from all exposure surfaces: client skill lists, system prompt catalog, `skill_load`, runtime tool projection, and included child skills. Guard tests enforce that all flag keys in code use the canonical format and that all referenced flags are declared in the unified registry.
-- **Safe storage limits** protect the workspace volume. When workspace disk usage reaches the critical 95% threshold, the assistant enters storage cleanup mode: background work is skipped, remote ingress including trusted-contact messages is blocked, local guardian turns get cleanup-specific runtime instructions, and clients must show acknowledgement/status UI until enough space is freed or the guardian explicitly overrides the lock. See [Safe Storage Limits](#safe-storage-limits).
-- **Permission controls v2** removes deterministic tool-by-tool approval friction for assistant-owned actions. Under `permission-controls-v2`, the only built-in deterministic approval surface is conversation-scoped host computer access for `host_*` / host-target tools. All other assistant-owned tool usage relies on model-mediated consent, not temporary approvals, wildcard scopes, per-tool persistence, or network/side-effect approval cards. Cross-principal identity checks (for example unknown actors) still fail closed deterministically.
-- **Workflow orchestration**: the assistant authors JS/TS scripts that run in a QuickJS-WASM sandbox and fan out to parallel ephemeral leaf agents. Scripts get **hooks only** — no filesystem, network, process, or ambient capabilities — because a script may be authored after the assistant has read untrusted content. The per-run **capability declaration is the single consent point** (no per-call approval prompts inside a run), and the only runaway guard is the per-run **agent cap** (`maxAgentsPerRun`, default 500) — there is no dollar kill-switch by design. Scripts must be deterministic (no `Date.now`/`Math.random`/argless `new Date()`) so a journaled run can resume after a restart by replaying the unchanged call prefix. See [Workflow Orchestration Engine](#workflow-orchestration-engine) and [`assistant/docs/workflows.md`](assistant/docs/workflows.md).
-- **Context overflow resilience**: The session loop implements a deterministic overflow convergence pipeline that recovers from context-too-large failures without surfacing errors to users. A preflight budget check catches overflow before provider calls; a tiered reducer (forced compaction, tool-result truncation, media stubbing, injection downgrade) iteratively shrinks the payload; and when all tiers are exhausted the overflow policy resolver auto-compresses the latest turn with no user prompt. This applies equally to interactive and non-interactive sessions. Setting `contextWindow.overflowRecovery.interactiveLatestTurnCompression` to `"drop"` opts interactive sessions out, and `contextWindow.overflowRecovery.nonInteractiveLatestTurnCompression: "drop"` opts non-interactive/background sessions out independently; either short-circuits to a graceful failure for that session type; setting `contextWindow.overflowRecovery.enabled: false` also yields a graceful failure. Config lives under `contextWindow.overflowRecovery`. Conversations whose harness compacts its own session (Claude, and ChatGPT chats Codex holds) skip this pipeline and Vellum's automatic compaction (see [Self-Compacting Harnesses](assistant/ARCHITECTURE.md#self-compacting-harnesses)). See [`assistant/ARCHITECTURE.md`](assistant/ARCHITECTURE.md#context-overflow-recovery) for the full design and [`assistant/docs/architecture/memory.md`](assistant/docs/architecture/memory.md#context-compaction-and-overflow-recovery-interaction) for compaction interaction details.
-- **Embedding-dimension reconciliation**: The embedding dimension is a committed property of the Qdrant collection, derived from the backend that built it. At daemon startup `reconcileEmbeddingIdentity` probes the configured backend and reconciles the committed dimension confirm-before-destroy: backend down → defer (recall degrades to empty results, surfaced via `memory_worker_status`'s `embedding.degraded`); no committed dimension → commit the probed dimension and create the collections; match → no-op; mismatch with an explicit provider → migrate (recreate, the only destructive path, gated on a successful probe); mismatch under `auto` → no-op (no thrash on transient backend availability). Platform intent is a fill-only deployment default (`IS_PLATFORM` → `provider: "gemini"`, in-memory, not persisted) — there is no on-disk provider/dimension migration. See [`assistant/docs/architecture/memory.md`](assistant/docs/architecture/memory.md#embedding-dimension-reconciliation).
+- The desktop host-proxy bridge (`packages/electron-desktop/src/host-proxy/router.ts`) connects only to assistants whose gateway listens on a loopback port of this machine: `local` and `docker` lockfile entries with a recorded `resources.gatewayPort`. Paired lockfile entries retain their desktop data-plane routing, but the app does not open `/v1/events` or result-posting connections that expose the computer's host tools to paired assistants.
+- **Assistant feature flags** control skill availability at runtime. The canonical key format is simple kebab-case (e.g., `app-control`). All declared flags live in the unified registry at `meta/feature-flags/feature-flag-registry.json`, scoped by `scope` (`assistant`, `client`, or `both`). Labels come from the registry. `meta/sync-bundled-copies.ts` writes the bundled copies the assistant, gateway, and web app load. The gateway owns the `/v1/feature-flags` REST API and the IPC `get_feature_flags` method (see [`gateway/ARCHITECTURE.md`](gateway/ARCHITECTURE.md)); the assistant resolves effective flag state via IPC to the gateway socket (`gateway.sock`); see [`assistant/ARCHITECTURE.md`](assistant/ARCHITECTURE.md). When a flag is OFF, the corresponding skill is excluded from all exposure surfaces: client skill lists, system prompt catalog, `skill_load`, runtime tool projection, and included child skills. Guard tests enforce that all flag keys in code use the canonical format and that all referenced flags are declared in the unified registry.
+- **Safe storage limits** protect the workspace volume. When workspace disk usage reaches the critical threshold (`DISK_PRESSURE_THRESHOLD_PERCENT`) and little free space is left, the assistant enters storage cleanup mode: background work is skipped, remote ingress including trusted-contact messages is blocked, local guardian turns get cleanup-specific runtime instructions, and clients must show acknowledgement/status UI until enough space is freed or the guardian explicitly overrides the lock. See [Safe Storage Limits](#safe-storage-limits).
+- **Tool approvals** compare a risk with a threshold. The gateway classifies each tool call (`classify_risk` IPC), applying the guardian's trust rules, and the assistant auto-approves calls at or below the auto-approve threshold for the current context (`assistant/src/permissions/approval-policy.ts`); anything above it prompts. Threshold and risk rules never widen who may act: a sensitive tool called on behalf of someone other than the guardian needs a guardian grant, a per-room permission level can lift that for some workspace-confined tools, and nothing lifts it for tools that reach the host. An actor with no established identity is denied (`assistant/src/tools/tool-approval-handler.ts`). See [`assistant/docs/architecture/security.md`](assistant/docs/architecture/security.md#permission-and-trust-security-model).
+- **Workflow orchestration**: the assistant authors JS/TS scripts that run in a QuickJS-WASM sandbox and fan out to parallel ephemeral leaf agents. Scripts get **hooks only** (no filesystem, network, process, or ambient capabilities) because a script may be authored after the assistant has read untrusted content. The per-run **capability declaration is the single consent point** (no per-call approval prompts inside a run), and the only runaway guard is the per-run **agent cap** (`maxAgentsPerRun`); there is no dollar kill-switch by design. Scripts must be deterministic (no `Date.now`/`Math.random`/argless `new Date()`) so a journaled run can resume after a restart by replaying the unchanged call prefix. See [Workflow Orchestration Engine](#workflow-orchestration-engine) and [`assistant/docs/workflows.md`](assistant/docs/workflows.md).
+- **Context overflow resilience**: The session loop implements a deterministic overflow convergence pipeline that recovers from context-too-large failures without surfacing errors to users. A preflight budget check catches overflow before provider calls; a tiered reducer (forced compaction, tool-result truncation, media stubbing, injection downgrade) iteratively shrinks the payload; and when all tiers are exhausted the overflow policy resolver auto-compresses the latest turn with no user prompt. This applies equally to interactive and non-interactive sessions. Setting `contextWindow.overflowRecovery.interactiveLatestTurnCompression` to `"drop"` opts interactive sessions out, and `contextWindow.overflowRecovery.nonInteractiveLatestTurnCompression: "drop"` opts non-interactive/background sessions out independently; either short-circuits to a graceful failure for that session type; setting `contextWindow.overflowRecovery.enabled: false` also yields a graceful failure. Config lives under `contextWindow.overflowRecovery`. Conversations whose harness compacts its own session (Claude, and ChatGPT chats Codex holds) skip this pipeline and Vellum's automatic compaction (see [Self-Compacting Harnesses](assistant/ARCHITECTURE.md#self-compacting-harnesses)). See [`assistant/ARCHITECTURE.md`](assistant/ARCHITECTURE.md#context-overflow-recovery) for the full design.
+- **Embedding-dimension reconciliation**: The embedding dimension is a committed property of the Qdrant collection, derived from the backend that built it. At daemon startup `reconcileEmbeddingIdentity` probes the configured backend and reconciles the committed dimension confirm-before-destroy: backend down → defer (recall degrades to empty results, surfaced via `memory_worker_status`'s `embedding.degraded`); no committed dimension → commit the probed dimension and create the collections; match → no-op; mismatch with an explicit provider → migrate (recreate, the only destructive path, gated on a successful probe); mismatch under `auto` → no-op (no thrash on transient backend availability). There is no on-disk provider/dimension migration. See [`assistant/docs/architecture/memory.md`](assistant/docs/architecture/memory.md#boot-time-maintenance).
 
 ## Environment and Data Layout
 
@@ -93,7 +92,7 @@ Allocation of `instanceDir` for new hatches:
 | `production`                    | `$XDG_DATA_HOME/vellum/assistants/<name>/`       |
 | non-production (`vellum-<env>`) | `$XDG_DATA_HOME/vellum-<env>/assistants/<name>/` |
 
-There is no "first local" special case — every new hatch goes through the same allocator (`cli/src/lib/assistant-config.ts:allocateLocalResources`) and lands under the XDG multi-instance tree. `~/.vellum/` is never an allocation target; it is only reached via existing lockfile entries whose `instanceDir = homedir()` was recorded before this change.
+There is no "first local" special case: every new hatch goes through the same allocator (`cli/src/lib/assistant-config.ts:allocateLocalResources`) and lands under the XDG multi-instance tree. `~/.vellum/` is never an allocation target; it is only reached via existing lockfile entries whose `instanceDir` is `homedir()`.
 
 ### Lockfile
 
@@ -111,13 +110,15 @@ The CLI routes all lockfile reads/writes through `cli/src/lib/environments/paths
 | `production`   | `$XDG_CONFIG_HOME/vellum/`       |
 | non-production | `$XDG_CONFIG_HOME/vellum-<env>/` |
 
-Platform tokens (`platform-token`), device IDs (`device-id`), and guardian tokens (`assistants/<id>/guardian-token.json`) live under the env-scoped config dir. The CLI (`cli/src/lib/platform-client.ts`, `cli/src/lib/guardian-token.ts`), the daemon (`assistant/src/util/platform.ts:getXdgPlatformTokenPath`, `getXdgVellumConfigDirName`), and the Electron app (`clients/macos/src/main/device-id.ts`) all agree on the same env-scoped path, so `vellum login`, guardian leasing, persisted device IDs, and desktop session state never bleed between environments.
+Platform tokens (`platform-token`), the CLI's guardian device id (`device-id`), and guardian tokens (`assistants/<id>/guardian-token.json`) live under the env-scoped config dir. The CLI reads and writes them (`cli/src/lib/platform-client.ts`, `cli/src/lib/guardian-token.ts`), so `vellum login` and guardian leasing never bleed between environments.
+
+The machine's stable device UUID is a separate file, `device.json`, shared by the CLI (`cli/src/lib/device-id.ts`), the daemon (`assistant/src/util/device-id.ts`), and the Electron app (`packages/electron-desktop/src/device-id.ts`). Production keeps it at `~/.vellum/device.json`; non-production environments keep it in the config dir above.
 
 Paired guardian credentials stay in the trusted host. The renderer sends paired traffic to `/assistant/__gateway-paired/<assistantId>/*` without a bearer. The Electron main process, CLI web host, or Vite development host resolves the paired entry, removes any renderer-provided `Authorization` header, reads or refreshes the guardian token, and injects it only on the remote gateway hop. Renderer-facing guardian-token endpoints reject paired assistant IDs. Packaged Electron gates the custom-protocol route through main-process `WebRequest` frame identity because Chromium omits Origin, Referer, and Fetch Metadata from the `GlobalRequest` delivered to custom protocol handlers.
 
 ### Device pairing
 
-Connecting a second machine, a phone, or a tablet to a self-hosted assistant runs on one secret: the device code of a challenge minted on the assistant's gateway. Which side mints the challenge sets the direction. The host mints and approves in one step and hands over a pairing link carrying the code, or the joining device mints for itself and shows a short approval code for the host to approve afterward. Every QR code in the flow renders one of those two, never a credential of its own. The user-facing walkthrough is [`docs/self-hosted-phone.md`](docs/self-hosted-phone.md).
+Connecting a second machine, a phone, or a tablet to a self-hosted assistant runs on one secret: the device code of a challenge minted on the assistant's gateway. Which side mints the challenge sets the direction. The host mints and approves in one step and hands over a pairing link carrying the code, or the joining device mints for itself and shows a short approval code for the host to approve afterward. Every QR code in the flow renders one of those two, never a credential of its own.
 
 **The pairing link** is the forward direction. `vellum pair` and the desktop **Settings → General → Pair a device** card both mint a remote-web challenge on the assistant's own gateway over loopback and approve it on the spot, because running either one on the host machine _is_ the proof of local presence. `buildRemoteWebPairingUrl` composes the result as `<publicBaseUrl>/assistant/pair#device_code=<code>`, carrying the code in the fragment so it never reaches the wire. By default the QR code is that same link rendered as pixels: scanning it, opening it in a browser, and pasting it into `vellum connect import` are three ways to spend one link. `vellum pair --app` changes what the QR encodes, not what pairing does: `buildAppConnectUrl` composes `<scheme>://connect?url=<base>&code=<device code>` (default scheme `vellum-assistant`) so a scan opens the native app on that same device code, and the command prints the app link plus the https link for a device without the app.
 
@@ -143,7 +144,7 @@ Backwards compatibility lives entirely in the read path — no on-disk migration
 
 ### Mixed local/remote and targeting
 
-The lockfile can contain both local and remote entries side-by-side. Remote entries (`cloud: "gcp"`, `"aws"`, `"vellum"`, `"custom"`) carry connection metadata (`runtimeUrl`, `bearerToken`, etc.) but no `resources` block. `wake` and `sleep` only operate on local entries. `retire` works on both and dispatches per-cloud teardown for remote entries. CLI commands resolve which instance to target via `resolveTargetAssistant()` in the order: explicit name argument → `activeAssistant` field (set by `vellum use`) → sole local assistant.
+The lockfile can contain both local and remote entries side-by-side. Remote entries (`cloud: "gcp"`, `"aws"`, `"vellum"`, `"custom"`) carry connection metadata (`runtimeUrl`, `bearerToken`, etc.) but no `resources` block. `wake` and `sleep` operate on local and Docker entries and refuse the rest. `retire` works on every kind of entry and dispatches per-cloud teardown. CLI commands resolve which instance to target via `resolveTargetAssistant()` in the order: explicit name argument → `activeAssistant` field (set by `vellum use`) → the only assistant in the lockfile.
 
 ## Multi-Local Instance Isolation
 
@@ -163,7 +164,7 @@ Each named instance gets its own directory tree. The exact location depends on e
 │       ├── ngrok.pid
 │       ├── runtime-port
 │       ├── .env
-│       ├── protected/                                    # keys.enc, trust.json, credentials/, ...
+│       ├── protected/                                    # keys.enc, store.key, gateway.sqlite, ...
 │       └── workspace/
 │           ├── config.json
 │           ├── mcp.json
@@ -186,7 +187,7 @@ All instances are created with explicit names via `vellum hatch --name <name>`.
 Each instance gets its own:
 
 - **`VELLUM_WORKSPACE_DIR`**: Set to `<instanceDir>/.vellum/workspace`. The daemon resolves all workspace state (DB, logs, memory indices) relative to this directory.
-- **`GATEWAY_SECURITY_DIR`** / **`CREDENTIAL_SECURITY_DIR`**: Set to `<instanceDir>/.vellum/protected`. The gateway and credential-executor resolve their security state (keys, trust rules, credentials) relative to these directories.
+- **`GATEWAY_SECURITY_DIR`** / **`CREDENTIAL_SECURITY_DIR`**: Set to `<instanceDir>/.vellum/protected`. The gateway and credential-executor resolve their security state (keys, credentials, and the gateway database that holds trust rules) relative to these directories.
 - **`CES_BOOTSTRAP_SOCKET_DIR`**: Set to `<instanceDir>/.vellum/protected/credential-executor`. CES binds `ces.sock` here; the assistant and its children discover the same path. Not derived from `VELLUM_WORKSPACE_DIR`.
 - **Daemon port** (`RUNTIME_HTTP_PORT`), **Gateway port** (`GATEWAY_PORT`), **Qdrant port** (`QDRANT_HTTP_PORT`): Allocated by scanning upward from the environment's base port — see "Port allocation" below.
 - **PID file**: `<instanceDir>/.vellum/vellum.pid`
@@ -194,7 +195,7 @@ Each instance gets its own:
 
 ### Port allocation
 
-`allocateLocalResources()` in `cli/src/lib/assistant-config.ts` takes each service's base port from `getDefaultPorts(env)` and scans upward for the first port not bound by another local instance in that env's lockfile. Each environment has its own disjoint port window so running prod + non-prod assistants side by side doesn't collide; the concrete numbers live in `packages/environments/src/seeds.ts`. Allocated ports are persisted in the lockfile `resources` field so `wake`/`sleep` restart instances on the same ports.
+`allocateLocalResources()` in `cli/src/lib/assistant-config.ts` takes each service's base port from `getDefaultPorts(env)` and scans upward for the first port that is neither reserved by another local instance nor in use on the machine. Each environment has its own disjoint port window so running prod + non-prod assistants side by side doesn't collide; the concrete numbers live in `packages/environments/src/seeds.ts`. Allocated ports are persisted in the lockfile `resources` field so `wake`/`sleep` restart instances on the same ports.
 
 ### Lockfile schema
 
@@ -234,7 +235,7 @@ The production lockfile (`~/.vellum.lock.json`) tracks all instances:
 
 ## Docker Volume Architecture
 
-Docker instances use dedicated volumes with per-service access boundaries instead of a single shared data volume. This enforces least-privilege: each service only has filesystem access to the data it owns. The assistant container also owns a dedicated `dockerd-data` volume that backs the inner Docker engine used by the Meet subsystem — see [Meet Docker-in-Docker Model](#meet-docker-in-docker-model) below.
+Docker instances use dedicated volumes with per-service access boundaries instead of a single shared data volume. This enforces least-privilege: each service only has filesystem access to the data it owns. `DOCKER_STATEFUL_SET_SPEC` in `cli/src/lib/statefulset.ts` is the source of truth for the containers, their volumes, and their environment. The gateway and CES containers share the assistant container's network namespace.
 
 ### Volume Layout
 
@@ -245,63 +246,29 @@ Docker instances use dedicated volumes with per-service access boundaries instea
 <instance-name>-socket          →  /run/ces-bootstrap   (assistant + CES)
 <instance-name>-gateway-ipc     →  /run/gateway-ipc     (assistant + gateway)
 <instance-name>-assistant-ipc   →  /run/assistant-ipc   (assistant + gateway)
-<instance-name>-dockerd-data    →  /var/lib/docker      (assistant only — inner dockerd state)
 ```
 
 - **Workspace volume** (`/workspace`): Shared state — config, conversations, apps, skills, database, logs. Set via `VELLUM_WORKSPACE_DIR=/workspace`. The assistant and gateway have read-write access; the CES mounts it read-only (for config reading).
 - **Gateway security volume** (`/gateway-security`): Files private to the gateway container. Only the gateway container mounts this volume. Set via `GATEWAY_SECURITY_DIR=/gateway-security`.
 - **CES security volume** (`/ces-security`): Credential encryption keys (`keys.enc`, `store.key`). Only the CES container mounts this volume. Set via `CREDENTIAL_SECURITY_DIR=/ces-security`.
-- **Socket volume** (`/run/ces-bootstrap`): CES bootstrap socket for initial service handshake between the assistant and CES containers.
-- **Gateway IPC volume** (`/run/gateway-ipc`): Contains `gateway.sock` — the Unix domain socket used for assistant→gateway IPC calls (feature flags, trust rules, credentials). Set via `GATEWAY_IPC_SOCKET_DIR=/run/gateway-ipc`.
+- **Socket volume** (`/run/ces-bootstrap`): Contains `ces.sock`, the Unix domain socket for assistant→CES RPC. Set via `CES_BOOTSTRAP_SOCKET_DIR=/run/ces-bootstrap`.
+- **Gateway IPC volume** (`/run/gateway-ipc`): Contains `gateway.sock`, the Unix domain socket used for assistant→gateway IPC calls (feature flags, risk classification, trust rules, contacts). Set via `GATEWAY_IPC_SOCKET_DIR=/run/gateway-ipc`.
 - **Assistant IPC volume** (`/run/assistant-ipc`): Contains `assistant.sock` — the Unix domain socket used for gateway→assistant reverse IPC calls. Set via `ASSISTANT_IPC_SOCKET_DIR=/run/assistant-ipc`.
-- **Inner dockerd data volume** (`/var/lib/docker`): Persistent storage for the `dockerd` that runs _inside_ the assistant container. Holds the pulled meet-bot image and any in-flight bot container state so image pulls don't repeat on every assistant restart. Only the assistant container mounts this volume.
-
-### Meet Docker-in-Docker Model
-
-In Docker mode, Meet bots are **nested** containers spawned by a `dockerd` running _inside_ the assistant container. The assistant container runs an init supervisor that starts both the daemon and a local `dockerd`; the Meet subsystem connects to that inner engine and spawns bot containers as children of the assistant container.
-
-```
-  host Docker Engine
-        |
-        +--- assistant ct. (privileged)
-        |       |
-        |       +--- (inner) dockerd
-        |       |        |
-        |       |        +--- meet-bot ct. (per meeting)
-        |       |        +--- meet-bot ct. (per meeting)
-        |       |
-        |       +--- /workspace (<name>-workspace)
-        |
-        +--- gateway ct.
-        +--- CES ct.
-```
-
-Each bot container receives a bind of `/workspace` sourced from the assistant's own `/workspace` mount, so the bot can drop transcripts, audio, and metadata into `/workspace/meets/<meetingId>/` where the assistant can read them back. Bots have no access to the gateway-security or CES-security volumes.
-
-**Bot lifecycle is coupled to the assistant container.** Because the inner `dockerd` process runs inside the assistant container, if that container dies the inner engine dies with it and every bot container is torn down automatically. There are no orphan bot containers on the host — `docker ps` on the host only ever lists the assistant/gateway/CES containers.
-
-**Bare-metal fallback.** When the assistant runs directly on the host (bare-metal / local-dev mode) there is no inner `dockerd`; the daemon connects to the host's Docker engine and spawns bot containers as _siblings_ of the assistant process. In that configuration host-level `docker ps` does see each bot, and an ungraceful assistant exit can leave orphan bot containers — the meet-bot image's built-in max-meeting-minutes timeout caps their lifetime.
-
-**Security boundary — single-user local only.** The Docker-in-Docker model requires the assistant container to run with `--privileged`, or at minimum `CAP_SYS_ADMIN` + `CAP_NET_ADMIN`, so the inner `dockerd` can set up cgroups, overlay mounts, and container networks. This is acceptable for single-user local deployments where the assistant already runs with the user's privileges. It is **not** acceptable as-is for managed/multi-tenant mode: Kubernetes deployments must configure Pod Security Admission to allow this privilege level on the assistant pod, or swap in a different bot-spawn model (e.g. a Kubernetes job runner or a dedicated bot-scheduler service) before Meet can ship to managed instances. Managed Meet support is explicitly out of scope for this Docker-in-Docker approach — see [`vellum-assistant-platform`](../vellum-assistant-platform).
 
 ### Cross-Service Access Patterns
 
-In Docker mode (`IS_CONTAINERIZED=true`), services that need data from another service's security domain use HTTP APIs instead of direct filesystem access:
+In Docker mode (`IS_CONTAINERIZED=true`), services that need data from another service's security domain use IPC or HTTP instead of direct filesystem access:
 
-- **Trust rules**: The assistant reads/writes trust rules via the gateway's HTTP trust API. The gateway owns the filesystem copy at `/gateway-security/trust.json`.
+- **Trust rules**: The gateway owns them in the `trust_rules` table of its SQLite database (`/gateway-security/gateway.sqlite`) and applies them while classifying risk. The assistant lists them over IPC (`trust_rules_list`); clients edit them through the gateway's `/v1/trust-rules` API.
 - **Credentials**: The assistant talks to CES over the bootstrap Unix socket (`CES_BOOTSTRAP_SOCKET_DIR`). The gateway still uses the CES HTTP API (`CES_CREDENTIAL_URL`), authenticated with `CES_SERVICE_TOKEN`. The assistant may fail over to that HTTP API if the RPC transport dies. The CES owns the encryption keys at `/ces-security/`.
-- **Contacts (auth/authz)**: The gateway owns `contacts` and `contact_channels` tables in its SQLite database (`/gateway-security/gateway.sqlite`). These tables store contact authentication and authorization data — who can talk to the assistant and what their channel policies are. The assistant daemon reads contact auth/authz data via IPC (`get_contact`, `list_contacts`, `get_contact_by_channel`, `get_channels_for_contact`). The assistant retains ownership of contact **context** (conversation history, memory associations, display preferences) in its own database. This separation is in progress — the gateway tables are declared and IPC handlers are wired, but endpoint cutover and data migration are not yet complete.
+- **Contacts**: Ownership is split by column, as the comments in `gateway/src/db/schema.ts` spell out. The gateway's `contacts` and `contact_channels` tables hold who a contact is and what each channel may do: role, principal, verification status, policy, and the per-contact auto-approve threshold. The assistant reads those over IPC (`gateway/src/ipc/contact-handlers.ts`). The assistant's own database keeps the context: notes, persona file, contact type, and assistant metadata.
 
-### Signing Key Bootstrap Protocol
+### Shared Signing Key
 
-In Docker mode, the gateway and daemon must share the same actor-token signing key so both can mint and verify JWTs. The gateway owns the key and the daemon fetches it at startup:
+The gateway and daemon must share the same actor-token signing key so both can mint and verify JWTs. The CLI generates the key at hatch and passes it to both as `ACTOR_TOKEN_SIGNING_KEY`, in Docker and local mode alike, and an upgrade carries the existing key across (`cli/src/lib/upgrade-lifecycle.ts`). Both services refuse a malformed value.
 
-1. **Gateway startup**: The gateway generates the signing key (or loads it from `/gateway-security/actor-token-signing-key`) and registers the `GET /internal/signing-key-bootstrap` endpoint.
-2. **Daemon startup**: The daemon calls `resolveSigningKey()`, which detects Docker mode (`IS_CONTAINERIZED=true` + `GATEWAY_INTERNAL_URL` set) and calls `fetchSigningKeyFromGateway()`. This fetches the key from the gateway's bootstrap endpoint (retrying up to 30 times with 1s intervals to tolerate gateway startup delays).
-3. **Lockfile guard**: After the first successful response, the gateway writes a lockfile (`signing-key-bootstrap.lock`) to prevent re-serving the key. Subsequent requests return 403.
-4. **Local persistence**: The daemon persists the fetched key to its local filesystem (`protected/actor-token-signing-key`).
-5. **Daemon restart**: On restart, the gateway returns 403 (lockfile present). The daemon catches `BootstrapAlreadyCompleted` and loads the key from its local disk copy.
-6. **Docker upgrade**: The CLI's `hatch` command deletes the gateway lockfile before starting containers, allowing the bootstrap to repeat with a fresh daemon container.
+- **Gateway** (`loadOrCreateSigningKey()` in `gateway/src/auth/token-service.ts`): uses the environment value, else the key file in `GATEWAY_SECURITY_DIR`, else generates and saves one.
+- **Daemon** (`resolveSigningKey()` in `assistant/src/runtime/auth/token-service.ts`): uses the environment value and, outside containers, mirrors it to disk for CLI subprocesses. Without one it logs a warning and loads or creates the key on disk.
 
 For CLI-managed local instances, `resources.signingKey` is host-owned identity state. The CLI injects the same key into the gateway and assistant; the renderer receives a redacted view and cannot write resources or secret fields back through its metadata API.
 
@@ -313,327 +280,66 @@ The existing storage format is retained for compatibility. The assistant's legac
 
 ```mermaid
 graph TB
-    subgraph "macOS Menu Bar App (Swift)"
-        subgraph "AppServices (singleton container)"
-            DC_SWIFT["DaemonClient"]
-            SURFACE_MGR["SurfaceManager<br/>route by display field"]
-            ZOOM["ZoomManager<br/>(@Observable)"]
-            SETTINGS_STORE["SettingsStore<br/>shared settings state"]
-        end
-
-        UI["UI Layer<br/>NSStatusItem + Popover<br/>SessionOverlay / ThinkingIndicator<br/>Onboarding / Settings"]
-        TI["TaskInputView<br/>Text + Voice + Attachments"]
-        CLS["Classifier<br/>Haiku direct call<br/>+ heuristic fallback"]
-
-        subgraph "Computer Use Session"
-            PERCEIVE["PERCEIVE<br/>AX Tree + Screenshot<br/>(parallel capture)"]
-            VERIFY["VERIFY<br/>ActionVerifier<br/>safety checks"]
-            EXECUTE["EXECUTE<br/>ActionExecutor<br/>CGEvent injection"]
-            WAIT["WAIT<br/>Adaptive UI settle<br/>AX tree polling"]
-        end
-
-subgraph "Text Q&A Session"
-            TEXT_SESS["TextSession<br/>streaming deltas"]
-            TEXT_WIN["TextResponseWindow"]
-        end
-
-        subgraph "Main Window"
-            MW_STATE["MainWindowState<br/>cross-view UI state"]
-            CONV_MGR["ConversationManager<br/>conversation CRUD + delegate"]
-            CONV_RESTORER["ConversationRestorer<br/>daemon conversation restoration"]
-            CHAT_VM["ChatViewModel<br/>conversation bootstrap + streaming"]
-            CHAT_VIEW["ChatView<br/>bubbles + composer + stop"]
-        end
-
-        subgraph "Dynamic Workspace"
-            WORKSPACE["WorkspaceView<br/>toolbar + WKWebView + composer + optional docked chat"]
-            DYN_PAGE["DynamicPageSurfaceView<br/>WKWebView + widget injection"]
-        end
-
-        VOICE["VoiceInputManager<br/>Fn hold → SFSpeechRecognizer"]
-        ATTACH["Attachment System<br/>images, PDFs, text<br/>drag/drop, paste, picker"]
-        PERM["PermissionManager (macOS)<br/>Accessibility, Screen Recording,<br/>Microphone"]
+    subgraph CLIENTS["Clients (clients/)"]
+        WEB["Web app<br/>React SPA"]
+        DESKTOP["macOS, Windows, Linux<br/>Electron shells around the web app"]
+        MOBILE["iOS, Android<br/>Capacitor shells around the web app"]
+        EXT["Chrome extension"]
     end
 
-    subgraph "Daemon (Bun + TypeScript)"
-        HTTP_RT["RuntimeHttpServer<br/>HTTP + SSE"]
-        HANDLERS["Route Handlers<br/>conversation routing"]
-        SESSION_MGR["Conversation Manager<br/>in-memory pool<br/>stale eviction"]
-        CHANNEL_TX["Channel Transport<br/>messaging/providers<br/>direct Web API delivery"]
+    CLI["vellum CLI (cli/)<br/>hatch, wake, upgrade, pair"]
+    CHANNELS["Channels<br/>Slack, Telegram, WhatsApp, Discord,<br/>iMessage, email, phone"]
 
-        subgraph "Onboarding Control Plane"
-            PLAYBOOK_MGR["OnboardingPlaybookManager<br/>resolve + reconcile channel playbooks"]
-            PLAYBOOK_REG["onboarding/playbooks/registry.json<br/>started-channel index"]
-            ONBOARD_ORCH["OnboardingOrchestrator<br/>post-hatch sequence<br/>runtime onboarding-mode prompt"]
-        end
-
-        subgraph "Inference"
-            ANTHROPIC["Anthropic Claude<br/>primary provider"]
-            OPENAI["OpenAI<br/>secondary provider"]
-            GEMINI["Google Gemini<br/>secondary provider"]
-            OLLAMA["Ollama<br/>local models"]
-        end
-
-        subgraph "Memory System"
-            CONV_STORE["ConversationStore<br/>Drizzle ORM CRUD"]
-            INDEXER["Memory Indexer<br/>segment + extract"]
-            RECALL["Memory Recall<br/>Hybrid Search (dense + sparse RRF)<br/>Tier Classification + Staleness<br/>Scope Filtering + Two-Layer Injection"]
-            JOBS_WORKER["MemoryJobsWorker<br/>poll every 1.5s<br/>embed, extract, cleanup_stale"]
-        end
-
-        subgraph "SQLite Database ($VELLUM_WORKSPACE_DIR/data/db/assistant.db)"
-            DB_CONV["conversations"]
-            DB_MSG["messages"]
-            DB_TOOL["tool_invocations"]
-            DB_ITEMS["memory_items"]
-            DB_SRC["memory_item_sources"]
-            DB_JOBS["memory_jobs"]
-            DB_ATTACH["attachments"]
-            DB_CHAN["channel_inbound_events"]
-            DB_KEYS["conversation_keys"]
-            DB_REMINDERS["reminders<br/>(routing_intent, routing_hints_json)"]
-            DB_SCHED_JOBS["cron_jobs (recurrence schedules)"]
-            DB_SCHED_RUNS["cron_runs (schedule execution history)"]
-            DB_TASKS["tasks"]
-            DB_TASK_RUNS["task_runs"]
-            DB_CONTACTS["contacts<br/>(migrating to gateway)"]
-        end
-
-        subgraph "SQLite Database ($VELLUM_WORKSPACE_DIR/data/db/assistant-memory.db)"
-            DB_SEG["memory_segments"]
-            DB_SUM["memory_summaries"]
-            DB_EMB["memory_embeddings"]
-        end
-
-        subgraph "Skill Tool System"
-            SKILL_CATALOG["Skill Catalog<br/>bundled + managed + workspace + extra"]
-            SKILL_MANIFEST["SKILL.md + TOOLS.json<br/>per-skill directory"]
-            SKILL_PROJECTION["projectSkillTools()<br/>session-level projection"]
-            SKILL_DERIVE["deriveActiveSkills()<br/>scan &lt;loaded_skill&gt; markers"]
-            SKILL_FACTORY["SkillToolFactory<br/>manifest → Tool objects"]
-            SKILL_HOST_RUNNER["Host Script Runner<br/>in-process import + run()"]
-            SKILL_SANDBOX_RUNNER["Sandbox Script Runner<br/>isolated subprocess"]
-        end
-
-        subgraph "Integrations"
-            INT_REGISTRY["IntegrationRegistry<br/>in-memory definitions"]
-            INT_OAUTH["OAuth2 PKCE Flow<br/>gateway callback transport"]
-            INT_TOKEN["TokenManager<br/>auto-refresh + retry"]
-            GMAIL_CLIENT["GmailClient<br/>REST API wrapper"]
-            GMAIL_TOOLS["Gmail Tools<br/>(bundled skill: gmail)"]
-        end
-
-        subgraph "Script Proxy"
-            PROXY_SESSION["SessionManager<br/>per-conversation proxy sessions"]
-            PROXY_SERVER["ProxyServer<br/>HTTP forward + CONNECT"]
-            PROXY_ROUTER["Router<br/>MITM vs tunnel decision"]
-            PROXY_POLICY["PolicyEngine<br/>credential template matching"]
-            PROXY_MITM["MITM Handler<br/>TLS termination + rewrite"]
-            PROXY_CERTS["Cert Manager<br/>local CA + leaf certs"]
-            PROXY_APPROVAL["ApprovalCallback<br/>→ PermissionPrompter"]
-        end
-
-        subgraph "Conversation Disk View"
-            DISK_VIEW["conversation-disk-view.ts<br/>init, sync, remove, flatten"]
-        end
-
+    subgraph GW["Gateway (gateway/)"]
+        INGRESS["Public ingress<br/>webhooks, channel sockets,<br/>auth, runtime proxy"]
+        GWSTATE["Feature flags, risk classification,<br/>trust rules, contact access"]
+        GWDB[("gateway.sqlite")]
     end
 
-    subgraph "Gateway (Bun + TypeScript)"
-        GW_WEBHOOK["Telegram Webhook<br/>/webhooks/telegram"]
-        GW_VERIFY["Verify Secret<br/>x-telegram-bot-api-secret-token"]
-        GW_NORMALIZE["Normalize Message<br/>DM text only (v1)"]
-        GW_ROUTE["Route Resolver<br/>conversation_id → actor_id → default"]
-        GW_FORWARD["Runtime Client<br/>POST /channels/inbound"]
-        GW_TWILIO_VOICE["Twilio Voice Webhook<br/>/webhooks/twilio/voice"]
-        GW_TWILIO_STATUS["Twilio Status Webhook<br/>/webhooks/twilio/status"]
-        GW_TWILIO_MEDIA["Twilio Media Stream WS<br/>/webhooks/twilio/media-stream/:callSessionId/:token<br/>(bidirectional proxy)"]
-        GW_WA_WEBHOOK["WhatsApp Webhook<br/>/webhooks/whatsapp<br/>(HMAC-SHA256 validated)"]
-        GW_SLACK_SOCKET["Slack Socket Mode<br/>WebSocket via<br/>apps.connections.open"]
-        GW_SLACK_NORMALIZE["Slack Normalize<br/>app_mention events<br/>+ bot-mention stripping"]
-        GW_OAUTH["OAuth Callback<br/>/webhooks/oauth/callback"]
-        GW_PROXY["Runtime Proxy<br/>(optional, bearer auth)"]
-        GW_FEATURE_FLAGS["Feature Flags API<br/>GET /v1/feature-flags<br/>PATCH /v1/feature-flags/:key"]
-        GW_PROBES["/healthz + /readyz<br/>k8s liveness/readiness"]
+    subgraph ASSISTANT["Assistant daemon (assistant/)"]
+        RUNTIME["Runtime HTTP API<br/>and event stream"]
+        LOOP["Conversations<br/>and agent loop"]
+        TOOLS["Tools, skills, plugins,<br/>MCP servers"]
+        SUBAGENTS["Subagents<br/>and workflows"]
+        BACKGROUND["Schedules, watchers,<br/>notifications"]
+        MEMORY["Memory"]
+        TRANSPORTS["Channel transports"]
     end
 
-    subgraph "External Channel APIs"
-        EXT_TELEGRAM["Telegram Bot API"]
-        EXT_WHATSAPP["WhatsApp Cloud API<br/>(Meta)"]
-        EXT_SLACK["Slack Web API"]
-    end
+    CES["Credential Execution Service<br/>(credential-executor/)"]
+    WORKSPACE[("Workspace<br/>config, SQLite databases, files")]
+    QDRANT[("Qdrant")]
+    MODELS["Model providers"]
 
-    subgraph "Web Server (Next.js + React)"
-        WEB_UI["Web Dashboard<br/>React 19"]
-        WEB_API["API Routes"]
+    WEB --> INGRESS
+    DESKTOP --> INGRESS
+    MOBILE --> INGRESS
+    EXT --> INGRESS
+    CHANNELS -->|"inbound"| INGRESS
+    CLI -.->|"starts and stops"| GW
+    CLI -.->|"starts and stops"| ASSISTANT
 
-        subgraph "PostgreSQL (Drizzle ORM)"
-            PG_ASST["assistants"]
-            PG_CHAN["assistant_channel_accounts"]
-            PG_CONTACT["assistant_channel_contacts"]
-            PG_USER["user / session / account"]
-            PG_TOKENS["assistant tokens (OAuth)"]
-            PG_APIKEYS["api_keys"]
-        end
+    INGRESS -->|"HTTP, WebSocket, IPC"| RUNTIME
+    LOOP <-->|"gateway.sock"| GWSTATE
+    GWSTATE --- GWDB
 
-        RUNTIME_CLIENT["RuntimeClient<br/>HTTP proxy"]
-    end
+    RUNTIME --> LOOP
+    LOOP --> MODELS
+    LOOP --> TOOLS
+    LOOP --> SUBAGENTS
+    LOOP --> MEMORY
+    BACKGROUND --> LOOP
+    LOOP --> TRANSPORTS
+    TRANSPORTS -->|"outbound"| CHANNELS
+    TOOLS -->|"host tools"| DESKTOP
 
-    subgraph "macOS Local Storage"
-        ENC_STORE["Encrypted Store<br/>(local: ~/.vellum/protected/keys.enc<br/>Docker: /ces-security/keys.enc)"]
-        USERDEFAULTS["UserDefaults<br/>preferences / state"]
-        APP_SUPPORT["~/Library/App Support/<br/>vellum-assistant/"]
-        APPS_DATA["$VELLUM_WORKSPACE_DIR/data/apps/<br/>app JSON + pages"]
-        SESSION_LOGS["logs/session-*.json"]
-    end
-
-    %% User input flows
-    TI -->|"task_submit<br/>(source='text')"| CLS
-    VOICE -->|"task_submit<br/>(source='voice')"| TEXT_SESS
-    ATTACH -->|"validated files"| TI
-    CLS -->|"computerUse"| PERCEIVE
-    CLS -->|"textQA"| TEXT_SESS
-
-    %% Text Q&A → CU via HostCuProxy
-    TEXT_SESS -.->|"computer_use_* actions<br/>forwarded via HostCuProxy"| PERCEIVE
-
-    %% Computer Use loop
-    PERCEIVE -->|"CuObservationMessage<br/>(HTTP POST)"| HTTP_RT
-    HTTP_RT -->|"CuActionMessage<br/>(SSE)"| VERIFY
-    VERIFY -->|"allowed"| EXECUTE
-    VERIFY -->|"needsConfirmation"| UI
-    UI -->|"approved"| EXECUTE
-    VERIFY -->|"blocked"| PERCEIVE
-    EXECUTE --> WAIT
-    WAIT --> PERCEIVE
-
-    %% Text Q&A flow
-    TEXT_SESS -->|"SessionCreate +<br/>UserMessage<br/>(HTTP POST)"| HTTP_RT
-    HTTP_RT -->|"AssistantTextDelta<br/>(SSE stream)"| TEXT_WIN
-
-    %% Main Window Chat flow
-    CHAT_VM -->|"conversation_create +<br/>user_message +<br/>cancel<br/>(HTTP POST)"| HTTP_RT
-    HTTP_RT -->|"conversation_title_updated +<br/>text deltas +<br/>message_complete +<br/>conversation_error +<br/>message_queued +<br/>message_dequeued +<br/>generation_handoff<br/>(SSE)"| CHAT_VM
-    CHAT_VIEW --> CHAT_VM
-    MW_STATE -->|"app_open_request<br/>(dashboard-first bootstrap)"| HTTP_RT
-
-    %% Dynamic Workspace flow
-    HTTP_RT -->|"ui_surface_show"| SURFACE_MGR
-    SURFACE_MGR -->|"display != inline<br/>.openDynamicWorkspace"| WORKSPACE
-    WORKSPACE --> DYN_PAGE
-    DYN_PAGE -->|"vellumBridge<br/>actions + data RPC<br/>(HTTP)"| HTTP_RT
-
-    %% Daemon internals
-    HTTP_RT --> HANDLERS
-    HANDLERS --> SESSION_MGR
-    SESSION_MGR --> ANTHROPIC
-    SESSION_MGR --> OPENAI
-    SESSION_MGR --> GEMINI
-    SESSION_MGR --> OLLAMA
-    SESSION_MGR --> CONV_STORE
-    SESSION_MGR --> RECALL
-    HANDLERS -->|"conversation_create.transport"| PLAYBOOK_MGR
-    PLAYBOOK_MGR --> PLAYBOOK_REG
-    PLAYBOOK_MGR -->|"inject <channel_onboarding_playbook><br/>runtime context"| SESSION_MGR
-    PLAYBOOK_MGR --> ONBOARD_ORCH
-    ONBOARD_ORCH -->|"inject <onboarding_mode><br/>runtime context"| SESSION_MGR
-    CONV_STORE --> DB_CONV
-    CONV_STORE --> DB_MSG
-    CONV_STORE --> DB_TOOL
-    CONV_STORE --> DB_ATTACH
-    INDEXER --> DB_SEG
-    INDEXER --> DB_ITEMS
-    INDEXER --> DB_SRC
-    INDEXER --> DB_JOBS
-    JOBS_WORKER --> DB_JOBS
-    JOBS_WORKER --> DB_EMB
-    JOBS_WORKER --> DB_SUM
-    RECALL --> DB_EMB
-
-    %% Gateway flow — Telegram path
-    GW_WEBHOOK --> GW_VERIFY
-    GW_VERIFY --> GW_NORMALIZE
-    GW_NORMALIZE --> GW_ROUTE
-    GW_ROUTE --> GW_FORWARD
-    GW_FORWARD -->|"HTTP + replyCallbackUrl"| HTTP_RT
-    HTTP_RT -->|"channels/inbound transport<br/>channelId + hints + uxBrief"| PLAYBOOK_MGR
-
-    %% Channel outbound — direct Web API delivery (per-assistant lane)
-    %% The gateway builds replyCallbackUrl as <gatewayInternalBaseUrl>/deliver/<channel>,
-    %% but isDirectDelivery() short-circuits it: the daemon calls each provider's Web API
-    %% itself via messaging/providers and never POSTs the reply back to the gateway.
-    %% A reply the gateway composes for a message it answered at ingress (a
-    %% verification code, an invite redemption) reaches the same transport over
-    %% the daemon's IPC-only deliver_gateway_reply method.
-    %% The same transport carries proactive sends: the messaging tool and
-    %% POST /v1/channels/send run sendChannelText (runtime/channel-send.ts), which
-    %% asks the transport to address a chat or person (addressFor) and records the
-    %% post after the channel acknowledges it.
-    HTTP_RT --> CHANNEL_TX
-    CHANNEL_TX -->|"deliver: replies, streams,<br/>proactive sends + attachments"| EXT_TELEGRAM
-
-    %% Gateway flow — Twilio voice webhooks
-    GW_TWILIO_VOICE -->|"HTTP"| HTTP_RT
-    GW_TWILIO_STATUS -->|"HTTP"| HTTP_RT
-    GW_TWILIO_MEDIA -->|"WebSocket proxy"| HTTP_RT
-
-    %% Gateway flow — WhatsApp channel (Meta Cloud API)
-    GW_WA_WEBHOOK -->|"HMAC-SHA256 verify<br/>+ normalize + dedup<br/>+ route resolver"| GW_FORWARD
-    CHANNEL_TX -->|"Meta Cloud API<br/>/{phoneNumberId}/messages"| EXT_WHATSAPP
-
-    %% Gateway flow — Slack channel (Socket Mode WebSocket)
-    GW_SLACK_SOCKET -->|"app_mention events<br/>ACK + dedup"| GW_SLACK_NORMALIZE
-    GW_SLACK_NORMALIZE -->|"normalize + route resolver"| GW_FORWARD
-    CHANNEL_TX -->|"startStream / appendStream / stopStream<br/>postMessage / update"| EXT_SLACK
-
-    %% Gateway flow — OAuth callback
-    GW_OAUTH -->|"forward code + state"| HTTP_RT
-
-    %% Gateway flow — Runtime proxy path (optional)
-    GW_PROXY -->|"HTTP (forwarded)"| HTTP_RT
-
-    %% Web server
-    WEB_API -->|"HTTP"| RUNTIME_CLIENT
-    RUNTIME_CLIENT -->|"HTTP"| HTTP_RT
-
-    %% Integration data flow
-    HANDLERS -->|"integration_connect"| INT_REGISTRY
-    INT_REGISTRY --> INT_OAUTH
-    INT_OAUTH -->|"open_url<br/>(SSE event)"| UI
-    INT_OAUTH -->|"store tokens"| ENC_STORE
-    GMAIL_TOOLS --> INT_TOKEN
-    INT_TOKEN -->|"auto-refresh"| ENC_STORE
-    INT_TOKEN --> GMAIL_CLIENT
-
-    %% Skill tool data flow
-    SESSION_MGR -->|"per-turn resolveTools"| SKILL_PROJECTION
-    SKILL_PROJECTION --> SKILL_DERIVE
-    SKILL_DERIVE -->|"&lt;loaded_skill id=...&gt;<br/>markers in history"| SKILL_CATALOG
-    SKILL_PROJECTION --> SKILL_CATALOG
-    SKILL_CATALOG --> SKILL_MANIFEST
-    SKILL_MANIFEST --> SKILL_FACTORY
-    SKILL_FACTORY -->|"register/unregister"| HANDLERS
-    SKILL_FACTORY -->|"host tools"| SKILL_HOST_RUNNER
-    SKILL_FACTORY -->|"sandbox tools"| SKILL_SANDBOX_RUNNER
-
-    %% CES data flow
-    SESSION_MGR -->|"CES RPC<br/>(stdio/socket)"| CES_PROCESS
-    CES_PROCESS -->|"credential<br/>materialization"| CES_GRANTS
-
-    %% Conversation disk view data flow
-    CONV_STORE -->|"init / update / remove"| DISK_VIEW
-    SESSION_MGR -->|"syncMessageToDisk"| DISK_VIEW
-
-    %% Local storage
-    APP_SUPPORT --- SESSION_LOGS
-
-    classDef swift fill:#f9a825,stroke:#f57f17,color:#000
-    classDef daemon fill:#42a5f5,stroke:#1565c0,color:#000
-    classDef db fill:#66bb6a,stroke:#2e7d32,color:#000
-    classDef web fill:#ab47bc,stroke:#6a1b9a,color:#fff
-    classDef storage fill:#78909c,stroke:#37474f,color:#fff
-    classDef provider fill:#ef5350,stroke:#c62828,color:#fff
+    MEMORY --> QDRANT
+    LOOP --> WORKSPACE
+    ASSISTANT -->|"RPC over ces.sock"| CES
+    GW -.->|"HTTP in Docker mode"| CES
 ```
+
+Inbound channel traffic enters through the gateway, which authenticates and admits it before the assistant sees it. Outbound chat replies leave from the assistant: `isDirectDelivery()` (`assistant/src/messaging/providers/index.ts`) resolves a callback URL to the channel's transport, `sendChannelText` (`assistant/src/runtime/channel-send.ts`) is the send path for messages the model addresses to a channel, and a reply the gateway composes itself is delivered through the daemon's `deliver_gateway_reply` IPC method.
 
 Computer-use observations pass screenshots through the shared transport
 optimizer before formatting their metadata. Screenshot dimensions come from
@@ -657,25 +363,24 @@ single gallery containing every computer-use screenshot in that block.
 
 ## Assistant Feature Flags
 
-All feature flags (assistant-scoped and client-scoped) are declared in the unified registry at `meta/feature-flags/feature-flag-registry.json`. Each entry has `id`, `scope`, `key`, `label`, `description`, and `defaultEnabled`. Flags are scoped: `assistant` flags gate daemon behavior via the gateway API, while `client` flags control client-side UI behavior stored in UserDefaults.
+Every feature flag is declared in the unified registry at `meta/feature-flags/feature-flag-registry.json`. Each entry has `id`, `scope`, `key`, `label`, `description`, and `defaultEnabled`; a flag can be a boolean or one of a declared list of string `values`. Keys are simple kebab-case. `meta/sync-bundled-copies.ts` writes the copies that the assistant, gateway, and web app bundle.
 
-**Separation of concerns:**
+| Scope       | Read by                | Resolved by                                           |
+| ----------- | ---------------------- | ----------------------------------------------------- |
+| `assistant` | Assistant daemon, web  | Gateway (`gateway/src/feature-flag-resolver.ts`)      |
+| `client`    | Web app in every shell | `clients/web/src/stores/client-feature-flag-store.ts` |
+| `both`      | Both of the above      | Each side resolves its own value                      |
 
-| Flag Type                                      | Scope                           | Storage                                   | Managed By                                                                                 |
-| ---------------------------------------------- | ------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Assistant feature flags (`scope: "assistant"`) | Gateway-managed, protected file | `GATEWAY_SECURITY_DIR/feature-flags.json` | Gateway `get_feature_flags` IPC (assistant) + `/v1/feature-flags` REST API (macOS clients) |
-| Client feature flags (`scope: "client"`)       | Local-only, per-device          | UserDefaults (plist)                      | macOS app directly                                                                         |
+**Assistant flags** resolve in this order, highest priority first:
 
-**Unified registry:** The canonical source is `meta/feature-flags/feature-flag-registry.json`. Bundled copies are maintained at `assistant/src/config/feature-flag-registry.json` and `gateway/src/feature-flag-registry.json`. Labels come from the registry. Declared flags use their `defaultEnabled` value when no override is present. Flags not declared in the registry default to disabled (fail closed).
+1. Environment override on the gateway process (`gateway/src/feature-flag-env-overrides.ts`)
+2. Persisted value in `GATEWAY_SECURITY_DIR/feature-flags.json`
+3. Registry `defaultEnabled`
+4. `false` for a key the registry does not declare (fail closed, even if a persisted value exists)
 
-**Canonical key format:** Simple kebab-case (e.g., `browser`, `contacts`). The legacy `feature_flags.<id>.enabled` and `skills.<id>.enabled` formats are no longer supported.
+The assistant reads the merged result over the gateway socket (`get_feature_flags`), clients use the `/v1/feature-flags` REST API, and `vellum flags` does the same from the command line.
 
-**Resolution priority:** When determining whether an assistant flag is enabled, the resolver checks (highest priority first):
-
-1. `~/.vellum/protected/feature-flags.json` overrides (local) or gateway IPC socket (Docker)
-2. Remote platform feature-flag snapshot, when a value is explicitly present
-3. Defaults registry `defaultEnabled`
-4. `false` (unknown flags fail closed)
+**Client flags** start from the registry default, take the value the platform evaluates for the signed-in user and organization, then apply a device-local override from `localStorage` and finally an environment override.
 
 **Domain docs:**
 
@@ -684,9 +389,9 @@ All feature flags (assistant-scoped and client-scoped) are declared in the unifi
 
 ## Safe Storage Limits
 
-Safe storage limits protect the workspace volume from running out of disk. This repo owns the assistant runtime contract, macOS client UI, and release notes.
+Safe storage limits protect the workspace volume from running out of disk. This repo owns the assistant runtime contract and the client UI.
 
-`assistant/src/daemon/disk-pressure-guard.ts` samples workspace disk usage every 60 seconds using the shared disk-usage sampler. At or above 95% usage it creates an in-memory lock with a `lockId`, usage snapshot, `acknowledged` state, optional `overrideActive` state, and blocked capabilities: `agent-turns`, `background-work`, and `remote-ingress`. Dropping below the threshold clears the lock.
+`assistant/src/daemon/disk-pressure-guard.ts` samples workspace disk usage on a timer using the shared disk-usage sampler. The thresholds are constants in that file. A volume with ample free space (`DISK_PRESSURE_MIN_FREE_FLOOR_MB`) never enters either state, whatever its percentage. Above the warning threshold clients show a warning and nothing is blocked. At or above the critical threshold the guard creates an in-memory lock with a `lockId`, usage snapshot, `acknowledged` state, optional `overrideActive` state, and blocked capabilities: `agent-turns`, `background-work`, and `remote-ingress`. The lock clears only once usage falls below a separate, lower clear threshold, so it does not flap.
 
 Clients use `GET /v1/disk-pressure/status`, `POST /v1/disk-pressure/acknowledge`, and `POST /v1/disk-pressure/override` to render and transition the lock. Acknowledgement lets the guardian proceed with local cleanup while protections remain active. Override requires the exact confirmation phrase `I understand the risks` and resumes normal assistant behavior while disk usage is still critical. The assistant emits `disk_pressure_status_changed` SSE events whenever the status changes so open clients can update without polling.
 
@@ -694,11 +399,11 @@ Runtime enforcement is layered. `disk-pressure-policy.ts` classifies turns befor
 
 Tool access is also narrowed during cleanup mode. The runtime marks cleanup turns in the tool context, `tool-approval-handler.ts` rejects non-cleanup-safe tools, and terminal background modes for `bash` and `host_bash` are rejected. `skill_load` stays available so the assistant can load the `system-storage-cleanup` skill, but under the lock it performs no side effects (no catalog auto-install, no inline-command execution), so loading cannot write to the workspace or run shell; `skill_execute` and skill-origin tools remain unavailable. When a new lock is created, already registered background terminal tools are cancelled with the disk-pressure reason.
 
-The macOS app owns the local client contract through `DiskPressureStatusStore`. On app activation and SSE changes, it fetches or applies the latest status. If acknowledgement is required, the main window and pop-out thread windows show a blocking safe-storage banner; the guardian must acknowledge or dismiss before continuing. After acknowledgement, chat surfaces keep a persistent cleanup status banner explaining that background processes and trusted-contact messages remain blocked until storage is freed. Acknowledgement request failures are shown in the banner so the modal does not fail silently.
+The web app, which every desktop and mobile shell loads, owns the client contract. `clients/web/src/assistant/use-disk-pressure-monitor.ts` polls the status route, refetches on app resume, and applies SSE updates immediately. `clients/web/src/domains/chat/components/disk-pressure-banner-slot.tsx` picks the banner: a dismissible warning below the critical threshold, a banner that opens an acknowledgement dialog while the lock is unacknowledged, and a persistent cleanup status after that. Acknowledgement request failures are shown in the banner so the dialog does not fail silently.
 
 ## Resource Pressure Monitoring
 
-Resource pressure monitoring warns platform users when their assistant is under sustained CPU or memory pressure so they can upgrade their plan. Unlike the disk-pressure guard it never blocks work: the guard is observe-and-report only.
+Resource pressure monitoring warns platform users when their assistant is under sustained CPU or memory pressure. Unlike the disk-pressure guard it never blocks work: the guard is observe-and-report only.
 
 The daemon-side guard (platform gating, sampling cadence, hysteresis windows and thresholds, SSE change fingerprinting) is documented in the "Resource Pressure Monitoring" section of [`assistant/ARCHITECTURE.md`](assistant/ARCHITECTURE.md). What clients see is a read-only contract: `GET /v1/resource-pressure/status` (no acknowledge or override transitions) plus `resource_pressure_status_changed` SSE events on substantive transitions.
 
@@ -733,7 +438,7 @@ The workflow engine lets the assistant author a short JS/TS script that runs in 
 
 ### Modules
 
-- **`run-manager.ts`** (`WorkflowRunManager`) — the lifecycle surface the tool, scheduler, and routes drive. Gates on the feature flag and the concurrent-run cap, resolves the capability manifest, creates the journal run row, launches `executeWorkflow` **without awaiting it** (returns the `runId` immediately), and republishes engine progress/completion as `workflow_progress` / `workflow_completed` events. On completion it wakes the originating conversation with a human-readable summary via the same `wakeAgentForOpportunity` path scheduled tasks and background shell jobs use.
+- **`run-manager.ts`** (`WorkflowRunManager`): the lifecycle surface the tool, scheduler, and routes drive. Gates on the concurrent-run cap, resolves the capability manifest, creates the journal run row, launches `executeWorkflow` **without awaiting it** (returns the `runId` immediately), and republishes engine progress/completion as `workflow_progress` / `workflow_completed` events. On completion it wakes the originating conversation with a human-readable summary via the same `wakeAgentForOpportunity` path scheduled tasks and background shell jobs use.
 - **`engine.ts`** (`executeWorkflow`) — runs the script in the sandbox and owns the host API (`agent`, `leaf`, `parallel`, `map`, `pipeline`, `phase`, `log`, `usage`, `workflow`, `args`), the deterministic `seq` assignment, the agent cap, and journaled resume. `map`/`pipeline` are JS-prelude helpers over the `parallel` host function (the single-threaded VM cannot re-enter itself mid-call); `pipeline` has a per-stage barrier.
 - **`sandbox.ts`** (`createWorkflowSandbox`) — a fresh QuickJS-WASM VM per run with **no** `fetch`/`process`/`Bun`/`require`/network/filesystem and a banned `Date.now`/`Math.random`/argless `new Date()`. Host functions are _asyncified_: a host call suspends the whole VM until its promise settles, so from the script's view host calls are **synchronous** (authors write `const r = agent(...)`, never `await`). An interrupt handler enforces a CPU deadline and cooperative abort.
 - **`capabilities.ts`** (`resolveCapabilities`) — resolves the per-run manifest into the concrete allow-set: a read-only baseline (`file_read`, `file_list`, `recall`, `web_search`) unioned with declared `tools`, with a forbidden set always denied. `web_fetch` is **not** in the baseline (its URL can exfiltrate read data), so a run that fetches must declare it. This is the single consent point; the leaf runner hard-denies anything outside it. Declaring any side-effecting tool/host function arms the **threshold-aware launch approval** (`isFullAccessThreshold` in `permissions/threshold.ts`): full-access posture bypasses the prompt, normal posture prompts once. The same gate guards resume of a side-effecting run (re-prompt conversationally, 403 over the HTTP route in normal posture).
@@ -750,7 +455,7 @@ graph TB
     TOOL["run_workflow / manage_workflows<br/>(workflows skill · skill_execute)"]
     SCHED["Scheduler<br/>(workflow mode · stored manifest)"]
     GATE["Threshold-aware consent<br/>side-effecting manifest:<br/>full-access bypass / else prompt"]
-    RM["WorkflowRunManager<br/>flag + run-cap gate<br/>async launch"]
+    RM["WorkflowRunManager<br/>run-cap gate<br/>async launch"]
     CAPS["resolveCapabilities<br/>baseline ∪ declared − forbidden"]
     ENGINE["executeWorkflow<br/>host API + seq + agent cap"]
     SANDBOX["QuickJS-WASM sandbox<br/>synchronous host calls<br/>no fs/net/process"]
@@ -783,7 +488,39 @@ graph TB
 - **Tables** (migration 284): `workflow_runs` (one row per run — status, agent/token counts, script source/hash, capabilities, originating conversation) and `workflow_journal` (append-only `(run_id, seq)` leaf-call log). Scheduled workflows persist their manifest in `cron_jobs.capabilities_json` (migration 290). Leaf cost is attributed in `llm_usage_events` under `call_site = 'workflowLeaf'`.
 - **Routes** (read/abort/resume surfaces): `GET /v1/workflows`, `GET /v1/workflows/runs`, `GET /v1/workflows/runs/:id`, `POST /v1/workflows/runs/:id/abort`, `POST /v1/workflows/runs/:id/resume` (the resume route refuses a side-effecting run in normal posture and proceeds at full access).
 - **CLI**: `vellum workflows list | runs | show <id> | abort <id> | resume <id>`.
-- **Config** (`workflows.*`): `maxAgentsPerRun` (500), `maxConcurrentLeaves` (6), `maxConcurrentRuns` (3), `journalRetentionDays` (30).
+- **Config** (`workflows.*`): `maxAgentsPerRun`, `maxConcurrentLeaves`, `maxConcurrentRuns`, `journalRetentionDays`. Defaults live in `assistant/src/config/schemas/workflows.ts`.
+
+## Subagents and the Browsing Helper
+
+A subagent is a child conversation with its own agent loop that carries out one task in the background for the conversation that started it. It lives under `assistant/src/subagent/`; `SubagentManager` (`manager.ts`) owns its life from spawn to cleanup, and `assistant/src/persistence/subagent-store.ts` keeps the record in the `subagents` table. Subagents cannot start subagents of their own.
+
+**Roles** decide which tools a subagent gets (`SUBAGENT_ROLE_REGISTRY` in `types.ts`). A `researcher` can look things up but not change anything, a `builder` has the parent's whole tool surface, an `advisor` answers one question read-only, and a `browser` has only the browser tool. A role name the assistant does not recognize runs as a researcher. A subagent acts with its parent's trust context, so delegating a task never raises what the person asking may do.
+
+**Results come back as a turn in the parent.** The parent's client sees progress as `subagent_event` messages wrapped around the child's own events. A finished subagent, or one that calls `notify_parent`, puts its message into the parent conversation. The tools for starting, reading, messaging, and stopping subagents are in the bundled `subagent` skill; clients use `assistant/src/runtime/routes/subagents-routes.ts`.
+
+**Messaging a finished subagent.** `SubagentManager.sendMessage` queues a message for a running subagent and wakes a completed one with its history intact. Some take no messages: advisors, forks, ones that failed or were stopped, and browsing helpers whose page is closed or in use (`MESSAGE_REFUSALS` has the full list and wording). A finished subagent stays available until it has gone unused for `SUBAGENT_IDLE_MS`. After an assistant restart its result can still be read but it cannot be continued, and one that was running is marked `interrupted`.
+
+### The browsing helper
+
+The `browse` tool (`assistant/src/tools/browser/helper/`) hands a web task to a `browser` subagent, which works in its own tab of the assistant's browser. Only the guardian's conversations can use it. The helper leaves its page open when it finishes, and the page's reference lets the assistant check the result with `assistant browser --session <reference>` before reporting it. The page and its helper close together after the idle period.
+
+- **Shared session.** Every tab shares the browser's cookies, sign-ins, and carts, so helpers are not isolated from one another.
+- **It stops before paying.** The helper is told never to pay, order, or subscribe. `order-guard.ts` is only a backstop: it recognizes the usual English names of final order buttons, so the instruction is what covers other wording and languages.
+- **Live view.** The guardian can watch the page in the chat. `page-stream.ts` sends pictures of the tab over an event stream, paced by the viewer confirming each one. Pictures stay in memory and are never written to disk or logs.
+- **Stepping in.** The guardian can take control to sign in, pass a human check, or fix something. One lock per page is shared by the helper, the assistant, and the person: taking control waits for the action in progress, then keeps the other two off the page until the person hands it back or stops using it. The helper waits a limited time for that, then stops and reports.
+
+Every live-view route in `assistant/src/runtime/routes/helper-page-routes.ts` requires the guardian. Watching needs the `chat.read` scope; taking control and sending input need `chat.write`. The web side is in `clients/web/src/domains/chat/helper-page/`.
+
+```mermaid
+graph LR
+    PARENT["Parent conversation"] -->|"browse, subagent_message"| MGR["SubagentManager"]
+    MGR --> HELPER["Browsing helper<br/>child conversation"]
+    HELPER -->|"report"| PARENT
+    HELPER --> PAGE["Helper page<br/>one tab, one lock"]
+    PARENT -->|"assistant browser --session"| PAGE
+    PAGE -->|"pictures"| VIEW["Live view<br/>web app"]
+    VIEW -->|"step in, input, hand back"| PAGE
+```
 
 ## Dictation
 
@@ -943,7 +680,7 @@ The assistant Dockerfile installs the X server, window manager, dock, compositor
 
 Openbox loads a generated `data/desktop-panel/openbox.xml` with one workspace and no workspace-switching bindings or menus. Native window decorations use a plain dark title bar with minimize, maximize and close controls. The generator adapts the existing user config or the installed system config, preserving window controls, shortcuts and application menus in managed copies. Nested XML includes are adapted into managed copies with their original lookup bases and XPointer selections preserved. Source files remain unchanged. If a custom XML configuration cannot be adapted, Openbox loads the existing source config and a warning is logged, preserving desktop availability. Restored windows are assigned to the sole workspace, and session-manager restoration is disabled. Each process tree owns a fresh X display; viewer reconnects retain its existing windows. The config is regenerated at desktop start, so existing installations adopt it without changing browser profiles or dock preferences.
 
-Children receive only an allowlisted environment. One viewer holds the slot at a time; the tree lingers for 8 hours after both the viewer and browser automation release their slots. Chrome launches once when the desktop starts. Closing or crashing Chrome leaves the desktop running, and viewer reconnects keep it closed; the dock launcher or an explicit browser CLI action can reopen it. Required child failures tear down the tree, while cosmetic dock/compositor failures leave the desktop running. Dock startup failures and exits receive up to three restart attempts per desktop session, one second apart. Shutdown uses SIGTERM followed by SIGKILL after a two-second grace, and a subsequent start waits for teardown. The `assistant-desktop` flag, `IS_PLATFORM` and `IS_CONTAINERIZED` gate both setup and streaming. Self-hosted Docker assistants cannot use the virtual desktop. The stream rechecks the gate after asynchronous startup and before forwarding either direction of traffic; revocation closes the viewer with `4008` and releases its slot. The companion platform PR adds authenticated desktop routing through velay; it does not change pod memory or shared-memory provisioning.
+Children receive only an allowlisted environment. One viewer holds the slot at a time; the tree lingers for 8 hours after both the viewer and browser automation release their slots. Chrome launches once when the desktop starts. Closing or crashing Chrome leaves the desktop running, and viewer reconnects keep it closed; the dock launcher or an explicit browser CLI action can reopen it. Required child failures tear down the tree, while cosmetic dock/compositor failures leave the desktop running. Dock startup failures and exits receive up to three restart attempts per desktop session, one second apart. Shutdown uses SIGTERM followed by SIGKILL after a two-second grace, and a subsequent start waits for teardown. The `assistant-desktop` flag, `IS_PLATFORM` and `IS_CONTAINERIZED` gate both setup and streaming. Self-hosted Docker assistants cannot use the virtual desktop. The stream rechecks the gate after asynchronous startup and before forwarding either direction of traffic; revocation closes the viewer with `4008` and releases its slot. On platform-hosted assistants the stream is reached through velay, whose service is not part of this repo.
 
 Plank runs on the managed desktop D-Bus session with private XDG configuration/data paths and the keyfile settings backend; its BAMF matcher is activated on that shared bus. The manager retains each exited dock group during recovery so its applications keep running, then clears all surviving groups at teardown. Shutdown cancels pending dock restarts. Chrome and Terminal launchers use their real X11 identities, with Chrome's official packaged icon and stable window class. Pinned launchers represent running applications, with Plank providing focus, minimize/restore, window selection, and explicit new-window gestures. Default pins and preferences are published atomically on first use; subsequent starts refresh managed launcher paths while preserving user customization. The Files launcher opens Thunar in the assistant workspace. Thunar, GVfs (Trash), Tumbler (thumbnails), and the Adwaita icon theme are included in the assistant image. All desktop children, including D-Bus-activated services, share the dock's private XDG configuration/data paths so file preferences and Trash agree across processes. Workspace migration 157 adds the Files pin to existing docks while preserving other pins and preferences; subsequent starts respect unpinning. An image missing required desktop components fails setup.
 
@@ -1073,11 +810,11 @@ See [From me chat alerts](assistant/src/notifications/README.md#from-me-chat-ale
 
 ## Notification Sender Avatars
 
-A native notification from an assistant is drawn as a message from that assistant: the assistant's avatar is the icon, its name is the first line, the conversation title drops to the second, and the body is unchanged. One drawing reaches remote APNs and FCM, app-originated mobile notifications, browser notifications, and the three Electron shells. Two client-scoped flags are independent and default off. `push-avatar-sender` gates sender metadata in platform pushes and Electron sender presentation. `local-notification-avatar` gates the iOS app-local native owner, Android app-local assistant presentation, and the prepared browser notification icon. Android coordinator ownership negotiation is independent of both presentation flags, so turning sender presentation off does not reopen an unshared delivery route. Neither flag advertises Android token capability or live foreground ownership.
+A native notification from an assistant is drawn as a message from that assistant: the assistant's avatar is the icon, its name is the first line, the conversation title drops to the second, and the body is unchanged. One drawing spec covers app-originated mobile notifications, browser notifications, and the three Electron shells; remote APNs and FCM pushes carry a picture URL that the platform supplies. Two client-scoped flags are independent and default off. `push-avatar-sender` gates sender metadata in platform pushes and Electron sender presentation. `local-notification-avatar` gates the iOS app-local native owner, Android app-local assistant presentation, and the prepared browser notification icon. Android coordinator ownership negotiation is independent of both presentation flags, so turning sender presentation off does not reopen an unshared delivery route. Neither flag advertises Android token capability or live foreground ownership.
 
-**One disc, one spec.** `packages/avatar-manifest/src/notification-avatar.ts` (the `@vellumai/avatar-manifest/notification-avatar` subpath) owns the drawing: a 256px square holding a disc inscribed in it, filled with the assistant's accent mixed 14% into white (`#ECEFEA` when there is no accent), with custom images center-cover-cropped to fill the circle and character avatars inset 11% from each side. Both are clipped to the same circle the fill uses. The corners stay transparent deliberately, because iOS, Android, and the Windows toast logo slot all circle-crop what they are handed and a square of colour would show through as a ring anywhere that does not. The module is arithmetic and string building with no decoder and no node builtins, so both rasterizers call it: the daemon feeds `notificationAvatarSvg()` to resvg, and the web renderer draws the same geometry on a canvas. `NOTIFICATION_AVATAR_SPEC_VERSION` rides the sync's dedupe key so a change to the drawing re-uploads a disc whose source avatar never moved. Two caps live here and differ on purpose: `NOTIFICATION_AVATAR_MAX_BYTES` (128 KB) bounds the PNG that crosses a push transport, `NOTIFICATION_AVATAR_MAX_LOCAL_BYTES` (512 KB) the one that only crosses local IPC.
+**One disc, one spec.** `packages/avatar-manifest/src/notification-avatar.ts` (the `@vellumai/avatar-manifest/notification-avatar` subpath) owns the drawing: a 256px square holding a disc inscribed in it, filled with the assistant's accent mixed 14% into white (`#ECEFEA` when there is no accent), with custom images center-cover-cropped to fill the circle and character avatars inset 11% from each side. Both are clipped to the same circle the fill uses. The corners stay transparent deliberately, because iOS, Android, and the Windows toast logo slot all circle-crop what they are handed and a square of colour would show through as a ring anywhere that does not. The module is arithmetic and string building with no decoder and no node builtins, so both rasterizers call it: the daemon feeds `notificationAvatarSvg()` to resvg, and the web renderer draws the same geometry on a canvas. `NOTIFICATION_AVATAR_SPEC_VERSION` is part of the renderer's preparation key, so a change to the drawing redraws a disc whose source avatar never moved. Two caps live here and differ on purpose: `NOTIFICATION_AVATAR_MAX_BYTES` bounds the daemon's render, `NOTIFICATION_AVATAR_MAX_LOCAL_BYTES` the PNG the web renderer hands over local IPC.
 
-**The daemon renders it and syncs it.** `assistant/src/avatar/notification-avatar.ts` builds the SVG and rasterizes it with resvg, loaded lazily through `assistant/src/avatar/resvg-lazy.ts` because the platform-specific native addon is absent from `bun --compile` binaries and a top-level import would take the daemon down at startup. A WebP source is transcoded to PNG first (resvg has no WebP decoder and renders such an `<image>` href blank), and an over-cap render is quantised to a palette PNG and dropped if that still misses. Every failure returns `null` rather than throwing, because the point is to leave the platform holding whatever it already has. `assistant/src/platform/sync-avatar.ts` folds the result into the avatar PATCH the daemon already sends to `/v1/assistants/{id}/`: `notification_avatar_base64` beside `avatar_base64`, both `null` when the avatar is removed, and the field omitted rather than nulled when no disc could be drawn. Its dedupe key is `<kind>:<raster digest>:<spec version>:<accent>:<disc|none>`, whose last segment is answered by `canRenderNotificationAvatar()`, a probe rather than a render. Folding render availability into the key is what keeps a sync that shipped only `avatar_base64` (no native rasterizer, no codec for the source) from latching for the key's whole 7-day life: the key moves the moment the cause clears. A platform that 400s the field gets exactly one reduced re-send without it, and `assistant/src/platform/platform-patch-queue.ts` persists the key the request actually shipped rather than the optimistic one the body was enqueued under.
+**The renderer draws it for notifications; the daemon draws it for the desktop wallpaper.** The web renderer rasterizes the disc for every notification this repo posts (see "Renderer preparation" below). The daemon's `assistant/src/avatar/notification-avatar.ts` rasterizes the same spec with resvg for the virtual desktop wallpaper (`assistant/src/desktop/desktop-wallpaper-renderer.ts`). It loads resvg lazily through `assistant/src/avatar/resvg-lazy.ts` because the platform-specific native addon is absent from `bun --compile` binaries and a top-level import would take the daemon down at startup, and it returns `null` rather than throwing when a disc cannot be drawn. The daemon does not send the disc to the platform.
 
 **Ownership is bounded process state.** The renderer prepares an exact scope, assistant, and native-sender identity rather than treating a display name as identity. The iOS local plugin and Android shared coordinator retain bounded prepared generations and terminal delivery results in native process RAM. A bridge timeout, malformed result, blocked post, or other ambiguous completion does not permit JavaScript to schedule a second banner. Android local notifications and data-only FCM normalize correlation, delivery, and request candidates into the same full string key while keeping the numeric notification id separate. WebView reload clears live page ownership but not native coordinator results; native process restart clears those results. Hash-addressed avatar files can outlive either process, but they are presentation caches rather than ownership or delivery ledgers. The canonical status and rollout gates live in [`docs/notification-avatar-local-qa.md`](docs/notification-avatar-local-qa.md).
 
@@ -1097,15 +834,9 @@ A native notification from an assistant is drawn as a message from that assistan
 graph TB
     SPEC["packages/avatar-manifest<br/>notification-avatar.ts<br/>256px disc · custom images fill circle<br/>characters inset 11% · accent mixed 14% into white"]
 
-    subgraph "Daemon"
-        REND["avatar/notification-avatar.ts<br/>resvg (lazy) · quantise · cap 128 KB"]
-        SYNC["platform/sync-avatar.ts<br/>notification_avatar_base64<br/>key: kind:digest:spec:accent:disc"]
-        QUEUE["platform-patch-queue.ts<br/>PATCH /v1/assistants/{id}/<br/>one reduced re-send on 400"]
-    end
-
     PUSHFLAG["push-avatar-sender<br/>remote push + Electron sender"]
     LOCALFLAG["local-notification-avatar<br/>iOS local owner<br/>Android sender + browser icon"]
-    PLAT["Platform record<br/>notification_avatar + hash"]
+    PLAT["Platform<br/>push sender: id, name,<br/>avatar URL, hash"]
 
     subgraph "Push"
         APNS["APNs<br/>sender block + mutable-content"]
@@ -1130,9 +861,7 @@ graph TB
 
     PREP["use-notification-avatar-sync<br/>scoped preparation<br/>renderer surfaces"]
 
-    SPEC --> REND
     SPEC --> PREP
-    REND --> SYNC --> QUEUE --> PLAT
     PUSHFLAG --> PLAT
     PUSHFLAG --> PREP
     LOCALFLAG --> PREP

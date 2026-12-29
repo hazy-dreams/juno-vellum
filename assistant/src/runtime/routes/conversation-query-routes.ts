@@ -645,6 +645,17 @@ const MemoryWireConfigSchema = z
   .passthrough()
   .meta({ id: "MemoryConfig" });
 
+/** Wire shape of the `compaction` section: the part clients can change. */
+const CompactionWireConfigSchema = z
+  .object({
+    idle: z
+      .object({ enabled: z.boolean().optional() })
+      .passthrough()
+      .optional(),
+  })
+  .passthrough()
+  .meta({ id: "CompactionConfig" });
+
 /**
  * Response schema for `GET /v1/config`.
  *
@@ -693,6 +704,7 @@ const ConfigGetResponseSchema = z
       .passthrough()
       .optional(),
     memory: MemoryWireConfigSchema.optional(),
+    compaction: CompactionWireConfigSchema.optional(),
     services: z
       .object({
         "web-search": z
@@ -800,6 +812,7 @@ const ConfigPatchRequestSchema = z
       .passthrough()
       .optional(),
     memory: MemoryWireConfigSchema.nullable().optional(),
+    compaction: CompactionWireConfigSchema.nullable().optional(),
     services: z
       .object({
         "web-search": z

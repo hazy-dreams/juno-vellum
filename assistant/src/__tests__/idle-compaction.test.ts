@@ -17,14 +17,14 @@ mock.module("../persistence/conversation-queries.js", () => ({
 }));
 
 class FakeConversation {
-  tokens = 0;
+  fill = 0;
   busy = false;
   claimLost = false;
   compactCalls = 0;
   released: number[] = [];
   drained = 0;
-  estimateContextTokens() {
-    return this.tokens;
+  contextFill() {
+    return this.fill;
   }
   getMessages() {
     return [];
@@ -46,7 +46,7 @@ class FakeConversation {
     this.compactCalls++;
     return {
       compacted: true,
-      previousEstimatedInputTokens: this.tokens,
+      previousEstimatedInputTokens: 200_000,
       estimatedInputTokens: 90_000,
     };
   }
@@ -57,19 +57,15 @@ mock.module("../daemon/conversation-store.js", () => ({
   getConversationIfExists: async (id: string) => conversations.get(id) ?? null,
 }));
 
-const { runIdleCompaction, CHECK_INTERVAL_MS, QUIET_MS, MIN_TOKENS } =
+const { getConfig } = await import("../config/loader.js");
+const { runIdleCompaction, CHECK_INTERVAL_MS, QUIET_MS, MIN_FILL } =
   await import("../daemon/idle-compaction.js");
 const { CLAUDE_CACHE_MS } =
   await import("../agent/claude-sdk/session-prefix.js");
 
 const NOW = 1_800_000_000_000;
 
-function add(
-  id: string,
-  quietFor: number,
-  tokens: number,
-  extra?: Partial<Row>,
-) {
+function add(id: string, quietFor: number, fill: number, extra?: Partial<Row>) {
   rows.push({
     id,
     lastMessageAt: NOW - quietFor,
@@ -78,7 +74,7 @@ function add(
     ...extra,
   });
   const conversation = new FakeConversation();
-  conversation.tokens = tokens;
+  conversation.fill = fill;
   conversations.set(id, conversation);
   return conversation;
 }
@@ -95,28 +91,41 @@ describe("runIdleCompaction", () => {
     expect(listFilters).toEqual([{ originChannel: "imessage" }]);
   });
 
-  test("compacts a conversation quiet long enough and over 200k, then releases and drains", async () => {
-    const c = add("quiet-big", QUIET_MS, MIN_TOKENS + 1);
+  test("compacts a conversation quiet long enough and full enough, then releases and drains", async () => {
+    const c = add("quiet-big", QUIET_MS, MIN_FILL);
     expect(await runIdleCompaction(NOW)).toEqual(["quiet-big"]);
     expect(c.compactCalls).toBe(1);
     expect(c.released).toEqual([7]);
     expect(c.drained).toBe(1);
   });
 
+  test("does nothing while it is turned off", async () => {
+    const c = add("off", QUIET_MS, MIN_FILL);
+    const { idle } = getConfig().compaction;
+    try {
+      idle.enabled = false;
+      expect(await runIdleCompaction(NOW)).toEqual([]);
+    } finally {
+      idle.enabled = true;
+    }
+    expect(c.compactCalls).toBe(0);
+    expect(await runIdleCompaction(NOW)).toEqual(["off"]);
+  });
+
   test("leaves a conversation that was active recently", async () => {
-    const c = add("recent", QUIET_MS - 1, MIN_TOKENS + 1);
+    const c = add("recent", QUIET_MS - 1, MIN_FILL);
     expect(await runIdleCompaction(NOW)).toEqual([]);
     expect(c.compactCalls).toBe(0);
   });
 
-  test("leaves a conversation at or under 200k", async () => {
-    const c = add("small", QUIET_MS, MIN_TOKENS);
+  test("leaves a conversation that still has room", async () => {
+    const c = add("small", QUIET_MS, MIN_FILL - 0.01);
     expect(await runIdleCompaction(NOW)).toEqual([]);
     expect(c.compactCalls).toBe(0);
   });
 
   test("skips a conversation already compacted since its last message", async () => {
-    const c = add("done", QUIET_MS, MIN_TOKENS + 1, {
+    const c = add("done", QUIET_MS, MIN_FILL, {
       contextCompactedAt: NOW - QUIET_MS + 1,
     });
     expect(await runIdleCompaction(NOW)).toEqual([]);
@@ -128,8 +137,8 @@ describe("runIdleCompaction", () => {
   });
 
   test("looks at a conversation once per quiet stretch", async () => {
-    const small = add("small-once", QUIET_MS, MIN_TOKENS);
-    const failing = add("fails-once", QUIET_MS, MIN_TOKENS + 1);
+    const small = add("small-once", QUIET_MS, MIN_FILL - 0.01);
+    const failing = add("fails-once", QUIET_MS, MIN_FILL);
     let attempts = 0;
     failing.forceCompact = async () => {
       attempts++;
@@ -137,7 +146,7 @@ describe("runIdleCompaction", () => {
     };
     await expect(runIdleCompaction(NOW)).rejects.toThrow("summary failed");
 
-    small.tokens = MIN_TOKENS + 1;
+    small.fill = MIN_FILL;
     expect(await runIdleCompaction(NOW)).toEqual([]);
     expect(small.compactCalls).toBe(0);
     expect(attempts).toBe(1);
@@ -149,7 +158,7 @@ describe("runIdleCompaction", () => {
   });
 
   test("comes back to a conversation that was busy", async () => {
-    const c = add("busy-then-free", QUIET_MS, MIN_TOKENS + 1);
+    const c = add("busy-then-free", QUIET_MS, MIN_FILL);
     c.busy = true;
     await runIdleCompaction(NOW);
     c.busy = false;
@@ -160,9 +169,9 @@ describe("runIdleCompaction", () => {
   });
 
   test("skips a busy conversation and one whose claim is lost", async () => {
-    const busy = add("busy", QUIET_MS, MIN_TOKENS + 1);
+    const busy = add("busy", QUIET_MS, MIN_FILL);
     busy.busy = true;
-    const raced = add("raced", QUIET_MS, MIN_TOKENS + 1);
+    const raced = add("raced", QUIET_MS, MIN_FILL);
     raced.claimLost = true;
     expect(await runIdleCompaction(NOW)).toEqual([]);
     expect(busy.compactCalls + raced.compactCalls).toBe(0);
@@ -170,7 +179,7 @@ describe("runIdleCompaction", () => {
   });
 
   test("releases the claim when compaction throws", async () => {
-    const c = add("throws", QUIET_MS, MIN_TOKENS + 1);
+    const c = add("throws", QUIET_MS, MIN_FILL);
     c.forceCompact = async () => {
       throw new Error("summary failed");
     };

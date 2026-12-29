@@ -1,5 +1,16 @@
 import { z } from "zod";
 
+const IdleCompactionConfigSchema = z
+  .object({
+    enabled: z
+      .boolean({ error: "compaction.idle.enabled must be a boolean" })
+      .default(true)
+      .describe(
+        "Whether long-lived conversations are compacted while they are quiet, so the next message doesn't wait for it",
+      ),
+  })
+  .describe("Compaction of long-lived conversations during quiet stretches");
+
 export const CompactionConfigSchema = z
   .object({
     enabled: z
@@ -31,6 +42,9 @@ export const CompactionConfigSchema = z
       .describe(
         "How many of the user's newest messages a summary quotes word for word. Only applies to conversations on a Claude subscription.",
       ),
+    idle: IdleCompactionConfigSchema.default(
+      IdleCompactionConfigSchema.parse({}),
+    ),
   })
   .describe("Assistant-driven context compaction");
 

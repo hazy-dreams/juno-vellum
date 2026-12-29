@@ -598,6 +598,11 @@
     "versionSubtitle": "Administra la versión de software de tu asistente y las actualizaciones.",
     "versionTitle": "Versión"
   },
+  "idleCompactionCard": {
+    "subtitle": "Acorta el chat de tu agente principal tras 50 minutos de inactividad, para que no tengas que esperar en plena conversación. Tu historial completo siempre se guarda.",
+    "title": "Resumir mientras no estás",
+    "updateFailedToast": "No se pudo guardar esta configuración."
+  },
   "imageGenerationCard": {
     "activeModelLabel": "Modelo activo",
     "apiKeyLabel": "Clave de API",

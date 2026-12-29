@@ -176,7 +176,9 @@ finished, and quote only the newest `compaction.quotedMessages` user messages
 (30 by default). Vellum's own compactor and Codex don't use that setting.
 
 Idle compaction (`daemon/idle-compaction.ts`) runs the same `/compact` on a
-large iMessage conversation that has gone quiet.
+long-lived conversation (today the iMessage ones) that has gone quiet and fills
+at least 65% of its profile's context window. `compaction.idle.enabled`, a switch
+in Models & Services, turns it off.
 
 Claude keeps a conversation cached for about an hour after a request, but only
 rereads it for a request that starts the same way: same model, effort, thinking,

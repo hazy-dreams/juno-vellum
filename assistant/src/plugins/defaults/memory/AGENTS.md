@@ -648,17 +648,17 @@ consumed by generated clients:
 
 ### Telemetry
 
-| Name                                                                          | Kind                 | Consumer            |
-| ----------------------------------------------------------------------------- | -------------------- | ------------------- |
-| `memory.enabled`, `memory.v2.enabled`, `memory.v3.live`                       | config-setting keys  | platform dashboards |
-| `memory_tier` check_name + `detail.tier` ∈ `off`/`v1`/`v2`/`v3`               | watchdog event       | platform dashboards |
-| `memory_v3_injection_gate`, `memory_v3_selection`, `memory_retrospective_run` | watchdog check names | platform dashboards |
+| Name                                                                          | Kind                 |
+| ----------------------------------------------------------------------------- | -------------------- |
+| `memory.enabled`, `memory.v2.enabled`, `memory.v3.live`                       | config-setting keys  |
+| `memory_tier` check_name + `detail.tier` ∈ `off`/`v1`/`v2`/`v3`               | watchdog event       |
+| `memory_v3_injection_gate`, `memory_v3_selection`, `memory_retrospective_run` | watchdog check names |
 
-Renaming any of these silently breaks a dashboard rather than failing a build —
-coordinate with the platform before touching them. The `memory_tier` contract
-(check name plus the exact `off`/`v1`/`v2`/`v3` bucket strings) is specified in
-`src/telemetry/AGENTS.md` — that is the authoritative statement; do not restate
-its rules here.
+Recorded events are grouped by these names, so renaming one silently splits its
+series rather than failing a build. Keep them as they are. The `memory_tier`
+contract (check name plus the exact `off`/`v1`/`v2`/`v3` bucket strings) is
+specified in `src/telemetry/AGENTS.md`, which is the authoritative statement; do
+not restate its rules here.
 
 ### Log component names
 
@@ -853,9 +853,9 @@ not deleted**. Today the test-only hits are:
     (`graph_consolidate`) genuinely runs instead of no-opping under the
     substrate. Repoint it at a surviving slow-lane job type — the lane
     independence it covers is tier-agnostic and worth keeping.
-11. `memoryTier()`'s `"v1"` bucket becomes unreachable. **Coordinate with the
-    platform telemetry dashboard before removing the bucket** — see
-    `src/telemetry/AGENTS.md` for the `memory_tier` contract.
+11. `memoryTier()`'s `"v1"` bucket becomes unreachable. **Keep the bucket
+    string anyway**: see `src/telemetry/AGENTS.md` for the `memory_tier`
+    contract.
 12. Shrink the boundary guard: drop `v1` from `TIER_DIRS` /
     `FORBIDDEN_TIER_IMPORTS`, and drop any `SPINE_ALLOWLIST` entry whose second
     tier was v1 (the reverse stale-exemption test will name them for you).

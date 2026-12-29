@@ -3262,7 +3262,7 @@ export class Conversation {
           keepFrom: tailIndex,
           ...(rowText
             ? {
-                instructions: `Keep the conversation from the message starting "${safeStringSlice(rowText.replace(/\s+/g, " ").trim(), 0, 200)}" onward in full detail, and summarize only what came before it.`,
+                instructions: `Keep the conversation from the message starting "${safeStringSlice(rowText.replace(/\s+/g, " ").trim(), 0, 200)}" onward in full detail, quoting every message from there on, however many there are. Summarize only what came before it.`,
               }
             : {}),
         });

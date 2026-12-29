@@ -14,6 +14,9 @@ import { v4 as uuid } from "uuid";
 import { getDb } from "../persistence/db-connection.js";
 import { heartbeatRuns } from "../persistence/schema/index.js";
 
+/** A heartbeat still working after this long is stopped. */
+export const HEARTBEAT_TIME_LIMIT_MS = 5 * 60_000;
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -117,13 +120,17 @@ export function hasRunningHeartbeat(conversationId: string): boolean {
 
 /**
  * Close the runs a previous process left `running`. Call at startup, before
- * this process starts any of its own.
+ * this process starts any of its own. When each one stopped isn't recorded, so
+ * it ends at its time limit: what it cost is read from the conversation between
+ * its start and its end.
  */
 export function closeInterruptedHeartbeatRuns(): void {
+  const finishedAt = sql<number>`min(${heartbeatRuns.startedAt} + ${HEARTBEAT_TIME_LIMIT_MS}, ${Date.now()})`;
   getDb()
     .update(heartbeatRuns)
     .set({
       status: "error",
+      finishedAt,
       error: "Process crashed or restarted during execution",
     })
     .where(eq(heartbeatRuns.status, "running"))

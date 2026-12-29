@@ -179,6 +179,7 @@ function makeForkConversationDouble(forkId: string): Conversation {
     // The wake trims its own run input; nothing here is tagged as a camera
     // frame, so the real pass would return the array unchanged too.
     trimAgedSightFrames: (msgs: Message[]) => msgs,
+    ensureActorScopedHistory: async () => {},
     getMessages: () => messages,
     ...mockProcessingClaim(),
     get subagentAllowedTools() {

@@ -956,7 +956,7 @@ Readiness, eligibility, restart behavior, and the gateway snapshot boundary are 
 
 - **When it is due** is worked out on every check from the conversation's last message, so nothing is scheduled or stored. It waits for running turns, subagents and pending wakes.
 - **One per user message:** `heartbeat_runs.user_message_id` is unique and written before the wake starts, so a restart neither repeats nor skips one. A run started by hand has no user message.
-- **What is sent:** the wake uses `keepOnlyFinalReply` (`src/runtime/agent-wake.ts`). Only the last message is stored and delivered, and a silent run leaves nothing in the conversation or in the harness session.
+- **What is sent:** the wake uses `discardUnlessReply` (`src/runtime/agent-wake.ts`). A run that ends with a message is stored with all its steps, and only that message is delivered. A silent run leaves nothing in the conversation or in the harness session.
 - **Time limit:** a run is aborted after 5 minutes and sends nothing.
 
 ---

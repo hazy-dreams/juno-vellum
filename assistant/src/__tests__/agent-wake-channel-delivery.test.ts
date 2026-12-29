@@ -26,6 +26,7 @@ import type { Message } from "../providers/types.js";
 import {
   __resetWakeChainForTests,
   wakeAgentForOpportunity,
+  type WakeOptions,
 } from "../runtime/agent-wake.js";
 import * as gatewayClient from "../runtime/gateway-client.js";
 import { mockProcessingClaim } from "./helpers/mock-processing-claim.js";
@@ -81,13 +82,38 @@ function text(t: string): Message {
   return { role: "assistant", content: [{ type: "text", text: t }] };
 }
 
-async function wake(conversationId: string, run: Run) {
+const workThenReply = writes([
+  {
+    role: "assistant",
+    content: [
+      { type: "text", text: "on it, checking the run" },
+      {
+        type: "tool_use",
+        id: "tu-1",
+        name: "bash",
+        input: { command: "true" },
+      },
+    ],
+  },
+  {
+    role: "user",
+    content: [{ type: "tool_result", tool_use_id: "tu-1", content: "ok" }],
+  },
+  text("all 41 pages trimmed"),
+]);
+
+async function wake(
+  conversationId: string,
+  run: Run,
+  options?: Pick<WakeOptions, "discardUnlessReply">,
+) {
   const target = makeTarget(conversationId, run);
   await wakeAgentForOpportunity(
     {
       conversationId,
       hint: "A workflow completed.",
       source: "workflow_completed",
+      ...options,
     },
     { resolveTarget: async () => target },
   );
@@ -128,30 +154,7 @@ describe("a wake's messages and the conversation's chat", () => {
   test("an iMessage-bound wake sends each message it writes, in order", async () => {
     const id = boundConversation("imessage", "chat-1");
 
-    await wake(
-      id,
-      writes([
-        {
-          role: "assistant",
-          content: [
-            { type: "text", text: "on it, checking the run" },
-            {
-              type: "tool_use",
-              id: "tu-1",
-              name: "bash",
-              input: { command: "true" },
-            },
-          ],
-        },
-        {
-          role: "user",
-          content: [
-            { type: "tool_result", tool_use_id: "tu-1", content: "ok" },
-          ],
-        },
-        text("all 41 pages trimmed"),
-      ]),
-    );
+    await wake(id, workThenReply);
 
     expect(sent.map((s) => s.text)).toEqual([
       "on it, checking the run",
@@ -161,6 +164,15 @@ describe("a wake's messages and the conversation's chat", () => {
       expect(s.chatId).toBe("chat-1");
       expect(s.callbackUrl).toBe("/deliver/imessage?chatId=chat-1");
     }
+  });
+
+  test("a wake that is dropped unless it replies sends only the reply", async () => {
+    const id = boundConversation("imessage", "chat-1");
+
+    await wake(id, workThenReply, { discardUnlessReply: true });
+
+    expect(sent.map((s) => s.text)).toEqual(["all 41 pages trimmed"]);
+    expect(getMessages(id)).toHaveLength(3);
   });
 
   test("each sent row records the id the chat gave it", async () => {

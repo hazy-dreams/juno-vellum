@@ -34,10 +34,12 @@ mock.module("../../contacts/guardian-delivery-reader.js", () => ({
   getGuardianDelivery: async () =>
     guardianChatId ? [{ externalChatId: guardianChatId }] : [],
 }));
-mock.module("../../daemon/conversation-store.js", () => ({
-  getConversationIfExists: async () => ({
-    hasInFlightWork: () => inFlightWork,
-  }),
+const conversationRegistry =
+  await import("../../daemon/conversation-registry.js");
+mock.module("../../daemon/conversation-registry.js", () => ({
+  ...conversationRegistry,
+  findConversation: () =>
+    inFlightWork ? { hasInFlightWork: () => true } : undefined,
 }));
 mock.module("../../daemon/disk-pressure-background-gate.js", () => ({
   checkDiskPressureBackgroundGate: () => ({
@@ -171,11 +173,15 @@ describe("when a heartbeat is due", () => {
     while (wakes.length < 2) {
       await Promise.resolve();
     }
+    setSystemTime(new Date(now + 60 * MINUTE));
     closeInterruptedHeartbeatRuns();
-    expect(listHeartbeatRuns().map((run) => run.status)).toEqual([
-      "error",
-      "error",
-    ]);
+    expect(listHeartbeatRuns()).toContainEqual(
+      expect.objectContaining({
+        status: "error",
+        error: "Process crashed or restarted during execution",
+        finishedAt: now + 5 * MINUTE,
+      }),
+    );
     expect(await runDueHeartbeat(now + 15 * MINUTE)).toBe(false);
     finish();
     await interrupted;
@@ -231,7 +237,7 @@ describe("when a heartbeat is due", () => {
 });
 
 describe("a heartbeat", () => {
-  test("gets the instructions and the user's time, and keeps only its last message", async () => {
+  test("gets the instructions and the user's time, and is dropped unless it ends with a message", async () => {
     await say("user", 20);
     await runDueHeartbeat();
     const [options] = wakes;
@@ -239,7 +245,7 @@ describe("a heartbeat", () => {
       conversationId: MAIN,
       hintRole: "user",
       suppressWakeSurface: true,
-      keepOnlyFinalReply: true,
+      discardUnlessReply: true,
       clientless: true,
     });
     expect(options!.hint).toStartWith("Look ahead.\n\n");

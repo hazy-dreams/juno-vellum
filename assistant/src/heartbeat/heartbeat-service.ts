@@ -8,7 +8,7 @@
  */
 import { getConfig } from "../config/loader.js";
 import { getGuardianDelivery } from "../contacts/guardian-delivery-reader.js";
-import { getConversationIfExists } from "../daemon/conversation-store.js";
+import { findConversation } from "../daemon/conversation-registry.js";
 import { formatTurnTimestamp } from "../daemon/date-context.js";
 import {
   checkDiskPressureBackgroundGate,
@@ -34,6 +34,7 @@ import {
   closeInterruptedHeartbeatRuns,
   finishHeartbeatRun,
   hadHeartbeatFor,
+  HEARTBEAT_TIME_LIMIT_MS,
   startHeartbeatRun,
 } from "./heartbeat-run-store.js";
 
@@ -41,7 +42,6 @@ const log = getLogger("heartbeat");
 
 const MAIN_CHANNEL = "imessage";
 const CHECK_INTERVAL_MS = 30_000;
-const TIME_LIMIT_MS = 5 * 60_000;
 const REPLY_RULE =
   "Only your last message here is sent. To say nothing, reply with only <no_response/>.";
 
@@ -105,7 +105,7 @@ async function runHeartbeat(
   if (!runId) {
     return false;
   }
-  const timeLimit = AbortSignal.timeout(TIME_LIMIT_MS);
+  const timeLimit = AbortSignal.timeout(HEARTBEAT_TIME_LIMIT_MS);
   const { userTimezone, detectedTimezone } = getConfig().ui;
   const now = formatTurnTimestamp({
     configuredUserTimeZone: userTimezone,
@@ -118,7 +118,7 @@ async function runHeartbeat(
       hint: `${readInstructions()}\n\nIt is ${now}. ${REPLY_RULE}`,
       hintRole: "user",
       suppressWakeSurface: true,
-      keepOnlyFinalReply: true,
+      discardUnlessReply: true,
       clientless: true,
       trustContext: INTERNAL_GUARDIAN_TRUST_CONTEXT,
       signal: timeLimit,
@@ -149,7 +149,8 @@ export async function runDueHeartbeat(now = Date.now()): Promise<boolean> {
     !next ||
     next.dueAt > now ||
     isLifecycleQuiesced() ||
-    hasPendingAgentWake(next.conversationId)
+    hasPendingAgentWake(next.conversationId) ||
+    findConversation(next.conversationId)?.hasInFlightWork()
   ) {
     return false;
   }
@@ -161,10 +162,6 @@ export async function runDueHeartbeat(now = Date.now()): Promise<boolean> {
         "Heartbeat waits for disk space",
       );
     }
-    return false;
-  }
-  const conversation = await getConversationIfExists(next.conversationId);
-  if (!conversation || conversation.hasInFlightWork()) {
     return false;
   }
   return runHeartbeat(next.conversationId, next.userMessageId);

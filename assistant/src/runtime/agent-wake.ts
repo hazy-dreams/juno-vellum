@@ -452,13 +452,13 @@ export interface WakeOptions {
    */
   clientless?: boolean;
   /**
-   * Keep only what the assistant says after its last tool call. Everything
-   * before it is dropped at each checkpoint, so a wake that ends with nothing
-   * to say leaves no trace in the chat or the provider's own session, even
-   * after using tools. A user message that arrives meanwhile takes over at the
-   * next checkpoint and the wake ends silently.
+   * Keep the run only if it ends with a reply. The conversation then gets every
+   * step and its bound chat only the reply. Otherwise the run leaves no trace in
+   * the conversation or the provider's own session, even after using tools. A
+   * user message that arrives meanwhile takes over at the next checkpoint, and
+   * the run is dropped.
    */
-  keepOnlyFinalReply?: boolean;
+  discardUnlessReply?: boolean;
   /** Stops the wake when aborted. */
   signal?: AbortSignal;
 }
@@ -716,7 +716,6 @@ function inspectWakeOutput(
 ): {
   tailMessages: Message[];
   hasVisibleText: boolean;
-  hasDeliverableText: boolean;
   toolUseNames: string[];
 } {
   const tailMessages = updatedHistory.slice(outputStart);
@@ -731,7 +730,6 @@ function inspectWakeOutput(
   // `send_user_message` (the tool is off for direct wakes, see the turn-snapshot
   // pin below), so its assistant text is what the user reads.
   let hasVisibleText = false;
-  let hasDeliverableText = false;
   const toolUseNames: string[] = [];
   for (const msg of tailMessages) {
     if (msg.role !== "assistant") {
@@ -743,15 +741,25 @@ function inspectWakeOutput(
         if (block.text.trim().length > 0) {
           hasVisibleText = true;
         }
-        if (hasDeliverableAssistantText(block.text)) {
-          hasDeliverableText = true;
-        }
       } else if (block.type === "tool_use") {
         toolUseNames.push(block.name);
       }
     }
   }
-  return { tailMessages, hasVisibleText, hasDeliverableText, toolUseNames };
+  return { tailMessages, hasVisibleText, toolUseNames };
+}
+
+/** Whether a run stopped on a message to the user, not on a tool or silence. */
+function endsWithReply(tailMessages: Message[]): boolean {
+  const last = tailMessages.at(-1);
+  return (
+    last?.role === "assistant" &&
+    !last.content.some((block) => block.type === "tool_use") &&
+    last.content.some(
+      (block) =>
+        block.type === "text" && hasDeliverableAssistantText(block.text),
+    )
+  );
 }
 
 /**
@@ -1029,6 +1037,12 @@ export async function wakeAgentForOpportunity(
       };
     }
 
+    // A conversation that was already loaded may hold the history another
+    // actor is allowed to see, without the messages this wake is about.
+    if (opts.trustContext) {
+      await conversation.ensureActorScopedHistory();
+    }
+
     // ── Pre-run auto-compaction gate ──────────────────────────────────
     // The wake invokes `conversation.agentLoop.run()` with the loop's
     // in-loop budget gate disabled (see `resolveContextWindow` below), so
@@ -1164,7 +1178,7 @@ export async function wakeAgentForOpportunity(
     const wakeHintMessageCount = wakeMessages.length;
     // The loop appends to the history it was given, so everything from here on
     // came from the run.
-    let outputStart = baselineLength + wakeHintMessageCount;
+    const outputStart = baselineLength + wakeHintMessageCount;
     // Camera-frame retention, the wake's equivalent of the orchestrator's
     // pre-run pass. The wake sends this array itself and keeps the in-loop
     // budget gate disabled, so neither the loop's post-compaction transform nor
@@ -1514,18 +1528,21 @@ export async function wakeAgentForOpportunity(
         if (!ownsWake()) {
           return;
         }
+        const delivery =
+          msg.role === "assistant" &&
+          (!opts.discardUnlessReply || msg === currentHistory.at(-1))
+            ? wakeDelivery
+            : undefined;
         try {
           const persistedId = await persistWakeTailMessage(
             conversation,
             msg,
-            msg.role === "assistant"
-              ? wakeDelivery?.assistantRowMetadata
-              : undefined,
+            delivery?.assistantRowMetadata,
           );
           if (msg.role === "assistant") {
             lastPersistedAssistantMessageId = persistedId;
-            wakeDelivery?.send(persistedId);
           }
+          delivery?.send(persistedId);
         } catch (err) {
           log.warn(
             { conversationId, source, err, role: msg.role },
@@ -1645,9 +1662,7 @@ export async function wakeAgentForOpportunity(
       if (!ownsWake()) {
         return "handoff";
       }
-      if (opts.keepOnlyFinalReply) {
-        buffered.length = 0;
-        outputStart = checkpoint.history.length;
+      if (opts.discardUnlessReply) {
         return wakeAbortController.signal.aborted ||
           conversation.canHandoffAtCheckpoint()
           ? "handoff"
@@ -1829,7 +1844,7 @@ export async function wakeAgentForOpportunity(
             onEvent,
             requestId: `wake:${source}`,
             onCheckpoint,
-            detachedSession: opts.keepOnlyFinalReply,
+            detachedSession: opts.discardUnlessReply,
             // Route through the caller-supplied call site (defaults to
             // `mainAgent` so a normal user-turn wake shares the user's chat
             // selection). Without an explicit callSite, the resolver in
@@ -1939,7 +1954,7 @@ export async function wakeAgentForOpportunity(
       // The loop emits no exit event for a handoff, so record it here.
       if (pauseReason === "handoff" && !wakeAbortController.signal.aborted) {
         drainReason = "checkpoint_handoff";
-        if (!opts.keepOnlyFinalReply) {
+        if (!opts.discardUnlessReply) {
           persistExitReason(drainReason);
         }
       }
@@ -1965,13 +1980,12 @@ export async function wakeAgentForOpportunity(
       const {
         tailMessages,
         hasVisibleText,
-        hasDeliverableText,
         toolUseNames: names,
       } = inspectWakeOutput(outputStart, updatedHistory);
       toolUseNames = names;
       producedToolCalls = names.length > 0;
-      const producedOutput = opts.keepOnlyFinalReply
-        ? hasDeliverableText &&
+      const producedOutput = opts.discardUnlessReply
+        ? endsWithReply(tailMessages) &&
           !wakeAbortController.signal.aborted &&
           !conversation.canHandoffAtCheckpoint()
         : producedToolCalls || hasVisibleText;

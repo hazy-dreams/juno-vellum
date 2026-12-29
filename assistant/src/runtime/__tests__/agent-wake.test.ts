@@ -605,6 +605,7 @@ function makeWakeConversation(options: {
       stripAgedSightFrames(msgs, wakeSightFrameCaptureTimes).messages,
     messages,
     getMessages: () => messages,
+    ensureActorScopedHistory: async () => {},
     isProcessing: () => processing,
     canHandoffAtCheckpoint: () =>
       processing && (options.queuedMessages ?? 0) > 0,
@@ -3659,6 +3660,31 @@ describe("wakeAgentForOpportunity", () => {
     ]);
   });
 
+  test("reads the history its trust allows when the conversation was already loaded", async () => {
+    const conversation = makeWakeConversation({
+      runImpl: async (input) => runResult(input),
+    });
+    const ownerMessage: Message = {
+      role: "user",
+      content: [{ type: "text", text: "Remind me to call the vet" }],
+    };
+    conversation.ensureActorScopedHistory = async () => {
+      conversation.messages.push(ownerMessage);
+    };
+
+    await wakeAgentForOpportunity(
+      {
+        conversationId: conversation.conversationId,
+        hint: "x",
+        source: "unit-test",
+        trustContext: { sourceChannel: "vellum", trustClass: "guardian" },
+      },
+      { resolveTarget: async () => conversation },
+    );
+
+    expect(conversation.runCalls[0]!.input).toContainEqual(ownerMessage);
+  });
+
   test("default resolver passes trustContext: undefined when WakeOptions.trustContext is omitted", async () => {
     // Inbound user-turn wakes get trust via processMessage(); the wake
     // must not synthesize a trust context out of thin air.
@@ -4267,7 +4293,7 @@ describe("messages sent while a wake is working", () => {
   });
 });
 
-describe("a wake that keeps only its final reply", () => {
+describe("a wake that is dropped unless it ends with a reply", () => {
   const text = (value: string): Message => ({
     role: "assistant",
     content: [{ type: "text", text: value }],
@@ -4289,6 +4315,7 @@ describe("a wake that keeps only its final reply", () => {
   async function wake(options: {
     reply: string;
     useTool?: boolean;
+    endsOnTool?: boolean;
     queuedMessages?: number;
     signal?: AbortSignal;
     onRun?: () => void;
@@ -4299,6 +4326,12 @@ describe("a wake that keeps only its final reply", () => {
       runImpl: async (input, onEvent, run) => {
         options.onRun?.();
         const history = [...input];
+        if (options.endsOnTool) {
+          history.push(...steps);
+          await onEvent({ type: "text_delta", text: "Checking my notes." });
+          await onEvent({ type: "agent_loop_exit", reason: "yield_to_user" });
+          return runResult(history);
+        }
         if (options.useTool ?? true) {
           history.push(...steps);
           await onEvent({ type: "text_delta", text: "Checking my notes." });
@@ -4325,7 +4358,7 @@ describe("a wake that keeps only its final reply", () => {
         hint: "Take a look",
         hintRole: "user",
         suppressWakeSurface: true,
-        keepOnlyFinalReply: true,
+        discardUnlessReply: true,
         signal: options.signal,
       },
       { resolveTarget: async () => conversation },
@@ -4333,20 +4366,21 @@ describe("a wake that keeps only its final reply", () => {
     return { conversation, result };
   }
 
-  test("saves and shows the last message, not the steps before it", async () => {
+  test("saves and shows every step when it replies", async () => {
     const { conversation } = await wake({ reply: "Want me to book it?" });
 
-    expect(conversation.persistedTailCalls).toEqual([
-      text("Want me to book it?"),
-    ]);
-    expect(conversation.pushedMessages).toEqual([text("Want me to book it?")]);
+    const run = [...steps, text("Want me to book it?")];
+    expect(conversation.persistedTailCalls).toEqual(run);
+    expect(conversation.pushedMessages).toEqual(run);
     expect(conversation.emittedEvents.map((event) => event.text)).toEqual([
+      "Checking my notes.",
       "Want me to book it?",
     ]);
   });
 
   test.each<[string, Parameters<typeof wake>[0]]>([
     ["it has nothing to say", { reply: "<no_response/>" }],
+    ["a tool ends the turn", { reply: "", endsOnTool: true }],
     [
       "a message is waiting after a tool call",
       { reply: "Want me to book it?", queuedMessages: 1 },

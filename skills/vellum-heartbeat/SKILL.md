@@ -18,7 +18,7 @@ A heartbeat wakes you in the main chat after it has been quiet for a while. You 
 - The main chat is the user's iMessage conversation. Without iMessage there are no heartbeats.
 - It runs once nobody, you included, has said anything there for `heartbeat.quietMinutes`.
 - There is at most one heartbeat between the user's messages, whether or not it said something. Other chats never count.
-- Staying silent leaves nothing in the chat. When you do speak, only your last message is sent.
+- Staying silent leaves nothing in the chat. When you do speak, only your last message is sent, and the steps before it stay in the chat history.
 - A heartbeat that runs longer than 5 minutes is stopped and sends nothing.
 
 ## Settings

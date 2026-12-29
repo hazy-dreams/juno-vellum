@@ -14,8 +14,6 @@ const CHANNEL = "imessage";
 export const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 export const QUIET_MS = 50 * 60 * 1000;
 export const MIN_TOKENS = 200_000;
-const INSTRUCTIONS =
-  "This is an ongoing text conversation. Keep anything still pending or promised, decisions, constraints, and exact names, numbers, links and file paths. Quote the person's own messages word for word.";
 
 /** The last message each conversation was settled at, so it is settled once. */
 const settledAt = new Map<string, number>();
@@ -52,7 +50,7 @@ export async function runIdleCompaction(now = Date.now()): Promise<string[]> {
     }
     settledAt.set(row.id, lastMessageAt);
     try {
-      const result = await conversation.forceCompact(undefined, INSTRUCTIONS);
+      const result = await conversation.forceCompact();
       log.info(
         {
           conversationId: row.id,

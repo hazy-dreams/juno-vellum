@@ -20,6 +20,7 @@ import {
   compactClaudeSession,
   type CompactClaudeSessionOptions,
 } from "./compact.js";
+import { compactInstructions } from "./compact-instructions.js";
 import { ClaudeSdkSessionStore } from "./session.js";
 import {
   CLAUDE_CACHE_MS,
@@ -166,7 +167,11 @@ describe("compactClaudeSession", () => {
       model: "claude-model",
       tools: [],
       verbatimPrompts: false,
-      systemPrompt: { type: "custom", prompt: "", snapshot: false },
+      systemPrompt: {
+        type: "custom",
+        prompt: compactInstructions(),
+        snapshot: false,
+      },
     });
   });
 
@@ -195,10 +200,30 @@ describe("compactClaudeSession", () => {
       effort: "high",
       systemPrompt: {
         type: "custom",
-        prompt: "Assistant instructions",
+        prompt: `Assistant instructions\n\n${compactInstructions()}`,
         snapshot: false,
       },
       toolAliases: { example_tool: "mcp__vellum__example_tool" },
+    });
+  });
+
+  test("asks Claude to quote as many messages as the setting says", async () => {
+    const history = [user("One"), assistant("Answer")];
+    await savedSession(history);
+    const calls: Call[] = [];
+    const { compaction } = getConfig();
+    const { quotedMessages } = compaction;
+    try {
+      compaction.quotedMessages = 12;
+      await run(history, calls);
+    } finally {
+      compaction.quotedMessages = quotedMessages;
+    }
+
+    expect(calls[0]!.options.systemPrompt).toMatchObject({
+      prompt: expect.stringMatching(
+        /^## Compact Instructions\n[^]*only the 12 newest/,
+      ),
     });
   });
 
@@ -239,7 +264,7 @@ describe("compactClaudeSession", () => {
     expect(outcome).toMatchObject({ isError: true });
   });
 
-  test("sends no prompt or tools when there is no cache left to match", async () => {
+  test("sends only the compact instructions when there is no cache left to match", async () => {
     const history = [user("One"), assistant("Answer")];
     const sessionId = await savedSession(history);
     const calls: Call[] = [];
@@ -256,7 +281,9 @@ describe("compactClaudeSession", () => {
       "claude-model",
     ]);
     for (const { options } of calls) {
-      expect(options.systemPrompt).toMatchObject({ prompt: "" });
+      expect(options.systemPrompt).toMatchObject({
+        prompt: compactInstructions(),
+      });
       expect(options.toolAliases).toEqual({});
       expect(options.effort).toBeUndefined();
     }

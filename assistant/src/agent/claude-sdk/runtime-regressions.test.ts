@@ -49,6 +49,7 @@ import type { PluginHooks } from "../../plugins/types.js";
 import type { Message, ToolDefinition } from "../../providers/types.js";
 import type { AgentEvent, LoopToolExecutor } from "../loop.js";
 import { compactClaudeSession } from "./compact.js";
+import { compactInstructions } from "./compact-instructions.js";
 import { type ClaudeSdkRunOptions, runClaudeSdkAgent } from "./runtime.js";
 
 const uuid = "00000000-0000-4000-8000-000000000001";
@@ -1567,7 +1568,9 @@ describe("Claude SDK root runtime regressions", () => {
     expect(prefixOf(sent)).toEqual(prefixOf(live));
     expect(prefixOf(sent)).toMatchObject({
       effort: "high",
-      systemPrompt: { prompt: "Fixture instructions" },
+      systemPrompt: {
+        prompt: `Fixture instructions\n\n${compactInstructions()}`,
+      },
       toolAliases: { first_tool: "mcp__vellum__first_tool" },
     });
     const toolsOf = async (options: Options | undefined) =>

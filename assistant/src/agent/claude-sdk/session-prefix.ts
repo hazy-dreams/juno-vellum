@@ -1,6 +1,7 @@
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
 
 import type { ToolDefinition } from "../../providers/types.js";
+import { compactInstructions } from "./compact-instructions.js";
 import { resolveClaudeSdkInferenceOptions } from "./inference-options.js";
 import {
   CLAUDE_SDK_MCP_SERVER_NAME,
@@ -71,7 +72,9 @@ export function sessionPrefixOptions(
     // Never record a prompt for the session: each turn sends Vellum's own.
     systemPrompt: {
       type: "custom",
-      prompt: prefix.systemPrompt,
+      prompt: [prefix.systemPrompt, compactInstructions()]
+        .filter(Boolean)
+        .join("\n\n"),
       snapshot: false,
     },
     tools: [],

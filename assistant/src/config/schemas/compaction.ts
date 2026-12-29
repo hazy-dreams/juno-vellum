@@ -22,6 +22,15 @@ export const CompactionConfigSchema = z
       .describe(
         "Custom compaction instruction. When set, replaces the generic default verbatim. The `{image_manifest}` placeholder is still interpolated.",
       ),
+    quotedMessages: z
+      .number({ error: "compaction.quotedMessages must be a number" })
+      .int("compaction.quotedMessages must be a whole number")
+      .min(1, "compaction.quotedMessages must be at least 1")
+      .max(100, "compaction.quotedMessages must be at most 100")
+      .default(30)
+      .describe(
+        "How many of the user's newest messages a summary quotes word for word. Only applies to conversations on a Claude subscription.",
+      ),
   })
   .describe("Assistant-driven context compaction");
 

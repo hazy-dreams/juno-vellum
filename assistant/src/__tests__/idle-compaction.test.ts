@@ -21,7 +21,6 @@ class FakeConversation {
   busy = false;
   claimLost = false;
   compactCalls = 0;
-  instructions: string | undefined;
   released: number[] = [];
   drained = 0;
   estimateContextTokens() {
@@ -43,9 +42,8 @@ class FakeConversation {
   async kickDrainQueue() {
     this.drained++;
   }
-  async forceCompact(_onEvent?: unknown, instructions?: string) {
+  async forceCompact() {
     this.compactCalls++;
-    this.instructions = instructions;
     return {
       compacted: true,
       previousEstimatedInputTokens: this.tokens,
@@ -127,12 +125,6 @@ describe("runIdleCompaction", () => {
 
   test("runs while Claude can still reread the conversation from its cache", () => {
     expect(QUIET_MS + CHECK_INTERVAL_MS).toBeLessThan(CLAUDE_CACHE_MS);
-  });
-
-  test("asks for what the next text will need", async () => {
-    const c = add("claude", QUIET_MS, MIN_TOKENS + 1);
-    await runIdleCompaction(NOW);
-    expect(c.instructions).toContain("word for word");
   });
 
   test("looks at a conversation once per quiet stretch", async () => {

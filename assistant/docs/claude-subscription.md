@@ -167,9 +167,16 @@ Claude's summary would cover. `/clean` does nothing in
 a Claude chat: Claude never sees Vellum's copy of past turns, so there is
 nothing of Claude's to clean.
 
+Claude's own compaction prompt lists every user message, so summaries would grow
+each time. `agent/claude-sdk/compact-instructions.ts` adds a
+`## Compact Instructions` section to the system prompt of every turn and every
+`/compact`, which Claude Code follows for each compaction, including the ones it
+starts itself. It asks Claude to update the previous summary, drop what is
+finished, and quote only the newest `compaction.quotedMessages` user messages
+(30 by default). Vellum's own compactor and Codex don't use that setting.
+
 Idle compaction (`daemon/idle-compaction.ts`) runs the same `/compact` on a
-large iMessage conversation that has gone quiet, with instructions to keep
-anything pending and quote the person's own messages.
+large iMessage conversation that has gone quiet.
 
 Claude keeps a conversation cached for about an hour after a request, but only
 rereads it for a request that starts the same way: same model, effort, thinking,
@@ -177,8 +184,8 @@ system prompt and tools. The runtime remembers what each session's last turn
 sent (`agent/claude-sdk/session-prefix.ts`), and `/compact` repeats it while the
 cache lasts. The tools are listed only to match; none of them run. Once the hour
 is up, after a restart or on another model there is no cache to match, so
-`/compact` sends no prompt or tools. Idle compaction waits 50 minutes and checks
-every 5, which lands inside that hour.
+`/compact` sends only the compact instructions and no tools. Idle compaction
+waits 50 minutes and checks every 5, which lands inside that hour.
 
 When Claude compacts during a foreground turn, the runtime captures the summary
 from the `PostCompact` hook and the `compact_boundary` event, then saves it into

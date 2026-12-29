@@ -4,38 +4,38 @@ This file is the cross-system architecture index. Detailed designs live in domai
 
 ## Architecture Docs
 
-| Domain                                      | Architecture Doc                                                                                   |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Assistant runtime                           | [`assistant/ARCHITECTURE.md`](assistant/ARCHITECTURE.md)                                           |
-| Gateway ingress/webhooks                    | [`gateway/ARCHITECTURE.md`](gateway/ARCHITECTURE.md)                                               |
-| Browser extension                           | [`clients/chrome-extension/README.md`](clients/chrome-extension/README.md)                         |
-| Clients (web, iOS, Android, macOS, Windows) | [`clients/README.md`](clients/README.md)                                                           |
-| Mobile document chat session                | [`clients/web/docs/DOCUMENT_CHAT.md`](clients/web/docs/DOCUMENT_CHAT.md)                           |
-| Native live camera sampling                 | [`clients/android/README.md`](clients/android/README.md#live-camera-sampling)                      |
-| Conversation assets                         | [`clients/web/docs/CONVERSATION_ASSETS.md`](clients/web/docs/CONVERSATION_ASSETS.md)               |
-| Public docs site (`clients/docs`)           | [`clients/docs/README.md`](clients/docs/README.md)                                                 |
-| Assistant memory deep dive                  | [`assistant/docs/architecture/memory.md`](assistant/docs/architecture/memory.md)                   |
-| Assistant integrations deep dive            | [`assistant/docs/architecture/integrations.md`](assistant/docs/architecture/integrations.md)       |
-| Plugin marketplace and bundled packages     | [`docs/plugin-marketplace.md`](docs/plugin-marketplace.md)                                         |
-| Assistant scheduling deep dive              | [`assistant/docs/architecture/scheduling.md`](assistant/docs/architecture/scheduling.md)           |
-| Assistant security deep dive                | [`assistant/docs/architecture/security.md`](assistant/docs/architecture/security.md)               |
-| Transcript mode sessions                    | [`assistant/docs/mode-sessions.md`](assistant/docs/mode-sessions.md)                               |
-| Trusted contact access design               | [`assistant/docs/trusted-contact-access.md`](assistant/docs/trusted-contact-access.md)             |
-| Trusted contacts operator runbook           | [`assistant/docs/runbook-trusted-contacts.md`](assistant/docs/runbook-trusted-contacts.md)         |
-| Environment and data layout                 | [Environment and Data Layout](#environment-and-data-layout) (this file)                            |
-| Multi-local instance isolation              | [Multi-Local Instance Isolation](#multi-local-instance-isolation) (this file)                      |
-| Docker volume architecture                  | [Docker Volume Architecture](#docker-volume-architecture) (this file)                              |
-| Web search failure normalization            | [Web Search Failure Normalization](#web-search-failure-normalization) (this file)                  |
-| Workflow orchestration engine               | [Workflow Orchestration Engine](#workflow-orchestration-engine) (this file)                        |
-| Subagents and the browsing helper           | [Subagents and the Browsing Helper](#subagents-and-the-browsing-helper) (this file)                |
-| Watch sessions                              | [Watch Sessions](#watch-sessions) (this file)                                                      |
-| Screen annotation                           | [Screen Annotation](#screen-annotation) (this file)                                                |
-| Completion notifications                    | [Completion Notifications](#completion-notifications) (this file)                                  |
-| From me chat notifications                  | [From Me Chat Notifications](#from-me-chat-notifications) (this file)                              |
-| Notification sender avatars                 | [Notification Sender Avatars](#notification-sender-avatars) (this file)                            |
-| Workflow authoring guide                    | [`assistant/docs/workflows.md`](assistant/docs/workflows.md)                                       |
-| Workflow manual testing runbook             | [`assistant/docs/workflows-testing.md`](assistant/docs/workflows-testing.md)                       |
-| Vellum Doctor                               | [`assistant/docs/vellum-doctor.md`](assistant/docs/vellum-doctor.md)                               |
+| Domain                                      | Architecture Doc                                                                             |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Assistant runtime                           | [`assistant/ARCHITECTURE.md`](assistant/ARCHITECTURE.md)                                     |
+| Gateway ingress/webhooks                    | [`gateway/ARCHITECTURE.md`](gateway/ARCHITECTURE.md)                                         |
+| Browser extension                           | [`clients/chrome-extension/README.md`](clients/chrome-extension/README.md)                   |
+| Clients (web, iOS, Android, macOS, Windows) | [`clients/README.md`](clients/README.md)                                                     |
+| Mobile document chat session                | [`clients/web/docs/DOCUMENT_CHAT.md`](clients/web/docs/DOCUMENT_CHAT.md)                     |
+| Native live camera sampling                 | [`clients/android/README.md`](clients/android/README.md#live-camera-sampling)                |
+| Conversation assets                         | [`clients/web/docs/CONVERSATION_ASSETS.md`](clients/web/docs/CONVERSATION_ASSETS.md)         |
+| Public docs site (`clients/docs`)           | [`clients/docs/README.md`](clients/docs/README.md)                                           |
+| Assistant memory deep dive                  | [`assistant/docs/architecture/memory.md`](assistant/docs/architecture/memory.md)             |
+| Assistant integrations deep dive            | [`assistant/docs/architecture/integrations.md`](assistant/docs/architecture/integrations.md) |
+| Plugin marketplace and bundled packages     | [`docs/plugin-marketplace.md`](docs/plugin-marketplace.md)                                   |
+| Assistant scheduling deep dive              | [`assistant/docs/architecture/scheduling.md`](assistant/docs/architecture/scheduling.md)     |
+| Assistant security deep dive                | [`assistant/docs/architecture/security.md`](assistant/docs/architecture/security.md)         |
+| Transcript mode sessions                    | [`assistant/docs/mode-sessions.md`](assistant/docs/mode-sessions.md)                         |
+| Trusted contact access design               | [`assistant/docs/trusted-contact-access.md`](assistant/docs/trusted-contact-access.md)       |
+| Trusted contacts operator runbook           | [`assistant/docs/runbook-trusted-contacts.md`](assistant/docs/runbook-trusted-contacts.md)   |
+| Environment and data layout                 | [Environment and Data Layout](#environment-and-data-layout) (this file)                      |
+| Multi-local instance isolation              | [Multi-Local Instance Isolation](#multi-local-instance-isolation) (this file)                |
+| Docker volume architecture                  | [Docker Volume Architecture](#docker-volume-architecture) (this file)                        |
+| Web search failure normalization            | [Web Search Failure Normalization](#web-search-failure-normalization) (this file)            |
+| Workflow orchestration engine               | [Workflow Orchestration Engine](#workflow-orchestration-engine) (this file)                  |
+| Subagents and the browsing helper           | [Subagents and the Browsing Helper](#subagents-and-the-browsing-helper) (this file)          |
+| Watch sessions                              | [Watch Sessions](#watch-sessions) (this file)                                                |
+| Screen annotation                           | [Screen Annotation](#screen-annotation) (this file)                                          |
+| Completion notifications                    | [Completion Notifications](#completion-notifications) (this file)                            |
+| From me chat notifications                  | [From Me Chat Notifications](#from-me-chat-notifications) (this file)                        |
+| Notification sender avatars                 | [Notification Sender Avatars](#notification-sender-avatars) (this file)                      |
+| Workflow authoring guide                    | [`assistant/docs/workflows.md`](assistant/docs/workflows.md)                                 |
+| Workflow manual testing runbook             | [`assistant/docs/workflows-testing.md`](assistant/docs/workflows-testing.md)                 |
+| Vellum Doctor                               | [`assistant/docs/vellum-doctor.md`](assistant/docs/vellum-doctor.md)                         |
 
 ## Cross-Cutting Invariants
 

@@ -57,7 +57,9 @@ Paths that match no other route reach the runtime proxy, which validates the tok
 
 - `enforceLoopbackOnly` (`gateway/src/http/loopback-guard.ts`) answers 403 to requests bridged by the Velay tunnel, forwarded by the self-hosted web edge or carrying `X-Forwarded-For`, and to requests whose peer address or `Host` is not loopback.
 - `rejectBrowserOrigin` answers 403 to any request with an `Origin` header, which keeps web pages out.
-- `/v1/guardian/init`, `/v1/guardian/reset-bootstrap`, `/v1/devices` and `/v1/devices/revoke` apply both. When `GUARDIAN_BOOTSTRAP_SECRET` is set, as in container setups, `/v1/guardian/init` takes that one-time secret in place of the local-caller check and still refuses tunnel and edge traffic; `/v1/guardian/reset-bootstrap` requires the secret as well. `/v1/guardian/init` locks after it succeeds.
+- `/v1/devices` and `/v1/devices/revoke` apply both.
+- `/v1/guardian/reset-bootstrap` applies both, and also requires `GUARDIAN_BOOTSTRAP_SECRET` when one is set.
+- `/v1/guardian/init` always refuses tunnel and web edge traffic. Who else it admits depends on the deployment. In the hosted deployment (`IS_PLATFORM`), the hosting proxy authenticates the caller before forwarding and no bootstrap secret is set. With `GUARDIAN_BOOTSTRAP_SECRET` set, as in container setups, the caller presents that one-time secret. With neither, both guards apply. The endpoint locks once it is used, or once every configured secret is.
 - `/v1/pair` applies the loopback guard and rate limiting, and has its own `Origin` rule for each kind of client: the browser extension must send a known extension origin, and the CLI must send none.
 - The `/v1/remote-web/*` pairing endpoints apply the loopback guard, except for the one that issues a challenge, which the self-hosted web edge may also reach for its own public host.
 

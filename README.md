@@ -39,29 +39,18 @@ These guide every decision. The [roadmap](#roadmap) shows which parts are still 
 
 This is the base that came with Vellum. Everything added since is checked off in the [roadmap](#roadmap).
 
-### Memory
-
-Memory is a library of linked pages about you, your people, your projects and the moments worth keeping. It can keep growing without crowding the conversation, because only the parts that matter right now are loaded.
-
-- **It remembers at the right time.** Before a reply, it searches your pages by meaning and by exact words, then a model picks the few sections that fit what you're talking about. The essentials are always in view.
-- **It keeps itself tidy.** New facts are noted as you talk. In the background, your assistant files them on the right pages, connects related ones and updates what has changed.
-- **It goes back for what it missed.** Conversations get a second read later, to save anything worth keeping that slipped by.
-- **It can go looking.** When a detail isn't in view, your assistant searches its memory, past conversations and files.
-- **You can read all of it.** Pages are plain Markdown files on your machine, where the search index is built by default too. The app shows how they connect.
-
-### Everything else
-
-| Area                   | Summary                                                                                                                                          |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Identity**           | Behavior lives in SOUL.md. The assistant writes its own personality files, keeps a journal, and uses NOW.md as a scratchpad for current focus.   |
-| **Security**           | Every sender is identified once, and that decides what they can do everywhere. Credentials live in a separate process and never reach the model. |
-| **Computer use**       | With your approval, the assistant reads and edits files, runs commands and drives the browser on your machine.                                   |
-| **Plugins and skills** | Add tools, instructions and channels while it runs.                                                                                              |
-| **Apps**               | Small interactive tools the assistant builds for you, kept in the Library.                                                                       |
-| **Schedules**          | Tasks it runs on its own at the times you set.                                                                                                   |
-| **Other channels**     | Telegram and Slack.                                                                                                                              |
-| **Other models**       | API keys for Anthropic, OpenAI, Google Gemini, OpenRouter and any OpenAI-compatible service, or local models through Ollama.                     |
-| **Accounts**           | Google, Slack, Notion, Linear and more, using your own OAuth app.                                                                                |
+| Area                   | Summary                                                                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Memory**             | A wiki the assistant writes and keeps up to date, with hybrid dense and sparse retrieval. Personal memory is only used in the owner's chats. Embeddings run locally by default. |
+| **Identity**           | Behavior lives in SOUL.md. The assistant writes its own personality files, keeps a journal, and uses NOW.md as a scratchpad for current focus.                                  |
+| **Security**           | Every sender is identified once, and that decides what they can do everywhere. Credentials live in a separate process and never reach the model.                                |
+| **Computer use**       | With your approval, the assistant reads and edits files, runs commands and drives the browser on your machine.                                                                  |
+| **Plugins and skills** | Add tools, instructions and channels while it runs.                                                                                                                             |
+| **Apps**               | Small interactive tools the assistant builds for you, kept in the Library.                                                                                                      |
+| **Schedules**          | Tasks it runs on its own at the times you set.                                                                                                                                  |
+| **Other channels**     | Telegram and Slack.                                                                                                                                                             |
+| **Other models**       | API keys for Anthropic, OpenAI, Google Gemini, OpenRouter and any OpenAI-compatible service, or local models through Ollama.                                                    |
+| **Accounts**           | Google, Slack, Notion, Linear and more, using your own OAuth app.                                                                                                               |
 
 ## Get started
 

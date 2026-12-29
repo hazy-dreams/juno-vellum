@@ -1381,7 +1381,7 @@ graph TB
 
 - **Sanitized environment**: Uses `buildSanitizedEnv()` and also removes the gateway URL and workspace paths, so no API keys, tokens, or credentials are in the environment
 - **No credential proxy**: No CES client, no credential materialization
-- **Isolation**: Network and filesystem isolation come from the container on containerized deployments. A local install has no OS-level confinement for these commands, so approving such a skill means trusting its commands
+- **Isolation**: Approving such a skill means trusting its commands. Containerized deployments also isolate their network and filesystem access at the container boundary.
 - **Limits**: Wall-clock time (`DEFAULT_TIMEOUT_MS`) and output size (`MAX_OUTPUT_CHARS`)
 - **Binary rejection**: Output with too many non-printable characters (`BINARY_THRESHOLD`) is rejected
 - **Stdout only**: stderr is discarded; ANSI escape sequences are stripped from stdout

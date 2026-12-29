@@ -26,9 +26,11 @@ export const oauthModesToYourOwnMigration: WorkspaceMigration = {
       return;
     }
 
+    // Read outside the try, so a failed read reaches the runner and is retried.
+    const raw = readFileSync(configPath, "utf-8");
     let config: JsonObject | null;
     try {
-      config = asObject(JSON.parse(readFileSync(configPath, "utf-8")));
+      config = asObject(JSON.parse(raw));
     } catch {
       return;
     }

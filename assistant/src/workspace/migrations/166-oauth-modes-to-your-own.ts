@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { WorkspaceMigration } from "./types.js";
@@ -43,9 +43,13 @@ export const oauthModesToYourOwnMigration: WorkspaceMigration = {
       }
     }
     if (changed) {
-      writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
+      // Renamed into place so an interrupted write cannot truncate config.json.
+      const tmpPath = `${configPath}.migration-166.tmp`;
+      writeFileSync(tmpPath, JSON.stringify(config, null, 2) + "\n");
+      renameSync(tmpPath, configPath);
     }
   },
+  retryFailedCheckpoint: true,
   down(_workspaceDir: string): void {
     // Forward-only: there is no managed sign-in to return to.
   },

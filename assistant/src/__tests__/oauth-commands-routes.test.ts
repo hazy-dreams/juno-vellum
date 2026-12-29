@@ -211,8 +211,6 @@ function makeArgs(
 
 beforeEach(() => {
   mockProviders = { google: { ...baseProvider } };
-  // The real schema default for `services.google-oauth.mode` is "managed";
-  // seed "your-own" so BYO-mode tests keep their baseline.
   seedServiceModes({ "google-oauth": "your-own" });
   mockActiveConnectionsByProvider = {};
   mockAllConnections = {};

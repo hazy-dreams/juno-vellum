@@ -106,7 +106,7 @@ const WebFetchServiceSchema = z.object({
 });
 
 const GoogleOAuthServiceSchema = BaseServiceSchema.extend({
-  mode: ServiceModeSchema.default("managed"),
+  mode: ServiceModeSchema.default("your-own"),
 });
 
 const OutlookOAuthServiceSchema = BaseServiceSchema.extend({
@@ -122,7 +122,7 @@ const GitHubOAuthServiceSchema = BaseServiceSchema.extend({
 });
 
 const NotionOAuthServiceSchema = BaseServiceSchema.extend({
-  mode: ServiceModeSchema.default("managed"),
+  mode: ServiceModeSchema.default("your-own"),
 });
 
 const TwitterOAuthServiceSchema = BaseServiceSchema.extend({

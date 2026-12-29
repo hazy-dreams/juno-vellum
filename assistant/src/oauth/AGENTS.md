@@ -14,7 +14,7 @@ Add an entry to `PROVIDER_SEED_DATA`. Required fields: `provider`, `authorizeUrl
 
 `defaultScopes` is requested from the user's own OAuth app. Code that needs a specific scope compares it with what was granted through `scopeDifference` in `scope-utils.ts`, which treats a grant of `mail.google.com` as covering `gmail.readonly`.
 
-Leave `managedServiceConfigKey` unset on a new provider, so that its connections always resolve through the user's own OAuth app. A seed that does set the key takes its mode from `services.<key>.mode`, and a self-hosted install needs that mode to be `"your-own"`. The `google-oauth` and `notion-oauth` schemas in `../config/schemas/services.ts` default to `"managed"`, so those providers need the mode set explicitly (`assistant oauth mode <provider> --set your-own`). A key used in a seed must also exist in `ServicesSchema`; `__tests__/seed-providers-managed.test.ts` checks it.
+Leave `managedServiceConfigKey` unset on a new provider, so that its connections always resolve through the user's own OAuth app. A seed that does set the key takes its mode from `services.<key>.mode`, which a self-hosted install needs to be `"your-own"`, the schema default. A key used in a seed must also exist in `ServicesSchema`; `__tests__/seed-providers-managed.test.ts` checks it.
 
 ### 2. Set the logo URL: `seed-providers.ts`
 

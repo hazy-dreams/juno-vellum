@@ -49,8 +49,6 @@ Routing is configured via workspace config. See `ARCHITECTURE.md` for details.
 
 Webhook registration is now handled automatically by the gateway. On startup, the gateway reconciles the Telegram webhook by registering it at `${ingress.publicBaseUrl}/webhooks/telegram` with the configured secret and allowed updates. This also runs whenever the credential watcher detects changes to the bot token or webhook secret (e.g., secret rotation). If the ingress URL changes (e.g., tunnel restart), the config file watcher detects the change and triggers webhook reconciliation directly — no daemon involvement or gateway restart is needed.
 
-A managed platform pod owns no ingress of its own, so with the `velay-webhooks` flag off it registers a Django-hosted callback route instead of using an ingress URL. With the flag on, a pod claims `/webhooks/telegram` in the webhook ingress route registry and registers its published Velay URL, keeping the Django callback route as the fallback; flipping the flag re-runs the reconcile in either direction. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full resolution order.
-
 For manual setup (or reference), register the webhook with Telegram using the `setWebhook` API method. Pass:
 
 - `url` — your gateway URL, e.g. `https://your-host/webhooks/telegram`
@@ -128,7 +126,7 @@ The gateway does not send approval prompts. The assistant's Telegram transport (
 
 The gateway serves as the single public ingress point for all external callbacks. The following routes are handled directly by the gateway before any proxy forwarding:
 
-Control-plane routes are listed with their flat paths. Clients emit assistant-scoped URLs (`/v1/assistants/{id}/...`) because multi-tenant cloud routing needs the id; the deployment boundary strips the prefix before the request reaches the gateway — cloud's Django `RuntimeProxyView` strips it for every route, and the self-hosted web client's ingress rewrite (`rewriteForSelfHostedIngress` in `clients/web/src/lib/api-interceptors.ts`) flattens the contact family (`contacts`, `contact-channels`) while forwarding other segments scoped, verbatim. Contacts are therefore served flat-only, while gateway-global families that self-hosted clients still reach with scoped paths (trust-rules, channel-admission-policy, channel-permission-overrides, backups) also register assistant-scoped variants that match and discard the id. The flattening spans the whole `contacts`/`contact-channels` segment family: self-hosted invites requests land on the gateway's flat edge-scoped invite routes (the same invite engine the assistant relays to), and assistant-only subpaths (`contacts/search`, `contacts/prompt`) fall through the runtime-proxy catch-all to the assistant verbatim. Never remove a flat control-plane route — the flat family is the load-bearing cloud path.
+Control-plane routes are listed with their flat paths. Clients emit assistant-scoped URLs (`/v1/assistants/{id}/...`), and the web client's ingress rewrite (`rewriteForSelfHostedIngress` in `clients/web/src/lib/api-interceptors.ts`) flattens the contact family (`contacts`, `contact-channels`) while forwarding other segments scoped, verbatim. Contacts are therefore served flat-only, while gateway-global families that clients reach with scoped paths (trust-rules, channel-admission-policy, channel-permission-overrides, backups) also register assistant-scoped variants that match and discard the id. The flattening spans the whole `contacts`/`contact-channels` segment family: invites requests land on the gateway's flat edge-scoped invite routes (the same invite engine the assistant relays to), and assistant-only subpaths (`contacts/search`, `contacts/prompt`) fall through the runtime-proxy catch-all to the assistant verbatim. Never remove a flat control-plane route: the contact family arrives flat, and callers that address the gateway directly use the flat shape.
 
 | Route                                                 | Method          | Description                                                                                                                                   |
 | ----------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -150,7 +148,7 @@ Control-plane routes are listed with their flat paths. Clients emit assistant-sc
 | `/v1/contacts/:id`                                    | GET/DELETE      | Gateway-native contact retrieval and deletion                                                                                                 |
 | `/v1/contacts/merge`                                  | POST            | Gateway-native transactional contact merge                                                                                                    |
 | `/v1/contacts/prompt/submit`                          | POST            | Contact info submitted in response to a `contact_request` prompt — gateway-first upsert, then IPC to unblock the waiting flow                 |
-| `/v1/contacts/guardian/channel`                       | POST            | Guardian-authenticated guardian channel creation (platform auto-verify)                                                                       |
+| `/v1/contacts/guardian/channel`                       | POST            | Guardian-authenticated guardian channel creation                                                                                              |
 | `/v1/contact-channels/:contactChannelId`              | PATCH           | Gateway-native contact-channel status/policy update                                                                                           |
 | `/v1/contact-channels/:contactChannelId/verify`       | POST            | Guardian-authenticated manual channel verification                                                                                            |
 | `/v1/contacts/invites`                                | GET/POST        | Gateway-native invite list/create against the gateway DB's `ingress_invites` table                                                            |
@@ -163,19 +161,9 @@ Control-plane routes are listed with their flat paths. Clients emit assistant-sc
 | `/readyz`                                             | GET             | Readiness probe                                                                                                                               |
 | `/schema`                                             | GET             | Returns the OpenAPI 3.1 schema for this gateway                                                                                               |
 
-### Webhook Ingress Route Registry
-
-Which of the `/webhooks/*` routes above an assistant actually answers through the Velay tunnel is a per-assistant allowlist, gated on the `velay-webhooks` feature flag. With the flag off the whole namespace is reachable, as it always was; with it on an assistant answers exactly the paths it has claimed.
-
-Three layers admit a request, each narrower than the last: Velay drops anything matching none of the RE2 rules the gateway advertises on the tunnel upgrade, the gateway's Velay bridge re-checks the registry as the frame arrives, and the route itself runs its own authentication (Telegram's `secret_token`, Twilio's signature, a plugin webhook's token).
-
-Claims are rows in `webhook_ingress_routes` in `gateway.sqlite`, which lives in `GATEWAY_SECURITY_DIR` and therefore survives a pod restart. The daemon claims over IPC for plugin webhooks; the gateway claims in-process for Telegram and Twilio. A claim that is unavailable, because the flag is off, no tunnel URL is published, or the write failed, falls back to registering a Django-hosted callback route, which is also the flag-off path. A new claim triggers a debounced tunnel reconnect so the edge rules catch up, so a path is always claimed before its URL is given to a provider.
-
-The `/webhooks/twilio/` subtree is still admitted by a static prefix rule, because the media-stream path carries per-call segments an exact-match row cannot express. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full lifecycle.
-
 ### Tunnel Setup
 
-To receive external callbacks during local development, point a tunnel service at the local gateway (default `http://127.0.0.1:7830`) and configure the resulting public URL. Ngrok, Cloudflare Tunnel, and other custom HTTPS/WSS tunnels remain supported.
+To receive external callbacks during local development, point a tunnel service at the local gateway (default `http://127.0.0.1:7830`) and configure the resulting public URL. Ngrok, Cloudflare Tunnel, and other custom HTTPS/WSS tunnels all work.
 
 #### Test Gateway Source Changes Locally (No Release Needed)
 
@@ -208,48 +196,6 @@ Then point your tunnel to that same local target (for example `http://127.0.0.1:
 In local tunnel setups, updating `ingress.publicBaseUrl` in Settings is typically live for Twilio inbound validation (no manual gateway restart required) because the gateway also validates signatures against forwarded public URL headers.
 
 The assistant runtime uses this URL to construct all webhook and OAuth callback URLs automatically.
-
-### Velay for Twilio Testing
-
-Velay is a managed ingress transport for assistant-hosted HTTP and WebSocket traffic. The gateway starts the Velay tunnel only after Twilio setup has been started in the workspace, or when existing Twilio config shows it was set up before. When Velay registration succeeds, the gateway writes the registered public assistant URL to `ingress.publicBaseUrl` and marks it with `ingress.publicBaseUrlManagedBy: "velay"`. Twilio URL builders use that public base URL for voice, status, and media-stream endpoints.
-
-Use Velay when testing Twilio voice webhooks or Twilio WebSocket upgrades through the platform-managed tunnel:
-
-1. In `vellum-assistant-platform`, start the local Velay service:
-
-   ```bash
-   vel up velay
-   ```
-
-2. Ensure vembda injects the Velay endpoint into assistant gateway containers. For local Docker-hosted assistants, the gateway container must dial the Velay service running on the host:
-
-   ```bash
-   VELAY_BASE_URL=http://host.docker.internal:8501
-   ```
-
-   Hosted environments should use their environment's deployed Velay URL instead.
-
-3. Start or complete Twilio setup in the workspace so the gateway is allowed to connect the tunnel.
-4. Re-hatch or restart the assistant so the gateway process receives `VELAY_BASE_URL`.
-5. Confirm the gateway logs include `Velay tunnel connected` followed by `Velay tunnel registered`. Registration publishes the returned Velay URL to `ingress.publicBaseUrl`.
-
-For an HTTP bridge smoke test, send a request to the registered Velay public URL and confirm it reaches the loopback gateway, for example:
-
-```bash
-curl -i "$VELAY_PUBLIC_BASE_URL/<assistant-id>/healthz"
-curl -i "$VELAY_PUBLIC_BASE_URL/<assistant-id>/schema"
-```
-
-When testing a JSON webhook route under active development, POST a small JSON body through the same Velay public URL and confirm the gateway logs or handler response show the request reached the loopback listener.
-
-For a synthetic Twilio WebSocket smoke test, connect a local WebSocket client to the Velay public URL using one of the gateway Twilio WebSocket paths, such as:
-
-```bash
-bun -e 'const ws = new WebSocket(process.argv[1]); ws.onopen = () => { console.log("open"); ws.close(); }; ws.onerror = (event) => console.error(event);' \
-  "wss://<velay-host>/<assistant-id>/webhooks/twilio/media-stream/session-123/<edge-token>"
-```
-
-For a real Twilio call, expose local Velay with a public HTTPS/WSS tunnel and configure the platform Velay service with that origin as `VELAY_PUBLIC_BASE_URL`. After the assistant re-registers, Twilio should fetch `/webhooks/twilio/voice` and open `/webhooks/twilio/media-stream/...` through the Velay URL. Use ngrok or another custom tunnel in `ingress.publicBaseUrl` only for local/self-hosted workflows that are not routed through Velay.
 
 ## Ingress Boundary Guarantees
 
@@ -341,19 +287,7 @@ Both checks run in CI on every pull request touching `gateway/`.
 
 ## CI/CD
 
-| Workflow               | Trigger                       | What it does                     |
-| ---------------------- | ----------------------------- | -------------------------------- |
-| `ci-gateway.yml`       | PR (`gateway/**`)             | Typecheck + tests                |
-| `ci-gateway-image.yml` | PR (`gateway/**`)             | Build Docker image + smoke check |
-| `cd-gateway-image.yml` | Push to `main` (`gateway/**`) | Build + push image to GCR        |
-
-The CD workflow requires these GitHub repository variables:
-
-- `GCP_WORKLOAD_IDENTITY_PROVIDER` — OIDC provider for keyless auth
-- `GCP_SERVICE_ACCOUNT` — Service account with push permissions
-- `GCP_PROJECT_ID` — GCP project ID
-- `GATEWAY_IMAGE_NAME` — Image name (e.g. `vellum-gateway`)
-- `GCP_REGISTRY_HOST` — Registry host (e.g. `gcr.io`)
+`.github/workflows/pr-gateway.yaml` runs on pull requests that touch `gateway/`, the shared `packages/`, or the feature flag registry. It lints, checks for unused code, typechecks, and runs the tests.
 
 ## Load Testing
 
@@ -379,17 +313,3 @@ See [`benchmarking/gateway/README.md`](../benchmarking/gateway/README.md) for lo
 | Approval prompt not delivered to guardian                      | The assistant's channel transport could not send it (for example a missing or invalid bot token), or the guardian's chat ID is stale               | Check the assistant log for the transport's delivery error and confirm the channel's bot token is configured. For a channel with a transport the assistant never dials the `replyCallbackUrl`, so gateway reachability is not the cause. Re-verify the guardian if the chat ID has changed.                                                                                         |
 | Guardian approval expired                                      | The 30-minute TTL elapsed without a decision. A proactive sweep (every 60s) auto-denied the approval and notified both the requester and guardian. | The non-guardian user must re-trigger the action.                                                                                                                                                                                                                                                                                                                                   |
 | "Only the verified guardian can approve or deny"               | A non-guardian sender attempted to respond to a guardian approval prompt                                                                           | Only the guardian whose `actorExternalId` matches the approval request can approve or deny.                                                                                                                                                                                                                                                                                         |
-
-### Binary virtual desktop tunnel
-
-The gateway advertises `X-Vellum-Velay-Binary-WebSocket: 1` when registering.
-It uses binary tunnel messages only when Velay sends `binary_messages: true`
-on a `/v1/desktop/stream` open frame. The envelope is byte `0x01`, 32 lowercase
-ASCII hex connection-ID bytes, then the unchanged payload (including empty
-payloads). Control and text messages remain JSON. Other routes and older relays
-retain JSON/base64 framing. Deploy Velay support before updating gateways;
-older gateways can continue using the upgraded relay.
-
-Malformed tunnel messages retain the existing log-and-ignore behavior. Raw binary
-frames addressed to streams without desktop negotiation are ignored, preserving
-other active streams on the shared tunnel.

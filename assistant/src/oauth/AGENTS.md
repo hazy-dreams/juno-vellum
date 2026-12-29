@@ -2,7 +2,7 @@
 
 ## Adding a New First-Class Provider
 
-When introducing a new built-in OAuth integration (one that appears in `seed-providers.ts`), touch each of the following areas. Items marked _(managed only)_ apply only when the provider supports platform-provided credentials.
+When introducing a new built-in OAuth integration (one that appears in `seed-providers.ts`), touch each of the following areas.
 
 ### 1. Seed the provider — `seed-providers.ts`
 
@@ -12,38 +12,11 @@ Add an entry to `PROVIDER_SEED_DATA`. Required fields: `provider`, `authorizeUrl
 
 `responseOkField` declares the boolean a provider's API puts in every response body to report success (Slack: `ok`), and it is read in one place, `providerReportsFailure` in `identity-verifier.ts`. It is not `identityOkField`, which governs only the identity call and stays the documented `--identity-ok-field` contract. Both request doors and `oauth ping` treat an explicit `false` under a 2xx as a failed call, since such a provider hides refusals behind a successful status; a body without the field leaves the status as the verdict. Declare it on every row that calls such an API, the bot row included.
 
-If the provider will support managed mode, set `managedServiceConfigKey` to a slug matching the key you will add to `ServicesSchema` (e.g. `"acme-oauth"`).
+`defaultScopes` is requested from the user's own OAuth app. Code that needs a specific scope compares it with what was granted through `scopeDifference` in `scope-utils.ts`, which treats a grant of `mail.google.com` as covering `gmail.readonly`.
 
-#### Scopes: your-own vs. managed
+Leave `managedServiceConfigKey` unset on a new provider, so that its connections always resolve through the user's own OAuth app. A seed that does set the key takes its mode from `services.<key>.mode`, and a self-hosted install needs that mode to be `"your-own"`. The `google-oauth` and `notion-oauth` schemas in `../config/schemas/services.ts` default to `"managed"`, so those providers need the mode set explicitly (`assistant oauth mode <provider> --set your-own`). A key used in a seed must also exist in `ServicesSchema`; `__tests__/seed-providers-managed.test.ts` checks it.
 
-`defaultScopes` here is requested only by the user's own OAuth client. A managed connection authorizes against Vellum's OAuth app, whose defaults live in the platform's `provider_registry.json`. Google shows users warnings or errors for scopes not approved for the app, so the managed start endpoint rejects anything outside the platform registry's `extra_config.allowed_scopes`. Managed Google, for example, grants Gmail only as `https://mail.google.com/`, never `gmail.readonly` / `gmail.modify` / `gmail.send`.
-
-So anything that names scopes for a managed connection (a hardcoded constant, a client hook, `requestedScopes` on an `oauth_connect` surface, a `--scopes` example in a skill) must use scopes from that approved list, not the `defaultScopes` names. A required-scope check that runs against managed grants must accept the approved equivalent: `grantedScopeCoversRequiredScope` in `scope-utils.ts` treats `mail.google.com` as covering `gmail.readonly`. Adding a scope to a managed flow means getting it approved in the provider console and adding it to `allowed_scopes` first.
-
-### 2. _(managed only)_ Add a service schema — `../config/schemas/services.ts`
-
-Create a schema and export its type:
-
-```ts
-export const AcmeOAuthServiceSchema = BaseServiceSchema.extend({
-  mode: ServiceModeSchema.default("your-own"),
-});
-export type AcmeOAuthService = z.infer<typeof AcmeOAuthServiceSchema>;
-```
-
-Then add the key to `ServicesSchema`:
-
-```ts
-"acme-oauth": AcmeOAuthServiceSchema.default(AcmeOAuthServiceSchema.parse({})),
-```
-
-The key here **must** match the `managedServiceConfigKey` in `seed-providers.ts`. The cross-repo invariant test in `__tests__/seed-providers-managed.test.ts` will fail if they drift.
-
-### 3. _(managed only)_ Enable by default during onboarding
-
-Managed-sign-in users should get the integration pre-enabled by setting `services.acme-oauth.mode` to `"managed"` in the client's onboarding config defaults.
-
-### 4. Set the logo URL — `seed-providers.ts`
+### 2. Set the logo URL: `seed-providers.ts`
 
 The `logoUrl` field in `seed-providers.ts` is the source of truth for a provider's logo. Most providers use a [Simple Icons](https://simpleicons.org) (CC0-licensed) CDN URL like `https://cdn.simpleicons.org/acme`.
 
@@ -51,11 +24,11 @@ The `logoUrl` field in `seed-providers.ts` is the source of truth for a provider
 
 `logoUrl` is a fallback, not the last word. The web client prefers a logo bundled in `clients/web/public/images/integrations/` when one exists for the provider key, uses `logoUrl` when it doesn't, and only then falls back to an initials avatar (see `BUNDLED_LOGO_URLS` in `clients/web/src/components/integrations/integration-icon.tsx`). Bundling an asset for a new first-class provider is optional but preferred: it survives a CDN removal, works offline, and keeps the integrations list from telling a third party which providers a user is looking at.
 
-### 5. Secret patterns (if applicable) — `packages/service-contracts/src/secret-detection.ts`
+### 3. Secret patterns (if applicable): `packages/service-contracts/src/secret-detection.ts`
 
 If the provider issues API keys with a recognizable prefix (e.g. `acme_sk_`), add a `PREFIX_PATTERNS` entry. OAuth-only services with opaque access tokens do not need one. See `../security/AGENTS.md` for details.
 
-### 6. Feature-flag gating (optional) — `seed-providers.ts`
+### 4. Feature-flag gating (optional): `seed-providers.ts`
 
 Set `featureFlag: "acme-oauth"` in the seed entry and register the flag in `meta/feature-flags/feature-flag-registry.json` to hide the provider until the flag is enabled. Omit `featureFlag` to make the provider visible immediately.
 
@@ -63,7 +36,7 @@ Set `featureFlag: "acme-oauth"` in the seed entry and register the flag in `meta
 
 The following are wired automatically once `PROVIDER_SEED_DATA` has an entry:
 
-- **Connection resolver** (`connection-resolver.ts`) — routes managed vs. BYO based on config.
+- **Connection resolver** (`connection-resolver.ts`): resolves the provider's connection from the OAuth store.
 - **CLI commands** (`../cli/commands/oauth/`) — `providers list`, `providers get`, `connect`, `disconnect`, etc.
 - **Runtime API** (`../runtime/routes/oauth-providers.ts`) — `GET /v1/oauth/providers` and related endpoints.
 - **Gateway proxy** (`gateway/src/http/routes/oauth-providers-proxy.ts`) — forwards to the runtime.
@@ -117,7 +90,7 @@ The gateway classifies profiles once, in `isNarrowScopeProfile`. The daemon keep
 
 `assistant oauth proxy-url <provider>` mints a grant and prints it as JSON, or with `--export` as `export` lines for `eval`: `VELLUM_OAUTH_PROXY_BASE_URL`, `VELLUM_OAUTH_PROXY_TOKEN`, `VELLUM_OAUTH_PROXY_EXPIRES_AT`, and `VELLUM_OAUTH_PROXY_ACCOUNT` when the grant pinned one. The names are provider-neutral by design; the calling skill or wrapper maps them onto whatever its CLI reads (the command's help shows the Link example). The command is `medium` risk in the gateway's bash command registry (`gateway/src/risk/command-registry/commands/assistant.ts`).
 
-### Byte fidelity and managed-mode limits
+### Byte fidelity
 
 The route asks each connection for `rawResponseBody: true`, `manualRedirect: true`, the wire-exact `rawQuery`, and `singleAttempt` on every non-idempotent method.
 
@@ -125,26 +98,9 @@ A BYO connection honors the first three: the provider's bytes come back untouche
 
 The 3xx status survives; its target does not stay in `location`. `materializeProxyResponse` moves it onto `x-vellum-proxy-location` and drops `location`, so nothing auto-follows the redirect back to the provider carrying the grant as its bearer token. A client that keeps `Authorization` across hosts (`curl --location-trusted`, a hand-rolled redirect loop) would otherwise hand a live daemon credential to the third party on the first hop. The target stays readable under a name nothing follows. Non-redirect responses, including `201 Created`, retain `location`.
 
-A managed connection is proxied by the platform, which parses the response and rebuilds the request server-side, so most of that does not survive:
-
-- **Response bytes.** `rawResponseBody` cannot be honored. A managed JSON response is parsed and re-serialized, which drops duplicate keys and rounds integers past `Number.MAX_SAFE_INTEGER`.
-- **Query fidelity.** `rawQuery` cannot be honored either; the parsed `query` record travels instead and the platform rebuilds the string. Interleaved repeated keys are regrouped, `%20` becomes `+`, and a valueless `?flag` becomes `flag=`. A provider that signs its own query string therefore works over BYO and cannot work over managed.
-- **Redirects.** The platform follows a 3xx itself, so the caller gets the destination's response and never the 3xx. `manualRedirect` does not apply.
-- **HEAD.** Not forwarded; the route answers 405 before calling a managed connection.
-
-`singleAttempt` is the one that does apply, which is why the route sets it: the platform retries a 502 it returns only after already calling the provider, so a proxied write the caller cannot repeat would otherwise be replayed.
-
-Managed mode inherits the platform proxy's narrowing too:
-
-- Request headers are limited to `content-type`, `accept`, `user-agent`, and `x-request-id`, plus the provider's configured defaults. The passthrough route rejects unsupported headers with 400 before sending the provider request, including conditional, idempotency, and provider-version headers. Node fetch defaults `accept-language: *` and `sec-fetch-mode: cors` are discarded. This check applies only to passthrough requests; other managed connection callers keep their existing behavior.
-- Response headers are narrowed to `Content-Type`, `X-Rate-Limit-Remaining`, and `X-Rate-Limit-Reset`.
-- Request and response bodies are size-capped platform-side.
-
-The proxy is byte-exact on BYO connections only, and `stripe_link`, the connection it was built for, is managed-only, so these limits are live rather than theoretical.
-
 ### Security invariants
 
-- The caller's `authorization` never reaches the provider. `sanitizeInboundHeaders` also drops proxy-auth, hop-by-hop framing, `host`, `cookie`, `accept-encoding`, forwarding hints, every `x-forwarded-*`, and every `x-vellum-*`, so an inbound header cannot forge a gateway signal. Content type, accept, user agent, and other custom `x-*` headers pass through on BYO connections; managed passthrough requests also face the header check above.
+- The caller's `authorization` never reaches the provider. `sanitizeInboundHeaders` also drops proxy-auth, hop-by-hop framing, `host`, `cookie`, `accept-encoding`, forwarding hints, every `x-forwarded-*`, and every `x-vellum-*`, so an inbound header cannot forge a gateway signal. Content type, accept, user agent, and other custom `x-*` headers pass through.
 - The response is stripped in the same spirit. `set-cookie` and `set-cookie2` go, so a provider cannot plant state on the daemon's own origin; the request side already drops an inbound `cookie`, so one could never round-trip anyway. Every provider-supplied `x-vellum-*` goes, since that namespace is this daemon's on both sides of the hop. `location` is relocated to `x-vellum-proxy-location` only for 3xx responses. Framing headers go because the response is re-framed on the way out.
 - Nothing logs the grant or the credential. The proxy logs provider, method, path, and status; the mint logs provider, account, and TTL.
 - The route calls `connection.request()` only, so the raw token stays inside the connection.

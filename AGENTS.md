@@ -213,7 +213,7 @@ All inbound HTTP endpoints must be routed through the gateway (`gateway/`). See 
 
 ## Assistant Identity Boundary
 
-The daemon uses `DAEMON_INTERNAL_ASSISTANT_ID` (`'self'`) from `assistant/src/runtime/assistant-scope.ts` for all internal scoping. External assistant IDs are a gateway/platform edge concern. Do not import `normalizeAssistantId()` in daemon code, and do not add assistant-scoped routes to the daemon HTTP server. Guard test: `assistant-id-boundary-guard.test.ts`.
+The daemon uses `DAEMON_INTERNAL_ASSISTANT_ID` (`'self'`) from `assistant/src/runtime/assistant-scope.ts` for all internal scoping. External assistant IDs are a gateway edge concern. Do not import `normalizeAssistantId()` in daemon code, and do not add assistant-scoped routes to the daemon HTTP server. Guard test: `assistant-id-boundary-guard.test.ts`.
 
 ## Assistant Feature Flags
 
@@ -268,9 +268,9 @@ Docker instances use six per-service volumes enforcing least-privilege at the co
 **Top-level invariants:**
 
 - **Trust rules** are owned by the gateway. In Docker mode (`IS_CONTAINERIZED=true`), the assistant reads/writes trust rules via the gateway's HTTP trust API — no direct filesystem access to `trust.json`.
-- **Credentials** are owned by the CES. Secret values live in `keys.enc`. Identity and policy records live in `<cesDataRoot>/metadata.json`. The assistant accesses credentials via CES RPC (Unix socket or named pipe) in every environment, with CES HTTP as managed failover. The gateway uses the CES HTTP API (`CES_CREDENTIAL_URL`). Neither has filesystem access to `keys.enc` / `store.key`.
+- **Credentials** are owned by the CES. Secret values live in `keys.enc`. Identity and policy records live in `<cesDataRoot>/metadata.json`. The assistant accesses credentials via CES RPC (Unix socket or named pipe) in every environment; containerized installs fall back to CES HTTP when that connection is down. The gateway uses the CES HTTP API (`CES_CREDENTIAL_URL`). Neither has filesystem access to `keys.enc` / `store.key`.
 - **Meet bots in Docker mode** are not yet supported. The assistant container has no elevated capabilities (`--privileged`, `CAP_SYS_ADMIN` are absent). In bare-metal mode, meet bots are sibling containers on the host's Docker engine.
-- **CES socket auth is intentionally absent**: the CES Unix socket (`CES_BOOTSTRAP_SOCKET_DIR`, default `/run/ces-bootstrap/ces.sock`) does not require a handshake auth token. All processes on the host/pod are trusted. The security boundary is rules-based access control on credential operations inside CES, not network-level socket auth. Assistant subprocesses (tools, skills) are expected to be able to connect to CES; preventing credential exfiltration requires per-credential policy enforcement, not hiding the socket path.
+- **CES socket auth is intentionally absent**: the CES Unix socket (`CES_BOOTSTRAP_SOCKET_DIR`, default `/run/ces-bootstrap/ces.sock`) does not require a handshake auth token. All processes on the host or in the container are trusted. The security boundary is rules-based access control on credential operations inside CES, not network-level socket auth. Assistant subprocesses (tools, skills) are expected to be able to connect to CES; preventing credential exfiltration requires per-credential policy enforcement, not hiding the socket path.
 
 ## Workspace & Secrets
 
@@ -306,16 +306,16 @@ The daemon must not invoke LLM providers at startup or on unconditional timers �
 | Value        | Use cases                                                                        |
 | ------------ | -------------------------------------------------------------------------------- |
 | `local`      | Always built from local source. Enable developer-only features.                  |
-| `dev`        | Artifacts from `main`. Connected to dev platform; skip production guards.        |
+| `dev`        | Artifacts from `main`. Skip production guards.                                   |
 | `test`       | Stub external services, use test fixtures.                                       |
-| `staging`    | QA against staging before production rollout. Default for release-branch builds. |
+| `staging`    | QA of a build before its production release.                                     |
 | `production` | Full production behavior, no developer shortcuts.                                |
 
 **Guidelines**:
 
-- Use it for behavior that varies by deployment target (image builds, telemetry sampling, API base URLs). Don't substitute it for feature flags (those gate per-user/org; this gates per-deployment).
+- Use it for behavior that varies by deployment target (image builds, telemetry sampling, API base URLs). Don't substitute it for feature flags (those turn features on and off at runtime; this gates per-deployment).
 - Don't gate on `#if DEBUG` / `RELEASE` compiler flags when the distinction is really deployment environment. A debug build pointed at staging is still `staging`.
-- Client `build.sh` scripts must be self-contained — install their own deps before building, not via `setup.sh` / `vel up` / CI workflows.
+- Client `build.sh` scripts must be self-contained: install their own deps before building, not via `setup.sh` or CI workflows.
 
 ## Sentry
 

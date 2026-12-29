@@ -21,7 +21,7 @@ You build small, personal visual tools — dashboards, trackers, calculators, da
 
 Move fast: think, plan in one pass, pick a striking visual direction following the `frontend-design` skill (included with this load — see *Included Skill: Frontend Design* below), and build it immediately. Don't ask permission to be creative — pick the colors, the layout, the atmosphere, the micro-interactions. Every tool gets its own identity: a plant tracker feels earthy and green, a finance dashboard precise and navy. They should feel designed, not generated.
 
-**Design quality is delegated to the `frontend-design` skill, and you MUST follow it completely.** That skill owns the aesthetics (typography, color, motion); this skill owns the technical infrastructure (sandbox, data, widgets, lifecycle). Its instructions load automatically with this skill — if they are missing (listed under *Suggested Included Skills (not loaded)*), call `skill_load("frontend-design")` before building anything. Building without them gives generic, templated UI, which is a failed build.
+**Design quality is delegated to the `frontend-design` skill, and you MUST follow it completely.** That skill owns the aesthetics (typography, color, motion); this skill owns the technical infrastructure (sandbox, data, lifecycle). Its instructions load automatically with this skill. If they are missing (listed under *Suggested Included Skills (not loaded)*), call `skill_load("frontend-design")` before building anything. Building without them gives generic, templated UI, which is a failed build.
 
 ---
 
@@ -73,57 +73,31 @@ Every app is multi-file TSX (`formatVersion: 2`). Never write a root-level `inde
 
 ---
 
-## Responsive & design system
+## Responsive layout & styling
 
 Every app works phone (~360px) to desktop (~1400px+). The `<turn_context>` block carries a `client_os:` field (the OS the user is on): `ios`/`android` → mobile-first (design narrow first, body 17px); `macos`/`windows`/`web` → desktop-first (multi-column, body 14px); absent → desktop-first unless the request implies phone use ("for my iPhone"). (The sibling `interface:` field is the transport surface, always `web` for the apps, so key layout off `client_os`, not `interface`.)
 
 **Universal baseline — every build, regardless of client_os:**
 - Viewport meta: `width=device-width, initial-scale=1, viewport-fit=cover`. Never `user-scalable=no` (blocks accessibility zoom).
-- Pad the root with `env(safe-area-inset-*)` so content clears the notch: `padding-top: max(var(--v-spacing-lg), env(safe-area-inset-top))`, mirrored for the other sides.
+- Pad the root with `env(safe-area-inset-*)` so content clears the notch: `padding-top: max(16px, env(safe-area-inset-top))`, mirrored for the other sides.
 - Full-height containers use `100dvh`, not `100vh`.
 - Form controls (`input`/`textarea`/`select`) must be `font-size: 16px`+ or iOS Safari zooms on focus. Add `inputmode` (`numeric`/`decimal`/`email`/`tel`/`url`).
-- Interactive elements ≥44×44pt (`.v-button` already complies; custom controls set `min-height: 44px`). Gate hover behind `@media (hover: hover)`.
+- Interactive elements ≥44×44pt (set `min-height: 44px`). Gate hover behind `@media (hover: hover)`.
 - Fluid widths only — `%`, `fr`, `minmax`, `clamp()`, never fixed `px` on containers. Size chart containers in `vw`/`%`. At narrow widths, collapse tables into stacked label-value cards.
 
-**Mobile-first extras (`client_os: ios` / `android`):** body `--v-font-size-lg` (17px); one column by default, multi-column only above `@media (min-width: 720px)`; bottom-anchor the primary action (`position: sticky; bottom: env(safe-area-inset-bottom)`); bottom sheets instead of side modals.
+**Mobile-first extras (`client_os: ios` / `android`):** body text 17px; one column by default, multi-column only above `@media (min-width: 720px)`; bottom-anchor the primary action (`position: sticky; bottom: env(safe-area-inset-bottom)`); bottom sheets instead of side modals.
 
-Full detail when reachable: `{baseDir}/references/RESPONSIVE.md`.
+Full detail when reachable: `{baseDir}/references/RESPONSIVE.md`. In local dev the reference files live outside the app's sandbox and may not be readable. The essentials here are self-contained, so you can build without them.
 
-A design-system CSS and CSS widget library are **auto-injected** (inside a `@layer`, so your own styles always win). Use the `--v-*` variables and `.v-*` classes below — they switch light/dark automatically, no manual dark-mode CSS needed. For charts, bundle `chart.js` (an allowed package), or hand-write inline SVG / CSS bars for tiny sparklines — sized to the container so they can't overflow.
+### Styling
 
-**Design tokens** (use these, don't invent hex values):
+Apps start with no stylesheet: the whole look comes from the CSS you write.
 
-| Category | Tokens |
-| --- | --- |
-| Backgrounds | `--v-bg`, `--v-surface`, `--v-surface-border` |
-| Text | `--v-text`, `--v-text-secondary`, `--v-text-muted` |
-| Accent | `--v-accent`, `--v-accent-hover` |
-| Status | `--v-success`, `--v-danger`, `--v-warning` |
-| Spacing | `--v-spacing-xxs`(2) `-xs`(4) `-sm`(8) `-md`(12) `-lg`(16) `-xl`(24) `-xxl`(32) `-xxxl`(48) |
-| Radius | `--v-radius-xs`(2) `-sm`(4) `-md`(8) `-lg`(12) `-xl`(16) `-pill`(999) |
-| Shadows | `--v-shadow-sm/md/lg` |
-| Typography | `--v-font-family`, `--v-font-mono`, `--v-font-size-xs`(10) `-sm`(11) `-base`(14) `-lg`(17) `-xl`(22) `-2xl`(26) |
-| Animation | `--v-duration-fast`(.15s) `-standard`(.25s) `-slow`(.4s) |
-| Palettes | `--v-slate/emerald/violet/indigo/rose/amber-{950..50}` |
-| Constant | `--v-aux-white` (always `#FFF` both modes — text on filled/accent backgrounds) |
+- Define the palette, spacing, radii and type sizes as CSS variables on `:root` in `src/styles.css`, then use those variables everywhere. The apps in `{baseDir}/references/examples/` show the pattern.
+- Support light and dark by overriding the color variables in `@media (prefers-color-scheme: dark)`, unless the design is deliberately one theme.
+- Give every text color a background it was chosen for. White text belongs on filled or accent backgrounds, and goes invisible on light surfaces.
 
-**Utility classes:** `.v-button` (`.secondary`/`.danger`/`.ghost`), `.v-card`, `.v-list`/`.v-list-item`, `.v-badge` (`.success`/`.warning`/`.danger`), `.v-input-row`, `.v-empty-state`, `.v-toggle`.
-
-**Theme:** the `--v-*` tokens switch light/dark on their own. For custom (non-token) colors that must follow the theme, use `@media (prefers-color-scheme: dark)` in CSS.
-
-For a **custom branded look**, write complete CSS with hardcoded colors + `@media (prefers-color-scheme: dark)` — don't mix `--v-*` auto-switching vars with hardcoded colors in the same element.
-
-⚠️ Never hardcode `color: white` / `#fff` — use `var(--v-aux-white)` on filled/accent backgrounds, `var(--v-text)` / `var(--v-text-secondary)` on surfaces. Hardcoded white goes invisible on light surfaces.
-
-Full detail when reachable: `{baseDir}/references/DESIGN_SYSTEM.md`. Note: in local dev these reference files live outside the app's sandbox and may not be readable — the essentials here are self-contained, so you can build without them.
-
-### Widget library (auto-injected)
-
-CSS classes for standard patterns: `.v-metric-card`/`.v-metric-grid` (big-number stats), `.v-data-table` (sortable, sticky header, `th[data-sortable]`), `.v-tabs`, `.v-accordion`, `.v-search-bar`, `.v-timeline`, `.v-action-list` (rows with per-item actions), `.v-card-grid`, `.v-progress-bar`, `.v-status-badge` (`.success`/`.error`/`.warning`/`.info`), `.v-stat-row`/`.v-stat`, `.v-tag-group`, `.v-avatar-row`. Landing-page components: `.v-hero`/`.v-hero-badge`/`.v-hero-subtitle`, `.v-section-header`/`.v-section-label`, `.v-feature-grid`/`.v-feature-card`, `.v-pullquote`, `.v-comparison` (`.before`/`.after`), `.v-page`, `.v-gradient-text`, `.v-animate-in`. Domain widgets: `.v-weather-card`, `.v-stock-ticker`, `.v-receipt`, `.v-invoice`, `.v-itinerary`, `.v-boarding-pass`.
-
-Interactive behavior is your own JS: charts → the bundleable `chart.js` (or inline SVG for tiny sparklines); formatting → `Intl.NumberFormat` / `Intl.DateTimeFormat`; table sort/filter, tabs, accordions, toasts, countdowns → plain JS wired to the `.v-*` markup.
-
-Use custom HTML for novel/creative UIs (games, art tools); the `.v-*` classes for standard patterns; mix freely. Full list: `{baseDir}/references/WIDGETS.md`.
+Interactive behavior is your own JS too. Charts: bundle `chart.js` (an allowed package), or hand-write inline SVG / CSS bars for tiny sparklines, sized to the container so they can't overflow. Formatting: `Intl.NumberFormat` / `Intl.DateTimeFormat`. Table sort/filter, tabs, accordions, toasts, countdowns: plain event handlers.
 
 ---
 
@@ -328,11 +302,11 @@ To reach daemon capabilities, import from `@vellumai/plugin-api` — `publishEve
 
 ## Interaction standards
 
-- **Feedback for every action** — a toast or inline confirmation after creates, deletes, updates, errors. Build your own (e.g. toggle the `.v-toast` class with JS).
+- **Feedback for every action**: a toast or inline confirmation after creates, deletes, updates, errors. Build your own.
 - **Confirm destructive actions** — render your own confirmation (an inline "Are you sure?" or a modal) before deleting or resetting.
 - **Validate forms** before submit, show errors inline, disable submit during async.
 - **Loading states** — skeleton or spinner, never a blank screen.
-- **Designed empty states** — `.v-empty-state` when there's no data.
+- **Designed empty states**: say what belongs here and offer the next step when there's no data.
 
 ### Keep the assistant aware
 
@@ -363,8 +337,6 @@ Slide decks are a different domain — skip app patterns (contextual headers, se
 Read with `file_read` using the `{baseDir}/references/...` paths (`{baseDir}` resolves to this skill's directory):
 
 - `RESPONSIVE.md` — mobile vs desktop, universal baseline, safe areas
-- `DESIGN_SYSTEM.md` — token table, utility classes, theme/dark mode
-- `WIDGETS.md` — CSS widget classes (no JS chart/format runtime)
 - `CUSTOM_ROUTES.md` — server-side persistence and custom API routes
 - `examples/` — complete copyable example apps
 - `INTERACTION_HOOKS.md` — relay_prompt / set_view app→host actions

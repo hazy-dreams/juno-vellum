@@ -141,7 +141,7 @@ The gateway mints, stores and rotates every client token.
 | `src/runtime/auth/route-policy.ts`            | `RoutePolicy` type and `enforcePolicy()`                                                      |
 | `gateway/src/auth/guardian-refresh.ts`        | Token rotation and replay detection, behind `POST /v1/guardian/refresh`                       |
 | `src/runtime/local-actor-identity.ts`         | `buildLocalAuthContext`: synthetic local AuthContext, plus guardian principal lookup          |
-| `src/runtime/local-principal-trust.ts`        | `resolveLocalPrincipalTrustContext` — local-principal trust from the gateway guardian binding |
+| `src/runtime/local-principal-trust.ts`        | `resolveLocalPrincipalTrustContext`: local-principal trust from the gateway guardian binding  |
 | `src/runtime/channel-verification-service.ts` | `GuardianBinding` reads and the verification session service                                  |
 
 ### Channel-Agnostic Scoped Approval Grants
@@ -416,7 +416,7 @@ External users who are not the guardian can gain access to the assistant through
 | `src/runtime/channel-verification-service.ts`          | Verification session lifecycle, identity binding, rate limiting                                          |
 | `src/runtime/routes/contact-routes.ts`                 | HTTP/IPC handlers for contacts, channels, and invites (invite ops relay to gateway IPC)                  |
 | `src/runtime/invite-service.ts`                        | Daemon-owned invite presentation (share link, guardian instruction) over gateway-minted invites          |
-| `src/contacts/contact-store.ts`                        | Contact read queries — lookup, search, list, and channel operations                                      |
+| `src/contacts/contact-store.ts`                        | Contact read queries: lookup, search, list, and channel operations                                       |
 | `src/channels/gateway-guardian-requests.ts`            | Client for the gateway's guardian requests                                                               |
 | `src/channels/gateway-verification-sessions.ts`        | Client for the gateway's verification sessions, which `gateway/src/verification/session-service.ts` owns |
 | `src/config/bundled-skills/contacts/SKILL.md`          | Unified skill for contact management, access control, and invite links                                   |
@@ -1422,8 +1422,8 @@ Only skills from **bundled**, **managed**, and **workspace** sources are eligibl
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `assistant/src/skills/inline-command-expansions.ts` | `parseInlineCommandExpansions()`: token parser                                                   |
 | `assistant/src/skills/inline-command-runner.ts`     | `runInlineCommand()`: command executor                                                           |
-| `assistant/src/skills/inline-command-render.ts`     | `renderInlineCommands()` — token replacement and XML wrapping                                    |
-| `assistant/src/skills/transitive-version-hash.ts`   | `computeTransitiveSkillVersionHash()` — hash covering root + included children                   |
+| `assistant/src/skills/inline-command-render.ts`     | `renderInlineCommands()`: token replacement and XML wrapping                                     |
+| `assistant/src/skills/transitive-version-hash.ts`   | `computeTransitiveSkillVersionHash()`: hash covering root + included children                    |
 | `assistant/src/tools/skills/load.ts`                | `skill_load` execute path: source check, render integration                                      |
 | `assistant/src/permissions/checker.ts`              | Skill metadata and transitive hash sent with risk classification, `isDynamicSkillLoadInvocation` |
 | `gateway/src/risk/skill-risk-classifier.ts`         | High-risk classification, `skill_load_dynamic:*` rule matching and allowlist options             |
@@ -1705,14 +1705,14 @@ Connected channels are resolved at signal emission time by `getConnectedChannels
 
 | Module                                                   | Purpose                                                                                                                               |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `assistant/src/channels/config.ts`                       | Channel policy registry — single source of truth for per-channel notification behavior                                                |
+| `assistant/src/channels/config.ts`                       | Channel policy registry: single source of truth for per-channel notification behavior                                                 |
 | `assistant/src/notifications/emit-signal.ts`             | Single entry point for all producers; orchestrates the full pipeline; runs the source-active pre-decision gate                        |
 | `assistant/src/notifications/decision-engine.ts`         | LLM-based routing decisions with deterministic fallback                                                                               |
 | `assistant/src/notifications/deterministic-checks.ts`    | Post-decision hard invariant checks (schema, dedupe, channel availability, copy quality)                                              |
 | `assistant/src/notifications/broadcaster.ts`             | Dispatches decisions to channel adapters; emits `notification_conversation_created` SSE event (creation-only)                         |
 | `assistant/src/notifications/conversation-pairing.ts`    | Materializes conversation + message per delivery; executes conversation reuse decisions                                               |
 | `assistant/src/notifications/conversation-candidates.ts` | Builds per-channel candidate set of recent conversations for the decision engine                                                      |
-| `assistant/src/notifications/adapters/macos.ts`          | Vellum adapter — broadcasts `notification_intent` via SSE with deep-link metadata                                                     |
+| `assistant/src/notifications/adapters/macos.ts`          | Vellum adapter: broadcasts `notification_intent` via SSE with deep-link metadata                                                      |
 | `assistant/src/notifications/adapters/platform.ts`       | Platform adapter: posts to the platform push-dispatch endpoint for native mobile push                                                 |
 | `assistant/src/notifications/adapters/telegram.ts`       | Telegram adapter: calls the Telegram Bot API through `messaging/providers/telegram-bot/send.ts`                                       |
 | `assistant/src/notifications/adapters/slack.ts`          | Slack adapter: posts to the guardian's DM through `messaging/providers/slack/send.ts`                                                 |

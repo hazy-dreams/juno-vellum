@@ -204,29 +204,6 @@ describe("background wake intent publisher hooks", () => {
     expect(mockPublishBackgroundWakeIntent).toHaveBeenCalledTimes(3);
   });
 
-  test("heartbeat scheduling and run-completion paths queue wake intent refreshes", () => {
-    const heartbeatSource = readFileSync(
-      new URL("../heartbeat/heartbeat-service.ts", import.meta.url),
-      "utf-8",
-    );
-
-    expect(heartbeatSource).toContain(
-      'refreshBackgroundWakeIntentSoon("heartbeat-disabled")',
-    );
-    expect(heartbeatSource).toContain(
-      'refreshBackgroundWakeIntentSoon("heartbeat-cron-scheduled")',
-    );
-    expect(heartbeatSource).toContain(
-      'refreshBackgroundWakeIntentSoon("heartbeat-interval-scheduled")',
-    );
-    expect(heartbeatSource).toContain(
-      'refreshBackgroundWakeIntentSoon("heartbeat-reconfigured")',
-    );
-    expect(heartbeatSource).toContain(
-      'refreshBackgroundWakeIntentSoon("heartbeat-run-complete")',
-    );
-  });
-
   test("scheduler startup publishes the daemon-startup wake intent", () => {
     const schedulerSource = readFileSync(
       new URL("../schedule/scheduler.ts", import.meta.url),
@@ -239,8 +216,7 @@ describe("background wake intent publisher hooks", () => {
 
     // The daemon-startup intent is published from the end of startScheduler(),
     // so it lands once the scheduler is live and its schedules are visible to
-    // computeNextBackgroundWakeIntent. Heartbeat startup republishes with the
-    // live heartbeat timing via its own "heartbeat-*" refreshes.
+    // computeNextBackgroundWakeIntent.
     expect(schedulerSource).toContain(
       'refreshBackgroundWakeIntent("daemon-startup")',
     );
@@ -279,10 +255,7 @@ function intentFixture(
     reason: "schedule",
     sourceGeneration: "bw1:source",
     computedAt: nextWakeAt - 60_000,
-    sourcePayload: {
-      heartbeat: null,
-      schedules: [],
-    },
+    sourcePayload: { schedules: [] },
     ...overrides,
   };
 }

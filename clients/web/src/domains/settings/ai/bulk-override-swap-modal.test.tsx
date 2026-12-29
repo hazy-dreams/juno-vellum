@@ -50,7 +50,7 @@ const DOMAINS = [
 // - conversationTitle:       tuning-only override, default balanced -> balanced
 // - memoryRouter:            profileless site; catalog reports only the
 //                            shipped Balanced tier -> balanced
-// - heartbeatAgent:          live pin -> speed (catalog reports it winning
+// - filingAgent:          live pin -> speed (catalog reports it winning
 //                            over the quality tier it would otherwise use)
 // - callAgent:               pin naming a profile the resolver skipped, so
 //                            the catalog still reports balanced
@@ -86,8 +86,8 @@ const CALL_SITES = [
     shippedDefaultProfile: "balanced",
   },
   {
-    id: "heartbeatAgent",
-    displayName: "Heartbeat Agent",
+    id: "filingAgent",
+    displayName: "Filing Agent",
     description: "Runs background tasks on a schedule.",
     domain: "background",
     defaultProfile: "speed",
@@ -121,7 +121,7 @@ const PERSISTED_OVERRIDES = {
   callAgent: { profile: "legacy" },
   workflowLeaf: { profile: "balanced" },
   conversationTitle: { effort: "low" as const },
-  heartbeatAgent: { profile: "speed" },
+  filingAgent: { profile: "speed" },
   conversationCompaction: { profile: "balanced", model: "glm-5.2" },
 };
 
@@ -231,7 +231,7 @@ describe("BulkOverrideSwapModal - eligibility", () => {
 
     // Balanced: override (workflowLeaf) + defaults (subagentSpawn,
     // tuning-only conversationTitle, shipped-tier-only memoryRouter). The
-    // Custom pin and the field-less site stay out; heartbeatAgent is on
+    // Custom pin and the field-less site stay out; filingAgent is on
     // Speed.
     expect(renderedText()).toContain("5 actions currently use Balanced");
     expect(renderedText()).toContain("Workflow Leaf");
@@ -243,7 +243,7 @@ describe("BulkOverrideSwapModal - eligibility", () => {
     expect(rowContainerText("Call Agent")).toContain("Default");
     expect(renderedText()).not.toContain("Conversation Compaction");
     expect(renderedText()).not.toContain("Voice Front Door");
-    expect(renderedText()).not.toContain("Heartbeat Agent");
+    expect(renderedText()).not.toContain("Filing Agent");
     expect(renderedText()).toContain("5 actions will change");
   });
 
@@ -265,7 +265,7 @@ describe("BulkOverrideSwapModal - eligibility", () => {
       document.querySelectorAll<HTMLElement>('[role="option"]'),
     ).map((o) => o.textContent?.trim());
     // Balanced (override + defaults), Speed (override), Quality
-    // (heartbeatAgent's default is shadowed by its Speed override, so
+    // (filingAgent's default is shadowed by its Speed override, so
     // Quality only appears if some action actually runs on it: none does).
     expect(optionLabels).toEqual(["Balanced", "Speed"]);
   });
@@ -290,7 +290,7 @@ describe("BulkOverrideSwapModal - eligibility", () => {
     const [sourceTrigger] = comboboxes();
     pickOption(sourceTrigger!, "Speed");
     expect(renderedText()).toContain("1 action currently uses Speed");
-    expect(renderedText()).toContain("Heartbeat Agent");
+    expect(renderedText()).toContain("Filing Agent");
 
     // Back to Balanced: the earlier deselection is gone.
     pickOption(comboboxes()[0]!, "Balanced");

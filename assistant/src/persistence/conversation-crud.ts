@@ -3465,6 +3465,45 @@ export function getLastInteractiveUserMessageTimestamp(): number {
   return row?.createdAt ?? 0;
 }
 
+/** How many user-role rows {@link getLastMessageFromUser} looks back through. */
+const LAST_USER_MESSAGE_LOOKBACK = 100;
+
+/**
+ * The newest message the user wrote in a conversation. Skips the user-role rows
+ * the assistant writes for itself (tool results, background events, helper
+ * reports, scheduled prompts) and reactions, which ask for nothing.
+ */
+export function getLastMessageFromUser(
+  conversationId: string,
+): { id: string; createdAt: number } | null {
+  const rows = getDb()
+    .select({
+      id: messages.id,
+      createdAt: messages.createdAt,
+      metadata: messages.metadata,
+    })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, conversationId),
+        eq(messages.role, "user"),
+        excludesToolResultRows(),
+      ),
+    )
+    .orderBy(desc(messages.createdAt))
+    .limit(LAST_USER_MESSAGE_LOOKBACK)
+    .all();
+  const row = rows.find(({ metadata }) => {
+    const parsed = parseMessageMetadata(metadata);
+    return (
+      parsed?.automated !== true &&
+      !isEchoSuppressedUserMessage(parsed) &&
+      readProviderMetadata(metadata)?.eventKind !== "reaction"
+    );
+  });
+  return row ? { id: row.id, createdAt: row.createdAt } : null;
+}
+
 /** Fetch a single message by ID, optionally scoped to a specific conversation. */
 export function getMessageById(
   messageId: string,

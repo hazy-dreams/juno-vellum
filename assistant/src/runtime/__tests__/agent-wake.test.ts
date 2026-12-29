@@ -1889,13 +1889,13 @@ describe("wakeAgentForOpportunity", () => {
         conversationId: conversation.conversationId,
         hint: "x",
         source: "unit-test",
-        callSite: "heartbeatAgent",
+        callSite: "filingAgent",
       },
       { resolveTarget: async () => conversation },
     );
 
     // During the run: the wake's call site and the conversation's pinned profile.
-    expect(observedCallSite).toBe("heartbeatAgent");
+    expect(observedCallSite).toBe("filingAgent");
     expect(observedOverrideProfile).toBe("quality-optimized");
 
     // Restored afterwards so a queued user turn / background read can't inherit them.

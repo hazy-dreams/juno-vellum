@@ -805,9 +805,9 @@ export function PricingContent() {
             </p>
             <ul className="mb-4 list-disc space-y-2 pl-6 text-zinc-600">
               <li>
-                <strong>Heartbeat agent.</strong> Periodic check-ins where your
-                assistant reflects, plans, and decides whether anything needs
-                your attention.
+                <strong>Heartbeats.</strong> A moment after your main chat goes
+                quiet when your assistant decides whether there is anything
+                worth bringing up. It uses the same model as that chat.
               </li>
               <li>
                 <strong>Filing agent.</strong> Filing notes, decisions, and
@@ -832,10 +832,9 @@ export function PricingContent() {
 
             <p className="mb-0 text-zinc-600">
               A lot of background work is configurable. You can ask your
-              assistant to disable or reduce the frequency of
-              &ldquo;heartbeats&rdquo; and &ldquo;memory compaction,&rdquo; or
-              to use a less expensive model for these actions. We&apos;re
-              actively working on making background spend more visible and
+              assistant to turn off &ldquo;heartbeats,&rdquo; reduce the
+              frequency of &ldquo;memory compaction,&rdquo; or use a less
+              expensive model for background work. We&apos;re actively working on making background spend more visible and
               easier to control.
             </p>
           </CollapsibleSection>

@@ -38,8 +38,8 @@ const CATALOG = {
       defaultProfile: null,
     },
     {
-      id: "heartbeatAgent",
-      displayName: "Heartbeat Agent",
+      id: "filingAgent",
+      displayName: "Filing Agent",
       description: "Runs background tasks on a schedule.",
       domain: "agentLoop",
       defaultProfile: null,
@@ -244,7 +244,7 @@ describe("OverridesDetailPanel - tuning-only entries (LUM-2949)", () => {
     llm: {
       ...CONFIG.llm,
       callSites: {
-        heartbeatAgent: { effort: "low", thinking: { enabled: false } },
+        filingAgent: { effort: "low", thinking: { enabled: false } },
       },
     },
   };
@@ -298,7 +298,7 @@ describe("OverridesDetailPanel - tuning-only entries (LUM-2949)", () => {
     };
     // Absent, so the merge leaves the persisted tuning in place. `null`
     // here would delete settings the user never asked to remove.
-    expect("heartbeatAgent" in body.llm.callSites).toBe(false);
+    expect("filingAgent" in body.llm.callSites).toBe(false);
     expect(body.llm.callSites.workflowLeaf).toBeTruthy();
   });
 
@@ -330,15 +330,15 @@ describe("OverridesDetailPanel - tuning-only entries (LUM-2949)", () => {
       ...CONFIG,
       llm: {
         ...CONFIG.llm,
-        callSites: { heartbeatAgent: { profile: "quality", effort: "low" } },
+        callSites: { filingAgent: { profile: "quality", effort: "low" } },
       },
     };
     renderWith(ACTIVE_CONFIG);
     await waitFor(() => {
-      expect(renderedText()).toContain("Heartbeat Agent");
+      expect(renderedText()).toContain("Filing Agent");
     });
 
-    fireEvent.click(toggleFor("Heartbeat Agent"));
+    fireEvent.click(toggleFor("Filing Agent"));
     fireEvent.click(getButton("Save"));
 
     await waitFor(() => {
@@ -347,7 +347,7 @@ describe("OverridesDetailPanel - tuning-only entries (LUM-2949)", () => {
     const body = configPatchBodies[0] as {
       llm: { callSites: Record<string, unknown> };
     };
-    expect(body.llm.callSites.heartbeatAgent).toBe(null);
+    expect(body.llm.callSites.filingAgent).toBe(null);
   });
 });
 
@@ -476,8 +476,8 @@ describe("OverridesDetailPanel - bulk change", () => {
           defaultProfile: "quality",
         },
         {
-          id: "heartbeatAgent",
-          displayName: "Heartbeat Agent",
+          id: "filingAgent",
+          displayName: "Filing Agent",
           description: "Runs background tasks on a schedule.",
           domain: "agentLoop",
           defaultProfile: "quality",

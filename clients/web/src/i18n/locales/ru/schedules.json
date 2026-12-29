@@ -62,8 +62,7 @@
     "toggleFailed": "Не удалось переключить расписание.",
     "notUsedForWorkflow": "Не используется в запусках сценариев",
     "enabled": "Включено",
-    "disabled": "Выключено",
-    "timezone": "Часовой пояс"
+    "disabled": "Выключено"
   },
   "systemTaskDetail": {
     "openMemorySettings": "Открыть настройки Памяти",

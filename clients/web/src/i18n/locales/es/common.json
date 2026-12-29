@@ -562,6 +562,9 @@
     "toastFailed": "No se pudo iniciar la actualización. Inténtalo de nuevo.",
     "update": "Actualizar"
   },
+  "scheduleFormatters": {
+    "heartbeatSubtitle": "Cuando tu chat principal queda en silencio"
+  },
   "sectionActionsButton": {
     "ariaLabel": "Acciones de {name}"
   },

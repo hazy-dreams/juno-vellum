@@ -49,7 +49,6 @@ import {
   getEmailWakeConversationId,
   wakeForEmail,
 } from "../../email/email-wake.js";
-import { HeartbeatService } from "../../heartbeat/heartbeat-service.js";
 import type { ProviderMessageMetadata } from "../../messaging/provider-message-metadata.js";
 import type { Message as ProviderMessage } from "../../messaging/provider-types.js";
 import { resolvePollVote } from "../../messaging/providers/imessage/polls.js";
@@ -338,7 +337,6 @@ async function routeChannelInbound(
   const assistantId = DAEMON_INTERNAL_ASSISTANT_ID;
   const approvalCopyGenerator = createApprovalCopyGenerator();
   const approvalConversationGenerator = createApprovalConversationGenerator();
-  const heartbeatService = HeartbeatService.getInstance();
 
   const body = rawBody as {
     sourceChannel?: string;
@@ -1434,12 +1432,6 @@ async function routeChannelInbound(
         "Channel message blocked at ingress: contains secrets",
       );
     } else {
-      // Guardian messages reset the heartbeat timer so the next heartbeat
-      // fires a full interval after this interaction.
-      if (trustCtx.trustClass === "guardian") {
-        heartbeatService?.resetTimer();
-      }
-
       // ── Introduction nudge on first admit ──
       // A sender the guardian has never classified can clear a permissive
       // floor (`any_contact`, `strangers`) and start conversing with no

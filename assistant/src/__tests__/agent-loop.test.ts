@@ -3221,11 +3221,11 @@ describe("AgentLoop", () => {
       messages: [userMessage],
       onEvent: () => {},
       trust: { sourceChannel: "vellum", trustClass: "unknown" },
-      callSite: "heartbeatAgent",
+      callSite: "filingAgent",
     });
 
     expect(calls).toHaveLength(1);
-    expect(calls[0].options?.config?.callSite).toBe("heartbeatAgent");
+    expect(calls[0].options?.config?.callSite).toBe("filingAgent");
   });
 
   test("omits callSite from provider config when not supplied", async () => {

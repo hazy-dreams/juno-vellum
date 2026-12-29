@@ -200,9 +200,7 @@ export const ROUTES: RouteDefinition[] = [
         name: run.name,
         startedAt: run.createdAt,
       }));
-      // A beat between startHeartbeatRun() and its background conversation
-      // existing (e.g. mid credential-health check) has a running row but no
-      // processing conversation yet.
+      // A heartbeat's row is running before its conversation is processing.
       const heartbeatRuns = listRunningHeartbeatRuns(HEARTBEAT_RUN_MAX_AGE_MS);
       return {
         quiescedUntil: getLifecycleQuiesceUntil(),

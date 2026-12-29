@@ -25,9 +25,9 @@ export interface NotificationsBellEmptyStateProps {
  *
  * An empty popover is not a waiting state, but neither is it a diagnosis:
  * permission requests, replies that arrived while the user was away, inbound
- * channel requests, credential alerts, and heartbeat failures all post here
- * without a schedule involved. So the scene says only that there is nothing
- * yet, and the copy claims nothing about why.
+ * channel requests, and channel health alerts all post here without a schedule
+ * involved. So the scene says only that there is nothing yet, and the copy
+ * claims nothing about why.
  *
  * Under that it may offer the schedule that would fill the panel, seeding a
  * fresh conversation with the prompt that asks the assistant to build it. That

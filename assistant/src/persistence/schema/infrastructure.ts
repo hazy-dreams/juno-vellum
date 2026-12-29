@@ -77,6 +77,10 @@ export const heartbeatRuns = sqliteTable("heartbeat_runs", {
   skipReason: text("skip_reason"), // 'disabled' | 'outside_active_hours' | 'overlap'
   error: text("error"),
   conversationId: text("conversation_id"),
+  /** The user message it ran for. NULL when the quiet timer didn't start it. */
+  userMessageId: text("user_message_id").unique(
+    "idx_heartbeat_runs_user_message_id",
+  ),
   createdAt: integer("created_at").notNull(),
 });
 

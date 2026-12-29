@@ -229,7 +229,7 @@ function makeConversation(): Conversation {
 }
 
 describe("processMessage callSite threading", () => {
-  test("threads options.callSite='heartbeatAgent' down to agentLoop.run()", async () => {
+  test("threads options.callSite='filingAgent' down to agentLoop.run()", async () => {
     mockConversation = {
       id: "conv-1",
       contextSummary: null,
@@ -247,10 +247,10 @@ describe("processMessage callSite threading", () => {
     await conversation.processMessage({
       content: "Heartbeat tick",
       attachments: [],
-      callSite: "heartbeatAgent",
+      callSite: "filingAgent",
     });
 
-    expect(captured.callSite).toBe("heartbeatAgent");
+    expect(captured.callSite).toBe("filingAgent");
   });
 
   test("defaults to 'mainAgent' when not supplied", async () => {

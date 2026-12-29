@@ -228,11 +228,11 @@ const PROMPT_SURFACE_FILES = [
   "SOUL.md",
   "VOICE.md",
   "BOOTSTRAP.md",
-  // Read by the heartbeat service as its checklist — instructions executed
-  // unattended (`runtime/routes/heartbeat-routes.ts`).
+  // The instructions a heartbeat follows while nobody is watching
+  // (`heartbeat/heartbeat-service.ts`).
   "HEARTBEAT.md",
-  // The scratchpad the heartbeat checklist reads its to-dos from, injected
-  // into every full-mode guardian turn by the `now-md` injector
+  // The scratchpad a heartbeat reads its follow-ups from, injected into every
+  // full-mode guardian turn by the `now-md` injector
   // (`plugins/defaults/workspace/injectors.ts`). Injector-fed rather than a
   // system section, so the drift guard cannot see it — this entry is the
   // coverage.

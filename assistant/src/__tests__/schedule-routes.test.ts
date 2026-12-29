@@ -2,12 +2,6 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
-mock.module("../heartbeat/heartbeat-service.js", () => ({
-  HeartbeatService: {
-    getInstance: () => null,
-  },
-}));
-
 const getOrCreateCalls: Array<{
   conversationId: string;
   options?: Record<string, unknown>;
@@ -54,11 +48,7 @@ mock.module("../plugins/mtime-cache.js", () => ({
 
 import type { AssistantEventEnvelope } from "../api/index.js";
 import { SYNC_TAGS } from "../daemon/message-types/sync.js";
-import {
-  insertPendingHeartbeatRun,
-  startHeartbeatRun,
-  supersedePendingRun,
-} from "../heartbeat/heartbeat-run-store.js";
+import { startHeartbeatRun } from "../heartbeat/heartbeat-run-store.js";
 import {
   archiveConversation,
   createConversation,
@@ -835,16 +825,17 @@ describe("schedule and heartbeat run metadata", () => {
       title: "Heartbeat conversation",
       source: "heartbeat",
     });
-    const runId = insertPendingHeartbeatRun(900);
-    startHeartbeatRun(runId);
+    const runId = startHeartbeatRun({
+      conversationId: conversation.id,
+      userMessageId: null,
+    });
     rawRun(
       "test:setHeartbeatRunOk",
-      "UPDATE heartbeat_runs SET status = 'ok', scheduled_for = ?, started_at = ?, finished_at = ?, duration_ms = ?, conversation_id = ?, created_at = ? WHERE id = ?",
+      "UPDATE heartbeat_runs SET status = 'ok', scheduled_for = ?, started_at = ?, finished_at = ?, duration_ms = ?, created_at = ? WHERE id = ?",
       900,
       1000,
       2000,
       1000,
-      conversation.id,
       900,
       runId,
     );
@@ -872,61 +863,28 @@ describe("schedule and heartbeat run metadata", () => {
     expect(result.runs[0].estimatedCostUsd).toBeCloseTo(0.06);
   });
 
-  test("heartbeat run cost falls back to scheduledFor when startedAt is missing", () => {
-    const conversation = createConversation({
-      title: "Heartbeat fallback conversation",
-      source: "heartbeat",
-    });
-    const runId = insertPendingHeartbeatRun(1000);
-    rawRun(
-      "test:setHeartbeatRunRunning",
-      "UPDATE heartbeat_runs SET status = 'running', finished_at = NULL, conversation_id = ?, created_at = ? WHERE id = ?",
-      conversation.id,
-      1000,
-      runId,
-    );
-
-    recordUsageCostAt(conversation.id, "hb-fallback-before", 999, 0.4);
-    recordUsageCostAt(conversation.id, "hb-fallback-inside", 1500, 0.02);
-
-    const route = findHeartbeatRoute("heartbeat/runs", "GET");
-    const result = route.handler({}) as {
-      runs: Array<{ estimatedCostUsd: number }>;
-    };
-
-    expect(result.runs[0].estimatedCostUsd).toBeCloseTo(0.02);
-  });
-
-  test("heartbeat runs omit bookkeeping rows so timer resets don't render as runs", () => {
-    const now = Date.now();
-
-    // Timer resets (e.g. guardian messages) supersede the pending row and
-    // schedule a new one an interval into the future.
-    for (let i = 0; i < 3; i++) {
-      supersedePendingRun(insertPendingHeartbeatRun(now + 60 * 60 * 1000 + i));
+  test("heartbeat runs leave out stored rows that never ran", () => {
+    for (const status of ["pending", "superseded"]) {
+      const id = startHeartbeatRun({
+        conversationId: "conv-123",
+        userMessageId: null,
+      });
+      rawRun(
+        "test:setHeartbeatRunStatus",
+        "UPDATE heartbeat_runs SET status = ? WHERE id = ?",
+        status,
+        id,
+      );
     }
-    // The next scheduled run, not yet fired.
-    insertPendingHeartbeatRun(now + 60 * 60 * 1000 + 10);
-
-    // The one run that actually executed.
-    const okId = insertPendingHeartbeatRun(now - 1000);
-    startHeartbeatRun(okId);
-    rawRun(
-      "test:setHeartbeatRunOk",
-      "UPDATE heartbeat_runs SET status = 'ok', finished_at = ?, duration_ms = ? WHERE id = ?",
-      now,
-      1000,
-      okId,
-    );
+    const ranId = startHeartbeatRun({
+      conversationId: "conv-123",
+      userMessageId: null,
+    });
 
     const route = findHeartbeatRoute("heartbeat/runs", "GET");
-    const result = route.handler({}) as {
-      runs: Array<{ id: string; status: string }>;
-    };
+    const result = route.handler({}) as { runs: Array<{ id: string }> };
 
-    expect(result.runs).toHaveLength(1);
-    expect(result.runs[0].id).toBe(okId);
-    expect(result.runs[0].status).toBe("ok");
+    expect(result.runs.map((run) => run.id)).toEqual([ranId!]);
   });
 });
 

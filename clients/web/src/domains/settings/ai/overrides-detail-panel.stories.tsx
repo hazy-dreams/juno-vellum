@@ -38,8 +38,8 @@ const CATALOG: ConfigLlmCallsitesGetResponse = {
       defaultProfile: "balanced",
     },
     {
-      id: "heartbeatAgent",
-      displayName: "Heartbeat Agent",
+      id: "filingAgent",
+      displayName: "Filing Agent",
       description: "Runs background tasks and proactive checks on a schedule.",
       domain: "agentLoop",
       defaultProfile: "speed-tier",

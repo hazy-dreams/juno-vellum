@@ -12,7 +12,6 @@ import {
 import { v4 as uuid } from "uuid";
 
 import { getDb } from "../persistence/db-connection.js";
-import { rawChanges } from "../persistence/raw-query.js";
 import { heartbeatRuns } from "../persistence/schema/index.js";
 
 // ---------------------------------------------------------------------------
@@ -29,15 +28,6 @@ export type HeartbeatRunStatus =
   | "missed"
   | "superseded";
 
-export type HeartbeatSkipReason =
-  | "disabled"
-  | "outside_active_hours"
-  | "overlap"
-  | "pre_first_user_message"
-  | "max_consecutive_runs"
-  | "max_daily_runs"
-  | "quiesced";
-
 export interface HeartbeatRunRecord {
   id: string;
   scheduledFor: number;
@@ -52,251 +42,103 @@ export interface HeartbeatRunRecord {
 }
 
 // ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-/** Threshold for marking stale running rows as error (45 minutes). */
-const STALE_RUNNING_THRESHOLD_MS = 45 * 60 * 1000;
-
-// ---------------------------------------------------------------------------
 // Store functions
 // ---------------------------------------------------------------------------
 
 /**
- * Insert a new heartbeat run in `pending` status.
- * Returns the generated run id.
+ * Record that a heartbeat is starting. `userMessageId` is the message it runs
+ * for: the column is unique, so this returns null when that message already
+ * had its heartbeat.
  */
-export function insertPendingHeartbeatRun(scheduledFor: number): string {
-  const db = getDb();
-  const id = uuid();
+export function startHeartbeatRun(run: {
+  conversationId: string;
+  userMessageId: string | null;
+}): string | null {
   const now = Date.now();
-  db.insert(heartbeatRuns)
+  const row = getDb()
+    .insert(heartbeatRuns)
     .values({
-      id,
-      scheduledFor,
-      startedAt: null,
-      finishedAt: null,
-      durationMs: null,
-      status: "pending",
-      skipReason: null,
-      error: null,
-      conversationId: null,
+      id: uuid(),
+      scheduledFor: now,
+      startedAt: now,
+      status: "running",
+      conversationId: run.conversationId,
+      userMessageId: run.userMessageId,
       createdAt: now,
     })
-    .run();
-  return id;
-}
-
-/**
- * CAS transition from `pending` to `running`. Sets `startedAt` to now.
- * Returns `true` if the transition succeeded.
- */
-export function startHeartbeatRun(runId: string): boolean {
-  const db = getDb();
-  const now = Date.now();
-  db.update(heartbeatRuns)
-    .set({ status: "running", startedAt: now })
-    .where(
-      sql`${heartbeatRuns.id} = ${runId} AND ${heartbeatRuns.status} = 'pending'`,
-    )
-    .run();
-  return rawChanges() > 0;
-}
-
-/**
- * CAS transition from `running` to a terminal status (`ok`, `error`, or `timeout`).
- * Computes `durationMs` from the row's `startedAt`. Error text is capped at 2 KB.
- * Returns `true` if the transition succeeded.
- */
-export function completeHeartbeatRun(
-  runId: string,
-  result: {
-    status: "ok" | "error" | "timeout";
-    conversationId?: string;
-    error?: string;
-  },
-): boolean {
-  const db = getDb();
-  const now = Date.now();
-
-  // Read the row to get startedAt for durationMs computation.
-  const row = db
-    .select({ startedAt: heartbeatRuns.startedAt })
-    .from(heartbeatRuns)
-    .where(eq(heartbeatRuns.id, runId))
+    .onConflictDoNothing()
+    .returning({ id: heartbeatRuns.id })
     .get();
-  if (!row) {
-    return false;
-  }
+  return row?.id ?? null;
+}
 
-  const durationMs = row.startedAt != null ? now - row.startedAt : null;
-
-  db.update(heartbeatRuns)
+export function finishHeartbeatRun(
+  runId: string,
+  result: { status: "ok" | "error" | "timeout"; error?: string },
+): void {
+  const now = Date.now();
+  getDb()
+    .update(heartbeatRuns)
     .set({
       status: result.status,
       finishedAt: now,
-      durationMs,
+      durationMs: sql`${now} - ${heartbeatRuns.startedAt}`,
       error: result.error?.slice(0, 2000) ?? null,
-      conversationId: result.conversationId ?? null,
     })
-    .where(
-      sql`${heartbeatRuns.id} = ${runId} AND ${heartbeatRuns.status} = 'running'`,
-    )
+    .where(eq(heartbeatRuns.id, runId))
     .run();
-  return rawChanges() > 0;
+}
+
+export function hadHeartbeatFor(userMessageId: string): boolean {
+  return (
+    getDb()
+      .select({ id: heartbeatRuns.id })
+      .from(heartbeatRuns)
+      .where(eq(heartbeatRuns.userMessageId, userMessageId))
+      .get() !== undefined
+  );
+}
+
+/** Whether the conversation has a heartbeat that never finished. */
+export function hasRunningHeartbeat(conversationId: string): boolean {
+  return (
+    getDb()
+      .select({ id: heartbeatRuns.id })
+      .from(heartbeatRuns)
+      .where(
+        and(
+          eq(heartbeatRuns.status, "running"),
+          eq(heartbeatRuns.conversationId, conversationId),
+        ),
+      )
+      .get() !== undefined
+  );
 }
 
 /**
- * CAS transition from `pending` to `skipped` with the given reason.
- * Returns `true` if the transition succeeded.
+ * Close the runs a previous process left `running`. Call at startup, before
+ * this process starts any of its own.
  */
-export function skipHeartbeatRun(
-  runId: string,
-  skipReason: HeartbeatSkipReason,
-): boolean {
-  const db = getDb();
-  db.update(heartbeatRuns)
-    .set({ status: "skipped", skipReason })
-    .where(
-      sql`${heartbeatRuns.id} = ${runId} AND ${heartbeatRuns.status} = 'pending'`,
-    )
-    .run();
-  return rawChanges() > 0;
-}
-
-/**
- * CAS transition from `pending` to `superseded`.
- * Returns `true` if the transition succeeded.
- */
-export function supersedePendingRun(runId: string): boolean {
-  const db = getDb();
-  db.update(heartbeatRuns)
-    .set({ status: "superseded" })
-    .where(
-      sql`${heartbeatRuns.id} = ${runId} AND ${heartbeatRuns.status} = 'pending'`,
-    )
-    .run();
-  return rawChanges() > 0;
-}
-
-/**
- * Mark all `pending` rows older than the threshold as `missed`.
- * Handles the crash-before-run scenario. Returns the number of rows affected.
- */
-export function markStaleRunsAsMissed(
-  thresholdMs: number = 5 * 60 * 1000,
-): number {
-  const db = getDb();
-  const cutoff = Date.now() - thresholdMs;
-  db.update(heartbeatRuns)
-    .set({ status: "missed" })
-    .where(
-      sql`${heartbeatRuns.status} = 'pending' AND ${heartbeatRuns.scheduledFor} < ${cutoff}`,
-    )
-    .run();
-  return rawChanges();
-}
-
-/**
- * Mark all `running` rows older than the threshold as `error`.
- * Handles the crash-during-run scenario. Returns the number of rows affected.
- */
-export function markStaleRunningAsError(
-  thresholdMs: number = STALE_RUNNING_THRESHOLD_MS,
-): number {
-  const db = getDb();
-  const cutoff = Date.now() - thresholdMs;
-  db.update(heartbeatRuns)
+export function closeInterruptedHeartbeatRuns(): void {
+  getDb()
+    .update(heartbeatRuns)
     .set({
       status: "error",
       error: "Process crashed or restarted during execution",
     })
-    .where(
-      sql`${heartbeatRuns.status} = 'running' AND ${heartbeatRuns.startedAt} < ${cutoff}`,
-    )
+    .where(eq(heartbeatRuns.status, "running"))
     .run();
-  return rawChanges();
 }
 
 /**
- * Count the number of heartbeat runs that completed with status `ok`.
- */
-export function countCompletedHeartbeatRuns(): number {
-  const db = getDb();
-  const row = db
-    .select({ count: sql<number>`count(*)` })
-    .from(heartbeatRuns)
-    .where(eq(heartbeatRuns.status, "ok"))
-    .get();
-  return row?.count ?? 0;
-}
-
-/**
- * Count heartbeat runs that completed with status `ok` today (local midnight).
- */
-export function countCompletedRunsToday(): number {
-  const db = getDb();
-  const now = new Date();
-  const startOfDay = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-  ).getTime();
-  const row = db
-    .select({ count: sql<number>`count(*)` })
-    .from(heartbeatRuns)
-    .where(
-      sql`${heartbeatRuns.status} = 'ok' AND ${heartbeatRuns.scheduledFor} >= ${startOfDay}`,
-    )
-    .get();
-  return row?.count ?? 0;
-}
-
-/**
- * Count the most recent consecutive heartbeat runs with status `ok`,
- * walking backwards from newest. Stops at the first non-`ok` status
- * (skipped, superseded, missed, error, timeout), which acts as a
- * natural boundary for the consecutive-run counter. In-flight rows
- * (`pending`, `running`) are skipped so they don't break the chain.
- *
- * Used to restore the in-memory consecutive-run counter on startup.
- */
-export function countRecentConsecutiveRuns(maxToCheck: number): number {
-  const db = getDb();
-  const rows = db
-    .select({ status: heartbeatRuns.status })
-    .from(heartbeatRuns)
-    .orderBy(desc(heartbeatRuns.scheduledFor))
-    .limit(maxToCheck + 5)
-    .all();
-
-  let count = 0;
-  for (const row of rows) {
-    if (row.status === "ok") {
-      count++;
-    } else if (row.status === "pending" || row.status === "running") {
-      continue;
-    } else {
-      break;
-    }
-  }
-  return count;
-}
-
-/**
- * Statuses excluded from run history: scheduler bookkeeping rows, not runs.
- * `pending` is the not-yet-fired next scheduled run (surfaced separately as
- * "next run"), and `superseded` rows are pending rows replaced by a timer
- * reset — a guardian message resets the heartbeat timer, so an active chat
- * day leaves dozens of them behind without a single heartbeat firing.
+ * Stored statuses that were never runs, so run history leaves them out:
+ * `pending` is a planned run and `superseded` one that was replanned.
  */
 const BOOKKEEPING_STATUSES: HeartbeatRunStatus[] = ["pending", "superseded"];
 
 /**
  * List heartbeat run history ordered by `scheduledFor` descending.
- * Bookkeeping rows ({@link BOOKKEEPING_STATUSES}) are excluded — every
- * returned row is a run that executed, was skipped by a guard (with its
- * `skipReason`), or was missed while the daemon was down.
+ * Bookkeeping rows ({@link BOOKKEEPING_STATUSES}) are excluded.
  * When `before` is set, only runs with `scheduledFor` strictly older than it
  * are returned (cursor for paginating into history).
  */

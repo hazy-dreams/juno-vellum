@@ -4,10 +4,9 @@
  * The card advertises schedules, so it is aimed at the people who have not
  * adopted them: it appears only while the user has no schedule of their own.
  * Everything else the bell reports on (permission requests, replies that
- * arrived while the user was away, inbound channel requests, credential
- * alerts, heartbeat failures) posts without any schedule involved, so an empty
- * bell is never proof that nothing is set up. The card is an offer, not a
- * diagnosis.
+ * arrived while the user was away, inbound channel requests, channel health
+ * alerts) posts without any schedule involved, so an empty bell is never proof
+ * that nothing is set up. The card is an offer, not a diagnosis.
  */
 import { useQuery } from "@tanstack/react-query";
 

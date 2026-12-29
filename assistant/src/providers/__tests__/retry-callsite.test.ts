@@ -290,7 +290,7 @@ describe("RetryProvider — callSite resolution", () => {
   test("propagates resolved effort/speed/temperature; omits server-side fields", async () => {
     setLlmConfig({
       callSites: {
-        heartbeatAgent: {
+        filingAgent: {
           provider: "anthropic",
           model: "claude-opus-4-7",
           effort: "high",
@@ -309,7 +309,7 @@ describe("RetryProvider — callSite resolution", () => {
     );
 
     await wrapped.sendMessage(DUMMY_MESSAGES, {
-      config: { callSite: "heartbeatAgent" },
+      config: { callSite: "filingAgent" },
     });
 
     const config = seen?.config as Record<string, unknown>;

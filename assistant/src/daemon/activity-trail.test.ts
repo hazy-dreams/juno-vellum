@@ -77,7 +77,7 @@ describe("getActivityOverlapping", () => {
     const heartbeat = {
       kind: "turn" as const,
       conversationType: "background" as const,
-      callSite: "heartbeatAgent" as const,
+      callSite: "filingAgent" as const,
       interactive: false,
     };
     await trackDaemonActivity(heartbeat, async () => {});
@@ -165,8 +165,8 @@ describe("turnActivityLabel", () => {
   });
 
   test("an explicit call site wins", () => {
-    const label = turnActivityLabel(conversation({}), "heartbeatAgent", false);
-    expect(label.callSite).toBe("heartbeatAgent");
+    const label = turnActivityLabel(conversation({}), "filingAgent", false);
+    expect(label.callSite).toBe("filingAgent");
   });
 
   test("the turn's own interface wins over the conversation's origin", () => {

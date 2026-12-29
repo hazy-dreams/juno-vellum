@@ -1,6 +1,6 @@
 ---
 name: vellum-heartbeat
-description: Configure periodic background checklist runs
+description: Turn heartbeats on or off and change what they do. A heartbeat wakes the assistant in the main chat once it has been quiet for a while, so it can follow up or stay silent.
 compatibility: "Designed for Vellum personal assistants"
 metadata:
   emoji: "💓"
@@ -8,45 +8,34 @@ metadata:
     category: "system"
     display-name: "Heartbeat"
     activation-hints:
-      - "Set up a heartbeat, periodic checklist, background health check, or recurring background task"
+      - "Turn heartbeats on or off, change how long the main chat must be quiet first, or edit HEARTBEAT.md"
     avoid-when:
-      - "One-off or recurring schedules with specific payloads - use the schedule skill instead"
+      - "Anything that should run at a set time or repeat - use the schedule skill instead"
 ---
 
-The heartbeat feature runs your `HEARTBEAT.md` checklist periodically in a background conversation. Each run, the assistant works through the checklist and flags anything that needs attention.
+A heartbeat wakes you in the main chat after it has been quiet for a while. You have the whole conversation, you get the text of `HEARTBEAT.md`, and you either send one message or stay silent.
 
-## Setup
+- The main chat is the user's iMessage conversation. Without iMessage there are no heartbeats.
+- It runs once nobody, you included, has said anything there for `heartbeat.quietMinutes`.
+- There is at most one heartbeat between the user's messages, whether or not it said something. Other chats never count.
+- Staying silent leaves nothing in the chat. When you do speak, only your last message is sent.
+- A heartbeat that runs longer than 5 minutes is stopped and sends nothing.
 
-Edit `config.json` using `file_edit`:
+## Settings
 
-1. **Enable heartbeat**: Set `heartbeat.enabled` to `true`.
-2. **Set interval**: Set `heartbeat.intervalMs` (milliseconds between runs, default: 3600000 = 1 hour).
-3. **Optional active hours**: Set `heartbeat.activeHoursStart` and `heartbeat.activeHoursEnd` (0-23) to restrict runs to certain hours in the heartbeat timezone. Hours use `heartbeat.timezone` when set, otherwise the user's configured or detected timezone (the host clock is last resort). Both must be set together.
-
-Example config.json heartbeat section:
+Heartbeats are off by default. Change these in `config.json`. They apply without a restart.
 
 ```json
 {
   "heartbeat": {
     "enabled": true,
-    "intervalMs": 1800000,
-    "activeHoursStart": 8,
-    "activeHoursEnd": 22
+    "quietMinutes": 15
   }
 }
 ```
 
-Then edit `HEARTBEAT.md` with the checklist items. The assistant will work through this file each heartbeat run.
+Heartbeats use the same model as the main chat, so each one costs about as much as one more message there.
 
-## Notes
+## HEARTBEAT.md
 
-- Toggling `heartbeat.enabled` requires an assistant restart to take effect.
-- Changes to `HEARTBEAT.md` take effect on the next heartbeat run (no restart needed).
-- The heartbeat runs in a separate background conversation, not the user's active chat.
-
-## Inference
-
-Heartbeat runs use the `heartbeatAgent` call site, which by default resolves to the
-`cost-optimized` profile so background checks stay cheap. Override via
-`llm.callSites.heartbeatAgent` in workspace config (profile, provider, model,
-effort, thinking — whatever the profile supports).
+This file is what you are asked to think about. Edit it when the user wants heartbeats to do something else. Changes apply to the next heartbeat, and an empty file means no heartbeats.

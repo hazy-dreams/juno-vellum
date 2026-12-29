@@ -176,12 +176,8 @@ mock.module("../oauth/platform-connection.js", () => ({
 
 import { setConfig } from "./helpers/set-config.js";
 
-const {
-  checkAllCredentials,
-  checkAssistantApiKey,
-  checkCredentialForProvider,
-  _setFetchFn,
-} = await import("../credential-health/credential-health-service.js");
+const { checkAssistantApiKey, checkCredentialForProvider, _setFetchFn } =
+  await import("../credential-health/credential-health-service.js");
 
 /** Seed the real workspace config's `services.google-oauth.mode`. */
 function seedGoogleOAuthMode(mode: "managed" | "your-own"): void {
@@ -279,20 +275,6 @@ describe("credential-health-service", () => {
     platformClientAvailable = true;
   });
 
-  test("returns empty report when no providers exist", async () => {
-    const report = await checkAllCredentials();
-    expect(report.results).toHaveLength(0);
-    expect(report.unhealthy).toHaveLength(0);
-    expect(report.checkedAt).toBeGreaterThan(0);
-  });
-
-  test("returns empty report when provider has no connections", async () => {
-    addProvider("google");
-    const report = await checkAllCredentials();
-    expect(report.results).toHaveLength(0);
-    expect(report.unhealthy).toHaveLength(0);
-  });
-
   test("returns healthy for connection with valid token and future expiry", async () => {
     addProvider("google");
     addConnection("google", "conn-1", {
@@ -301,10 +283,8 @@ describe("credential-health-service", () => {
     });
     setToken("conn-1");
 
-    const report = await checkAllCredentials();
-    expect(report.results).toHaveLength(1);
-    expect(report.results[0]!.status).toBe("healthy");
-    expect(report.unhealthy).toHaveLength(0);
+    const result = await checkCredentialForProvider("google");
+    expect(result!.status).toBe("healthy");
   });
 
   test("returns missing_token when no access token in secure storage", async () => {
@@ -312,11 +292,9 @@ describe("credential-health-service", () => {
     addConnection("google", "conn-1");
     // Don't set token
 
-    const report = await checkAllCredentials();
-    expect(report.results).toHaveLength(1);
-    expect(report.results[0]!.status).toBe("missing_token");
-    expect(report.results[0]!.canAutoRecover).toBe(false);
-    expect(report.unhealthy).toHaveLength(1);
+    const result = await checkCredentialForProvider("google");
+    expect(result!.status).toBe("missing_token");
+    expect(result!.canAutoRecover).toBe(false);
   });
 
   test("returns unreachable when credential backend is unreachable", async () => {
@@ -325,11 +303,9 @@ describe("credential-health-service", () => {
     // Don't set token, but mark the path as unreachable
     markUnreachable("oauth_connection/conn-1/access_token");
 
-    const report = await checkAllCredentials();
-    expect(report.results).toHaveLength(1);
-    expect(report.results[0]!.status).toBe("unreachable");
-    expect(report.results[0]!.canAutoRecover).toBe(true);
-    expect(report.unhealthy).toHaveLength(1);
+    const result = await checkCredentialForProvider("google");
+    expect(result!.status).toBe("unreachable");
+    expect(result!.canAutoRecover).toBe(true);
   });
 
   test("returns missing_token (not unreachable) when backend is reachable but token absent", async () => {
@@ -337,10 +313,9 @@ describe("credential-health-service", () => {
     addConnection("google", "conn-1");
     // Don't set token, don't mark unreachable — genuinely missing
 
-    const report = await checkAllCredentials();
-    expect(report.results).toHaveLength(1);
-    expect(report.results[0]!.status).toBe("missing_token");
-    expect(report.results[0]!.canAutoRecover).toBe(false);
+    const result = await checkCredentialForProvider("google");
+    expect(result!.status).toBe("missing_token");
+    expect(result!.canAutoRecover).toBe(false);
   });
 
   test("returns expired when token is past expiresAt without refresh token", async () => {
@@ -351,9 +326,9 @@ describe("credential-health-service", () => {
     });
     setToken("conn-1");
 
-    const report = await checkAllCredentials();
-    expect(report.results[0]!.status).toBe("expired");
-    expect(report.results[0]!.canAutoRecover).toBe(false);
+    const result = await checkCredentialForProvider("google");
+    expect(result!.status).toBe("expired");
+    expect(result!.canAutoRecover).toBe(false);
   });
 
   test("returns healthy when expired token has a refresh token, no ping URL, and refresh succeeds via the ping path", async () => {
@@ -368,9 +343,9 @@ describe("credential-health-service", () => {
     });
     setToken("conn-1");
 
-    const report = await checkAllCredentials();
-    expect(report.results[0]!.status).toBe("healthy");
-    expect(report.results[0]!.canAutoRecover).toBe(true);
+    const result = await checkCredentialForProvider("google");
+    expect(result!.status).toBe("healthy");
+    expect(result!.canAutoRecover).toBe(true);
   });
 
   test("expired BYO token + successful refresh + 200 ping → healthy", async () => {
@@ -386,8 +361,8 @@ describe("credential-health-service", () => {
     });
     setToken("conn-1");
 
-    const report = await checkAllCredentials();
-    expect(report.results[0]!.status).toBe("healthy");
+    const result = await checkCredentialForProvider("google");
+    expect(result!.status).toBe("healthy");
   });
 
   test("expired BYO token + refresh fails (revoked refresh token) → revoked", async () => {
@@ -401,9 +376,9 @@ describe("credential-health-service", () => {
     });
     setToken("conn-1");
 
-    const report = await checkAllCredentials();
-    expect(report.results[0]!.status).toBe("revoked");
-    expect(report.results[0]!.canAutoRecover).toBe(false);
+    const result = await checkCredentialForProvider("google");
+    expect(result!.status).toBe("revoked");
+    expect(result!.canAutoRecover).toBe(false);
   });
 
   test("BYO ping that still returns 401 after a refresh attempt → revoked", async () => {
@@ -419,9 +394,9 @@ describe("credential-health-service", () => {
     });
     setToken("conn-1");
 
-    const report = await checkAllCredentials();
-    expect(report.results[0]!.status).toBe("revoked");
-    expect(report.results[0]!.details).toContain("after a refresh attempt");
+    const result = await checkCredentialForProvider("google");
+    expect(result!.status).toBe("revoked");
+    expect(result!.details).toContain("after a refresh attempt");
   });
 
   test("returns expiring when token expires within 7 days without refresh token", async () => {
@@ -432,9 +407,9 @@ describe("credential-health-service", () => {
     });
     setToken("conn-1");
 
-    const report = await checkAllCredentials();
-    expect(report.results[0]!.status).toBe("expiring");
-    expect(report.results[0]!.canAutoRecover).toBe(false);
+    const result = await checkCredentialForProvider("google");
+    expect(result!.status).toBe("expiring");
+    expect(result!.canAutoRecover).toBe(false);
   });
 
   test("returns healthy when token expires within 7 days but has refresh token", async () => {
@@ -445,8 +420,8 @@ describe("credential-health-service", () => {
     });
     setToken("conn-1");
 
-    const report = await checkAllCredentials();
-    expect(report.results[0]!.status).toBe("healthy");
+    const result = await checkCredentialForProvider("google");
+    expect(result!.status).toBe("healthy");
   });
 
   test("returns missing_scopes when grantedScopes is subset of defaultScopes", async () => {
@@ -459,13 +434,10 @@ describe("credential-health-service", () => {
     });
     setToken("conn-1");
 
-    const report = await checkAllCredentials();
-    expect(report.results[0]!.status).toBe("missing_scopes");
-    expect(report.results[0]!.missingScopes).toEqual([
-      "channels:read",
-      "im:write",
-    ]);
-    expect(report.results[0]!.canAutoRecover).toBe(false);
+    const result = await checkCredentialForProvider("slack");
+    expect(result!.status).toBe("missing_scopes");
+    expect(result!.missingScopes).toEqual(["channels:read", "im:write"]);
+    expect(result!.canAutoRecover).toBe(false);
   });
 
   test("measures a user-token grant against user_scope, not the bot scopes", async () => {
@@ -483,9 +455,9 @@ describe("credential-health-service", () => {
     });
     setToken("conn-1");
 
-    const report = await checkAllCredentials();
-    expect(report.results[0]!.status).not.toBe("missing_scopes");
-    expect(report.results[0]!.missingScopes).toEqual([]);
+    const result = await checkCredentialForProvider("slack");
+    expect(result!.status).not.toBe("missing_scopes");
+    expect(result!.missingScopes).toEqual([]);
   });
 
   test("still reports a user scope the installer did not grant", async () => {
@@ -501,9 +473,9 @@ describe("credential-health-service", () => {
     });
     setToken("conn-1");
 
-    const report = await checkAllCredentials();
-    expect(report.results[0]!.status).toBe("missing_scopes");
-    expect(report.results[0]!.missingScopes).toEqual(["search:read"]);
+    const result = await checkCredentialForProvider("slack");
+    expect(result!.status).toBe("missing_scopes");
+    expect(result!.missingScopes).toEqual(["search:read"]);
   });
 
   test("returns revoked when ping returns 401", async () => {
@@ -516,9 +488,9 @@ describe("credential-health-service", () => {
     });
     setToken("conn-1");
 
-    const report = await checkAllCredentials();
-    expect(report.results[0]!.status).toBe("revoked");
-    expect(report.results[0]!.canAutoRecover).toBe(false);
+    const result = await checkCredentialForProvider("google");
+    expect(result!.status).toBe("revoked");
+    expect(result!.canAutoRecover).toBe(false);
   });
 
   test("returns ping_failed on non-auth ping error", async () => {
@@ -531,8 +503,8 @@ describe("credential-health-service", () => {
     });
     setToken("conn-1");
 
-    const report = await checkAllCredentials();
-    expect(report.results[0]!.status).toBe("ping_failed");
+    const result = await checkCredentialForProvider("google");
+    expect(result!.status).toBe("ping_failed");
   });
 
   test("returns ping_failed on network error (does not throw)", async () => {
@@ -545,35 +517,9 @@ describe("credential-health-service", () => {
     });
     setToken("conn-1");
 
-    const report = await checkAllCredentials();
+    const result = await checkCredentialForProvider("google");
     // Network error -> ping_failed (non-auth), not an exception
-    expect(report.results[0]!.status).toBe("ping_failed");
-  });
-
-  test("checks multiple providers and connections", async () => {
-    addProvider("google");
-    addProvider("slack", {
-      defaultScopes: ["chat:write", "channels:read"],
-    });
-
-    addConnection("google", "conn-g1");
-    setToken("conn-g1");
-    addConnection("slack", "conn-s1", {
-      grantedScopes: ["chat:write", "channels:read"],
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
-    });
-    setToken("conn-s1");
-
-    const report = await checkAllCredentials();
-    expect(report.results).toHaveLength(2);
-
-    const google = report.results.find((r) => r.provider === "google");
-    const slack = report.results.find((r) => r.provider === "slack");
-
-    // Google: token set, no expiry -> healthy
-    expect(google!.status).toBe("healthy");
-    // Slack: all scopes present, valid token -> healthy
-    expect(slack!.status).toBe("healthy");
+    expect(result!.status).toBe("ping_failed");
   });
 
   describe("manual-token providers", () => {
@@ -581,9 +527,8 @@ describe("credential-health-service", () => {
     // credential/<provider>/bot_token rather than at
     // oauth_connection/<id>/access_token. The health check must resolve the
     // provider-specific path via manualTokenAccessCredentialKey — otherwise
-    // every manual-token connection gets flagged as missing_token and ends
-    // up in the heartbeat <credential-status> block even when credentials
-    // are valid.
+    // every manual-token connection gets flagged as missing_token even when
+    // credentials are valid.
 
     test("slack_channel is healthy when bot_token is present and ping succeeds", async () => {
       addProvider("slack_channel", {
@@ -596,10 +541,8 @@ describe("credential-health-service", () => {
       });
       secureKeyValues.set("credential/slack_channel/bot_token", "xoxb-valid");
 
-      const report = await checkAllCredentials();
-      expect(report.results).toHaveLength(1);
-      expect(report.results[0]!.status).toBe("healthy");
-      expect(report.unhealthy).toHaveLength(0);
+      const result = await checkCredentialForProvider("slack_channel");
+      expect(result!.status).toBe("healthy");
     });
 
     test("slack_channel is missing_token when bot_token is absent, even if OAuth access-token path is populated", async () => {
@@ -618,8 +561,8 @@ describe("credential-health-service", () => {
         "should-be-ignored",
       );
 
-      const report = await checkAllCredentials();
-      expect(report.results[0]!.status).toBe("missing_token");
+      const result = await checkCredentialForProvider("slack_channel");
+      expect(result!.status).toBe("missing_token");
     });
 
     test("telegram resolves to credential/telegram/bot_token", async () => {
@@ -631,8 +574,8 @@ describe("credential-health-service", () => {
       });
       secureKeyValues.set("credential/telegram/bot_token", "telegram-token");
 
-      const report = await checkAllCredentials();
-      expect(report.results[0]!.status).toBe("healthy");
+      const result = await checkCredentialForProvider("telegram");
+      expect(result!.status).toBe("healthy");
     });
 
     test("slack_channel returns unreachable when credential backend is down", async () => {
@@ -647,10 +590,9 @@ describe("credential-health-service", () => {
       // Don't set token, mark the manual-token path as unreachable
       markUnreachable("credential/slack_channel/bot_token");
 
-      const report = await checkAllCredentials();
-      expect(report.results).toHaveLength(1);
-      expect(report.results[0]!.status).toBe("unreachable");
-      expect(report.results[0]!.canAutoRecover).toBe(true);
+      const result = await checkCredentialForProvider("slack_channel");
+      expect(result!.status).toBe("unreachable");
+      expect(result!.canAutoRecover).toBe(true);
     });
 
     test("telegram returns unreachable when credential backend is down", async () => {
@@ -663,10 +605,9 @@ describe("credential-health-service", () => {
       // Don't set token, mark the manual-token path as unreachable
       markUnreachable("credential/telegram/bot_token");
 
-      const report = await checkAllCredentials();
-      expect(report.results).toHaveLength(1);
-      expect(report.results[0]!.status).toBe("unreachable");
-      expect(report.results[0]!.canAutoRecover).toBe(true);
+      const result = await checkCredentialForProvider("telegram");
+      expect(result!.status).toBe("unreachable");
+      expect(result!.canAutoRecover).toBe(true);
     });
   });
 
@@ -705,52 +646,45 @@ describe("credential-health-service", () => {
       setupManagedGoogle();
       managedPingOutcome = { kind: "status", status: 200 };
 
-      const report = await checkAllCredentials();
-      const google = report.results.find((r) => r.provider === "google");
-      expect(google!.status).toBe("healthy");
+      const result = await checkCredentialForProvider("google");
+      expect(result!.status).toBe("healthy");
     });
 
     test("managed 424 (CredentialRequiredError) → revoked", async () => {
       setupManagedGoogle();
       managedPingOutcome = { kind: "credential_required" };
 
-      const report = await checkAllCredentials();
-      const google = report.results.find((r) => r.provider === "google");
-      expect(google!.status).toBe("revoked");
-      expect(google!.canAutoRecover).toBe(false);
-      expect(google!.details).toContain("cannot be refreshed");
+      const result = await checkCredentialForProvider("google");
+      expect(result!.status).toBe("revoked");
+      expect(result!.canAutoRecover).toBe(false);
+      expect(result!.details).toContain("cannot be refreshed");
     });
 
     test("managed 401 from upstream → ping_failed, not revoked", async () => {
-      // This is the key change: previously this would fire a user-facing
-      // reconnect alert (because "revoked" is in hardFailureStatuses). Now
-      // we treat upstream 401 as potentially transient — only a 424 from
-      // the platform proxy is trusted enough to trigger the alert.
+      // An upstream 401 can be transient. Only a 424 from the platform proxy
+      // settles that the connection needs a reconnect.
       setupManagedGoogle();
       managedPingOutcome = { kind: "status", status: 401 };
 
-      const report = await checkAllCredentials();
-      const google = report.results.find((r) => r.provider === "google");
-      expect(google!.status).toBe("ping_failed");
-      expect(google!.status).not.toBe("revoked");
+      const result = await checkCredentialForProvider("google");
+      expect(result!.status).toBe("ping_failed");
+      expect(result!.status).not.toBe("revoked");
     });
 
     test("managed 403 from upstream → ping_failed, not revoked", async () => {
       setupManagedGoogle();
       managedPingOutcome = { kind: "status", status: 403 };
 
-      const report = await checkAllCredentials();
-      const google = report.results.find((r) => r.provider === "google");
-      expect(google!.status).toBe("ping_failed");
+      const result = await checkCredentialForProvider("google");
+      expect(result!.status).toBe("ping_failed");
     });
 
     test("managed 500 from upstream → ping_failed", async () => {
       setupManagedGoogle();
       managedPingOutcome = { kind: "status", status: 500 };
 
-      const report = await checkAllCredentials();
-      const google = report.results.find((r) => r.provider === "google");
-      expect(google!.status).toBe("ping_failed");
+      const result = await checkCredentialForProvider("google");
+      expect(result!.status).toBe("ping_failed");
     });
   });
 
@@ -786,20 +720,14 @@ describe("credential-health-service", () => {
     const KEY = "credential/vellum/assistant_api_key";
     const BASE_URL = "credential/vellum/platform_base_url";
 
-    // Checked directly rather than through `checkAllCredentials`: the managed
-    // credential is not enrolled in the heartbeat pass yet, because the alert
-    // that pass raises has nowhere to send the reader until the notification
-    // carries the repair.
-    const assistantKeyResult = checkAssistantApiKey;
-
     test("is not reported when the workspace was never connected", async () => {
-      expect(await assistantKeyResult()).toBeNull();
+      expect(await checkAssistantApiKey()).toBeNull();
     });
 
     test("is missing_token when a platform identity exists without a key", async () => {
       secureKeyValues.set(BASE_URL, "https://platform.example");
 
-      const result = await assistantKeyResult();
+      const result = await checkAssistantApiKey();
       expect(result!.status).toBe("missing_token");
       expect(result!.canAutoRecover).toBe(true);
     });
@@ -809,7 +737,7 @@ describe("credential-health-service", () => {
       secureKeyValues.set(KEY, "stored-key");
       assistantKeyVerdict = "valid";
 
-      expect((await assistantKeyResult())!.status).toBe("healthy");
+      expect((await checkAssistantApiKey())!.status).toBe("healthy");
     });
 
     test("is revoked when the platform rejects the stored key", async () => {
@@ -817,7 +745,7 @@ describe("credential-health-service", () => {
       secureKeyValues.set(KEY, "stored-key");
       assistantKeyVerdict = "rejected";
 
-      const result = await assistantKeyResult();
+      const result = await checkAssistantApiKey();
       expect(result!.status).toBe("revoked");
       // Recovery needs a signed-in client to rotate the key, but no
       // re-authorization from the user.
@@ -826,21 +754,20 @@ describe("credential-health-service", () => {
 
     // The anti-churn invariant: only a settled rejection may read as revoked,
     // because `revoked` is what drives a rotation. An unsettled answer (server
-    // error, transport failure) must degrade to `unreachable`, which the
-    // heartbeat drops before notifying.
+    // error, transport failure) must degrade to `unreachable`.
     test("an unsettled platform answer is unreachable, never revoked", async () => {
       secureKeyValues.set(BASE_URL, "https://platform.example");
       secureKeyValues.set(KEY, "stored-key");
       assistantKeyVerdict = "unknown";
 
-      expect((await assistantKeyResult())!.status).toBe("unreachable");
+      expect((await checkAssistantApiKey())!.status).toBe("unreachable");
     });
 
     test("an unreadable credential store is unreachable, never revoked", async () => {
       secureKeyValues.set(BASE_URL, "https://platform.example");
       markUnreachable(KEY);
 
-      expect((await assistantKeyResult())!.status).toBe("unreachable");
+      expect((await checkAssistantApiKey())!.status).toBe("unreachable");
     });
 
     test("is unreachable when the platform client cannot be built", async () => {
@@ -848,7 +775,7 @@ describe("credential-health-service", () => {
       secureKeyValues.set(KEY, "stored-key");
       platformClientAvailable = false;
 
-      expect((await assistantKeyResult())!.status).toBe("unreachable");
+      expect((await checkAssistantApiKey())!.status).toBe("unreachable");
     });
   });
 });

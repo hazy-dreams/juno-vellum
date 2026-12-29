@@ -229,11 +229,6 @@ export function ModelProfilesContent() {
                   <td className="py-3"><ProfileBadge profile="Quality" /></td>
                 </tr>
                 <tr className="border-t border-stone-100 dark:border-moss-700">
-                  <td className="py-3 pr-4 font-medium text-stone-900 dark:text-stone-100">Heartbeat agent</td>
-                  <td className="py-3 pr-4">Runs background tasks and proactive checks on a schedule</td>
-                  <td className="py-3"><ProfileBadge profile="Balanced" /></td>
-                </tr>
-                <tr className="border-t border-stone-100 dark:border-moss-700">
                   <td className="py-3 pr-4 font-medium text-stone-900 dark:text-stone-100">Filing agent</td>
                   <td className="py-3 pr-4">Files memories and updates the knowledge base after conversations</td>
                   <td className="py-3"><ProfileBadge profile="Balanced" /></td>

@@ -771,21 +771,21 @@ describe("Subagent spawn success and failure", () => {
 
     manager.spawn = async (config: Record<string, unknown>) => {
       capturedConfig = config;
-      return "inherit-heartbeat-id";
+      return "inherit-filing-id";
     };
 
     try {
       const result = await executeSubagentSpawn(
-        { label: "Heartbeat child", objective: "Do it" },
-        makeContext("sess-inherit-heartbeat", {
+        { label: "Filing child", objective: "Do it" },
+        makeContext("sess-inherit-filing", {
           sendToClient: () => {},
-          invokingCallSite: "heartbeatAgent",
+          invokingCallSite: "filingAgent",
         }),
       );
 
       expect(result.isError).toBe(false);
-      // A subagent spawned from a heartbeat turn does not pick up
-      // heartbeatAgent's cost-optimized default. Delegated work is priced by
+      // A subagent spawned from a filing turn does not pick up
+      // filingAgent's cost-optimized default. Delegated work is priced by
       // where it runs, not by which call site happened to delegate it.
       expect(capturedConfig!.overrideProfile).toBeUndefined();
     } finally {

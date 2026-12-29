@@ -4,10 +4,7 @@ import type {
   ScheduleUsageSummary,
   SystemTaskKind,
 } from "@/domains/settings/types/schedules";
-import type {
-  ConsolidationConfigGetResponse,
-  HeartbeatConfigGetResponse,
-} from "@/generated/daemon/types.gen";
+import type { ConsolidationConfigGetResponse } from "@/generated/daemon/types.gen";
 import type { TagTone } from "@vellumai/design-library/components/tag";
 
 import { fetchScheduleUsageSummary } from "@/domains/settings/api/schedules";
@@ -197,25 +194,8 @@ export function systemTaskKindFromUrlId(
   }
 }
 
-export function heartbeatSubtitle(
-  config: HeartbeatConfigGetResponse,
-  fallbackTimezone?: string | null,
-  t = defaultT,
-): string {
-  const timezone =
-    config.effectiveTimezone || config.timezone || fallbackTimezone || null;
-  if (config.cronExpression) {
-    return timezone
-      ? `Cron: ${config.cronExpression} (${timezone})`
-      : `Cron: ${config.cronExpression}`;
-  }
-  let subtitle = formatInterval(config.intervalMs, t);
-  if (config.activeHoursStart != null && config.activeHoursEnd != null) {
-    subtitle += timezone
-      ? ` (${config.activeHoursStart}:00–${config.activeHoursEnd}:00 ${timezone})`
-      : ` (${config.activeHoursStart}:00–${config.activeHoursEnd}:00)`;
-  }
-  return subtitle;
+export function heartbeatSubtitle(t = defaultT): string {
+  return t("scheduleFormatters.heartbeatSubtitle");
 }
 
 export function consolidationSubtitle(

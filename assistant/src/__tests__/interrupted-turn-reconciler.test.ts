@@ -8,6 +8,10 @@ import {
 } from "../daemon/interrupted-turn-reconciler.js";
 import { INTERNAL_GUARDIAN_TRUST_CONTEXT } from "../daemon/trust-context.js";
 import {
+  finishHeartbeatRun,
+  startHeartbeatRun,
+} from "../heartbeat/heartbeat-run-store.js";
+import {
   createConversation,
   incrementProcessingResumeAttempts,
   listInterruptedConversations,
@@ -100,6 +104,20 @@ describe("interrupted-turn reconciler", () => {
 
     expect(result.resume).toEqual([guardianTarget("conv-vellum")]);
     expect(result.trustUnrecoverable).toEqual([]);
+  });
+
+  test("a conversation interrupted during a heartbeat is not resumed", () => {
+    seedInterrupted("conv-a");
+    const runId = startHeartbeatRun({
+      conversationId: "conv-a",
+      userMessageId: null,
+    });
+    expect(reconcileInterruptedConversations(true).resume).toEqual([]);
+
+    finishHeartbeatRun(runId!, { status: "ok" });
+    expect(reconcileInterruptedConversations(true).resume).toEqual([
+      guardianTarget("conv-a"),
+    ]);
   });
 
   test("remote-channel conversations are skipped when trust can't be recovered", () => {

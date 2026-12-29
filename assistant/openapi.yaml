@@ -3266,7 +3266,7 @@ paths:
     post:
       operationId: backgroundwake_draindue_post
       summary: Drain due background wake work
-      description: Run due heartbeat and scheduler work for a background wake lease.
+      description: Run due scheduler work for a background wake lease.
       tags:
         - background-wake
       requestBody:
@@ -3378,10 +3378,7 @@ paths:
                             type: number
                           reason:
                             type: string
-                            enum:
-                              - heartbeat
-                              - schedule
-                              - mixed
+                            const: schedule
                           sourceGeneration:
                             type: string
                           computedAt:
@@ -3428,10 +3425,7 @@ paths:
                             type: number
                           reason:
                             type: string
-                            enum:
-                              - heartbeat
-                              - schedule
-                              - mixed
+                            const: schedule
                           sourceGeneration:
                             type: string
                           computedAt:
@@ -15026,7 +15020,7 @@ paths:
     get:
       operationId: heartbeat_config_get
       summary: Get heartbeat config
-      description: Return the current heartbeat schedule configuration.
+      description: Return the heartbeat settings and when the next one is due.
       tags:
         - heartbeat
       responses:
@@ -15039,31 +15033,9 @@ paths:
                 properties:
                   enabled:
                     type: boolean
-                  intervalMs:
+                  quietMinutes:
                     type: number
-                  activeHoursStart:
-                    type:
-                      - number
-                      - "null"
-                  activeHoursEnd:
-                    type:
-                      - number
-                      - "null"
-                  cronExpression:
-                    type:
-                      - string
-                      - "null"
-                  timezone:
-                    type:
-                      - string
-                      - "null"
-                  effectiveTimezone:
-                    description:
-                      Timezone used for cron and active-hours evaluation after resolving heartbeat.timezone, then the user's
-                      configured or detected zone
-                    type:
-                      - string
-                      - "null"
+                    description: Minutes without a message in the main conversation before a heartbeat
                   nextRunAt:
                     type:
                       - number
@@ -15076,12 +15048,7 @@ paths:
                     type: boolean
                 required:
                   - enabled
-                  - intervalMs
-                  - activeHoursStart
-                  - activeHoursEnd
-                  - cronExpression
-                  - timezone
-                  - effectiveTimezone
+                  - quietMinutes
                   - nextRunAt
                   - lastRunAt
                   - success
@@ -15089,7 +15056,7 @@ paths:
     put:
       operationId: heartbeat_config_put
       summary: Update heartbeat config
-      description: Update the heartbeat schedule configuration.
+      description: Update the heartbeat settings.
       tags:
         - heartbeat
       requestBody:
@@ -15100,31 +15067,14 @@ paths:
               type: object
               properties:
                 enabled:
-                  description: Enable or disable heartbeat
+                  default: false
+                  description: Whether heartbeats are enabled
                   type: boolean
-                intervalMs:
-                  description: Heartbeat interval in ms
+                quietMinutes:
+                  default: 15
+                  description: How many minutes the main conversation has to be quiet before a heartbeat
                   type: number
-                activeHoursStart:
-                  description: Active hours start (0–23)
-                  type:
-                    - number
-                    - "null"
-                activeHoursEnd:
-                  description: Active hours end (0–23)
-                  type:
-                    - number
-                    - "null"
-                cronExpression:
-                  description: Cron expression for heartbeat timing, or null for fixed interval
-                  type:
-                    - string
-                    - "null"
-                timezone:
-                  description: Timezone for cron and active-hours evaluation
-                  type:
-                    - string
-                    - "null"
+                  exclusiveMinimum: 0
       responses:
         "200":
           description: Successful response
@@ -15135,31 +15085,9 @@ paths:
                 properties:
                   enabled:
                     type: boolean
-                  intervalMs:
+                  quietMinutes:
                     type: number
-                  activeHoursStart:
-                    type:
-                      - number
-                      - "null"
-                  activeHoursEnd:
-                    type:
-                      - number
-                      - "null"
-                  cronExpression:
-                    type:
-                      - string
-                      - "null"
-                  timezone:
-                    type:
-                      - string
-                      - "null"
-                  effectiveTimezone:
-                    description:
-                      Timezone used for cron and active-hours evaluation after resolving heartbeat.timezone, then the user's
-                      configured or detected zone
-                    type:
-                      - string
-                      - "null"
+                    description: Minutes without a message in the main conversation before a heartbeat
                   nextRunAt:
                     type:
                       - number
@@ -15172,12 +15100,7 @@ paths:
                     type: boolean
                 required:
                   - enabled
-                  - intervalMs
-                  - activeHoursStart
-                  - activeHoursEnd
-                  - cronExpression
-                  - timezone
-                  - effectiveTimezone
+                  - quietMinutes
                   - nextRunAt
                   - lastRunAt
                   - success
@@ -15210,7 +15133,7 @@ paths:
     get:
       operationId: heartbeat_runs_get
       summary: List heartbeat runs
-      description: Return recent heartbeat conversation runs.
+      description: Return recent heartbeat runs.
       tags:
         - heartbeat
       parameters:

@@ -58,12 +58,6 @@ const CATALOG_RECORD: CatalogRecord = {
       "Runs the helper that works through websites in its own browser.",
     domain: "agentLoop",
   },
-  heartbeatAgent: {
-    id: "heartbeatAgent",
-    displayName: "Heartbeat Agent",
-    description: "Runs background tasks and proactive checks on a schedule.",
-    domain: "agentLoop",
-  },
   filingAgent: {
     id: "filingAgent",
     displayName: "Filing Agent",

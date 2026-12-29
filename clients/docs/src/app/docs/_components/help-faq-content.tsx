@@ -72,15 +72,15 @@ export function HelpFaqContent() {
             Why does my assistant cost money when I&apos;m not actively using it?
           </SectionHeading>
           <p className="mb-3 text-zinc-600">
-            A big part of how assistants work is that they have their own heartbeat and memory
-            system, which performs work in the background even when you&apos;re not chatting with
+            A big part of how assistants work is that they have their own memory system,
+            and optional heartbeats, which perform work in the background even when you&apos;re not chatting with
             them. We&apos;re always working on ways to make this less of a surprise and to cost
             less.
           </p>
           <p className="mb-6 text-zinc-600">
-            A lot of it is configurable too. You can ask your assistant to disable or reduce the
-            frequency of &ldquo;heartbeats&rdquo; and &ldquo;memory compaction,&rdquo; or to use a
-            less expensive model for these background actions.
+            A lot of it is configurable too. You can ask your assistant to turn off
+            &ldquo;heartbeats,&rdquo; reduce the frequency of &ldquo;memory compaction,&rdquo; or
+            use a less expensive model for background work.
           </p>
 
           <SectionHeading id="what-platforms-does-it-support" level={3}>

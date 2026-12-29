@@ -3,8 +3,8 @@
  *
  * The scene says only that there is nothing yet: an empty bell is not proof
  * that nothing is set up, because permission requests, replies that arrived
- * while the user was away, inbound channel requests, credential alerts, and
- * heartbeat failures all post here without a schedule involved.
+ * while the user was away, inbound channel requests, and channel health alerts
+ * all post here without a schedule involved.
  *
  * Under the title it may offer the schedule that would fill the panel. That
  * card is an advertisement, aimed at people who have not adopted schedules, so

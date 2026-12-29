@@ -2586,64 +2586,6 @@ describe("loadConfig with schema validation", () => {
     expect(config.filing.activeHoursEnd).toBeNull();
   });
 
-  test("recovers from partial heartbeat.activeHours without wiping unrelated fields", () => {
-    // activeHoursStart is explicitly nulled while activeHoursEnd defaults to
-    // 22 — a mismatch. Dual-emit strips both sides; both defaults restore
-    // (8, 22). llm.callSites.mainAgent.maxTokens is unaffected.
-    writeConfig({
-      llm: { callSites: { mainAgent: { maxTokens: 4096 } } },
-      heartbeat: { activeHoursStart: null },
-    });
-    const config = loadConfig();
-    expect(config.llm.callSites?.mainAgent?.maxTokens).toBe(4096);
-    expect(config.heartbeat.activeHoursStart).toBe(8);
-    expect(config.heartbeat.activeHoursEnd).toBe(22);
-  });
-
-  test("recovers from heartbeat.activeHours null-mismatch where explicit value equals opposite default", () => {
-    // { start: null, end: 8 } — single-emit on the null side would strip
-    // start, the default 8 would restore it, and the equal-hours check would
-    // fire, cascading to a full defaults reset that wipes the user's
-    // llm.callSites.mainAgent.maxTokens. Dual-emit strips both sides in one
-    // pass.
-    writeConfig({
-      llm: { callSites: { mainAgent: { maxTokens: 4096 } } },
-      heartbeat: { activeHoursStart: null, activeHoursEnd: 8 },
-    });
-    const config = loadConfig();
-    expect(config.llm.callSites?.mainAgent?.maxTokens).toBe(4096);
-    expect(config.heartbeat.activeHoursStart).toBe(8);
-    expect(config.heartbeat.activeHoursEnd).toBe(22);
-  });
-
-  test("recovers from heartbeat.activeHours null-mismatch on the end side", () => {
-    // { start: 22, end: null } — same cascade class as above, mirrored.
-    writeConfig({
-      llm: { callSites: { mainAgent: { maxTokens: 4096 } } },
-      heartbeat: { activeHoursStart: 22, activeHoursEnd: null },
-    });
-    const config = loadConfig();
-    expect(config.llm.callSites?.mainAgent?.maxTokens).toBe(4096);
-    expect(config.heartbeat.activeHoursStart).toBe(8);
-    expect(config.heartbeat.activeHoursEnd).toBe(22);
-  });
-
-  test("recovers from equal heartbeat.activeHours without wiping unrelated fields", () => {
-    // { start: 22, end: 22 } — both equal to the default for end. Single-emit
-    // on one path would strip one side, the default would recreate the
-    // equal-hours mismatch, and the loader would fall back to full defaults,
-    // wiping the user's llm.callSites.mainAgent.maxTokens. Dual-emit strips
-    // both sides at once.
-    writeConfig({
-      llm: { callSites: { mainAgent: { maxTokens: 4096 } } },
-      heartbeat: { activeHoursStart: 22, activeHoursEnd: 22 },
-    });
-    const config = loadConfig();
-    expect(config.llm.callSites?.mainAgent?.maxTokens).toBe(4096);
-    expect(config.heartbeat.activeHoursStart).toBe(8);
-    expect(config.heartbeat.activeHoursEnd).toBe(22);
-  });
-
   test("recovers from equal filing.activeHours without wiping unrelated fields", () => {
     // activeHoursStart === activeHoursEnd is invalid (empty window). Filing's
     // defaults are null/null, so single-emit on one path would strip one side

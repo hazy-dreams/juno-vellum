@@ -315,7 +315,7 @@ export interface CompactionRunArgs {
   provider: Provider;
   systemPrompt: string;
   tools?: ToolDefinition[];
-  compaction: CompactionConfig;
+  compaction: Pick<CompactionConfig, "enabled" | "autoThreshold" | "prompt">;
   /** Effective context window for the conversation (in tokens). */
   maxInputTokens: number;
   /**

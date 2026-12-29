@@ -2964,6 +2964,14 @@ export class Conversation {
     );
   }
 
+  /** How full the conversation's context window is, where 1 is full. */
+  contextFill(): number {
+    return (
+      this.estimateContextTokens() /
+      this.resolveSizingWindow().effectiveContextWindow.maxInputTokens
+    );
+  }
+
   /**
    * Push the conversation's current context-window usage to clients so the
    * context-window indicator matches the numbers a user-initiated compaction

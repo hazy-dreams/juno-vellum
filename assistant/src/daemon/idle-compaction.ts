@@ -1,19 +1,24 @@
 /**
- * Compacts a quiet iMessage conversation that is close to its auto-compaction
- * point, so the next text doesn't stall on compaction mid-chat. Claude can
+ * Compacts a quiet long-lived conversation that is close to its auto-compaction
+ * point, so the next message doesn't stall on compaction mid-chat. Claude can
  * reread a conversation from its cache for an hour after the last reply, so the
  * wait is short enough to compact before that runs out.
  */
+import { getConfig } from "../config/loader.js";
 import { listConversations } from "../persistence/conversation-queries.js";
 import { getLogger } from "../util/logger.js";
 import { getConversationIfExists } from "./conversation-store.js";
 
 const log = getLogger("idle-compaction");
 
-const CHANNEL = "imessage";
 export const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 export const QUIET_MS = 50 * 60 * 1000;
-export const MIN_TOKENS = 200_000;
+/** Low enough to run before the conversation compacts by itself on any model. */
+export const MIN_FILL = 0.65;
+
+/** The conversations that are never finished, so another message will come. */
+const listLongLivedConversations = () =>
+  listConversations({ originChannel: "imessage" });
 
 /** The last message each conversation was settled at, so it is settled once. */
 const settledAt = new Map<string, number>();
@@ -23,7 +28,10 @@ let running = false;
 
 export async function runIdleCompaction(now = Date.now()): Promise<string[]> {
   const compacted: string[] = [];
-  for (const row of listConversations({ originChannel: CHANNEL })) {
+  if (!getConfig().compaction.idle.enabled) {
+    return compacted;
+  }
+  for (const row of listLongLivedConversations()) {
     const lastMessageAt = row.lastMessageAt ?? row.updatedAt;
     if (now - lastMessageAt < QUIET_MS) {
       continue;
@@ -39,8 +47,7 @@ export async function runIdleCompaction(now = Date.now()): Promise<string[]> {
     if (!conversation || conversation.hasInFlightWork()) {
       continue;
     }
-    const tokens = conversation.estimateContextTokens();
-    if (tokens <= MIN_TOKENS) {
+    if (conversation.contextFill() < MIN_FILL) {
       settledAt.set(row.id, lastMessageAt);
       continue;
     }

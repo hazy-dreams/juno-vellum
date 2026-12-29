@@ -605,6 +605,11 @@
     "versionSubtitle": "Manage your assistant's software version and updates.",
     "versionTitle": "Version"
   },
+  "idleCompactionCard": {
+    "subtitle": "Shortens your main agent's chat after 50 minutes of quiet, so you don't wait for it mid-conversation. Your full history is always saved.",
+    "title": "Summarize while you're away",
+    "updateFailedToast": "Couldn't save this setting."
+  },
   "imageGenerationCard": {
     "activeModelLabel": "Active Model",
     "apiKeyLabel": "API Key",

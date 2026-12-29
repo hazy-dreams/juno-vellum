@@ -14572,6 +14572,8 @@ paths:
                         type: boolean
                       chatgptModelDiscovery:
                         type: boolean
+                      idleCompaction:
+                        type: boolean
                     required:
                       - memoryOptOut
                       - appPins
@@ -14817,6 +14819,8 @@ paths:
                       claudeAgentSdkModelDiscovery:
                         type: boolean
                       chatgptModelDiscovery:
+                        type: boolean
+                      idleCompaction:
                         type: boolean
                     required:
                       - memoryOptOut
@@ -39851,6 +39855,10 @@ components:
           anyOf:
             - $ref: "#/components/schemas/MemoryConfig"
             - type: "null"
+        compaction:
+          anyOf:
+            - $ref: "#/components/schemas/CompactionConfig"
+            - type: "null"
         services:
           type: object
           properties:
@@ -40271,6 +40279,16 @@ components:
         enabled:
           type: boolean
         v2:
+          type: object
+          properties:
+            enabled:
+              type: boolean
+          additionalProperties: {}
+      additionalProperties: {}
+    CompactionConfig:
+      type: object
+      properties:
+        idle:
           type: object
           properties:
             enabled:
@@ -40740,6 +40758,8 @@ components:
           additionalProperties: {}
         memory:
           $ref: "#/components/schemas/MemoryConfig"
+        compaction:
+          $ref: "#/components/schemas/CompactionConfig"
         services:
           type: object
           properties:

@@ -598,6 +598,11 @@
     "versionSubtitle": "管理助理的軟體版本和更新。",
     "versionTitle": "版本"
   },
+  "idleCompactionCard": {
+    "subtitle": "靜默 50 分鐘後精簡主要代理的聊天，避免您在對話中途等待。完整歷史記錄一律會保存。",
+    "title": "在您離開時摘要",
+    "updateFailedToast": "無法儲存此設定。"
+  },
   "imageGenerationCard": {
     "activeModelLabel": "作用中的模型",
     "apiKeyLabel": "API 金鑰",

@@ -598,6 +598,11 @@
     "versionSubtitle": "管理助手的软件版本和更新。",
     "versionTitle": "版本"
   },
+  "idleCompactionCard": {
+    "subtitle": "静默 50 分钟后精简主智能体的聊天，避免您在对话中途等待。完整历史记录始终会保存。",
+    "title": "在您离开时总结",
+    "updateFailedToast": "无法保存此设置。"
+  },
   "imageGenerationCard": {
     "activeModelLabel": "活动模型",
     "apiKeyLabel": "API 密钥",

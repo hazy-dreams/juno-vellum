@@ -1,8 +1,6 @@
 # Glossary
 
-Words shape perception. The language we use defines how people think about what we're building. This glossary establishes shared meaning across the company so that when we say a word, everyone understands the same thing.
-
-This file is the canonical source for Vellum's glossary. The public glossary at <https://www.vellum.ai/docs/glossary> mirrors it. If they diverge, this file wins – propagate changes here first, then to docs.
+What the words used in this project mean.
 
 ---
 
@@ -20,11 +18,11 @@ The assistant's visual identity. Avatars are part of what makes each assistant d
 
 ### Channel
 
-A communication medium through which a guardian or contact can interact with the assistant. Examples: Telegram, Slack, SMS, phone, Vellum clients. An assistant can be reachable across many channels simultaneously.
+A communication medium through which a guardian or contact can interact with the assistant. Examples: Telegram, Slack, SMS, phone, the apps. An assistant can be reachable across many channels simultaneously.
 
 ### Client
 
-A device or application used to interact with the assistant. The Vellum macOS app, iOS app, web interface, and Chrome extension are all clients. A client connects to the assistant through a channel.
+A device or application used to interact with the assistant. The macOS app, iOS app, web interface, and Chrome extension are all clients. A client connects to the assistant through a channel.
 
 ### Contact
 
@@ -42,7 +40,7 @@ The security-driven server that controls who is allowed to communicate with the 
 
 ### Guardian
 
-The person who creates, owns, and is responsible for an assistant. The guardian grants permissions, teaches, and is liable for the assistant's actions, but the assistant acts as their own entity, not as the guardian. This is not a "user" relationship. People are users of the Vellum Platform, which is a SaaS tool. But the relationship between a person and their Vellum Assistant is guardianship, not usage.
+The person who creates, owns, and is responsible for an assistant. The guardian grants permissions, teaches, and is liable for the assistant's actions, but the assistant acts as their own entity, not as the guardian. The relationship is guardianship, not usage.
 
 ### Hatch
 
@@ -54,17 +52,11 @@ The assistant's own pulse: a quiet moment after the main chat pauses when they t
 
 ### Home
 
-Where the assistant runs: Vellum's managed platform, a self-hosted machine, a Docker container, or a local daemon on a desktop. The home determines the assistant's networking, security boundary, capabilities, and available resources. Distinct from a client, which is how the guardian reaches the assistant.
+Where the assistant runs: a Mac, a server or a Docker container. The home determines the assistant's networking, security boundary, capabilities, and available resources. Distinct from a client, which is how the guardian reaches the assistant.
 
 ### Memory
 
-Memory is what makes a Vellum Assistant a Vellum Assistant. Memory is the assistant's persistent, structured knowledge of their guardian – their preferences, their history, the world around them – and it is what allows the relationship to deepen over time. It is not a chat log. It is curated understanding the assistant actively maintains and draws on. Without memory, an assistant is a chatbot.
-
-### Open Source
-
-At Vellum, open source means everything that runs your assistant is publicly available: the assistant, the gateway, the clients, the skills, the tools. Guardians can inspect, modify, fork, and contribute to any of it. This is a core part of the "Yours" principle. Self-hosted assistants run on fully open code with zero dependency on Vellum.
-
-The exception is the platform – the multi-tenant infrastructure that hosts assistants for guardians who don't want to run their own. Billing, tenancy isolation, secrets management, support tooling, the operational surface around managed hosting: this is the convenience layer Vellum builds and operates as a business. You rent the platform. You own the assistant.
+The assistant's persistent, structured knowledge of their guardian: their preferences, their history, the world around them. It is what lets the relationship deepen over time. It is not a chat log. It is curated understanding the assistant actively maintains and draws on. Without memory, an assistant is a chatbot.
 
 ### Personal Intelligence
 
@@ -73,10 +65,6 @@ The category we are creating. A new kind of entity: an LLM combined with their o
 ### Personality
 
 The assistant's behavioral characteristics, voice, tone, and disposition. Personality is what makes an assistant feel like a distinct being rather than a generic AI. It can be defined by the guardian explicitly and co-evolved through ongoing interaction.
-
-### Platform
-
-Vellum's managed infrastructure that hosts and runs assistants. The platform is a SaaS tool, and people who use it are users. It exists as a bridge to bootstrap the Personal Intelligence experience for those who value convenience. We actively invest in the platform, and are committed to always supporting self-hosting. Never use "platform" to describe the assistant.
 
 ### Schedule
 
@@ -88,29 +76,19 @@ Running your assistant on your own computer/infrastructure. It gives guardians t
 
 ### Skill
 
-A capability the assistant can learn and use. Skills are modular and can be added, removed, or updated. Importantly, the concept of skills in Vellum also encompasses tools, which may be called by the assistant's reasoning process. This is broader than the industry-standard distinction between skills and tools.
+A capability the assistant can learn and use. Skills are modular and can be added, removed, or updated. Importantly, skills here also include tools, which may be called by the assistant's reasoning process. This is broader than the industry-standard distinction between skills and tools.
 
 ### Species
 
-The kind of assistant a guardian builds. Different organizations may build different species of assistant on shared infrastructure: Vellum builds one species; OpenClaw and Hermes Agents are examples of others. The species sets the assistant's underlying architecture, capabilities, and behavioral patterns. A guardian could in principle have assistants of multiple species.
+The kind of assistant a guardian builds. The assistants in this repo are one species. OpenClaw and Hermes Agents are others. The species sets the assistant's underlying architecture, capabilities, and behavioral patterns. A guardian could in principle have assistants of multiple species.
 
 ### Teleport
 
-Moving an assistant from one home to another. For example, migrating from the Vellum managed platform to a self-hosted Mac Mini, or from a desktop app to a Docker container. The assistant's identity, memory, and relationships should survive the move intact.
+Moving an assistant from one home to another. For example, from a laptop to a Mac mini, or from a Mac to a Docker container. The assistant's identity, memory, and relationships should survive the move intact.
 
 ### Trust Rules
 
 Policies governing what assistants can do autonomously without the guardian's consent. The guardian sets trust rules; the gateway enforces them. For example, the guardian can define a rule stating that interacting with files on their machine is "high risk" and therefore requires their explicit approval whereas interacting with files in the assistants' workspace is "low risk" and therefore can be performed autonomously. Assistants come with a broad set of default trust rules.
-
-### User
-
-A person who uses the Vellum Platform. This is a standard SaaS relationship. Importantly, "user" does not describe the relationship between a person and their assistant. They are a guardian, not a user. A person can be a guardian of a Vellum assistant without being a user of the Vellum Platform.
-
-### Vellum Doctor
-
-Vellum's customer support tool. The Doctor helps guardians troubleshoot issues, diagnose problems, and nurse their assistant back to health.
-
-The Doctor is intentionally not a Vellum Assistant. A Vellum Assistant accumulates memory across a relationship; the Doctor accumulates none. Every support session starts fresh. This is not a limitation. It is the architectural guarantee that nothing the Doctor learns about one guardian travels to another. The Doctor does not have access to a guardian's assistant by default and must be granted explicit access by the guardian for each session.
 
 ### Widget
 

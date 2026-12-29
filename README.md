@@ -70,8 +70,8 @@ Don't install with `bun install -g vellum`: that package is upstream Vellum, not
 - [FORKING.md](FORKING.md): running your own copy.
 - [JUNO.md](JUNO.md): what this fork changes, source provenance and verification limits.
 - [docs/](docs): design notes for fork features.
-- [Constitution](CONSTITUTION.md) and [Glossary](GLOSSARY.md): inherited from upstream.
-- Upstream's docs at [vellum.ai/docs](https://vellum.ai/docs) still cover the architecture, but they describe the managed cloud and downloads that don't apply here.
+- [ARCHITECTURE.md](ARCHITECTURE.md): how the pieces fit together.
+- [GLOSSARY.md](GLOSSARY.md): what the words mean.
 
 ## Contributing
 

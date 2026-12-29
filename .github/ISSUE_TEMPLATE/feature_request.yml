@@ -7,8 +7,6 @@ body:
       value: |
         We'd love to hear your ideas! Describe the problem you're trying to solve and how you imagine the solution.
 
-        > **Tip:** You can also submit feedback directly from the app via **Help → Share feedback**.
-
   - type: textarea
     id: problem
     attributes:

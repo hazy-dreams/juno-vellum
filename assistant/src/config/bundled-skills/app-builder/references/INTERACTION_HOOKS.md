@@ -12,6 +12,9 @@ standalone — from the Library, with no chat beside it — has nothing listenin
 and `sendAction` there no-ops. Treat them as enhancements: every feature must
 still work when the call is ignored.
 
+The complete in-app JS API is `window.vellum.sendAction`, `window.vellum.fetch`,
+`window.vellum.asset`, `window.vellum.subscribe`, and `window.vellum.route`.
+
 ## `relay_prompt` — send a message to the assistant
 
 Sends `prompt` into the conversation as if the user typed it; the assistant

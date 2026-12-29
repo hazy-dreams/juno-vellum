@@ -140,7 +140,7 @@ export function SkillsReferenceAppBuilderContent() {
             <li>Open in their own panel in the desktop app</li>
             <li>Are fully interactive (buttons, inputs, animations, state)</li>
             <li>Persist so you can come back to them</li>
-            <li>Follow a design system with consistent styling</li>
+            <li>Get their own visual design to suit what they do</li>
             <li>Can be iterated on after creation</li>
           </ul>
         </section>
@@ -219,7 +219,7 @@ export function SkillsReferenceAppBuilderContent() {
           <ul className="mb-0 list-disc space-y-2 pl-6 text-zinc-600">
             <li>No configuration needed</li>
             <li>
-              Apps use the Vellum design system by default (semantic colors, spacing, components)
+              Your assistant picks a look (colors, layout, type) to suit each app
             </li>
             <li>
               You can specify aesthetics: &ldquo;make it minimal,&rdquo; &ldquo;go bold and colorful,&rdquo;

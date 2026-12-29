@@ -407,7 +407,7 @@ describe("Conversation.summarizeUpToMessage", () => {
     expect(compactClaudeSession).toHaveBeenCalledWith({
       keepFrom: 4,
       instructions:
-        'Keep the conversation from the message starting "u3" onward in full detail, and summarize only what came before it.',
+        'Keep the conversation from the message starting "u3" onward in full detail, quoting every message from there on, however many there are. Summarize only what came before it.',
     });
     expect(compactCalls).toHaveLength(1);
     expect(compactCalls[0].fixedTailStartIndex).toBe(4);

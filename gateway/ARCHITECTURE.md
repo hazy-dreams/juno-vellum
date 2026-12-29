@@ -4,7 +4,7 @@ This document owns public-ingress and channel webhook architecture. The repo-lev
 
 ## Ingress Boundary Architecture — Gateway-Only Public Ingress
 
-All external webhook endpoints (Telegram, Twilio, WhatsApp, OAuth) and persistent channel connections (Slack Socket Mode) are handled exclusively by the gateway. The runtime never exposes webhook ingress. The runtime-proxy explicitly blocks forwarding of `/webhooks/*` paths.
+All external webhook endpoints (Telegram, Twilio, WhatsApp, OAuth) and persistent channel connections (Slack Socket Mode, the Linq relay for iMessage) are handled exclusively by the gateway. The runtime never exposes webhook ingress. The runtime-proxy explicitly blocks forwarding of `/webhooks/*` paths.
 
 This boundary is enforced at three layers:
 
@@ -20,6 +20,7 @@ Internet
   +-- MCP Auth Server --> Gateway GET  /oauth/client-metadata.json
   +-- Telegram --------> Gateway POST /webhooks/telegram    --> Runtime /v1/channels/inbound
   +-- Slack ------------> Gateway (Socket Mode WebSocket)   --> Runtime /v1/channels/inbound
+  +-- iMessage (Linq) --> Gateway (relay WebSocket + poll)  --> Runtime /v1/channels/inbound
   |
   +-- Tunnel (ngrok, Cloudflare, etc.)
        |
@@ -32,6 +33,50 @@ Internet
        +-- Runtime proxy /v1/* --> Runtime (http://127.0.0.1:7821)
        +-- /webhooks/* --> BLOCKED (404, never forwarded to runtime)
 ```
+
+### Gateway Authentication
+
+Clients authenticate to the gateway with **edge JWTs** (`aud=vellum-gateway`). The runtime accepts only tokens the gateway minted for it (`aud=vellum-daemon`), so the gateway validates the caller's token first and then calls the runtime with its own.
+
+**Every route declares its auth.** Each entry in the route table (`RouteDefinition` in `gateway/src/http/router.ts`) must name one of these strategies. The field is required and has no default, so a route that skips the gateway's token check says so where it is defined.
+
+| Strategy         | Rule                                                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `edge`           | A valid edge JWT                                                                                                                     |
+| `edge-scoped`    | A valid edge JWT that carries the scope named on the route                                                                           |
+| `edge-guardian`  | A valid edge JWT that belongs to the bound guardian                                                                                  |
+| `custom`         | The handler runs its own check, such as a provider's webhook signature                                                               |
+| `track-failures` | The service behind the route checks the credential; its auth failures count against the gateway's rate limiter                       |
+| `none`           | No edge JWT: static documents, endpoints whose credential travels in the request itself, and the host-only endpoints described below |
+
+Paths that match no other route reach the runtime proxy, which validates the token itself.
+
+**The same rule for every caller.** The guards (`createAuthMiddleware` in `gateway/src/http/middleware/auth.ts`) never look at where a request came from. A caller on the same machine needs a token like any other: a loopback peer address does not prove who is calling, because web pages in the user's browser and tunnels running on the host arrive over loopback too. A missing or invalid token gets 401, a missing scope or the wrong guardian gets 403, and a guardian lookup that fails gets 503. Rejected tokens are counted per client IP by the auth rate limiter. Revoked device tokens are refused, and tokens minted for a single route are refused on the edge routes.
+
+**Host-only endpoints.** A few endpoints, which give a client its first token or manage paired devices, take no edge JWT and serve only the machine the gateway runs on:
+
+- `enforceLoopbackOnly` (`gateway/src/http/loopback-guard.ts`) answers 403 to requests forwarded by the self-hosted web edge or carrying `X-Forwarded-For`, and to requests whose peer address or `Host` is not loopback.
+- `rejectBrowserOrigin` answers 403 to any request with an `Origin` header, which keeps web pages out.
+- `/v1/devices` and `/v1/devices/revoke` apply both.
+- `/v1/guardian/reset-bootstrap` applies both, and also requires `GUARDIAN_BOOTSTRAP_SECRET` when one is set.
+- `/v1/guardian/init` always refuses traffic forwarded by the self-hosted web edge. With `GUARDIAN_BOOTSTRAP_SECRET` set, as in container setups, the caller must present that one-time secret. Without one, both guards apply. The endpoint locks once it is used, or once every configured secret is.
+- `/v1/pair` applies the loopback guard and rate limiting, and has its own `Origin` rule for each kind of client: the browser extension must send a known extension origin, and the CLI must send none.
+- The `/v1/remote-web/*` pairing endpoints apply the loopback guard, except for the one that issues a challenge, which the self-hosted web edge may also reach for its own public host.
+
+**WebSocket upgrades** are handled ahead of the route table, and each upgrade handler authenticates its own caller (see [STT Streaming WebSocket Proxy](#stt-streaming-websocket-proxy)). Live voice, watch and desktop streams admit only the bound guardian.
+
+**Runtime proxy setting.** `RUNTIME_PROXY_REQUIRE_AUTH` decides whether the runtime proxy and the streaming upgrades validate the caller's token. It is on by default and is read only from the process environment, so nothing in the workspace config can change it. It has no effect on routes that declare an `edge` strategy; those have no off switch.
+
+**Key source files:**
+
+| File                                      | Purpose                                                                           |
+| ----------------------------------------- | --------------------------------------------------------------------------------- |
+| `gateway/src/http/router.ts`              | Route table types, matching, and dispatch by auth strategy                        |
+| `gateway/src/http/middleware/auth.ts`     | Edge JWT, scope and guardian guards                                               |
+| `gateway/src/http/loopback-guard.ts`      | Host-only guards: loopback peer and `Host`, forwarded and browser traffic refused |
+| `gateway/src/http/routes/guardian-pin.ts` | Guardian check for streaming upgrades                                             |
+| `gateway/src/auth-rate-limiter.ts`        | Counts failed authentication per client IP                                        |
+| `gateway/src/index.ts`                    | The route table itself, and the WebSocket upgrades handled ahead of it            |
 
 ### STT Route Proxying (Assistant-Scoped Rewrite)
 
@@ -53,7 +98,7 @@ The request carries base64-encoded WAV audio and a MIME type. The daemon resolve
 
 ### STT Streaming WebSocket Proxy
 
-Clients open WebSocket connections through the gateway to the daemon's real-time STT streaming endpoint for conversation chat message capture. The gateway authenticates the downstream client using an edge JWT (actor principal required), or a velay-attested caller when the client arrived through the gateway's velay tunnel, then opens an upstream WebSocket connection to the daemon's `/v1/stt/stream` endpoint with a short-lived gateway service token. This keeps the daemon's WebSocket endpoint unreachable from the public internet while allowing authenticated clients to stream audio for real-time transcription.
+Clients open WebSocket connections through the gateway to the daemon's real-time STT streaming endpoint for conversation chat message capture. The gateway authenticates the downstream client using an edge JWT (actor principal required), then opens an upstream WebSocket connection to the daemon's `/v1/stt/stream` endpoint with a short-lived gateway service token. This keeps the daemon's WebSocket endpoint unreachable from the public internet while allowing authenticated clients to stream audio for real-time transcription.
 
 **Config-authoritative model:** The runtime always resolves the streaming transcriber from the assistant config, regardless of any `provider` query parameter. Dictation reads its own role (`services.stt.roles.dictation`, falling back to `services.stt.provider`). The `provider` parameter is optional compatibility metadata: when supplied and it disagrees with the provider that role resolves to, the runtime logs a mismatch warning for operator visibility.
 
@@ -68,7 +113,7 @@ Clients open WebSocket connections through the gateway to the daemon's real-time
 | `sampleRate` | No       | Sample rate in Hz (e.g. `16000`). Passed through to the daemon.                                                                                                                                                                                                                          |
 | `token`      | No       | Edge JWT (alternative to `Authorization: Bearer` header for WS upgrades)                                                                                                                                                                                                                 |
 
-**Auth model:** STT streaming is an authenticated, assistant-scoped path. The client presents a valid edge JWT with an actor principal; service tokens are rejected. A client that reached the gateway through its velay tunnel (a managed pod, or a locally hosted assistant dialled from the mobile app) carries no edge JWT: velay validated the browser's token and injected `X-Velay-*` headers, and the gateway admits that attestation when it has a velay tunnel configured (`acceptsVelayAttestation` in `guardian-pin.ts`) and the request carries the process-local bridge proof. Live voice and the watch stream take the same velay path and additionally pin the caller to the bound guardian; dictation accepts any valid actor. When `runtimeProxyRequireAuth` is globally disabled (dev bypass), the upgrade proceeds without token validation.
+**Auth model:** STT streaming is an authenticated, assistant-scoped path. The client presents a valid edge JWT with an actor principal; service tokens are rejected. Dictation accepts any valid actor; live voice and the watch stream use the same token check and also pin the caller to the bound guardian. When `RUNTIME_PROXY_REQUIRE_AUTH` is off (a development setting, see [Gateway Authentication](#gateway-authentication)), the upgrade proceeds without token validation.
 
 **Proxy behavior:** The gateway buffers up to 100 downstream messages while the upstream connection to the daemon is being established. If the buffer overflows, the downstream connection is closed with code 1008 (policy violation). Once the upstream connection opens, buffered messages are flushed in order. All subsequent messages are forwarded bidirectionally: client audio frames flow upstream, daemon session events (JSON text frames: `ready`, the transcript and turn-boundary events of the daemon's `SttStreamServerEvent` union, and `error` / `closed`) flow downstream. The gateway forwards these opaquely and needs no change when the daemon adds an event type. When either side closes, the other side is closed with the same code/reason.
 
@@ -121,8 +166,7 @@ The assistant daemon does not read or distribute a feature-flag token. All featu
 | `gateway/src/http/routes/feature-flags.ts`      | GET and PATCH handlers; key format validation; delegates to feature-flag-store for persistence                     |
 | `gateway/src/feature-flag-store.ts`             | File-backed persistence: `readPersistedFeatureFlags()`, `writeFeatureFlag()`, atomic writes to protected directory |
 | `gateway/src/feature-flag-defaults.ts`          | `loadFeatureFlagDefaults()` — loads the shared defaults registry; `isFlagDeclared()` — validates flag keys         |
-| `gateway/src/config.ts`                         | `readOrGenerateFeatureFlagToken()` — token provisioning; `featureFlagToken` config field                           |
-| `gateway/src/index.ts`                          | Route registration, auth enforcement (dual-token for GET, flag-token-only for PATCH), token file watcher           |
+| `gateway/src/index.ts`                          | Route registration with the scopes above (`edge-scoped`)                                                           |
 | `meta/feature-flags/feature-flag-registry.json` | Unified feature flag registry (repo root) — all declared flags with scope, label, default values, and descriptions |
 | `gateway/src/feature-flag-registry.json`        | Bundled copy of the unified registry for compiled binary resolution                                                |
 
@@ -139,9 +183,8 @@ Channel verification session endpoints are exposed directly by the gateway and f
 | POST   | `/v1/channel-verification-sessions/resend` |
 | GET    | `/v1/channel-verification-sessions/status` |
 | POST   | `/v1/channel-verification-sessions/revoke` |
-| POST   | `/v1/guardian/refresh`                     |
 
-The `/v1/guardian/refresh` endpoint is the only public ingress for rotating JWT access + refresh token credentials. Clients must call this through the gateway; the runtime endpoint is not directly exposed. The gateway validates the caller's JWT and forwards to the runtime, which handles refresh token validation, rotation, and replay detection (see [`assistant/ARCHITECTURE.md`](../assistant/ARCHITECTURE.md) for the JWT auth lifecycle).
+`/v1/guardian/refresh` rotates a client's access and refresh tokens. The gateway serves it itself, without forwarding to the runtime. It accepts an access token that has expired, since replacing one is its purpose, but still verifies the signature, audience and policy epoch; a remote web client presents its refresh cookie instead. Refresh token validation, rotation and reuse detection live in `gateway/src/auth/guardian-refresh.ts` (see [`assistant/ARCHITECTURE.md`](../assistant/ARCHITECTURE.md) for the JWT auth lifecycle).
 
 **Authentication boundary:**
 
@@ -154,6 +197,7 @@ The `/v1/guardian/refresh` endpoint is the only public ingress for rotating JWT 
 | File                                                            | Purpose                                                                               |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | `gateway/src/http/routes/channel-verification-session-proxy.ts` | Channel verification session proxy handlers and upstream forwarding                   |
+| `gateway/src/http/routes/guardian-refresh.ts`                   | Token refresh for paired clients and remote web sessions                              |
 | `gateway/src/index.ts`                                          | Route registration and JWT auth enforcement for `/v1/channel-verification-sessions/*` |
 
 ### Runtime Health Proxy
@@ -177,7 +221,7 @@ Runtime health is exposed directly by the gateway at `GET /v1/health` and forwar
 
 Telegram integration setup/config endpoints and contacts/invites endpoints are also exposed directly by the gateway for dedicated auth handling. Contact endpoints are gateway-native — the gateway DB is the ACL source of truth, with a best-effort identity/info mirror to the assistant DB; search-filtered list reads relay through the runtime (which owns filter/search + info) and get an authoritative gateway ACL overlay. Invite endpoints are gateway-native — they run against the gateway DB's `ingress_invites` table with no runtime round-trip (the outbound-call relay is the one exception: the gateway validates its invite row, then delegates the provider call to the assistant).
 
-All contact paths are registered flat only (`/v1/contacts...`, `/v1/contact-channels...`); the gateway registers no assistant-scoped contact variants. Clients emit assistant-scoped URLs (`/v1/assistants/{id}/...`), and the deployment boundary strips the prefix before the gateway routes the request: cloud's Django `RuntimeProxyView` strips it for every route, and the self-hosted web client's `rewriteForSelfHostedIngress` (`clients/web/src/lib/api-interceptors.ts`) flattens the contact family the same way.
+All contact paths are registered flat only (`/v1/contacts...`, `/v1/contact-channels...`); the gateway registers no assistant-scoped contact variants. Clients emit assistant-scoped URLs (`/v1/assistants/{id}/...`), and the web client's `rewriteForSelfHostedIngress` (`clients/web/src/lib/api-interceptors.ts`) strips the prefix from the contact family before the request reaches the gateway.
 
 **Forwarded Telegram endpoints:**
 
@@ -292,10 +336,9 @@ Channel bindings follow a three-phase lifecycle:
 
 The public URL where the gateway is reachable is configured via:
 
-| Source                                              | Description                                                                                                                                                                 |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ingress.publicBaseUrl` (workspace config)          | Canonical public ingress URL for Telegram webhooks, OAuth callbacks and client metadata, email callbacks, generic JSON webhooks, Twilio webhooks, and Twilio WebSocket URLs |
-| `ingress.publicBaseUrlManagedBy` (workspace config) | Ownership marker used when Velay published `ingress.publicBaseUrl`; lets the gateway clear stale Velay-managed URLs without disturbing manual URLs                          |
+| Source                                     | Description                                                                                                                                                                 |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ingress.publicBaseUrl` (workspace config) | Canonical public ingress URL for Telegram webhooks, OAuth callbacks and client metadata, email callbacks, generic JSON webhooks, Twilio webhooks, and Twilio WebSocket URLs |
 
 ### Tunnel-Agnostic Setup
 
@@ -304,53 +347,11 @@ To expose the gateway for external callbacks during local development:
 1. **Start your tunnel** service (ngrok, Cloudflare Tunnel, or any similar tool), pointing it at the local gateway: `http://127.0.0.1:7830`
 2. **Set the public URL** provided by the tunnel as `ingress.publicBaseUrl` in the Settings UI (Public Ingress section)
 
-The assistant runtime reads this URL via the centralized `public-ingress-urls.ts` module and uses it to construct webhook and callback URLs automatically. Ngrok and custom tunnels remain supported for every ingress surface, including Twilio fallback.
+The assistant runtime reads this URL via the centralized `public-ingress-urls.ts` module and uses it to construct webhook and callback URLs automatically. The same URL serves every ingress surface. When it changes, the gateway re-registers the Telegram webhook and updates the webhooks on the assigned Twilio number.
 
-### Velay Twilio Ingress
+### Webhook Route Authentication
 
-Velay is a platform-managed tunnel for assistant-hosted HTTP and WebSocket traffic. When it is active, Velay publishes the registered public assistant URL to `ingress.publicBaseUrl` and marks it with `ingress.publicBaseUrlManagedBy: "velay"`.
-
-When `VELAY_BASE_URL` is present in the gateway environment, the gateway creates `VelayTunnelClient` but starts it only after Twilio setup has been started in the workspace. The Twilio setup skill writes `twilio.setupStarted: true` at the beginning of setup so the tunnel can open while credentials and phone-number selection are still in progress. On boot, existing Twilio credentials or existing `twilio.accountSid` / `twilio.phoneNumber` config also count as prior setup. Before credential-backed startup side effects run, the gateway clears any stale Velay-managed `ingress.publicBaseUrl`; if setup has not started, it does this without opening a tunnel. The client registers with Velay over `GET /v1/register` using the assistant API key, then receives a `registered` frame containing a public assistant URL such as `https://velay.vellum.ai/<assistant-id>`. If Vellum platform credentials change while the tunnel is already running or waiting on backoff, the gateway asks the client to reconnect with fresh credentials instead of waiting for process restart. The gateway writes the registered URL to `ingress.publicBaseUrl`. When the tunnel disconnects, it clears that value only if the Velay ownership marker is still present and the URL still matches what the tunnel published, leaving manual URLs intact.
-
-Velay forwards both HTTP request frames and WebSocket frames into the local gateway loopback listener:
-
-```text
-Public Velay HTTPS/WSS URL
-  → Velay tunnel session
-  → Gateway Velay bridge
-  → Gateway loopback listener (http://127.0.0.1:<GATEWAY_PORT>)
-  → Existing gateway route handlers
-```
-
-The HTTP bridge can carry normal JSON requests and health checks, so it is useful for local bridge smoke tests. Velay-managed `ingress.publicBaseUrl` changes are tagged with `publicBaseUrlManagedBy` so gateway side effects can skip unrelated webhook reconciliation while still refreshing Twilio phone-number webhooks. While `velay-webhooks` is on, the Telegram reconcile runs on that change too, because the published URL is then the address Telegram is meant to point at; email callback re-registration stays suppressed either way.
-
-Local platform smoke-test flow:
-
-1. In `vellum-assistant-platform`, run `vel up velay`.
-2. Ensure vembda passes the environment-appropriate `VELAY_BASE_URL` into assistant gateway containers.
-3. Start or complete Twilio setup in the workspace so the gateway is allowed to connect the tunnel.
-4. Re-hatch or restart the assistant so the gateway receives the new environment.
-5. Confirm gateway logs show `Velay tunnel connected` and `Velay tunnel registered`.
-6. Verify HTTP forwarding by requesting `${VELAY_PUBLIC_BASE_URL}/<assistant-id>/healthz` and `${VELAY_PUBLIC_BASE_URL}/<assistant-id>/schema`. For MCP OAuth testing, request `${VELAY_PUBLIC_BASE_URL}/<assistant-id>/oauth/client-metadata.json` and confirm its `redirect_uris` entry points at the same public assistant URL. When validating a JSON webhook route under active development, POST a small JSON body through the same Velay public URL and confirm it reaches the loopback gateway.
-7. Verify Twilio WebSocket forwarding with a synthetic local WebSocket client against `${VELAY_PUBLIC_BASE_URL}/<assistant-id>/webhooks/twilio/media-stream/<callSessionId>/<token>`, then with a real Twilio call after the gateway has registered with Velay.
-
-### Webhook Ingress Route Registry
-
-The whole `/webhooks/` namespace used to be reachable through the tunnel as one wildcard. The registry replaces that with a per-assistant allowlist: an assistant answers exactly the subpaths it has claimed, and nothing else. It is gated on the `velay-webhooks` feature flag; with the flag off every rule below is the pre-registry one.
-
-**Three admission layers**, outermost first. Each is narrower than the one in front of it, and none replaces the others:
-
-1. **Velay edge rules.** Every WebSocket upgrade to Velay carries the `X-Vellum-Velay-Allowed-Paths` header, a JSON array of Go RE2 patterns built in `gateway/src/velay/allowed-paths.ts`. Velay compiles them and drops any request matching none of them before it enters the tunnel. With the flag on, the array carries one exact-match rule per registered row in place of the `^/webhooks/` wildcard.
-2. **Bridge re-validation.** `isAllowedVelayHttpPath` (`gateway/src/velay/bridge-utils.ts`) consults the registry again as the frame arrives, so an edge rule that has gone stale still admits nothing the gateway has stopped claiming.
-3. **Route table and per-route authentication.** An admitted path must still match a registered gateway route, and each provider route runs its own check: Telegram's `secret_token`, Twilio's HMAC-SHA1 signature, a plugin webhook's token.
-
-**Where the registry lives.** One `webhook_ingress_routes` row per path in `gateway.sqlite`, which sits in `GATEWAY_SECURITY_DIR` (the PVC in a managed deployment), so claims survive a pod restart. A row holds the origin-relative path, the owning `type` (`telegram`, `twilio_voice`, `plugin`, and so on), an optional `source` naming the instance within that type, and `last_registered_at`, refreshed on every re-registration so a path nothing claims any more is visible as a stale row. Rows never expire on their own; `unregister_webhook_route` removes one.
-
-**Who claims what.** The daemon claims over IPC (`register_webhook_route`, `gateway/src/ipc/webhook-route-handlers.ts`) for plugin webhooks and its own callback registration. The gateway claims in-process for the channels it owns end to end: Telegram in `telegram/webhook-manager.ts`, Twilio in `twilio/webhook-sync.ts`. Registration is gated on the flag at every call site; revocation and listing are not, so an operator can always see and remove what was claimed while the flag was on. Where no claim is available, because the flag is off, no tunnel URL is published yet, or the write fails, the caller registers a Django-hosted callback route instead (`POST /v1/internal/gateway/callback-routes/register/`), which is the pre-registry behavior and stays the fallback.
-
-**Propagation and its window.** Registering a row that changes the advertised set fires `onWebhookIngressRoutesChanged`, which asks the tunnel client to reconnect so the new rules ride the next upgrade header. That reconnect is debounced 5s and deferred while the tunnel is carrying traffic, so for a short window Velay is still enforcing the previous rules and drops a just-claimed path at the edge. Nothing retries a request the edge dropped, so a path is claimed before its URL is handed to a provider, never after.
-
-**Twilio's static entries.** `^/webhooks/twilio/` stays a prefix rule at the edge and in the bridge, because the media-stream path carries call state in its segments (`/webhooks/twilio/media-stream/<callSessionId>/<token>`) that an exact-match row cannot express. The voice and status paths are exact, and the Twilio webhook sync claims them so the registry describes them. Those claims are bookkeeping toward narrowing the static prefix down to the media-stream subtree.
+A tunnel exposes the gateway to the internet, so each provider webhook route checks the sender before it forwards anything: Telegram by its `secret_token`, and Twilio, WhatsApp, Resend, Mailgun and plugin webhooks by a signature. A plugin webhook is served only when its declared route may be served (`gateway/src/http/routes/plugin-webhook.ts`); a route awaiting approval answers 404 like one that was never declared, and a route whose signing secret is missing is refused.
 
 ### URL Builders
 
@@ -391,68 +392,74 @@ The gateway sends to Telegram on its own only for notices it composes while hand
 
 ### Channel Approval Flow
 
-When the assistant requires tool-use confirmation during a channel session (e.g., Telegram), the approval flow intercepts the run and surfaces an interactive prompt to the user. This approval-aware path is always active when orchestrator + callback context are available. Guardian enforcement (fail-closed denial for unknown actors, explicit approval prompts for side effects, guardian-routed approval prompts) applies consistently to non-guardian/unverified actors.
+When a tool needs confirmation during a channel turn, the turn pauses and the decision goes to the guardian. The agent loop emits a `confirmation_request`, the pending confirmation is held in `pending-interactions.ts`, and the turn resumes when a decision resolves it. A confirmation nobody answers within `timeouts.permissionTimeoutSec` is denied.
 
-**State machine:**
+**Who is asked.** Only the bound guardian can decide:
+
+- **Guardian's own turn:** `startPendingApprovalPromptWatcher` (`background-dispatch.ts`) sends the prompt to the guardian's own chat, even when the turn is running in a shared room.
+- **Contact's turn:** the confirmation is recorded as a guardian request (kind `tool_approval`) in the gateway-owned `guardian_requests` table, and the guardian is notified through the notification pipeline. The contact is told in their chat that the request is waiting for approval.
+
+Decisions are one-time: approve once or reject. Channels do not offer a standing approval.
+
+**Button round-trip (Telegram shown):**
 
 ```
-Running → NeedsConfirmation → Running → Completed | Failed
-```
-
-The run transitions to `NeedsConfirmation` when the agent loop emits a `confirmation_request` event. It returns to `Running` after the user submits a decision (approve/reject), and eventually reaches `Completed` or `Failed`.
-
-**Telegram button round-trip:**
-
-```
-Runtime detects needs_confirmation
+Runtime holds a pending confirmation
   → runtime builds approval prompt + UI metadata
-  → daemon Telegram transport sends the prompt with an inline keyboard (buttons: Approve once, Approve always, Reject)
-  → user clicks button → Telegram callback_query
+  → daemon Telegram transport sends the prompt with an inline keyboard (buttons: Approve once, Reject)
+  → guardian clicks button → Telegram callback_query
   → gateway normalizes callback_query into inbound event (callbackData field)
   → runtime parses callback data (format: apr:<requestId>:<action>)
-  → runtime applies decision to pending run → run resumes
+  → runtime applies the decision to the pending confirmation → turn resumes
 ```
 
-**Deliver-once guard:** Both the main poll (`processChannelMessageWithApprovals`) and the post-decision poll (`schedulePostDecisionDelivery`) race to deliver the final assistant reply when a run reaches terminal state. The `claimRunDelivery()` function in `delivery-channels.ts` uses an in-memory `Set<string>` to ensure at-most-one delivery per run. The first caller to claim the run ID proceeds with delivery; the other silently skips it. This is an in-memory guard — sufficient because both racing pollers execute within the same process.
+Channels in `channelSupportsInlineOptions()` (Telegram, WhatsApp, Slack, iMessage) get the structured prompt; the others get a plain-text prompt that explains how to reply. If a structured prompt cannot be delivered, the plain-text version is sent instead. iMessage renders the options as a poll, and `resolvePollVote()` turns a vote back into the button press it stands for.
 
-**Fail-closed prompt delivery:** All approval prompt delivery paths auto-deny the run if the prompt cannot be delivered, preventing silent `needs_confirmation` hangs:
+**How a reply is read.** An inbound message passes two stages before it can start a turn:
 
-- **Standard (self-approval):** `deliverApprovalPrompt()` failure triggers `handleChannelDecision(reject)`.
-- **Guardian-routed:** Delivery failure to the guardian's chat marks the approval record `denied`, rejects the run, and notifies the requester.
-- **Unverified channel (no guardian binding):** Sensitive actions are auto-denied immediately without attempting prompt delivery.
+1. **Guardian reply router** (`guardian-reply-router.ts`): matches the guardian's reply to pending guardian requests by button, request code or text, and commits the decision through the gateway's `guardian_requests_decide`.
+2. **Approval interception** (`guardian-approval-interception.ts`): handles a confirmation pending in the same conversation. A button press is applied deterministically. A text reply goes to the conversational engine (`runApprovalConversationTurn()`), which classifies it as `keep_pending`, `approve_once` or `reject`. A message that decides nothing gets a normal reply and the confirmation stays pending.
 
-**Stale callback blocking:** When inbound `callbackData` does not match any pending approval (e.g., a button from an old prompt), the runtime returns `stale_ignored` and does not process the payload as a regular message. This prevents stale button presses from triggering unrelated agent loops.
+**Safety rules:**
 
-**Conversational approval turn:** When a text message arrives while an approval is pending (e.g., non-Telegram channels or user typing a reply instead of clicking a button), a **conversational approval turn** is run via `runApprovalConversationTurn()` from `approval-conversation-turn.ts`. The conversational engine uses LLM structured output (native `tool_use`) to classify user intent as: `keep_pending` (reply without deciding), `approve_once`, `approve_always`, or `reject`. Non-decision messages receive a natural assistant reply and the run stays pending — no reminder spam. The engine fails closed: any model failure returns `keep_pending` with a deterministic fallback asking the user to try again. Callback/button handling remains deterministic and unchanged. The `supportsInlineOptions` channel capability (`channelSupportsInlineOptions()`) determines whether to send the structured `promptText` (for channels whose adapter renders inline buttons — Telegram, WhatsApp, Slack) or the `plainTextFallback` string (for all other channels).
+- **No self-approval.** A sender who is known but is not the guardian cannot resolve a pending confirmation; they are told it is waiting for the guardian.
+- **Unverified senders.** When the sender's identity cannot be established, or no guardian is bound to the channel, a message in that conversation rejects its pending confirmation.
+- **Guardian principal check.** A guardian decision must come from the bound guardian's principal, not only from a matching channel address.
+- **Stale buttons.** A button that matches no pending confirmation, or names no known action, is consumed as `stale_ignored`. It is never read as message text and never starts a turn.
+- **Engine failure.** Any failure in the conversational engine returns `keep_pending`, never a decision.
+- **Failed prompt delivery.** A prompt that cannot be delivered is retried while the confirmation is pending. It never counts as an approval.
 
-**Guardian-aware routing:** When a guardian binding exists for the channel, the approval flow resolves the sender's actor role (`guardian` vs `non-guardian`). Non-guardian actors have `forcePromptSideEffects` set on the session so all side-effect tools trigger approval prompts regardless of existing allow rules. Approval prompts for non-guardian actions are routed to the guardian's delivery chat (not the requester's chat), and a guardian request (kind `tool_approval`) is recorded in the gateway-owned `guardian_requests` table via `guardian_requests_create`. When the guardian approves or denies, the decision commits through `guardian_requests_decide`, is applied to the underlying run, and the requester's chat is notified of the outcome. Guardian actors follow the standard approval flow. Guardian approval follow-ups also use the conversational engine with role-specific context; `approve_always` is downgraded to `approve_once` for guardian approvals since permanent allow-rules require guardian authority. All guardian state (bindings, challenges, guardian requests) is scoped to the `(assistantId, channel)` pair -- the `assistantId` parameter flows through `handleChannelInbound`, `validateAndConsumeVerification`, `isGuardian`, and `getGuardianBinding`.
-
-**Proactive expiry sweep:** The daemon runs a periodic sweep every 60 seconds (`assistant/src/runtime/routes/guardian-expiry-sweep.ts`) that reads a bounded batch of past-deadline pending requests (`guardian_requests_list_expired_pending`, read-only), fans out card withdrawals and requester expiry notices per row, and only then confirms each with the per-request `guardian_requests_expire` CAS. The status flip is the receipt that the side effects ran: a lost IPC response or a daemon crash leaves the row pending and listed for the next round. Expired approvals close without waiting for follow-up traffic from either party, and a decision arriving past the deadline loses to expiry atomically (the decide CAS guards on `expires_at`).
+**Proactive expiry sweep:** The daemon runs a periodic sweep (`assistant/src/runtime/routes/guardian-expiry-sweep.ts`) that reads a bounded batch of past-deadline pending requests (`guardian_requests_list_expired_pending`, read-only), fans out card withdrawals and requester expiry notices per row, and only then confirms each with the per-request `guardian_requests_expire` CAS. The status flip is the receipt that the side effects ran: a lost IPC response or a daemon crash leaves the row pending and listed for the next round. Expired approvals close without waiting for follow-up traffic from either party, and a decision arriving past the deadline loses to expiry atomically (the decide CAS guards on `expires_at`).
 
 **Gateway-origin ingress contract:** The JWT token exchanged during gateway-to-runtime authentication proves gateway origin (via the `aud=vellum-daemon` claim). No separate header is required.
 
 **Key modules:**
 
-| Module                                                   | Purpose                                                                                                                                                                 |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `assistant/src/runtime/approval-conversation-turn.ts`    | Conversational approval turn engine: LLM-based intent classification (structured output) for pending approval follow-ups, with fail-closed safety                       |
-| `assistant/src/runtime/approval-message-composer.ts`     | Centralized approval message composition: layered source selection (assistant preface → deterministic fallback) for all approval/guardian/verification user-facing copy |
-| `assistant/src/runtime/channel-approvals.ts`             | Orchestration: detect pending confirmations, build prompts (including guardian-aware prompts), apply decisions, plain-text fallback selection                           |
-| `assistant/src/runtime/channel-approval-types.ts`        | Shared types: actions, prompts, UI metadata, decisions                                                                                                                  |
-| `assistant/src/runtime/routes/channel-routes.ts`         | Integration point: approval interception, actor role resolution, guardian approval routing, deliver-once guard, fail-closed prompt delivery                             |
-| `assistant/src/runtime/channel-verification-service.ts`  | Guardian binding lookups: `isGuardian()`, `getGuardianBinding()`                                                                                                        |
-| `assistant/src/memory/delivery-channels.ts`              | `claimRunDelivery()`: in-memory deliver-once guard for terminal reply idempotency                                                                                       |
-| `assistant/src/channels/gateway-guardian-requests.ts`    | Typed daemon client for the gateway-owned `guardian_requests` lifecycle (`guardian_requests_create` / `_decide` / `_list_expired_pending` / `_expire`)                  |
-| `assistant/src/runtime/gateway-client.ts`                | `deliverApprovalPrompt()`: hands the approval prompt to the channel transport the callback URL names                                                                    |
-| `assistant/src/messaging/providers/telegram-bot/send.ts` | `buildInlineKeyboard()`: renders approval actions as Telegram inline buttons                                                                                            |
-| `gateway/src/telegram/normalize.ts`                      | `callback_query` normalization into `GatewayInboundEvent` (private chats, groups, and supergroups; drops callbacks without data)                                        |
+| Module                                                               | Purpose                                                                                                                                                |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `assistant/src/runtime/routes/inbound-message-handler.ts`            | Runs the inbound stages in order, including the two approval stages                                                                                    |
+| `assistant/src/runtime/guardian-reply-router.ts`                     | Matches guardian replies to pending guardian requests (called from `inbound-stages/guardian-reply-intercept.ts`)                                       |
+| `assistant/src/runtime/routes/guardian-approval-interception.ts`     | `handleApprovalInterception()`: applies or blocks decisions on the conversation's pending confirmation                                                 |
+| `assistant/src/runtime/routes/inbound-stages/background-dispatch.ts` | Runs the turn; sends approval prompts to the guardian and the waiting notice to the contact                                                            |
+| `assistant/src/runtime/routes/guardian-approval-prompt.ts`           | `deliverGeneratedApprovalPrompt()`: structured prompt delivery with plain-text fallback                                                                |
+| `assistant/src/permissions/confirmation-guardian-request.ts`         | Records a pending confirmation as a guardian request                                                                                                   |
+| `assistant/src/runtime/confirmation-request-guardian-bridge.ts`      | Notifies the guardian of a contact's pending confirmation                                                                                              |
+| `assistant/src/runtime/approval-conversation-turn.ts`                | Conversational engine: classifies free-text replies to a pending approval                                                                              |
+| `assistant/src/runtime/approval-message-composer.ts`                 | Composes the user-facing copy for approval, guardian and verification messages                                                                         |
+| `assistant/src/runtime/channel-approvals.ts`                         | Finds pending confirmations, builds prompts, applies decisions                                                                                         |
+| `assistant/src/runtime/channel-approval-types.ts`                    | Shared types: actions, prompts, UI metadata, decisions                                                                                                 |
+| `assistant/src/runtime/channel-verification-service.ts`              | Guardian binding lookups: `isGuardian()`, `getGuardianBinding()`                                                                                       |
+| `assistant/src/channels/gateway-guardian-requests.ts`                | Typed daemon client for the gateway-owned `guardian_requests` lifecycle (`guardian_requests_create` / `_decide` / `_list_expired_pending` / `_expire`) |
+| `assistant/src/runtime/gateway-client.ts`                            | `deliverApprovalPrompt()`: hands the approval prompt to the channel transport the callback URL names                                                   |
+| `assistant/src/messaging/providers/telegram-bot/send.ts`             | `buildInlineKeyboard()`: renders approval actions as Telegram inline buttons                                                                           |
+| `gateway/src/telegram/normalize.ts`                                  | `callback_query` normalization into `GatewayInboundEvent` (private chats, groups, and supergroups; drops callbacks without data)                       |
 
 ### Approval Message Composer
 
 The `approval-message-composer.ts` module provides a centralized system for generating approval lifecycle messages across channels. It uses a layered source selection:
 
-1. **Assistant preface** — reuses existing assistant text (macOS parity)
-2. **Deterministic fallback** — scenario-specific templates with required semantic content
+1. **Generated rewrite:** a model rewrites the deterministic text, when the daemon supplies a generator
+2. **Deterministic fallback:** scenario-specific templates with required semantic content
 
 All approval/guardian/verification user-facing copy routes through this composer. Deterministic behavior (action IDs, callback payloads) remains separate and unchanged. A guard test (`approval-hardcoded-copy-guard.test.ts`) scans the route/service files for banned hard-coded copy literals to prevent regressions.
 
@@ -462,11 +469,11 @@ The guardian system adds a cryptographic trust layer for channel-based interacti
 
 #### Canonical Assistant ID Scoping
 
-The daemon uses the fixed constant `DAEMON_INTERNAL_ASSISTANT_ID` (`"self"`) from `runtime/assistant-scope.ts` for all assistant-scoped storage keys. Public/external assistant IDs are a gateway/platform concern and never leak into daemon scoping logic. The `normalizeAssistantId()` function in `util/platform.ts` exists solely for the gateway layer to canonicalize inbound requests before proxying -- daemon and runtime code must not call it or accept an `assistantId` parameter for scoping.
+The daemon uses the fixed constant `DAEMON_INTERNAL_ASSISTANT_ID` (`"self"`) from `runtime/assistant-scope.ts` for all assistant-scoped storage keys. Public/external assistant IDs are a gateway concern and never leak into daemon scoping logic. The `normalizeAssistantId()` function in `util/platform.ts` exists solely for the gateway layer to canonicalize inbound requests before proxying -- daemon and runtime code must not call it or accept an `assistantId` parameter for scoping.
 
 #### Guardian Verify Code Parsing
 
-The inbound message handler (`inbound-message-handler.ts`) accepts verification codes as bare-code replies:
+The gateway redeems verification codes before a message is forwarded (`tryTextVerificationIntercept` in `gateway/src/verification/text-verification.ts`), so the assistant never sees them, whether or not the code is valid. A code posted outside a direct message is intercepted but not redeemed. Codes are accepted as bare-code replies:
 
 - **Bare code**: A 6-digit numeric code sent as the entire message body. This is the primary flow — the user is shown a verification code in setup UI and sends that code in-channel as a plain message.
 
@@ -490,96 +497,93 @@ sequenceDiagram
     participant GW as Gateway
     participant Daemon as Daemon (Runtime)
 
-    Desktop->>Daemon: POST /v1/channel-verification-sessions (action: create_session)
-    Daemon->>Daemon: Generate random secret, hash (SHA-256), store challenge (10min TTL)
-    Daemon-->>Desktop: Return secret + instruction
+    Desktop->>GW: POST /v1/channel-verification-sessions
+    GW->>Daemon: Forward (minted JWT)
+    Daemon->>GW: Create session (IPC)
+    GW->>GW: Generate random secret, store its SHA-256 hash with an expiry
+    GW-->>Daemon: Secret
+    Daemon-->>Desktop: Return secret + instruction (via gateway)
     Desktop-->>User: Display verification code
     User->>TG: <replies with code>
-    TG->>GW: POST /webhooks/telegram (webhook secret validated)
+    TG->>GW: POST /webhooks/telegram
     GW->>GW: Verify webhook secret, normalize update
-    GW->>Daemon: POST /v1/channels/inbound (JWT auth)
-    Daemon->>Daemon: Verify JWT auth
-    Daemon->>Daemon: Hash secret, find pending challenge, validate expiry
-    Daemon->>Daemon: Consume challenge (replay prevention)
-    Daemon->>Daemon: Revoke existing binding (if any)
-    Daemon->>Daemon: Create new guardian binding (active)
-    Daemon->>GW: Reply via callback URL
-    GW->>TG: sendMessage: "You are now the guardian"
+    GW->>GW: Check rate limit, hash code, find pending session
+    GW->>GW: Consume session (replay prevention)
+    GW->>GW: Refuse if another identity is bound, else write guardian binding
+    GW->>Daemon: Deliver reply (IPC)
+    Daemon->>TG: sendMessage: verification result
 ```
 
 The raw secret is shown only once in the desktop UI and must be sent by the user in-channel to complete verification. (Outbound session creation via `POST /v1/channel-verification-sessions` with a `destination` separately sends template messages/calls with the code.) Only the SHA-256 hash is persisted. Challenges expire after 10 minutes. Consumed challenges cannot be reused. Rate limiting (5 invalid attempts per 15-minute window, 30-minute lockout) protects against brute-force attacks.
 
 #### Inbound Message Decision Chain
 
-The channel inbound handler (`inbound-message-handler.ts`) evaluates incoming messages through a strict decision chain. Ingress ACL enforcement runs first, before guardian role resolution and message processing:
+The gateway settles admission questions that need no conversation, in `admitInbound` (`gateway/src/handlers/handle-inbound.ts`). The runtime's inbound handler (`inbound-message-handler.ts`) then runs its own checks before any agent processing:
 
 ```mermaid
 flowchart TD
-    MSG["Inbound message arrives<br/>POST /channels/inbound"] --> GW_CHECK{"JWT auth<br/>valid?"}
-    GW_CHECK -- No --> REJECT_403["403 Unauthorized"]
-    GW_CHECK -- Yes --> HAS_SENDER{"actorExternalId<br/>present?"}
+    MSG["Inbound channel event<br/>(gateway)"] --> KILL{"Admission policy<br/>no_one?"}
+    KILL -- Yes --> DROP["Deny: channel is off"]
+    KILL -- No --> CODE{"Verification code<br/>or invite?"}
+    CODE -- Yes --> REDEEM["Redeemed or refused at the gateway<br/>never forwarded"]
+    CODE -- No --> VERDICT["Resolve sender's trust verdict<br/>and stamp it on the event"]
+    VERDICT --> GW_CHECK{"POST /v1/channels/inbound<br/>JWT valid?"}
 
-    HAS_SENDER -- Yes --> ACL_LOOKUP["Look up ingress member<br/>by (channel, userId/chatId)"]
-    HAS_SENDER -- No --> RECORD["Record inbound event"]
-
-    ACL_LOOKUP --> HAS_MEMBER{"Member record<br/>found?"}
-    HAS_MEMBER -- No --> DENY_MEMBER["Deny: not_a_member"]
-    HAS_MEMBER -- Yes --> STATUS_CHECK{"Member status<br/>= active?"}
-    STATUS_CHECK -- No --> DENY_STATUS["Deny: member_{status}"]
-    STATUS_CHECK -- Yes --> POLICY_CHECK{"Member policy?"}
-
-    POLICY_CHECK -- deny --> DENY_POLICY["Deny: policy_deny"]
-    POLICY_CHECK -- allow --> RECORD
-
-    RECORD --> VERIFY_CHECK{"Guardian verify<br/>code?"}
-    VERIFY_CHECK -- Yes --> VERIFY["Validate challenge<br/>→ create guardian binding"]
-    VERIFY_CHECK -- No --> ROLE_RESOLVE["Resolve actor role<br/>(trust-context-resolver)"]
-    ROLE_RESOLVE --> APPROVAL_INTERCEPT["Approval interception<br/>+ message processing"]
+    GW_CHECK -- No --> REJECT["Rejected"]
+    GW_CHECK -- Yes --> USABLE{"Verdict usable?"}
+    USABLE -- No --> DENY_CLOSED["Deny (fail closed)"]
+    USABLE -- Yes --> ACL{"Ingress ACL:<br/>member status and policy"}
+    ACL -- deny --> DENY_ACL["Deny: not_a_member,<br/>member_{status} or policy_deny"]
+    ACL -- allow --> RECORD["Record inbound event"]
+    RECORD --> FLOOR{"Trust class meets the<br/>channel's admission floor?"}
+    FLOOR -- No --> DENY_FLOOR["Deny: admission policy"]
+    FLOOR -- Yes --> REPLY["Guardian reply router"]
+    REPLY --> INTERCEPT["Approval interception"]
+    INTERCEPT --> PROCESS["Message processing"]
 ```
 
-This ordering ensures that ingress ACL decisions are finalized before any agent processing occurs. Guardian verification code replies are intercepted after ACL enforcement but before the agent loop, so they never trigger inference.
+This ordering ensures that access decisions are final before any agent processing occurs, and that verification codes and invites never trigger inference.
 
 #### Actor Role Resolution
 
-When a message arrives on a channel, the runtime resolves the sender's role. Role _classification_ runs unconditionally. Guardian enforcement (`forcePromptSideEffects`, fail-closed denial, guardian approval routing) applies to non-guardian/unverified actors whenever orchestrator + callback context are available:
+The gateway classifies every sender from its own access tables (`gateway/src/risk/trust-verdict-resolver.ts`) and stamps the verdict on the event. The runtime consumes the verdict (`assistant/src/runtime/trust-verdict-consumer.ts`), and `resolveCapabilities()` (`assistant/src/runtime/capabilities.ts`) maps the trust class to what the sender may do:
 
-- **Guardian**: `actorExternalId` matches the binding's `guardianExternalUserId` (DB column) for the `(assistantId, channel)` pair. Self-approval is handled through the same approval-aware channel flow.
-- **Non-guardian**: A known sender who is not the guardian. Side-effect tools are forced through the confirmation flow (`forcePromptSideEffects`), and approval prompts are routed to the guardian's chat instead of the requester's chat.
-- **Unverified channel**: No guardian binding exists for the channel, or `actorExternalId` is absent. Sensitive actions are auto-denied immediately (fail-closed). This prevents unverified senders from self-approving actions or bypassing guardian enforcement by omitting identity data.
+- **Guardian** (`guardian`): the bound guardian. Can approve their own confirmations.
+- **Contact** (`trusted_contact`, `unverified_contact`): a known sender who is not the guardian. Cannot approve anything. Sensitive tools need the guardian's approval, and the turn waits for it.
+- **Unknown** (`unknown`): everyone else, including blocked and revoked senders. Sensitive tools are denied without asking.
+
+A message whose verdict is missing, or that the gateway could not resolve, is denied, so omitting identity data never widens what a sender can do.
 
 #### Sensitive Action Gating (Non-Guardian Approval)
 
-When a non-guardian user triggers a tool requiring confirmation, the approval is escalated to the guardian:
+A contact's sensitive tool call needs a grant that covers that exact invocation. Without one, `tool-approval-handler.ts` sends the guardian a `tool_grant_request` and waits for the answer. A cell in the channel permission matrix can stand in for the per-call grant, but never for tools that reach the host machine and never for unknown senders. What the matrix lets through still goes through the ordinary permission check, and a confirmation raised there becomes a `tool_approval` request to the same guardian.
 
 ```mermaid
 sequenceDiagram
-    participant NG as Non-Guardian User
+    participant NG as Contact
     participant TG as Telegram
     participant GW as Gateway
     participant Daemon as Daemon (Runtime)
-    participant Guardian as Guardian (Telegram DM)
+    participant Guardian as Guardian
 
     NG->>TG: Message triggers tool use
     TG->>GW: POST /webhooks/telegram
+    GW->>GW: Resolve trust verdict
     GW->>Daemon: POST /v1/channels/inbound (JWT auth)
-    Daemon->>Daemon: Detect non-guardian, set forcePromptSideEffects
-    Daemon->>Daemon: Tool needs confirmation → create GuardianApprovalRequest
-    Daemon->>TG: sendMessage via Telegram transport (approval prompt + inline keyboard)
-    TG-->>Guardian: Approval prompt
-    Daemon->>TG: sendMessage via Telegram transport (requester notification)
-    TG-->>NG: "Waiting for guardian approval..."
-    Guardian->>TG: Approve / Deny (callback_query or text)
-    TG->>GW: POST /webhooks/telegram (callback_query)
-    GW->>Daemon: POST /v1/channels/inbound (JWT auth)
-    Daemon->>Daemon: Validate guardian identity, update approval decision
-    Daemon->>Daemon: Apply decision to pending run
-    Daemon->>TG: sendMessage via Telegram transport (outcome notification)
-    TG-->>NG: "Guardian approved/denied your request"
-    Daemon->>TG: sendMessage via Telegram transport (confirmation)
-    TG-->>Guardian: Confirmation of decision
+    Daemon->>Daemon: Tool needs guardian approval
+    Daemon->>GW: guardian_requests_create (IPC)
+    Daemon->>Guardian: Approval card (Telegram, Slack or the app)
+    Daemon->>TG: Waiting notice
+    TG-->>NG: Waiting for the guardian's approval
+    Guardian->>Daemon: Approve or reject (button, code or text)
+    Daemon->>Daemon: Check guardian identity
+    Daemon->>GW: guardian_requests_decide (IPC)
+    Daemon->>Daemon: Apply decision, turn resumes
+    Daemon->>TG: Assistant's reply
+    TG-->>NG: Outcome
 ```
 
-Approval state lives in the gateway's `guardian_requests` table (kind `tool_approval`), with per-surface card deliveries in `guardian_request_deliveries`. Each request records the requester, guardian, tool name, risk level, and decision outcome; decisions commit atomically via the gateway's `guardian_requests_decide` IPC route.
+Approval state lives in the gateway's `guardian_requests` table, with per-surface card deliveries in `guardian_request_deliveries`. Each request records the requester, guardian, tool name, risk level, and decision outcome; decisions commit atomically via the gateway's `guardian_requests_decide` IPC route.
 
 **Key modules:**
 
@@ -589,9 +593,12 @@ Approval state lives in the gateway's `guardian_requests` table (kind `tool_appr
 | `assistant/src/channels/gateway-guardian-requests.ts`     | Daemon-side client: typed wrappers over the gateway's `guardian_requests_*` IPC routes                                       |
 | `assistant/src/channels/gateway-verification-sessions.ts` | Guardian binding types and verification-session relay to the gateway store                                                   |
 | `assistant/src/runtime/channel-verification-service.ts`   | Challenge creation/validation, guardian identity checks (`isGuardian()`, `getGuardianBinding()`) -- all accept `assistantId` |
-| `assistant/src/runtime/trust-context-resolver.ts`         | Actor role classification: guardian / non-guardian / unverified_channel based on binding state + sender identity             |
-| `assistant/src/runtime/routes/inbound-message-handler.ts` | Ingress ACL enforcement, verification-code intercept, actor role resolution                                                  |
-| `assistant/src/runtime/routes/guardian-expiry-sweep.ts`   | Proactive 60s expiry sweep: gateway CAS-expiry plus card-withdrawal and requester-notice fan-out                             |
+| `gateway/src/risk/trust-verdict-resolver.ts`              | Classifies the sender into a trust class from the gateway's access tables                                                    |
+| `assistant/src/runtime/trust-verdict-consumer.ts`         | Validates the stamped verdict and turns it into the turn's trust context                                                     |
+| `assistant/src/runtime/capabilities.ts`                   | `resolveCapabilities()`: trust class to permitted actions                                                                    |
+| `assistant/src/tools/tool-approval-handler.ts`            | Grant check for sensitive tools, guardian escalation and the wait for a decision                                             |
+| `assistant/src/runtime/routes/inbound-message-handler.ts` | Ingress ACL enforcement, admission floor, approval stages                                                                    |
+| `assistant/src/runtime/routes/guardian-expiry-sweep.ts`   | Proactive expiry sweep: gateway CAS-expiry plus card-withdrawal and requester-notice fan-out                                 |
 | `assistant/src/calls/guardian-dispatch.ts`                | Cross-channel ASK_GUARDIAN dispatch: creates gateway guardian requests, fans out to mac/telegram, records deliveries         |
 | `assistant/src/calls/guardian-action-sweep.ts`            | Expiry notice delivery to guardian destinations (vellum conversation message or direct channel reply)                        |
 
@@ -610,7 +617,7 @@ The channel inbound handler (`inbound-message-handler.ts`) enforces an access co
 
 **Invite-based onboarding:** Invite tokens are minted by the gateway via the invite HTTP API and stored SHA-256 hashed on the gateway DB's `ingress_invites` row -- the raw token is returned exactly once at creation time. External users redeem invites by sending the token as a channel message, which atomically creates a member record with `active` status and `allow` policy.
 
-A `vellum-shared` invite is redeemed instead through `POST /v1/shared/invites/redeem`, which the platform calls on the invitee's behalf with the link token and a device id. In one gateway DB transaction it claims the invite's single use, mints a principal, binds it to the invite's contact-role contact, records it as that contact's active `vellum-shared` channel, and mints a device-bound `contact`-role token pair; a failure at any step rolls all of it back and leaves the invite redeemable. `writeSharedPrincipalChannel` is the only writer of `vellum-shared` rows. The route accepts only the link token, never the 6-digit code, answers 404 while `vellum-trusted-contacts` is off, limits failed attempts per client IP, and is denied at the remote web ingress. The principal then resolves as `trusted_contact` through its `vellum-shared` channel for as long as that channel stays active.
+A `vellum-shared` invite is redeemed instead through `POST /v1/shared/invites/redeem`, which takes the link token and a device id in the request body. In one gateway DB transaction it claims the invite's single use, mints a principal, binds it to the invite's contact-role contact, records it as that contact's active `vellum-shared` channel, and mints a device-bound `contact`-role token pair; a failure at any step rolls all of it back and leaves the invite redeemable. `writeSharedPrincipalChannel` is the only writer of `vellum-shared` rows. The route accepts only the link token, never the 6-digit code, answers 404 while `vellum-trusted-contacts` is off, limits failed attempts per client IP, and is denied at the remote web ingress. The principal then resolves as `trusted_contact` through its `vellum-shared` channel for as long as that channel stays active.
 
 **Relationship to guardian verification:** Guardian verification and ingress contact management are independent systems. Guardian verification establishes who controls the assistant on a channel (the trust anchor for approvals). Ingress contacts control who can interact with the assistant.
 
@@ -693,17 +700,13 @@ The gateway reads Telegram credentials via its `credential-reader` module (`gate
 
 On startup, the gateway automatically reconciles the Telegram webhook registration:
 
-1. Reads Telegram credentials (bot token, webhook secret) from secure storage via the credential reader, and resolves the URL to register (see the tiers below)
+1. Reads Telegram credentials (bot token, webhook secret) from secure storage via the credential reader, and resolves the URL to register (see below)
 2. Calls `getWebhookInfo` to log the current registration state
 3. Unconditionally calls `setWebhook` with the expected URL, secret, and allowed updates (idempotent — Telegram does not expose the current secret via `getWebhookInfo`, so a compare-then-set approach would miss secret rotations)
 
-**Which URL Telegram is pointed at.** `resolveExpectedTelegramWebhookUrl` (`gateway/src/telegram/webhook-manager.ts`) resolves it, and has to agree tier for tier with `hasWebhookRoutingConfigured` in `assistant/src/config/webhook-routing.ts`, because that derivation is what the daemon reports to the user:
+**Which URL Telegram is pointed at.** `resolveExpectedTelegramWebhookUrl` (`gateway/src/telegram/webhook-manager.ts`) uses `<ingress.publicBaseUrl>/webhooks/telegram`. An explicit `ingress.enabled: false` deregisters the webhook instead, and with no public URL configured there is nothing to register. The resolver has to agree with `hasWebhookRoutingConfigured` in `assistant/src/config/webhook-routing.ts`, because that is what the daemon reports to the user.
 
-- A **platform pod** with `velay-webhooks` off registers a Django-hosted callback route and never consults ingress. A pod's `ingress.publicBaseUrl` is written by the Velay tunnel client and cleared when the tunnel drops, while Telegram keeps delivering to whatever was last registered, so resolving through that address alone would leave the pod pointed at a dead one.
-- A **platform pod** with the flag on claims `/webhooks/telegram` in the webhook ingress route registry and points Telegram at `<published Velay URL>/webhooks/telegram`. The claim comes first because both admission layers in front of the route consult the registry. No published URL, or a claim that fails, falls back to the Django callback route.
-- **Everyone else** uses a configured `ingress.publicBaseUrl` when there is one (a self-hosted tunnel) and a Django callback route otherwise. An explicit `ingress.enabled: false` deregisters the webhook instead; platform pods are exempt from that flag, having no self-owned ingress to disable.
-
-Reconciliation re-runs when the credential watcher sees Telegram or `vellum` credentials change, when the config file watcher sees an ingress change, on system wake, and when `velay-webhooks` flips. The flag flip and the tunnel publishing its URL are what move a pod between the two addresses, in either direction, so a gradual flag rollout migrates assistants without a restart. Those triggers arrive in bursts, because a tunnel refresh clears `ingress.publicBaseUrl` and republishes it moments later, so `reconcileTelegramWebhook` serializes them: one reconciliation runs, everything that arrives during it collapses into a single rerun, and that rerun re-reads config so the last `setWebhook` is the one holding the settled address. No daemon involvement is needed for any of it, and manual webhook registration is not required.
+Reconciliation re-runs when the credential watcher sees Telegram credentials change, when the config file watcher sees an ingress change, and on system wake. Triggers can arrive in bursts, so `reconcileTelegramWebhook` serializes them: one reconciliation runs, everything that arrives during it collapses into a single rerun, and that rerun re-reads config so the last `setWebhook` is the one holding the settled address. No daemon involvement is needed for any of it, and manual webhook registration is not required.
 
 ### Routing
 
@@ -779,6 +782,50 @@ Any persistent-stream transport that does not buffer events for disconnected cli
 | `gateway/src/index.ts`                    | Builds the `/deliver/slack` callback URL (channel, thread ts, message ts) the daemon's Slack transport replies to     |
 
 **What the ingress does not do:** it never forwards the bot's own posts to the daemon (except a deletion of one, which the daemon records), and it never reads history on the daemon's behalf beyond the bounded reconnect catch-up above; the daemon's inbound-triggered backfill hydrates context.
+
+### iMessage Channel (Linq)
+
+iMessage reaches the assistant through [Linq](https://linqapp.com), a service that gives the assistant its own phone number (a **line**). The channel is a private conversation with one person: it serves exactly one chat, between the line and the guardian. Group chats and other senders are never admitted.
+
+**Setup:** The guardian stores a Linq API token and connects a line through the daemon's `/v1/integrations/imessage/*` routes (`config`, `lines`, `connect`). `connect` requires the guardian. It finds their one-to-one iMessage chat with the line, registers their address as the guardian's iMessage identity, and writes the `imessage` block of the workspace config (`line`, `chatId`, `guardianHandle`). The token lives in secure storage as `linq:api_token` and no route returns it.
+
+**Startup checks:** The gateway starts, restarts or stops the channel when the token or the `imessage` config changes. Before it listens, it confirms with Linq that the line belongs to the account and that the pinned chat holds only the line and the guardian, and confirms in its own tables that the address is the guardian's one active, verified iMessage binding. If any check fails the channel stays off. A refused token stops the channel; a temporary Linq outage is retried.
+
+**Inbound flow:** The gateway needs no public URL for iMessage. Messages arrive two ways and share one path from there:
+
+- **Relay:** an outbound WebSocket to Linq's relay delivers events as they happen. Every event's signature is verified against the subscription's signing secret before the event is parsed. The secret is held only in memory.
+- **Catch-up poll:** the gateway reads the chat from Linq each time the relay connects and on a timer, which covers messages sent while it was disconnected. A saved watermark advances only past messages that were handed on. Messages from before the channel was enabled are not replayed.
+
+```
+Linq relay event or catch-up poll
+  → keep only iMessage from the guardian in the pinned chat (no groups, SMS, RCS or own messages)
+  → drop repeats by Linq message id, keep arrival order
+  → require a guardian trust verdict bound to this chat
+  → download attachments, quote the message being replied to
+  → shared inbound handling → runtime POST /v1/channels/inbound
+```
+
+Edits, reactions and poll votes arrive only over the relay, because the chat listing shows current state rather than events. One missed while disconnected is not recovered. An attachment that cannot be downloaded becomes a note in the message. While the channel's admission policy is `no_one`, nothing is downloaded or forwarded.
+
+**Egress:** The daemon's iMessage transport calls the Linq API directly; replies do not pass through the gateway. It refuses to send unless the callback names the configured chat and the gateway still reports the same guardian binding. Paragraphs go out as separate texts with native formatting, falling back to plain text if Linq refuses the styling, and each file is its own message. Messages are sent as iMessage by preference, but Linq can deliver one as SMS or RCS when iMessage is unavailable. Approvals and questions are sent as polls (see [Channel Approval Flow](#channel-approval-flow)).
+
+**Key modules:**
+
+| Module                                                     | Purpose                                                                           |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `gateway/src/imessage/channel.ts`                          | Channel lifecycle: startup checks, retry, health                                  |
+| `gateway/src/imessage/owner-chat.ts`                       | Confirms the pinned chat belongs to the bound guardian                            |
+| `gateway/src/imessage/linq/relay.ts`                       | Relay WebSocket, event subscription, signature verification, reconnect            |
+| `gateway/src/imessage/linq/poller.ts`                      | Catch-up polling and the saved watermark                                          |
+| `gateway/src/imessage/linq/normalize.ts`                   | Converts Linq messages, edits, reactions and votes into `GatewayInboundEvent`     |
+| `gateway/src/imessage/linq/ingress.ts`                     | Filtering, dedup, guardian check, attachments, handoff to shared inbound handling |
+| `gateway/src/imessage/linq/state.ts`                       | Watermark and subscription state in the gateway security directory (no secrets)   |
+| `assistant/src/messaging/providers/imessage/transport.ts`  | Channel transport: replies, typing, read marks, reactions, files                  |
+| `assistant/src/messaging/providers/imessage/api.ts`        | Linq API client for sending, with the guardian binding check                      |
+| `assistant/src/messaging/providers/imessage/polls.ts`      | Approvals and questions as polls; `resolvePollVote()`                             |
+| `assistant/src/messaging/providers/imessage/linq-setup.ts` | Linq reads used during setup: lines and the owner's chat                          |
+| `assistant/src/daemon/handlers/config-imessage-channel.ts` | Connect, disconnect and token storage                                             |
+| `packages/service-contracts/src/channels.ts`               | `imessage` config schema shared by the gateway and the daemon                     |
 
 ---
 
@@ -1080,8 +1127,7 @@ Signature validation is **fail-closed**: if the Twilio auth token is not configu
 **Webhook base URL resolution:** Public ingress URL construction is centralized in `public-ingress-urls.ts`:
 
 - Twilio voice/status/media-stream URLs use `ingress.publicBaseUrl`.
-- Velay registration publishes its public assistant URL to `ingress.publicBaseUrl` with `ingress.publicBaseUrlManagedBy: "velay"`.
-- Telegram webhooks, OAuth callbacks, email callbacks, and normal JSON webhook URLs also use `ingress.publicBaseUrl`; Velay-managed URL changes are tagged so unrelated reconciliation can be skipped when appropriate. With `velay-webhooks` on, the Telegram reconcile stops skipping them, because a pod's Velay URL is then the address it registers.
+- Telegram webhooks, OAuth callbacks, email callbacks, and normal JSON webhook URLs also use `ingress.publicBaseUrl`.
 - Module-level assistant state remains a fallback for legacy tunnel start/stop flows.
 
 All webhook paths (`/webhooks/twilio/voice`, `/webhooks/twilio/status`, `/webhooks/telegram`, `/webhooks/oauth/callback`, etc.) are appended automatically.

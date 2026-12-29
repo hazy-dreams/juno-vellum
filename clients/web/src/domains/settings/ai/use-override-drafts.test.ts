@@ -42,11 +42,11 @@ describe("buildCallSiteSavePatch", () => {
   });
 
   test("a row switched off this session serializes to null", () => {
-    const drafts: CallSiteDraftMap = { heartbeatAgent: null };
-    const draftEdits: CallSiteDraftMap = { heartbeatAgent: null };
+    const drafts: CallSiteDraftMap = { filingAgent: null };
+    const draftEdits: CallSiteDraftMap = { filingAgent: null };
     const patch = buildCallSiteSavePatch(drafts, draftEdits);
-    expect("heartbeatAgent" in patch).toBe(true);
-    expect(patch.heartbeatAgent).toBe(null);
+    expect("filingAgent" in patch).toBe(true);
+    expect(patch.filingAgent).toBe(null);
   });
 
   test("an inactive untouched row is absent from the patch", () => {
@@ -54,11 +54,11 @@ describe("buildCallSiteSavePatch", () => {
     // omitted so the deep merge leaves the tuning in place; a `null` would
     // delete settings the user never asked to remove.
     const drafts: CallSiteDraftMap = {
-      heartbeatAgent: { effort: "low", thinking: { enabled: false } },
+      filingAgent: { effort: "low", thinking: { enabled: false } },
       workflowLeaf: {},
     };
     const patch = buildCallSiteSavePatch(drafts, {});
-    expect("heartbeatAgent" in patch).toBe(false);
+    expect("filingAgent" in patch).toBe(false);
     expect("workflowLeaf" in patch).toBe(false);
     expect(Object.keys(patch)).toEqual([]);
   });
@@ -66,13 +66,13 @@ describe("buildCallSiteSavePatch", () => {
   test("an active row and a switched-off row coexist without touching an untouched one", () => {
     const drafts: CallSiteDraftMap = {
       workflowLeaf: { profile: "quality" },
-      heartbeatAgent: null,
+      filingAgent: null,
       titleGenerator: { effort: "low" },
     };
-    const draftEdits: CallSiteDraftMap = { heartbeatAgent: null };
+    const draftEdits: CallSiteDraftMap = { filingAgent: null };
     const patch = buildCallSiteSavePatch(drafts, draftEdits);
     expect(Object.keys(patch).sort()).toEqual([
-      "heartbeatAgent",
+      "filingAgent",
       "workflowLeaf",
     ]);
     expect("titleGenerator" in patch).toBe(false);
@@ -81,10 +81,10 @@ describe("buildCallSiteSavePatch", () => {
   test("an inactive row edited to something still inactive is omitted", () => {
     // `draftEdits[id]` is an empty draft rather than `null`, so it is not the
     // explicit "switch this off" signal and must not delete the entry.
-    const drafts: CallSiteDraftMap = { heartbeatAgent: {} };
-    const draftEdits: CallSiteDraftMap = { heartbeatAgent: {} };
+    const drafts: CallSiteDraftMap = { filingAgent: {} };
+    const draftEdits: CallSiteDraftMap = { filingAgent: {} };
     const patch = buildCallSiteSavePatch(drafts, draftEdits);
-    expect("heartbeatAgent" in patch).toBe(false);
+    expect("filingAgent" in patch).toBe(false);
   });
 });
 
@@ -96,18 +96,18 @@ describe("buildResetPatch", () => {
   test("nulls every draft key and nothing else", () => {
     const drafts: CallSiteDraftMap = {
       workflowLeaf: { profile: "quality" },
-      heartbeatAgent: { effort: "low" },
+      filingAgent: { effort: "low" },
       titleGenerator: null,
     };
     const patch = buildResetPatch(drafts);
     expect(Object.keys(patch).sort()).toEqual([
-      "heartbeatAgent",
+      "filingAgent",
       "titleGenerator",
       "workflowLeaf",
     ]);
     expect(patch).toEqual({
       workflowLeaf: null,
-      heartbeatAgent: null,
+      filingAgent: null,
       titleGenerator: null,
     });
   });

@@ -30,22 +30,12 @@
  * benign case — nobody is being dropped — and the first message that does
  * arrive re-arms the error, so the next sweep catches it.
  *
- * ## Why its own timer rather than the heartbeat
+ * ## No LLM work
  *
- * The credential-health check rides `HeartbeatService.executeRun`, which is
- * gated by active hours, `maxConsecutiveRuns`, and `maxDailyRuns`. Those gates
- * exist to stop burning LLM tokens while the guardian is away, and
- * `maxConsecutiveRuns` resets only when the guardian sends a message. A
- * guardian whose only channel is the broken one can't send that message, so
- * riding the heartbeat would mute this check exactly when it matters most.
- * One unauthenticated-cost HTTP GET has none of that token pressure, so it runs
- * on its own interval alongside the other daemon sweeps.
- *
- * That choice carries an obligation: AGENTS.md ("No LLM Work at Daemon
- * Startup") bars LLM providers from unconditional timers and exempts the
- * heartbeat, and this sweep gave up that exemption. So the alert deliberately
- * takes the decision engine's verbatim pass-through — see notifyWebhookFailure.
- * Anything added here that reaches an LLM has to re-answer that rule.
+ * This runs on an unconditional timer, and AGENTS.md ("No LLM Work at Daemon
+ * Startup") bars LLM providers from those. So the alert deliberately takes the
+ * decision engine's verbatim pass-through, see notifyWebhookFailure. Anything
+ * added here that reaches an LLM has to re-answer that rule.
  */
 
 import { z } from "zod";

@@ -5,10 +5,6 @@ import {
   computeNextBackgroundWakeIntent,
 } from "../../background-wake/next-wake.js";
 import {
-  getHeartbeatService,
-  type HeartbeatService,
-} from "../../heartbeat/heartbeat-service.js";
-import {
   getScheduler,
   type SchedulerHandle,
 } from "../../schedule/scheduler.js";
@@ -17,14 +13,8 @@ import { GATEWAY_PRINCIPALS } from "../auth/route-policy.js";
 import { BadRequestError, ServiceUnavailableError } from "./errors.js";
 import type { RouteDefinition, RouteHandlerArgs } from "./types.js";
 
-/** The scheduler and heartbeat surface the drain-due lease needs. */
-type BackgroundWakeRuntime = {
-  scheduler: Pick<SchedulerHandle, "runOnce" | "runDueWorkOnce">;
-  heartbeat: Pick<HeartbeatService, "nextRunAt" | "runManagedWakeIfDue">;
-};
-
 const PREPARE_SLEEP_DEFER_WINDOW_MS = 60_000;
-const HEARTBEAT_DUE_TOLERANCE_MS = 1_000;
+const DUE_TOLERANCE_MS = 1_000;
 const MIN_DRAIN_START_BUDGET_MS = 5_000;
 const LEASE_RENEW_INTERVAL_MS = 120_000;
 const log = getLogger("background-wake-routes");
@@ -36,6 +26,7 @@ class DrainDeadlineElapsedError extends Error {
   }
 }
 
+type DueWorkRunner = Pick<SchedulerHandle, "runDueWorkOnce">;
 type RenewWakeLease = (leaseId: string) => Promise<unknown>;
 type CompleteWakeLease = (args: {
   leaseId: string;
@@ -55,7 +46,7 @@ const wakeIntentSchema = z
   .object({
     nextWakeAt: z.number(),
     actualNextDueAt: z.number(),
-    reason: z.enum(["heartbeat", "schedule", "mixed"]),
+    reason: z.literal("schedule"),
     sourceGeneration: z.string(),
     computedAt: z.number(),
     sourcePayload: z.record(z.string(), z.unknown()),
@@ -145,7 +136,7 @@ function handleGetIntent() {
 
 function handlePrepareSleep() {
   const now = Date.now();
-  const intent = computeWakeIntent(now);
+  const intent = computeWakeIntent();
   return {
     intent,
     deferSleep:
@@ -157,17 +148,15 @@ function handlePrepareSleep() {
 async function handleDrainDue(body: Record<string, unknown>) {
   const request = parseDrainDueBody(body);
   const scheduler = getScheduler();
-  const heartbeat = getHeartbeatService();
-  if (!scheduler || !heartbeat) {
+  if (!scheduler) {
     throw new ServiceUnavailableError(
       "Background wake runtime is not available",
     );
   }
-  const runtime: BackgroundWakeRuntime = { scheduler, heartbeat };
 
   if (!activeDrainLeases.has(request.leaseId)) {
     activeDrainLeases.add(request.leaseId);
-    const drainPromise = runDrainDueLease(request, runtime);
+    const drainPromise = runDrainDueLease(request, scheduler);
     activeDrainPromises.add(drainPromise);
     void drainPromise.finally(() => activeDrainPromises.delete(drainPromise));
   }
@@ -184,7 +173,7 @@ async function handleDrainDue(body: Record<string, unknown>) {
 
 async function runDrainDueLease(
   request: DrainDueRequest,
-  runtime: BackgroundWakeRuntime,
+  scheduler: DueWorkRunner,
 ): Promise<void> {
   let renewTimer: ReturnType<typeof setInterval> | undefined;
   try {
@@ -194,7 +183,7 @@ async function runDrainDueLease(
     renewTimer.unref?.();
 
     assertDrainCanStart(request.deadlineAt);
-    const result = await performDrainDue(request, runtime);
+    const result = await performDrainDue(request, scheduler);
     await reportLeaseCompletion({
       leaseId: request.leaseId,
       status: "completed",
@@ -230,38 +219,23 @@ async function reportLeaseCompletion(
 
 async function performDrainDue(
   request: DrainDueRequest,
-  runtime: BackgroundWakeRuntime,
+  scheduler: DueWorkRunner,
 ) {
-  const now = Date.now();
-  const currentIntent = computeWakeIntent(now);
-  const heartbeatDue = isHeartbeatTimerDue(runtime.heartbeat.nextRunAt, now);
+  const currentIntent = computeWakeIntent();
   const schedulerDue =
-    heartbeatDue ||
-    reasonIncludesSource(request.reason, "schedule") ||
-    intentHasDueSource(currentIntent, "schedule", now);
-
-  if (heartbeatDue) {
-    if (hasStartBudget(request.deadlineAt)) {
-      await runtime.heartbeat.runManagedWakeIfDue({
-        now,
-        toleranceMs: HEARTBEAT_DUE_TOLERANCE_MS,
-        scheduledFor: request.startedAt,
-      });
-    }
-  }
+    request.reason === "schedule" ||
+    request.reason === "mixed" ||
+    (currentIntent != null &&
+      currentIntent.actualNextDueAt <= Date.now() + DUE_TOLERANCE_MS);
 
   if (schedulerDue) {
-    await runtime.scheduler.runDueWorkOnce({
+    await scheduler.runDueWorkOnce({
       deadlineAt: request.deadlineAt,
       minStartBudgetMs: MIN_DRAIN_START_BUDGET_MS,
     });
   }
 
-  const nextIntent = computeWakeIntent();
-
-  return {
-    nextIntent,
-  };
+  return { nextIntent: computeWakeIntent() };
 }
 
 function assertDrainCanStart(deadlineAt: number): void {
@@ -272,33 +246,6 @@ function assertDrainCanStart(deadlineAt: number): void {
 
 function completionStatusForError(error: unknown): "failed" | "expired" {
   return error instanceof DrainDeadlineElapsedError ? "expired" : "failed";
-}
-
-function reasonIncludesSource(
-  reason: string,
-  source: "heartbeat" | "schedule",
-): boolean {
-  return reason === "mixed" || reason === source;
-}
-
-function isHeartbeatTimerDue(nextRunAt: number | null, now: number): boolean {
-  return nextRunAt != null && nextRunAt <= now + HEARTBEAT_DUE_TOLERANCE_MS;
-}
-
-function intentHasDueSource(
-  intent: BackgroundWakeIntent | null,
-  source: "heartbeat" | "schedule",
-  now: number,
-): boolean {
-  return (
-    intent != null &&
-    intent.actualNextDueAt <= now + HEARTBEAT_DUE_TOLERANCE_MS &&
-    reasonIncludesSource(intent.reason, source)
-  );
-}
-
-function hasStartBudget(deadlineAt: number): boolean {
-  return deadlineAt - Date.now() >= MIN_DRAIN_START_BUDGET_MS;
 }
 
 /** @internal Test helper for route-only tests. */
@@ -370,8 +317,7 @@ export const ROUTES: RouteDefinition[] = [
       allowedPrincipalTypes: GATEWAY_PRINCIPALS,
     },
     summary: "Drain due background wake work",
-    description:
-      "Run due heartbeat and scheduler work for a background wake lease.",
+    description: "Run due scheduler work for a background wake lease.",
     tags: ["background-wake"],
     requestBody: drainDueRequestSchema,
     responseBody: z.object({

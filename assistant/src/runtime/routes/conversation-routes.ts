@@ -95,7 +95,6 @@ import type {
 } from "../../daemon/message-types/conversations.js";
 import type { TrustContext } from "../../daemon/trust-context-types.js";
 import { startAfterTurnFinalization } from "../../daemon/turn-finalization.js";
-import { HeartbeatService } from "../../heartbeat/heartbeat-service.js";
 import {
   writeOnboardingSidecar,
   writeRelationshipState,
@@ -1898,10 +1897,6 @@ export async function handleSendMessage(
       "Private conversations are no longer supported. Update your client to omit conversationType or send 'standard'.",
     );
   }
-
-  // Desktop messages are always from the guardian — reset the heartbeat
-  // timer so the next heartbeat is a full interval after this interaction.
-  HeartbeatService.getInstance()?.resetTimer();
 
   // Resolve the target conversation. Fetch by `conversationId` (the
   // assistant-minted internal id) when the client supplies it — clients

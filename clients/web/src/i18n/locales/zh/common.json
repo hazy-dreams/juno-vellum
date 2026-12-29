@@ -986,6 +986,7 @@
   "scheduleFormatters": {
     "everyHours": "每 {count} 小时",
     "everyMinutes": "每 {count} 分钟",
+    "heartbeatSubtitle": "在主对话安静下来后触发",
     "retrospectiveSubtitle": "在对话活动后触发"
   },
   "assistantHandleModal": {

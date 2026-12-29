@@ -533,14 +533,13 @@ export function useStreamEventHandler(
         case "confirmation_state_changed":
         case "conversation_inference_profile_updated":
           break;
-        // Daemon status / model-catalog / compaction / schedule- and
-        // heartbeat-created signals. The web chat handler is a no-op — these are
-        // surfaced elsewhere or not rendered by the web today.
+        // Daemon status / model-catalog / compaction / schedule-created
+        // signals. The web chat handler is a no-op: these are surfaced
+        // elsewhere or not rendered by the web today.
         case "assistant_status":
         case "model_info":
         case "context_compacted":
         case "schedule_conversation_created":
-        case "heartbeat_conversation_created":
         // A watch session's retrospective finishing is drawn by the companion
         // surface rather than in the transcript, and reaches it through
         // `useWatchRetroSync` off the bus.

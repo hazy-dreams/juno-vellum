@@ -84,7 +84,7 @@ export interface SendUserMessageTurnScope {
  * Whether this turn routes its user-facing text through the tool: the flag is
  * on, the conversation is not a subagent, the turn has tools at all, and it
  * resolves to the `mainAgent` call site. Every other call site (subagent
- * spawns, calls and live-voice legs, heartbeat and memory workers) keeps
+ * spawns, calls and live-voice legs, memory workers) keeps
  * today's behavior.
  *
  * A turn with no resolved call site is a main-agent turn: `mainAgent` is what

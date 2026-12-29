@@ -55,8 +55,8 @@ describe("102-preserve-heartbeat-enabled-for-existing-workspaces migration", () 
     ).toContain("heartbeat.enabled");
   });
 
-  test("schema default is enabled", () => {
-    expect(HeartbeatConfigSchema.parse({}).enabled).toBe(true);
+  test("schema default is off", () => {
+    expect(HeartbeatConfigSchema.parse({}).enabled).toBe(false);
   });
 
   test("skips fresh workspaces so new users inherit the schema default", () => {

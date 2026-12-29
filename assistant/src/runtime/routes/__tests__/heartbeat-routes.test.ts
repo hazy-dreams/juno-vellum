@@ -1,5 +1,5 @@
 /**
- * Asserts `setHeartbeatConfig` persists only user-set heartbeat fields to
+ * Asserts `updateHeartbeatConfig` persists only user-set heartbeat fields to
  * `config.json` and surfaces the resolved (post-default) values via the
  * response payload.
  */
@@ -7,28 +7,16 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { invalidateConfigCache } from "../../../config/loader.js";
+import { initializeDb } from "../../../persistence/db-init.js";
 import { ROUTES } from "../heartbeat-routes.js";
 import type { RouteDefinition } from "../types.js";
 
-// ─── Module mocks ──────────────────────────────────────────────────────────
-
-// Stub the heartbeat service so the response-path's getInstance() returns
-// undefined (no scheduler running in tests).
-mock.module("../../../heartbeat/heartbeat-service.js", () => ({
-  HeartbeatService: {
-    getInstance: () => undefined,
-  },
-}));
-
-mock.module("../../../schedule/schedule-timezone.js", () => ({
-  resolveScheduleTimezone: (explicit: string | null | undefined) =>
-    explicit ?? "America/Los_Angeles",
-}));
-
 // ─── Setup ─────────────────────────────────────────────────────────────────
+
+await initializeDb();
 
 let workspaceDir: string;
 let origWorkspaceDir: string | undefined;
@@ -70,7 +58,7 @@ afterEach(() => {
 
 // ─── Tests ─────────────────────────────────────────────────────────────────
 
-describe("setHeartbeatConfig handler", () => {
+describe("updateHeartbeatConfig handler", () => {
   test("persists only user-set fields when starting from a config with no heartbeat block", async () => {
     writeFileSync(
       configPath,
@@ -78,13 +66,7 @@ describe("setHeartbeatConfig handler", () => {
     );
 
     const handler = findHandler("updateHeartbeatConfig");
-    const result = (await handler({ body: { enabled: true } })) as {
-      enabled: boolean;
-      intervalMs: number;
-      activeHoursStart: number | null;
-      activeHoursEnd: number | null;
-      success: boolean;
-    };
+    const result = await handler({ body: { enabled: true } });
 
     // On-disk: only user-set heartbeat fields, no schema defaults baked in.
     const onDisk = readConfig();
@@ -93,19 +75,18 @@ describe("setHeartbeatConfig handler", () => {
       heartbeat: { enabled: true },
     });
 
-    // Response: schema-default intervalMs surfaces, proving cache
-    // invalidation + getConfig() read picked up the new on-disk state.
-    expect(result.success).toBe(true);
-    expect(result.enabled).toBe(true);
-    expect(result.intervalMs).toBe(60 * 60_000);
-    expect(result.activeHoursStart).toBe(8);
-    expect(result.activeHoursEnd).toBe(22);
+    // The response has the defaults, read back from the new file.
+    expect(result).toMatchObject({
+      success: true,
+      enabled: true,
+      quietMinutes: 15,
+    });
   });
 
   test("merges patch into existing heartbeat block instead of overwriting", async () => {
     writeFileSync(
       configPath,
-      JSON.stringify({ heartbeat: { intervalMs: 60000 } }, null, 2) + "\n",
+      JSON.stringify({ heartbeat: { quietMinutes: 30 } }, null, 2) + "\n",
     );
 
     const handler = findHandler("updateHeartbeatConfig");
@@ -113,26 +94,17 @@ describe("setHeartbeatConfig handler", () => {
 
     const onDisk = readConfig();
     expect(onDisk).toEqual({
-      heartbeat: { intervalMs: 60000, enabled: true },
+      heartbeat: { quietMinutes: 30, enabled: true },
     });
   });
-});
 
-describe("getHeartbeatConfig handler", () => {
-  test("returns the resolved timezone separately from the stored override", async () => {
-    writeFileSync(
-      configPath,
-      JSON.stringify({ heartbeat: { enabled: true } }, null, 2) + "\n",
-    );
-    invalidateConfigCache();
-
-    const handler = findHandler("getHeartbeatConfig");
-    const result = (await handler({})) as {
-      timezone: string | null;
-      effectiveTimezone: string | null;
-    };
-
-    expect(result.timezone).toBeNull();
-    expect(result.effectiveTimezone).toBe("America/Los_Angeles");
-  });
+  test.each([{ quietMinutes: 0 }, { quietMinutes: "15" }, { enabled: "yes" }])(
+    "refuses %p without touching the file",
+    async (body) => {
+      writeFileSync(configPath, "{}\n");
+      const handler = findHandler("updateHeartbeatConfig");
+      await expect(handler({ body })).rejects.toThrow();
+      expect(readConfig()).toEqual({});
+    },
+  );
 });

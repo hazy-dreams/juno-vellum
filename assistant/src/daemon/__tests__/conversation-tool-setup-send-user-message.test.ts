@@ -88,7 +88,7 @@ describe("send_user_message tool availability", () => {
       "callAgent",
       "voiceFrontDoor",
       "subagentSpawn",
-      "heartbeatAgent",
+      "filingAgent",
       "memoryConsolidation",
     ] as const) {
       expect(

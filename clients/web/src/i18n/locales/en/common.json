@@ -986,6 +986,7 @@
   "scheduleFormatters": {
     "everyHours": "Every {count, plural, one {# hr} other {# hrs}}",
     "everyMinutes": "Every {count, plural, one {# min} other {# mins}}",
+    "heartbeatSubtitle": "When your main chat goes quiet",
     "retrospectiveSubtitle": "After conversation activity"
   },
   "assistantHandleModal": {

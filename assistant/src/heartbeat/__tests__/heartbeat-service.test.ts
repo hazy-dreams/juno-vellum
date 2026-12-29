@@ -1,573 +1,293 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import {
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  setSystemTime,
+  test,
+} from "bun:test";
 
 import { setConfig } from "../../__tests__/helpers/set-config.js";
+import type { WakeOptions, WakeResult } from "../../runtime/agent-wake.js";
 
-// Seed the heartbeat config for real. Active hours are pinned null so the
-// scheduling guard is time-of-day independent; maxConsecutiveRuns defaults to
-// null (unlimited) here and individual tests re-seed it to exercise the cap.
-function seedHeartbeat(
-  overrides: {
-    maxConsecutiveRuns?: number | null;
-  } = {},
-): void {
-  setConfig("heartbeat", {
-    enabled: true,
-    intervalMs: 60_000,
-    activeHoursStart: null,
-    activeHoursEnd: null,
-    maxConsecutiveRuns: null,
-    maxDailyRuns: null,
-    disposition: "Default disposition text.",
-    ...overrides,
-  });
-}
+const MAIN = "conv-main";
+const SIDE = "conv-side";
+const MAIN_CHAT = "chat-123";
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 
-let workspaceDir: string;
+// Stored times only move forward, so every test gets its own day.
+let now = Date.UTC(2026, 0, 5, 18, 0, 0);
 
-// Stub the in-process SSE hub so the writer's publish path is a
-// no-op in these tests.
-const publishSpy = mock<(event: unknown) => Promise<void>>(async () => {});
+let guardianChatId: string | null = MAIN_CHAT;
+let pendingWake = false;
+let inFlightWork = false;
+let diskIsFull = false;
+let wake: (options: WakeOptions) => Promise<WakeResult>;
+const wakes: WakeOptions[] = [];
 
-// Capture broadcastMessage calls so tests can assert on the alerts and
-// conversation-created events the heartbeat service emits directly.
-type BroadcastedMessage = { type: string; [key: string]: unknown };
-const broadcastedMessages: BroadcastedMessage[] = [];
-let onBroadcast: ((msg: BroadcastedMessage) => void) | null = null;
-
-mock.module("../../runtime/assistant-event-hub.js", () => ({
-  assistantEventHub: {
-    publish: publishSpy,
-    subscribe: () => () => {},
-  },
-  broadcastMessage: (msg: BroadcastedMessage) => {
-    broadcastedMessages.push(msg);
-    onBroadcast?.(msg);
-  },
+const guardianDeliveryReader =
+  await import("../../contacts/guardian-delivery-reader.js");
+mock.module("../../contacts/guardian-delivery-reader.js", () => ({
+  ...guardianDeliveryReader,
+  getGuardianDelivery: async () =>
+    guardianChatId ? [{ externalChatId: guardianChatId }] : [],
 }));
-
-// Stub workspace prompt reads so the heartbeat service doesn't try to
-// read real workspace files. Use a fallback for early module-load calls
-// (e.g. AuthSessionCache constructor) before beforeEach sets workspaceDir.
-// The mock spreads the real module so exports it doesn't override (imported
-// by transitive dependencies of the service under test) keep their real,
-// preload-temp-dir-scoped implementations instead of vanishing — a missing
-// export is an import-time SyntaxError for the whole test file.
-const realPlatform = await import("../../util/platform.js");
-const fallbackDir = join(tmpdir(), "vellum-hb-svc-fallback");
-mock.module("../../util/platform.js", () => ({
-  ...realPlatform,
-  getWorkspaceDir: () => workspaceDir ?? fallbackDir,
-  getWorkspacePromptPath: (name: string) =>
-    join(workspaceDir ?? fallbackDir, name),
-  vellumRoot: () => workspaceDir ?? fallbackDir,
-  getDataDir: () => join(workspaceDir ?? fallbackDir, "data"),
-  getConversationsDir: () => join(workspaceDir ?? fallbackDir, "conversations"),
-  isMacOS: () => false,
-  isLinux: () => true,
-  isWindows: () => false,
-  getPlatformName: () => "linux",
-  normalizeAssistantId: (id: string) => id,
-  getEmbeddingModelsDir: () => join(workspaceDir ?? fallbackDir, "models"),
-  getSandboxRootDir: () => join(workspaceDir ?? fallbackDir, "sandbox"),
-  getSandboxWorkingDir: () => join(workspaceDir ?? fallbackDir, "sandbox/work"),
-  getSoundsDir: () => join(workspaceDir ?? fallbackDir, "sounds"),
-  getAvatarDir: () => join(workspaceDir ?? fallbackDir, "avatar"),
-  getAvatarImagePath: () =>
-    join(workspaceDir ?? fallbackDir, "avatar/avatar-image.png"),
-
-  getXdgVellumConfigDirName: () => ".vellum",
-  getPidPath: () => join(workspaceDir ?? fallbackDir, "assistant.pid"),
-  getDbPath: () => join(workspaceDir ?? fallbackDir, "db/assistant.db"),
-  getLogsDir: () => join(workspaceDir ?? fallbackDir, "logs"),
-  getHistoryPath: () => join(workspaceDir ?? fallbackDir, "history.json"),
-  getProtectedDir: () => join(workspaceDir ?? fallbackDir, "protected"),
-  getSignalsDir: () => join(workspaceDir ?? fallbackDir, "signals"),
-  getDaemonStderrLogPath: () =>
-    join(workspaceDir ?? fallbackDir, "logs/assistant.err.log"),
-  getDaemonStartupLockPath: () =>
-    join(workspaceDir ?? fallbackDir, "assistant.lock"),
-  getExternalDir: () => join(workspaceDir ?? fallbackDir, "external"),
-  getBinDir: () => join(workspaceDir ?? fallbackDir, "bin"),
-  getDotEnvPath: () => join(workspaceDir ?? fallbackDir, ".env"),
-  getEmbedWorkerPidPath: () =>
-    join(workspaceDir ?? fallbackDir, "embed-worker.pid"),
-  getWorkspaceDirDisplay: () => workspaceDir ?? fallbackDir,
-  getWorkspaceConfigPath: () =>
-    join(workspaceDir ?? fallbackDir, "config.json"),
-  getWorkspaceSkillsDir: () => join(workspaceDir ?? fallbackDir, "skills"),
-  getWorkspaceHooksDir: () => join(workspaceDir ?? fallbackDir, ".githooks"),
-  getWorkspacePluginsDir: () => join(workspaceDir ?? fallbackDir, "plugins"),
-  getWorkspaceRoutesDir: () => join(workspaceDir ?? fallbackDir, "routes"),
-  getDeprecatedDir: () => join(workspaceDir ?? fallbackDir, "deprecated"),
-  getProfilerRootDir: () => join(workspaceDir ?? fallbackDir, "profiler"),
-  getProfilerRunsDir: () => join(workspaceDir ?? fallbackDir, "profiler/runs"),
-  getProfilerRunDir: (runId: string) =>
-    join(workspaceDir ?? fallbackDir, "profiler/runs", runId),
-  ensureDataDir: () => {},
+const conversationRegistry =
+  await import("../../daemon/conversation-registry.js");
+mock.module("../../daemon/conversation-registry.js", () => ({
+  ...conversationRegistry,
+  findConversation: () =>
+    inFlightWork ? { hasInFlightWork: () => true } : undefined,
 }));
-
-// Stub prompt helpers.
-mock.module("../../prompts/persona-resolver.js", () => ({
-  GUARDIAN_PERSONA_TEMPLATE: "",
-  resolveGuardianPersona: () => null,
-  resolveGuardianPersonaPath: () => null,
-  resolveGuardianPersonaStrict: () => null,
-  isGuardianPersonaCustomized: () => false,
-  resolveUserSlug: () => null,
-  resolveUserPersona: () => null,
-  resolveChannelPersona: () => null,
-  resolvePersonaContext: () => ({}),
-  ensureGuardianPersonaFile: () => {},
+mock.module("../../daemon/disk-pressure-background-gate.js", () => ({
+  checkDiskPressureBackgroundGate: () => ({
+    action: diskIsFull ? "skip" : "allow",
+  }),
+  shouldLogDiskPressureBackgroundSkip: () => false,
+  diskPressureBackgroundSkipLogFields: () => ({}),
 }));
-mock.module("../../prompts/system-prompt.js", () => ({
-  isTemplateContent: () => false,
-  buildCoreIdentityContext: () => "",
-  buildSystemPrompt: () => "",
-  ensurePromptFiles: () => {},
-  stripCommentLines: (s: string) => s,
-}));
-
-// Mock runBackgroundJob — HeartbeatService now delegates the
-// bootstrap/processMessage/timeout/failure-emit boundary to it.
-const STUB_CONVERSATION_ID = "conv-heartbeat-test";
-
-interface RunBackgroundJobCall {
-  jobName: string;
-  source: string;
-  prompt: string;
-  trustContext: { sourceChannel: string; trustClass: string };
-  callSite: string;
-  timeoutMs: number;
-  origin: string;
-  groupId?: string;
-  onConversationCreated?: (id: string) => void;
-}
-
-const runBackgroundJobCalls: RunBackgroundJobCall[] = [];
-let runBackgroundJobImpl: (opts: RunBackgroundJobCall) => Promise<{
-  conversationId: string;
-  ok: boolean;
-  error?: Error;
-  errorKind?: string;
-}> = async () => ({
-  conversationId: STUB_CONVERSATION_ID,
-  ok: true,
-});
-
-mock.module("../../runtime/background-job-runner.js", () => ({
-  runBackgroundJob: async (opts: RunBackgroundJobCall) => {
-    runBackgroundJobCalls.push(opts);
-    // Mirror the real runner's contract: fire onConversationCreated with the
-    // bootstrap-returned id BEFORE the job's processMessage finishes. Stub
-    // it here so HeartbeatService tests can observe sidebar timing.
-    opts.onConversationCreated?.(STUB_CONVERSATION_ID);
-    return runBackgroundJobImpl(opts);
+mock.module("../../runtime/agent-wake.js", () => ({
+  hasPendingAgentWake: () => pendingWake,
+  wakeAgentForOpportunity: (options: WakeOptions) => {
+    wakes.push(options);
+    return wake(options);
   },
 }));
 
-// Stub credential health service so the heartbeat doesn't spin up a
-// real check during the test.
-mock.module("../../credential-health/credential-health-service.js", () => ({
-  checkAllCredentials: async () => ({ unhealthy: [] }),
-}));
-
-// Stub the heartbeat-run-store so the tests don't need a populated SQLite
-// schema. Each function is a no-op that returns sensible defaults.
-let heartbeatRunIdCounter = 0;
-let lastRunAtFromHistory: number | null = null;
-const skipHeartbeatRunCalls: Array<{ runId: string; reason: string }> = [];
-const completeHeartbeatRunCalls: Array<{
-  runId: string;
-  result: { status: string; error?: string };
-}> = [];
-mock.module("../heartbeat-run-store.js", () => ({
-  insertPendingHeartbeatRun: () => `heartbeat-run-${++heartbeatRunIdCounter}`,
-  startHeartbeatRun: () => true,
-  completeHeartbeatRun: (
-    runId: string,
-    result: { status: string; error?: string },
-  ) => {
-    completeHeartbeatRunCalls.push({ runId, result });
-    return true;
-  },
-  skipHeartbeatRun: (runId: string, reason: string) => {
-    skipHeartbeatRunCalls.push({ runId, reason });
-  },
-  supersedePendingRun: () => {},
-  markStaleRunsAsMissed: () => 0,
-  markStaleRunningAsError: () => 0,
-  countCompletedHeartbeatRuns: () => 10,
-  countCompletedRunsToday: () => 0,
-  countRecentConsecutiveRuns: () => 0,
-  getLastHeartbeatRunAt: () => lastRunAtFromHistory,
-}));
-
-// Stub the pre-first-message gate so tests can flip it on/off without
-// needing to seed the SQLite messages table. Defaults to OPEN so existing
-// tests (which assume the user has interacted) keep passing.
-let preFirstMessageGateOpen = true;
-mock.module("../../runtime/pre-first-message-gate.js", () => ({
-  hasReceivedUserMessage: () => preFirstMessageGateOpen,
-}));
-
-// Stub the drain quiesce lease so tests can flip it without a database.
-// Defaults to INACTIVE so existing tests keep passing.
-const realLifecycleQuiesce =
+const { addMessage, createConversation } =
+  await import("../../persistence/conversation-crud.js");
+const { getDb } = await import("../../persistence/db-connection.js");
+const { initializeDb } = await import("../../persistence/db-init.js");
+const { upsertBinding } =
+  await import("../../persistence/external-conversation-store.js");
+const { clearLifecycleQuiesce, setLifecycleQuiesce } =
   await import("../../persistence/lifecycle-quiesce.js");
-let quiesceLeaseActive = false;
-mock.module("../../persistence/lifecycle-quiesce.js", () => ({
-  ...realLifecycleQuiesce,
-  isLifecycleQuiesced: () => quiesceLeaseActive,
-}));
+const { getWorkspacePromptPath } = await import("../../util/platform.js");
+const { closeInterruptedHeartbeatRuns, listHeartbeatRuns } =
+  await import("../heartbeat-run-store.js");
+const { getNextHeartbeatAt, runDueHeartbeat, runHeartbeatNow } =
+  await import("../heartbeat-service.js");
 
-const { HeartbeatService } = await import("../heartbeat-service.js");
+await initializeDb();
 
-let origWorkspaceDir: string | undefined;
+function writeInstructions(text: string): void {
+  writeFileSync(getWorkspacePromptPath("HEARTBEAT.md"), text);
+}
+
+/** Adds a message `minutesAgo` minutes before now. */
+async function say(
+  role: "user" | "assistant",
+  minutesAgo: number,
+  metadata?: Record<string, unknown>,
+  conversationId = MAIN,
+): Promise<void> {
+  setSystemTime(new Date(now - minutesAgo * MINUTE));
+  await addMessage(conversationId, role, "hello", {
+    metadata,
+    skipIndexing: true,
+  });
+  setSystemTime(new Date(now));
+}
 
 beforeEach(() => {
-  workspaceDir = mkdtempSync(join(tmpdir(), "vellum-hb-svc-"));
-  origWorkspaceDir = process.env.VELLUM_WORKSPACE_DIR;
-  process.env.VELLUM_WORKSPACE_DIR = workspaceDir;
-  publishSpy.mockClear();
-  broadcastedMessages.length = 0;
-  onBroadcast = null;
-  runBackgroundJobCalls.length = 0;
-  skipHeartbeatRunCalls.length = 0;
-  completeHeartbeatRunCalls.length = 0;
-  lastRunAtFromHistory = null;
-  preFirstMessageGateOpen = true;
-  seedHeartbeat();
-  runBackgroundJobImpl = async () => ({
-    conversationId: STUB_CONVERSATION_ID,
-    ok: true,
+  now += DAY;
+  setSystemTime(new Date(now - DAY / 2));
+  for (const table of [
+    "heartbeat_runs",
+    "messages",
+    "external_conversation_bindings",
+    "conversations",
+  ]) {
+    getDb().run(`DELETE FROM ${table}`);
+  }
+  createConversation({ id: MAIN });
+  createConversation({ id: SIDE });
+  setSystemTime(new Date(now));
+  upsertBinding({
+    conversationId: MAIN,
+    sourceChannel: "imessage",
+    externalChatId: MAIN_CHAT,
   });
+  guardianChatId = MAIN_CHAT;
+  pendingWake = false;
+  inFlightWork = false;
+  diskIsFull = false;
+  wakes.length = 0;
+  wake = async () => ({ invoked: true, producedToolCalls: false });
+  setConfig("heartbeat", { enabled: true });
+  setConfig("ui", { userTimezone: "America/New_York" });
+  writeInstructions("_ a comment\nLook ahead.");
 });
 
-afterEach(() => {
-  if (origWorkspaceDir === undefined) {
-    delete process.env.VELLUM_WORKSPACE_DIR;
-  } else {
-    process.env.VELLUM_WORKSPACE_DIR = origWorkspaceDir;
-  }
-  try {
-    rmSync(workspaceDir, { recursive: true, force: true });
-  } catch {
-    // best-effort
-  }
-});
-
-describe("HeartbeatService", () => {
-  test("invokes runBackgroundJob with expected options on each tick", async () => {
-    const service = new HeartbeatService();
-
-    await service.runOnce({ force: true });
-
-    expect(runBackgroundJobCalls).toHaveLength(1);
-    const call = runBackgroundJobCalls[0]!;
-    expect(call.jobName).toBe("heartbeat");
-    expect(call.source).toBe("heartbeat");
-    expect(call.callSite).toBe("heartbeatAgent");
-    expect(call.origin).toBe("heartbeat");
-    // groupId is intentionally NOT passed — `system:background` is the
-    // runner's default, so passing it explicitly was redundant.
-    expect(call.groupId).toBeUndefined();
-    expect(call.timeoutMs).toBeGreaterThan(0);
-    expect(call.trustContext).toEqual({
-      sourceChannel: "vellum",
-      trustClass: "guardian",
-    });
-    expect(call.prompt).toContain("<heartbeat-checklist>");
-    expect(call.prompt).toContain("<heartbeat-disposition>");
+describe("when a heartbeat is due", () => {
+  test("15 quiet minutes after the last message, whoever wrote it", async () => {
+    await say("user", 20);
+    await say("assistant", 14);
+    expect(await getNextHeartbeatAt()).toBe(now + MINUTE);
+    expect(await runDueHeartbeat()).toBe(false);
+    expect(await runDueHeartbeat(now + MINUTE)).toBe(true);
   });
 
-  test("lastRunAt rehydrates from run history when unset in memory", async () => {
-    const historicalRunAt = Date.now() - 60 * 60 * 1000;
-    lastRunAtFromHistory = historicalRunAt;
-
-    const service = new HeartbeatService();
-    expect(service.lastRunAt).toBe(historicalRunAt);
-
-    // An in-process run takes over from the rehydrated value.
-    await service.runOnce({ force: true });
-    expect(service.lastRunAt).toBeGreaterThan(historicalRunAt);
+  test("the quiet time is a setting", async () => {
+    setConfig("heartbeat", { enabled: true, quietMinutes: 30 });
+    await say("user", 20);
+    expect(await runDueHeartbeat()).toBe(false);
+    expect(await runDueHeartbeat(now + 10 * MINUTE)).toBe(true);
   });
 
-  test("lastRunAt is null when no run has ever executed", () => {
-    lastRunAtFromHistory = null;
-    const service = new HeartbeatService();
-    expect(service.lastRunAt).toBeNull();
+  test("once per message from the user, even if the assistant speaks up", async () => {
+    await say("user", 20);
+    expect(await runDueHeartbeat()).toBe(true);
+    await say("assistant", 0);
+    await say("user", 0, { automated: true });
+    await say("user", 0, { backgroundEventSource: "email" });
+    expect(await runDueHeartbeat(now + 60 * MINUTE)).toBe(false);
+    expect(await getNextHeartbeatAt()).toBeNull();
+
+    await say("user", 0);
+    expect(await runDueHeartbeat(now + 16 * MINUTE)).toBe(true);
+    expect(wakes).toHaveLength(2);
   });
 
-  test("fires onConversationCreated synchronously via the runner BEFORE the runner returns", async () => {
-    const created: Array<{ conversationId: string; title: string }> = [];
-    let runnerHasResolved = false;
-    let callbackFiredBeforeRunnerResolved = false;
-
-    runBackgroundJobImpl = async () => {
-      // Force the runner to take longer than the synchronous callback so
-      // we can verify the SSE entry is created before the job finishes.
-      await new Promise<void>((resolve) => setTimeout(resolve, 10));
-      runnerHasResolved = true;
-      return { conversationId: STUB_CONVERSATION_ID, ok: true };
+  test("a failed or interrupted one is not repeated", async () => {
+    await say("user", 20);
+    wake = async () => {
+      throw new Error("model unavailable");
     };
-
-    onBroadcast = (msg) => {
-      if (msg.type === "heartbeat_conversation_created") {
-        created.push({
-          conversationId: msg.conversationId as string,
-          title: msg.title as string,
-        });
-        callbackFiredBeforeRunnerResolved = !runnerHasResolved;
-      }
-    };
-
-    const service = new HeartbeatService();
-
-    await service.runOnce({ force: true });
-
-    expect(created).toEqual([
-      { conversationId: STUB_CONVERSATION_ID, title: "Heartbeat" },
-    ]);
-    expect(callbackFiredBeforeRunnerResolved).toBe(true);
-  });
-
-  test("does not race processMessage with an outer timeout — runner timeout is authoritative", async () => {
-    // If the heartbeat were still running an outer Promise.race, a
-    // long-running runner would surface as a 'Heartbeat execution timed out'
-    // log entry. With the outer race removed, runOnce just awaits the
-    // runner and returns whatever it produces.
-    let runnerCompleted = false;
-    runBackgroundJobImpl = async () => {
-      await new Promise<void>((resolve) => setTimeout(resolve, 30));
-      runnerCompleted = true;
-      return { conversationId: STUB_CONVERSATION_ID, ok: true };
-    };
-
-    const service = new HeartbeatService();
-
-    await service.runOnce({ force: true });
-
-    expect(runnerCompleted).toBe(true);
-  });
-
-  test("records the failure on the run when the runner reports ok=false", async () => {
-    runBackgroundJobImpl = async () => ({
-      conversationId: STUB_CONVERSATION_ID,
-      ok: false,
-      error: new Error("LLM call failed"),
-      errorKind: "exception",
+    await expect(runDueHeartbeat()).rejects.toThrow("model unavailable");
+    expect(listHeartbeatRuns()[0]).toMatchObject({
+      status: "error",
+      error: "model unavailable",
     });
+    expect(await runDueHeartbeat()).toBe(false);
 
-    const service = new HeartbeatService();
-
-    await service.runOnce({ force: true });
-
-    expect(completeHeartbeatRunCalls).toEqual([
-      {
-        runId: expect.any(String),
-        result: expect.objectContaining({
-          status: "error",
-          error: "LLM call failed",
-        }),
-      },
-    ]);
-  });
-
-  test("scheduled run skips with reason 'pre_first_user_message' when the user has not yet interacted", async () => {
-    preFirstMessageGateOpen = false;
-    const service = new HeartbeatService();
-    // start() seeds `_pendingRunId` via `scheduleNextRun` so the skip is
-    // recorded with the pending run id. Without start() the test still
-    // passes the no-LLM-call assertion but the skip record would be a
-    // silent miss (the same `if (runId)` guard the existing "disabled"
-    // branch uses).
-    service.start();
-    skipHeartbeatRunCalls.length = 0;
-
-    try {
-      // A non-forced runOnce simulates the interval timer firing.
-      const result = await service.runOnce({ force: false });
-
-      expect(result).toBe(false);
-      expect(runBackgroundJobCalls).toHaveLength(0);
-      expect(
-        skipHeartbeatRunCalls.some(
-          (c) => c.reason === "pre_first_user_message",
-        ),
-      ).toBe(true);
-    } finally {
-      await service.stop();
-    }
-  });
-
-  test("forced run bypasses the pre-first-message gate (manual operator action)", async () => {
-    preFirstMessageGateOpen = false;
-    const service = new HeartbeatService();
-
-    await service.runOnce({ force: true });
-
-    expect(runBackgroundJobCalls).toHaveLength(1);
-    expect(
-      skipHeartbeatRunCalls.some((c) => c.reason === "pre_first_user_message"),
-    ).toBe(false);
-  });
-
-  test("scheduled run skips with reason 'quiesced' while the drain lease is active", async () => {
-    quiesceLeaseActive = true;
-    const service = new HeartbeatService();
-    service.start();
-    skipHeartbeatRunCalls.length = 0;
-
-    try {
-      const result = await service.runOnce({ force: false });
-
-      expect(result).toBe(false);
-      expect(runBackgroundJobCalls).toHaveLength(0);
-      expect(skipHeartbeatRunCalls.some((c) => c.reason === "quiesced")).toBe(
-        true,
-      );
-    } finally {
-      await service.stop();
-      quiesceLeaseActive = false;
-    }
-  });
-
-  test("forced run bypasses the quiesce gate (manual operator action)", async () => {
-    quiesceLeaseActive = true;
-    const service = new HeartbeatService();
-
-    try {
-      await service.runOnce({ force: true });
-
-      expect(runBackgroundJobCalls).toHaveLength(1);
-      expect(skipHeartbeatRunCalls.some((c) => c.reason === "quiesced")).toBe(
-        false,
-      );
-    } finally {
-      quiesceLeaseActive = false;
-    }
-  });
-
-  describe("max consecutive runs cap", () => {
-    test("skips with reason 'max_consecutive_runs' after the cap is hit", async () => {
-      seedHeartbeat({ maxConsecutiveRuns: 2 });
-      const service = new HeartbeatService();
-
-      expect(await service.runOnce({ force: false })).toBe(true);
-      expect(await service.runOnce({ force: false })).toBe(true);
-      expect(await service.runOnce({ force: false })).toBe(false);
-
-      expect(runBackgroundJobCalls).toHaveLength(2);
-      expect(
-        skipHeartbeatRunCalls.some((c) => c.reason === "max_consecutive_runs"),
-      ).toBe(true);
-    });
-
-    test("resetTimer() clears the counter so auto runs resume", async () => {
-      seedHeartbeat({ maxConsecutiveRuns: 1 });
-      const service = new HeartbeatService();
-      service.start();
-      try {
-        await service.runOnce({ force: false });
-        expect(await service.runOnce({ force: false })).toBe(false);
-
-        service.resetTimer();
-        expect(await service.runOnce({ force: false })).toBe(true);
-        expect(runBackgroundJobCalls).toHaveLength(2);
-      } finally {
-        await service.stop();
-      }
-    });
-
-    test("resetTimer() during an in-flight run is not undone by that run's increment", async () => {
-      // Regression: if a guardian message arrives mid-run, `resetTimer()`
-      // zeroes the counter but the in-flight run's `finally` block used to
-      // unconditionally `_consecutiveRuns++`, leaving the counter at 1 and
-      // tripping the cap-at-1 path one auto run too early.
-      seedHeartbeat({ maxConsecutiveRuns: 1 });
-
-      let releaseInflight: () => void = () => {};
-      const inflight = new Promise<void>((resolve) => {
-        releaseInflight = resolve;
+    await say("user", 0);
+    let finish = () => {};
+    wake = () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ invoked: true, producedToolCalls: false });
       });
-      runBackgroundJobImpl = async () => {
-        await inflight;
-        return { conversationId: STUB_CONVERSATION_ID, ok: true };
-      };
-
-      const service = new HeartbeatService();
-      service.start();
-      try {
-        const runPromise = service.runOnce({ force: false });
-        // Guardian message arrives while the run is still executing.
-        service.resetTimer();
-        releaseInflight();
-        expect(await runPromise).toBe(true);
-
-        // The reset during the in-flight run must survive: the next auto run
-        // should proceed because the counter is still 0, not 1.
-        runBackgroundJobImpl = async () => ({
-          conversationId: STUB_CONVERSATION_ID,
-          ok: true,
-        });
-        expect(await service.runOnce({ force: false })).toBe(true);
-        expect(
-          skipHeartbeatRunCalls.some(
-            (c) => c.reason === "max_consecutive_runs",
-          ),
-        ).toBe(false);
-      } finally {
-        await service.stop();
-      }
-    });
-
-    test("null disables the cap entirely", async () => {
-      seedHeartbeat({ maxConsecutiveRuns: null });
-      const service = new HeartbeatService();
-
-      for (let i = 0; i < 5; i++) {
-        expect(await service.runOnce({ force: false })).toBe(true);
-      }
-      expect(runBackgroundJobCalls).toHaveLength(5);
-      expect(
-        skipHeartbeatRunCalls.some((c) => c.reason === "max_consecutive_runs"),
-      ).toBe(false);
-    });
-
-    test("force runs bypass the cap and do not increment the counter", async () => {
-      seedHeartbeat({ maxConsecutiveRuns: 2 });
-      const service = new HeartbeatService();
-
-      // Five force runs would push us well past the cap if force counted.
-      for (let i = 0; i < 5; i++) {
-        expect(await service.runOnce({ force: true })).toBe(true);
-      }
-      // Two auto runs should still proceed because the counter is at zero.
-      expect(await service.runOnce({ force: false })).toBe(true);
-      expect(await service.runOnce({ force: false })).toBe(true);
-      // The third auto run trips the cap.
-      expect(await service.runOnce({ force: false })).toBe(false);
-      expect(
-        skipHeartbeatRunCalls.some((c) => c.reason === "max_consecutive_runs"),
-      ).toBe(true);
-    });
-
-    test("reconfigure() resets the counter", async () => {
-      seedHeartbeat({ maxConsecutiveRuns: 1 });
-      const service = new HeartbeatService();
-      service.start();
-      try {
-        await service.runOnce({ force: false });
-        expect(await service.runOnce({ force: false })).toBe(false);
-
-        service.reconfigure();
-        expect(await service.runOnce({ force: false })).toBe(true);
-      } finally {
-        await service.stop();
-      }
-    });
+    const interrupted = runDueHeartbeat(now + 15 * MINUTE);
+    while (wakes.length < 2) {
+      await Promise.resolve();
+    }
+    setSystemTime(new Date(now + 60 * MINUTE));
+    closeInterruptedHeartbeatRuns();
+    expect(listHeartbeatRuns()).toContainEqual(
+      expect.objectContaining({
+        status: "error",
+        error: "Process crashed or restarted during execution",
+        finishedAt: now + 5 * MINUTE,
+      }),
+    );
+    expect(await runDueHeartbeat(now + 15 * MINUTE)).toBe(false);
+    finish();
+    await interrupted;
   });
+
+  test("other conversations never count", async () => {
+    await say("user", 20);
+    await say("user", 1, undefined, SIDE);
+    expect(await runDueHeartbeat()).toBe(true);
+    expect(wakes.map((options) => options.conversationId)).toEqual([MAIN]);
+  });
+
+  test.each([
+    ["heartbeats are off", () => setConfig("heartbeat", {})],
+    ["HEARTBEAT.md has no instructions", () => writeInstructions("_ off\n")],
+    ["there is no main conversation", () => void (guardianChatId = null)],
+  ])("never while %s", async (_reason, arrange) => {
+    await say("user", 20);
+    arrange();
+    expect(await getNextHeartbeatAt()).toBeNull();
+    expect(await runDueHeartbeat()).toBe(false);
+    expect(wakes).toHaveLength(0);
+  });
+
+  test.each([
+    [
+      "the assistant or a helper is working in it",
+      () => void (inFlightWork = true),
+      () => void (inFlightWork = false),
+    ],
+    [
+      "another wake is waiting",
+      () => void (pendingWake = true),
+      () => void (pendingWake = false),
+    ],
+    [
+      "the disk is full",
+      () => void (diskIsFull = true),
+      () => void (diskIsFull = false),
+    ],
+    [
+      "the assistant is about to restart",
+      () => setLifecycleQuiesce(MINUTE),
+      () => clearLifecycleQuiesce(),
+    ],
+  ])("waits while %s", async (_reason, block, unblock) => {
+    await say("user", 20);
+    block();
+    expect(await runDueHeartbeat()).toBe(false);
+    unblock();
+    expect(await runDueHeartbeat()).toBe(true);
+  });
+});
+
+describe("a heartbeat", () => {
+  test("gets the instructions and the user's time, and is dropped unless it ends with a message", async () => {
+    await say("user", 20);
+    await runDueHeartbeat();
+    const [options] = wakes;
+    expect(options).toMatchObject({
+      conversationId: MAIN,
+      hintRole: "user",
+      suppressWakeSurface: true,
+      discardUnlessReply: true,
+      clientless: true,
+    });
+    expect(options!.hint).toStartWith("Look ahead.\n\n");
+    expect(options!.hint).toContain("13:00:00 -05:00 (America/New_York)");
+    expect(listHeartbeatRuns()).toMatchObject([
+      { status: "ok", conversationId: MAIN },
+    ]);
+  });
+
+  test("is recorded as timed out when it hits the time limit", async () => {
+    await say("user", 20);
+    const limit = new AbortController();
+    const realTimeout = AbortSignal.timeout;
+    const limits: number[] = [];
+    AbortSignal.timeout = (ms) => {
+      limits.push(ms);
+      return limit.signal;
+    };
+    try {
+      wake = async (options) => {
+        limit.abort();
+        expect(options.signal?.aborted).toBe(true);
+        return {
+          invoked: false,
+          producedToolCalls: false,
+          reason: "run_error",
+        };
+      };
+      await runDueHeartbeat();
+    } finally {
+      AbortSignal.timeout = realTimeout;
+    }
+    expect(limits).toEqual([5 * MINUTE]);
+    expect(listHeartbeatRuns()[0]!.status).toBe("timeout");
+  });
+});
+
+test("running one by hand doesn't use up the message's own heartbeat", async () => {
+  await say("user", 20);
+  setConfig("heartbeat", {});
+  expect(await runHeartbeatNow()).toBe(true);
+  expect(await runHeartbeatNow()).toBe(true);
+  setConfig("heartbeat", { enabled: true });
+  expect(await runDueHeartbeat()).toBe(true);
 });

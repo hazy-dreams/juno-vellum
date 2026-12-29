@@ -498,6 +498,7 @@ import { migrateAddDocumentRevision } from "./migrations/384-add-document-revisi
 import { migrateCreateDocumentRevisions } from "./migrations/385-create-document-revisions.js";
 import { migrateConversationsLastReopenedAt } from "./migrations/386-conversations-last-reopened-at.js";
 import { migrateRemoveVellumManagedConnections } from "./migrations/387-remove-vellum-managed-connections.js";
+import { migrateHeartbeatRunsUserMessage } from "./migrations/388-heartbeat-runs-user-message.js";
 import type { MigrationStep } from "./migrations/run-migrations.js";
 
 export const migrationSteps: MigrationStep[] = [
@@ -1678,4 +1679,5 @@ export const migrationSteps: MigrationStep[] = [
       "migrateNormalizeManagedConnectionRows",
     ],
   },
+  migrateHeartbeatRunsUserMessage,
 ];

@@ -1,7 +1,7 @@
 /**
- * Proactive credential health monitoring.
+ * Credential health checks.
  *
- * Enumerates all active OAuth connections and validates each one for:
+ * Validates an OAuth connection for:
  * - Token presence in secure storage
  * - Token expiry (expired or expiring within the warning window)
  * - Scope coverage (grantedScopes vs the request that produced the token)
@@ -17,10 +17,9 @@
  * header by `runtime/channel-readiness-service.ts`, which is the only source
  * of truth available for a credential this service never negotiated.
  *
- * Designed to run during the heartbeat cycle. The BYO liveness ping is
- * routed through `withValidToken`, so a stale-but-refreshable access token
- * is refreshed transparently before the ping fires — this prevents the
- * heartbeat from misreporting a refreshable connection as `"revoked"`.
+ * The BYO liveness ping is routed through `withValidToken`, so a
+ * stale-but-refreshable access token is refreshed before the ping fires and a
+ * refreshable connection is not misreported as `"revoked"`.
  */
 
 import { isTokenExpired } from "@vellumai/credential-storage";
@@ -30,7 +29,6 @@ import { getConnectionAccessTokenResult } from "../oauth/credential-token-resolv
 import {
   getProvider,
   listActiveConnectionsByProvider,
-  listProviders,
   type OAuthConnectionRow,
   type OAuthProviderRow,
 } from "../oauth/oauth-store.js";
@@ -74,12 +72,6 @@ export interface CredentialHealthResult {
   details: string;
   missingScopes: string[];
   canAutoRecover: boolean;
-}
-
-export interface CredentialHealthReport {
-  checkedAt: number;
-  results: CredentialHealthResult[];
-  unhealthy: CredentialHealthResult[];
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────
@@ -622,11 +614,8 @@ const ASSISTANT_API_KEY_CONNECTION_ID = "vellum:assistant_api_key";
  * Health of the platform-provisioned assistant API key, the credential that
  * authenticates Vellum-managed inference.
  *
- * Deliberately not part of {@link checkAllCredentials} yet. Adding it there
- * makes the heartbeat raise a `credential.health_alert` for this credential,
- * and that alert has nowhere to send the reader until the notification carries
- * the repair. It is used on demand for now, by the route a client calls to
- * confirm a credential it just wrote.
+ * Used on demand, by the route a client calls to confirm a credential it just
+ * wrote.
  *
  * This is the one credential the assistant cannot mint for itself: the
  * platform issues it and a signed-in client writes it in. For a self-hosted
@@ -639,8 +628,7 @@ const ASSISTANT_API_KEY_CONNECTION_ID = "vellum:assistant_api_key";
  *   - `missing_token`: no key is stored, so managed inference cannot run.
  *   - `revoked`: the platform settled that the stored key is not accepted.
  *   - `unreachable`: the credential store or the platform did not answer, so
- *     health is unknown. The heartbeat drops these before notifying, which is
- *     what keeps a transient outage from raising a credential alert.
+ *     health is unknown.
  *
  * `canAutoRecover` is true for both failure statuses: recovery needs no
  * re-authorization from the user, only a signed-in client to rotate the key.
@@ -735,126 +723,6 @@ export async function checkAssistantApiKey(): Promise<CredentialHealthResult | n
 }
 
 // ── Public API ────────────────────────────────────────────────────────
-
-/**
- * Check the health of all active OAuth connections.
- *
- * Iterates every registered provider, looks up active connections, and
- * validates each one. Returns a structured report with overall results
- * and a filtered list of unhealthy credentials.
- *
- * Checks both BYO (local SQLite) and managed (platform-hosted)
- * connections.
- */
-export async function checkAllCredentials(): Promise<CredentialHealthReport> {
-  const checkedAt = Date.now();
-  const results: CredentialHealthResult[] = [];
-
-  let providers;
-  try {
-    providers = listProviders();
-  } catch (err) {
-    log.warn({ err }, "Failed to list OAuth providers");
-    return { checkedAt, results, unhealthy: [] };
-  }
-
-  // Track which providers have BYO connections so we skip the managed
-  // check for them (they're already covered by the BYO path).
-  const byoProviders = new Set<string>();
-
-  for (const providerRow of providers) {
-    let connections;
-    try {
-      connections = listActiveConnectionsByProvider(providerRow.provider);
-    } catch (err) {
-      log.warn(
-        { err, provider: providerRow.provider },
-        "Failed to list connections for provider",
-      );
-      continue;
-    }
-
-    if (connections.length > 0) {
-      byoProviders.add(providerRow.provider);
-    }
-
-    for (const conn of connections) {
-      try {
-        const result = await checkConnection({
-          connectionId: conn.id,
-          provider: conn.provider,
-          accountInfo: conn.accountInfo,
-          expiresAt: conn.expiresAt,
-          hasRefreshToken: !!conn.hasRefreshToken,
-          grantedScopesRaw: conn.grantedScopes,
-          defaultScopesRaw: providerRow.defaultScopes,
-          authorizeParamsRaw: providerRow.authorizeParams,
-          scopeSeparator: providerRow.scopeSeparator,
-          pingUrl: providerRow.pingUrl,
-          pingMethod: providerRow.pingMethod,
-          pingHeaders: providerRow.pingHeaders,
-          pingBody: providerRow.pingBody,
-        });
-        results.push(result);
-      } catch (err) {
-        log.warn(
-          { err, provider: conn.provider, connectionId: conn.id },
-          "Failed to check credential health",
-        );
-      }
-    }
-  }
-
-  // Check managed connections. If a provider is currently in managed mode,
-  // evaluate it via the managed path even if stale BYO rows exist — the
-  // user may have switched from BYO to managed.
-  for (const providerRow of providers) {
-    if (!(await isManagedProvider(providerRow))) {
-      continue;
-    }
-
-    let managedResults: CredentialHealthResult[] = [];
-    try {
-      managedResults = await checkManagedProvider(providerRow);
-    } catch (err) {
-      log.warn(
-        { err, provider: providerRow.provider },
-        "Failed to check managed provider health",
-      );
-    }
-
-    // Only replace BYO results with managed results when the managed
-    // check returned something. If managed returned empty (user never
-    // connected via managed mode), keep any existing BYO results.
-    if (managedResults.length > 0 && byoProviders.has(providerRow.provider)) {
-      const beforeLen = results.length;
-      const filtered = results.filter(
-        (r) => r.provider !== providerRow.provider,
-      );
-      if (filtered.length !== beforeLen) {
-        results.length = 0;
-        results.push(...filtered);
-      }
-    }
-    results.push(...managedResults);
-  }
-
-  const unhealthy = results.filter((r) => r.status !== "healthy");
-  if (unhealthy.length > 0) {
-    log.info(
-      {
-        total: results.length,
-        unhealthy: unhealthy.length,
-        providers: [...new Set(unhealthy.map((r) => r.provider))],
-      },
-      "Credential health check found issues",
-    );
-  } else {
-    log.debug({ total: results.length }, "All credentials healthy");
-  }
-
-  return { checkedAt, results, unhealthy };
-}
 
 /**
  * Check credential health for a single provider. Returns the health

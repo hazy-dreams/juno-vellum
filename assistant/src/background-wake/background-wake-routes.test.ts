@@ -1,41 +1,16 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
-import type { HeartbeatService } from "../heartbeat/heartbeat-service.js";
 import type {
   SchedulerDueWorkResult,
   SchedulerHandle,
 } from "../schedule/scheduler.js";
 import type { BackgroundWakeIntent } from "./next-wake.js";
 
-// The drain-due route resolves the scheduler and heartbeat from their
-// singletons; mock those accessors so each test can inject the doubles it
-// asserts against. next-wake.ts also reads HeartbeatService.getInstance(), so
-// the heartbeat mock exposes that too.
-type BackgroundWakeRuntime = {
-  scheduler: Pick<SchedulerHandle, "runOnce" | "runDueWorkOnce">;
-  heartbeat: Pick<HeartbeatService, "nextRunAt" | "runManagedWakeIfDue">;
-};
-
-let mockScheduler: BackgroundWakeRuntime["scheduler"] | null = null;
-let mockHeartbeat: BackgroundWakeRuntime["heartbeat"] | null = null;
+let mockScheduler: Pick<SchedulerHandle, "runDueWorkOnce"> | null = null;
 
 mock.module("../schedule/scheduler.js", () => ({
   getScheduler: () => mockScheduler,
 }));
-mock.module("../heartbeat/heartbeat-service.js", () => ({
-  getHeartbeatService: () => mockHeartbeat,
-  HeartbeatService: { getInstance: () => mockHeartbeat },
-}));
-
-function setBackgroundWakeRuntime(runtime: BackgroundWakeRuntime): void {
-  mockScheduler = runtime.scheduler;
-  mockHeartbeat = runtime.heartbeat;
-}
-
-function clearBackgroundWakeRuntime(): void {
-  mockScheduler = null;
-  mockHeartbeat = null;
-}
 
 type MockIntent = BackgroundWakeIntent;
 type MockCompletionPayload = {
@@ -89,13 +64,6 @@ function schedulerResultFixture(
   };
 }
 
-function firstCallArg(fn: {
-  mock: { calls: unknown[] };
-}): Record<string, unknown> {
-  const call = fn.mock.calls[0] as unknown[] | undefined;
-  return (call?.[0] ?? {}) as Record<string, unknown>;
-}
-
 function acceptedResponse(
   overrides: Partial<{
     leaseId: string;
@@ -127,7 +95,7 @@ function lastCompletionPayload(): MockCompletionPayload {
 
 describe("background wake runtime routes", () => {
   beforeEach(() => {
-    clearBackgroundWakeRuntime();
+    mockScheduler = null;
     mockRenewBackgroundWakeLease.mockClear();
     mockCompleteBackgroundWakeLease.mockClear();
     mockRenewBackgroundWakeLease.mockImplementation(
@@ -158,7 +126,7 @@ describe("background wake runtime routes", () => {
     await flushBackgroundWakeDrainsForTest();
     setBackgroundWakeIntentComputerForTest(null);
     setBackgroundWakeLeaseClientForTest(null);
-    clearBackgroundWakeRuntime();
+    mockScheduler = null;
   });
 
   test("intent route returns the current computed wake intent", async () => {
@@ -195,94 +163,12 @@ describe("background wake runtime routes", () => {
     });
   });
 
-  test("drain-due fails when the scheduler or heartbeat is unavailable", async () => {
+  test("drain-due fails when the scheduler is unavailable", async () => {
     const handler = findHandler("drainDueBackgroundWake");
 
     await expect(handler({ body: drainBodyFixture() })).rejects.toThrow(
       "Background wake runtime is not available",
     );
-  });
-
-  test("drain-due invokes due heartbeat and scheduler work", async () => {
-    const dueAt = Date.now() - 1;
-    const recomputedIntent = intentFixture({
-      nextWakeAt: Date.now() + 60_000,
-      sourceGeneration: "next-generation",
-    });
-    computedIntent = intentFixture({
-      nextWakeAt: dueAt,
-      actualNextDueAt: dueAt,
-      reason: "mixed",
-    });
-    const heartbeatRunManaged = mock(async () => ({
-      due: true,
-      completed: 1,
-      skipped: 0,
-    }));
-    const schedulerRunDue = mock(async () => {
-      computedIntent = recomputedIntent;
-      return schedulerResultFixture({ claimed: 2, completed: 2 });
-    });
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: dueAt,
-        runManagedWakeIfDue: heartbeatRunManaged,
-      },
-      scheduler: {
-        runOnce: mock(async () => 2),
-        runDueWorkOnce: schedulerRunDue,
-      },
-    });
-    const handler = findHandler("drainDueBackgroundWake");
-
-    const response = await handler({
-      body: drainBodyFixture({ reason: "mixed" }),
-    });
-    await flushBackgroundWakeDrainsForTest();
-
-    expect(heartbeatRunManaged).toHaveBeenCalledTimes(1);
-    expect(heartbeatRunManaged).toHaveBeenCalledWith(
-      expect.objectContaining({ scheduledFor: NOW }),
-    );
-    expect(firstCallArg(heartbeatRunManaged)).not.toHaveProperty("assumeDue");
-    expect(schedulerRunDue).toHaveBeenCalledTimes(1);
-    expect(response).toEqual(acceptedResponse({ reason: "mixed" }));
-    expect(lastCompletionPayload()).toEqual({
-      leaseId: "lease-123",
-      status: "completed",
-      nextIntent: recomputedIntent,
-    });
-  });
-
-  test("drain-due skips heartbeat when it is not due and reports no scheduler work", async () => {
-    const heartbeatRunManaged = mock(async () => ({
-      due: true,
-      completed: 1,
-      skipped: 0,
-    }));
-    const schedulerRunDue = mock(async () => schedulerResultFixture());
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: Date.now() + 5 * 60_000,
-        runManagedWakeIfDue: heartbeatRunManaged,
-      },
-      scheduler: {
-        runOnce: mock(async () => 0),
-        runDueWorkOnce: schedulerRunDue,
-      },
-    });
-    const handler = findHandler("drainDueBackgroundWake");
-
-    const response = await handler({ body: drainBodyFixture() });
-    await flushBackgroundWakeDrainsForTest();
-
-    expect(heartbeatRunManaged).not.toHaveBeenCalled();
-    expect(schedulerRunDue).toHaveBeenCalledTimes(1);
-    expect(response).toEqual(acceptedResponse());
-    expect(lastCompletionPayload()).toMatchObject({
-      leaseId: "lease-123",
-      status: "completed",
-    });
   });
 
   test("drain-due recomputes the next intent after due work drains", async () => {
@@ -294,20 +180,7 @@ describe("background wake runtime routes", () => {
       computedIntent = recomputedIntent;
       return schedulerResultFixture({ claimed: 1, completed: 1 });
     });
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: null,
-        runManagedWakeIfDue: mock(async () => ({
-          due: false,
-          completed: 0,
-          skipped: 0,
-        })),
-      },
-      scheduler: {
-        runOnce: mock(async () => 1),
-        runDueWorkOnce: schedulerRunOnce,
-      },
-    });
+    mockScheduler = { runDueWorkOnce: schedulerRunOnce };
     const handler = findHandler("drainDueBackgroundWake");
 
     const response = await handler({ body: drainBodyFixture() });
@@ -315,127 +188,6 @@ describe("background wake runtime routes", () => {
 
     expect(response).toEqual(acceptedResponse());
     expect(lastCompletionPayload().nextIntent).toEqual(recomputedIntent);
-  });
-
-  test("drain-due runs scheduler backlog on heartbeat-only drains", async () => {
-    const dueAt = Date.now() - 1;
-    const recomputedIntent = intentFixture({
-      nextWakeAt: Date.now() + 60_000,
-      sourceGeneration: "after-heartbeat-drain",
-    });
-    computedIntent = intentFixture({
-      nextWakeAt: dueAt,
-      actualNextDueAt: dueAt,
-      reason: "heartbeat",
-    });
-    const heartbeatRunManaged = mock(async () => ({
-      due: true,
-      completed: 1,
-      skipped: 0,
-    }));
-    const schedulerRunDue = mock(async () => {
-      computedIntent = recomputedIntent;
-      return schedulerResultFixture({ claimed: 1, completed: 1 });
-    });
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: dueAt,
-        runManagedWakeIfDue: heartbeatRunManaged,
-      },
-      scheduler: {
-        runOnce: mock(async () => 1),
-        runDueWorkOnce: schedulerRunDue,
-      },
-    });
-    const handler = findHandler("drainDueBackgroundWake");
-
-    const response = await handler({
-      body: drainBodyFixture({ reason: "heartbeat" }),
-    });
-    await flushBackgroundWakeDrainsForTest();
-
-    expect(heartbeatRunManaged).toHaveBeenCalledWith(
-      expect.objectContaining({
-        scheduledFor: NOW,
-      }),
-    );
-    expect(firstCallArg(heartbeatRunManaged)).not.toHaveProperty("assumeDue");
-    expect(schedulerRunDue).toHaveBeenCalledTimes(1);
-    expect(response).toEqual(acceptedResponse({ reason: "heartbeat" }));
-    expect(lastCompletionPayload()).toMatchObject({
-      leaseId: "lease-123",
-      status: "completed",
-      nextIntent: recomputedIntent,
-    });
-  });
-
-  test("drain-due does not rerun heartbeat for stale heartbeat drain requests", async () => {
-    const heartbeatRunManaged = mock(async () => ({
-      due: true,
-      completed: 1,
-      skipped: 0,
-    }));
-    const schedulerRunDue = mock(async () => schedulerResultFixture());
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: Date.now() + 30 * 60_000,
-        runManagedWakeIfDue: heartbeatRunManaged,
-      },
-      scheduler: {
-        runOnce: mock(async () => 0),
-        runDueWorkOnce: schedulerRunDue,
-      },
-    });
-    const handler = findHandler("drainDueBackgroundWake");
-
-    const response = await handler({
-      body: drainBodyFixture({ reason: "heartbeat" }),
-    });
-    await flushBackgroundWakeDrainsForTest();
-
-    expect(heartbeatRunManaged).not.toHaveBeenCalled();
-    expect(schedulerRunDue).not.toHaveBeenCalled();
-    expect(response).toEqual(acceptedResponse({ reason: "heartbeat" }));
-    expect(lastCompletionPayload()).toMatchObject({
-      leaseId: "lease-123",
-      status: "completed",
-    });
-  });
-
-  test("drain-due runs heartbeat when the local intent is due at wake", async () => {
-    const dueAt = Date.now() - 1;
-    computedIntent = intentFixture({
-      nextWakeAt: dueAt,
-      actualNextDueAt: dueAt,
-      reason: "heartbeat",
-    });
-    const heartbeatRunManaged = mock(async () => ({
-      due: true,
-      completed: 1,
-      skipped: 0,
-    }));
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: dueAt,
-        runManagedWakeIfDue: heartbeatRunManaged,
-      },
-      scheduler: {
-        runOnce: mock(async () => 0),
-        runDueWorkOnce: mock(async () => schedulerResultFixture()),
-      },
-    });
-    const handler = findHandler("drainDueBackgroundWake");
-
-    const response = await handler({
-      body: drainBodyFixture({ reason: "refresh" }),
-    });
-    await flushBackgroundWakeDrainsForTest();
-
-    expect(heartbeatRunManaged).toHaveBeenCalledWith(
-      expect.objectContaining({ scheduledFor: NOW }),
-    );
-    expect(firstCallArg(heartbeatRunManaged)).not.toHaveProperty("assumeDue");
-    expect(response).toEqual(acceptedResponse({ reason: "refresh" }));
   });
 
   test("drain-due runs scheduler when schedule work is due at wake", async () => {
@@ -448,20 +200,7 @@ describe("background wake runtime routes", () => {
     const schedulerRunDue = mock(async () =>
       schedulerResultFixture({ claimed: 1, completed: 1 }),
     );
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: Date.now() + 60_000,
-        runManagedWakeIfDue: mock(async () => ({
-          due: false,
-          completed: 0,
-          skipped: 0,
-        })),
-      },
-      scheduler: {
-        runOnce: mock(async () => 1),
-        runDueWorkOnce: schedulerRunDue,
-      },
-    });
+    mockScheduler = { runDueWorkOnce: schedulerRunDue };
     const handler = findHandler("drainDueBackgroundWake");
 
     const response = await handler({
@@ -477,76 +216,11 @@ describe("background wake runtime routes", () => {
     });
   });
 
-  test("drain-due runs due heartbeat even when schedule is the earliest intent source", async () => {
-    const now = Date.now();
-    const scheduleDueAt = now - 60_000;
-    const heartbeatDueAt = now - 1_000;
-    const recomputedIntent = intentFixture({
-      nextWakeAt: now + 60_000,
-      sourceGeneration: "after-mixed-backlog",
-    });
-    computedIntent = intentFixture({
-      nextWakeAt: scheduleDueAt,
-      actualNextDueAt: scheduleDueAt,
-      reason: "schedule",
-    });
-    const heartbeatRunManaged = mock(async () => ({
-      due: true,
-      completed: 1,
-      skipped: 0,
-    }));
-    const schedulerRunDue = mock(async () => {
-      computedIntent = recomputedIntent;
-      return schedulerResultFixture({ claimed: 1, completed: 1 });
-    });
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: heartbeatDueAt,
-        runManagedWakeIfDue: heartbeatRunManaged,
-      },
-      scheduler: {
-        runOnce: mock(async () => 1),
-        runDueWorkOnce: schedulerRunDue,
-      },
-    });
-    const handler = findHandler("drainDueBackgroundWake");
-
-    const response = await handler({
-      body: drainBodyFixture({ reason: "schedule" }),
-    });
-    await flushBackgroundWakeDrainsForTest();
-
-    expect(heartbeatRunManaged).toHaveBeenCalledWith(
-      expect.objectContaining({ scheduledFor: NOW }),
-    );
-    expect(schedulerRunDue).toHaveBeenCalledTimes(1);
-    expect(response).toEqual(acceptedResponse({ reason: "schedule" }));
-    expect(lastCompletionPayload()).toMatchObject({
-      leaseId: "lease-123",
-      status: "completed",
-      nextIntent: recomputedIntent,
-    });
-  });
-
   test("drain-due does no work for refresh-only wakes with no due intent", async () => {
-    const heartbeatRunManaged = mock(async () => ({
-      due: true,
-      completed: 1,
-      skipped: 0,
-    }));
     const schedulerRunDue = mock(async () =>
       schedulerResultFixture({ completed: 1 }),
     );
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: Date.now() + 60_000,
-        runManagedWakeIfDue: heartbeatRunManaged,
-      },
-      scheduler: {
-        runOnce: mock(async () => 1),
-        runDueWorkOnce: schedulerRunDue,
-      },
-    });
+    mockScheduler = { runDueWorkOnce: schedulerRunDue };
     const handler = findHandler("drainDueBackgroundWake");
 
     const response = await handler({
@@ -554,7 +228,6 @@ describe("background wake runtime routes", () => {
     });
     await flushBackgroundWakeDrainsForTest();
 
-    expect(heartbeatRunManaged).not.toHaveBeenCalled();
     expect(schedulerRunDue).not.toHaveBeenCalled();
     expect(response).toEqual(acceptedResponse({ reason: "refresh" }));
     expect(lastCompletionPayload()).toMatchObject({
@@ -563,31 +236,16 @@ describe("background wake runtime routes", () => {
     });
   });
 
-  test("drain-due honors deadline exhaustion before starting heartbeat work", async () => {
+  test("drain-due honors deadline exhaustion before starting work", async () => {
     const dueAt = Date.now() - 1;
     computedIntent = intentFixture({
       nextWakeAt: dueAt,
       actualNextDueAt: dueAt,
-      reason: "mixed",
     });
-    const heartbeatRunManaged = mock(async () => ({
-      due: true,
-      completed: 1,
-      skipped: 0,
-    }));
     const schedulerRunDue = mock(async () =>
       schedulerResultFixture({ skipped: 2 }),
     );
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: dueAt,
-        runManagedWakeIfDue: heartbeatRunManaged,
-      },
-      scheduler: {
-        runOnce: mock(async () => 0),
-        runDueWorkOnce: schedulerRunDue,
-      },
-    });
+    mockScheduler = { runDueWorkOnce: schedulerRunDue };
     const handler = findHandler("drainDueBackgroundWake");
 
     const response = await handler({
@@ -598,7 +256,6 @@ describe("background wake runtime routes", () => {
     });
     await flushBackgroundWakeDrainsForTest();
 
-    expect(heartbeatRunManaged).not.toHaveBeenCalled();
     expect(schedulerRunDue).toHaveBeenCalledWith(
       expect.objectContaining({ minStartBudgetMs: 5_000 }),
     );
@@ -617,26 +274,11 @@ describe("background wake runtime routes", () => {
     computedIntent = intentFixture({
       nextWakeAt: dueAt,
       actualNextDueAt: dueAt,
-      reason: "mixed",
     });
-    const heartbeatRunManaged = mock(async () => ({
-      due: true,
-      completed: 1,
-      skipped: 0,
-    }));
     const schedulerRunDue = mock(async () =>
       schedulerResultFixture({ claimed: 1, completed: 1 }),
     );
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: dueAt,
-        runManagedWakeIfDue: heartbeatRunManaged,
-      },
-      scheduler: {
-        runOnce: mock(async () => 1),
-        runDueWorkOnce: schedulerRunDue,
-      },
-    });
+    mockScheduler = { runDueWorkOnce: schedulerRunDue };
     const handler = findHandler("drainDueBackgroundWake");
 
     const response = await handler({
@@ -647,7 +289,6 @@ describe("background wake runtime routes", () => {
     });
     await flushBackgroundWakeDrainsForTest();
 
-    expect(heartbeatRunManaged).not.toHaveBeenCalled();
     expect(schedulerRunDue).not.toHaveBeenCalled();
     expect(response).toMatchObject({
       accepted: true,
@@ -666,20 +307,7 @@ describe("background wake runtime routes", () => {
       await new Promise<void>((resolve) => schedulerResolvers.push(resolve));
       return schedulerResultFixture({ claimed: 1, completed: 1 });
     });
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: Date.now() + 60_000,
-        runManagedWakeIfDue: mock(async () => ({
-          due: false,
-          completed: 0,
-          skipped: 0,
-        })),
-      },
-      scheduler: {
-        runOnce: mock(async () => 1),
-        runDueWorkOnce: schedulerRunDue,
-      },
-    });
+    mockScheduler = { runDueWorkOnce: schedulerRunDue };
     const handler = findHandler("drainDueBackgroundWake");
     // Keep the deadline far enough ahead that the synchronous start-check always
     // sees it as live; the wait below outlasts it, so completion is verified to
@@ -732,20 +360,7 @@ describe("background wake runtime routes", () => {
     const schedulerRunDue = mock(async () =>
       schedulerResultFixture({ claimed: 1, completed: 1 }),
     );
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: Date.now() + 60_000,
-        runManagedWakeIfDue: mock(async () => ({
-          due: false,
-          completed: 0,
-          skipped: 0,
-        })),
-      },
-      scheduler: {
-        runOnce: mock(async () => 1),
-        runDueWorkOnce: schedulerRunDue,
-      },
-    });
+    mockScheduler = { runDueWorkOnce: schedulerRunDue };
     const handler = findHandler("drainDueBackgroundWake");
 
     const response = await handler({ body: drainBodyFixture() });
@@ -763,20 +378,7 @@ describe("background wake runtime routes", () => {
     const schedulerRunDue = mock(async () => {
       throw new Error("scheduler exploded");
     });
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: null,
-        runManagedWakeIfDue: mock(async () => ({
-          due: false,
-          completed: 0,
-          skipped: 0,
-        })),
-      },
-      scheduler: {
-        runOnce: mock(async () => 0),
-        runDueWorkOnce: schedulerRunDue,
-      },
-    });
+    mockScheduler = { runDueWorkOnce: schedulerRunDue };
     const handler = findHandler("drainDueBackgroundWake");
 
     const response = await handler({ body: drainBodyFixture() });
@@ -799,20 +401,7 @@ describe("background wake runtime routes", () => {
       return { status: "completed" as const, httpStatus: 200 };
     });
     const schedulerRunDue = mock(async () => schedulerResultFixture());
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: null,
-        runManagedWakeIfDue: mock(async () => ({
-          due: false,
-          completed: 0,
-          skipped: 0,
-        })),
-      },
-      scheduler: {
-        runOnce: mock(async () => 0),
-        runDueWorkOnce: schedulerRunDue,
-      },
-    });
+    mockScheduler = { runDueWorkOnce: schedulerRunDue };
     const handler = findHandler("drainDueBackgroundWake");
 
     const response = await handler({ body: drainBodyFixture() });
@@ -828,20 +417,7 @@ describe("background wake runtime routes", () => {
 
   test("drain-due accepts vembda snake_case payload aliases", async () => {
     const schedulerRunDue = mock(async () => schedulerResultFixture());
-    setBackgroundWakeRuntime({
-      heartbeat: {
-        nextRunAt: null,
-        runManagedWakeIfDue: mock(async () => ({
-          due: false,
-          completed: 0,
-          skipped: 0,
-        })),
-      },
-      scheduler: {
-        runOnce: mock(async () => 0),
-        runDueWorkOnce: schedulerRunDue,
-      },
-    });
+    mockScheduler = { runDueWorkOnce: schedulerRunDue };
     const handler = findHandler("drainDueBackgroundWake");
 
     const response = await handler({
@@ -897,10 +473,7 @@ function intentFixture(overrides: Partial<MockIntent>): MockIntent {
     reason: "schedule",
     sourceGeneration: "source-generation",
     computedAt: NOW - 1_000,
-    sourcePayload: {
-      heartbeat: null,
-      schedules: [],
-    },
+    sourcePayload: { schedules: [] },
     ...overrides,
   };
 }

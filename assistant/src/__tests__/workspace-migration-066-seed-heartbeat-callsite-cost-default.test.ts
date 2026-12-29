@@ -9,8 +9,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { resolveCallSiteConfig } from "../config/llm-resolver.js";
-import { LLMSchema } from "../config/schemas/llm.js";
 import { seedHeartbeatCallsiteCostDefaultMigration } from "../workspace/migrations/066-seed-heartbeat-callsite-cost-default.js";
 import { WORKSPACE_MIGRATIONS } from "../workspace/migrations/registry.js";
 
@@ -251,35 +249,5 @@ describe("066-seed-heartbeat-callsite-cost-default migration", () => {
       llm: { callSites?: Record<string, unknown> };
     };
     expect(config.llm.callSites).toBeUndefined();
-  });
-
-  test("resolved heartbeat config uses cheap model and bounded context", () => {
-    writeConfig({
-      llm: {
-        default: {
-          provider: "anthropic",
-          model: "claude-sonnet-4-6",
-          effort: "high",
-          thinking: { enabled: true, streamThinking: true },
-          contextWindow: { maxInputTokens: 200_000 },
-        },
-      },
-    });
-
-    seedHeartbeatCallsiteCostDefaultMigration.run(workspaceDir);
-
-    const onDisk = readConfig() as { llm: unknown };
-    const parsed = LLMSchema.parse(onDisk.llm);
-    const resolved = resolveCallSiteConfig("heartbeatAgent", parsed);
-    expect(resolved.provider).toBe("anthropic");
-    expect(resolved.model).toBe("claude-haiku-4-5-20251001");
-    expect(resolved.maxTokens).toBe(2048);
-    expect(resolved.effort).toBe("low");
-    expect(resolved.temperature).toBe(0);
-    expect(resolved.thinking).toEqual({
-      enabled: false,
-      streamThinking: false,
-    });
-    expect(resolved.contextWindow.maxInputTokens).toBe(16_000);
   });
 });

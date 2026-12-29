@@ -49,7 +49,6 @@ describe("background wake platform client", () => {
       next_wake_at: new Date(NOW + 60_000).toISOString(),
       actual_next_due_at: new Date(NOW + 60_000).toISOString(),
       source_payload: {
-        heartbeat: null,
         schedules: [
           {
             id: "schedule-1",
@@ -171,7 +170,6 @@ describe("background wake platform client", () => {
         next_wake_at: new Date(NOW + 60_000).toISOString(),
         actual_next_due_at: new Date(NOW + 60_000).toISOString(),
         source_payload: {
-          heartbeat: null,
           schedules: [
             {
               id: "schedule-1",
@@ -311,7 +309,6 @@ function intentFixture(
     sourceGeneration: "bw1:opaque-hash",
     computedAt: NOW - 1_000,
     sourcePayload: {
-      heartbeat: null,
       schedules: [
         {
           id: "schedule-1",

@@ -16,11 +16,17 @@ import {
   loadRawConfig,
   saveRawConfig,
 } from "../../config/loader.js";
-import { listHeartbeatRuns } from "../../heartbeat/heartbeat-run-store.js";
-import { HeartbeatService } from "../../heartbeat/heartbeat-service.js";
+import { HeartbeatConfigSchema } from "../../config/schemas/heartbeat.js";
+import {
+  getLastHeartbeatRunAt,
+  listHeartbeatRuns,
+} from "../../heartbeat/heartbeat-run-store.js";
+import {
+  getNextHeartbeatAt,
+  runHeartbeatNow,
+} from "../../heartbeat/heartbeat-service.js";
 import { getConversation } from "../../persistence/conversation-crud.js";
 import { getUsageCostForConversationWindow } from "../../persistence/llm-usage-store.js";
-import { resolveScheduleTimezone } from "../../schedule/schedule-timezone.js";
 import { readTextFileSync } from "../../util/fs.js";
 import { getLogger } from "../../util/logger.js";
 import { getWorkspacePromptPath } from "../../util/platform.js";
@@ -39,35 +45,25 @@ const log = getLogger("heartbeat-routes");
 
 const HeartbeatConfigResponseSchema = z.object({
   enabled: z.boolean(),
-  intervalMs: z.number(),
-  activeHoursStart: z.number().nullable(),
-  activeHoursEnd: z.number().nullable(),
-  cronExpression: z.string().nullable(),
-  timezone: z.string().nullable(),
-  effectiveTimezone: z
-    .string()
-    .nullable()
+  quietMinutes: z
+    .number()
     .describe(
-      "Timezone used for cron and active-hours evaluation after resolving heartbeat.timezone, then the user's configured or detected zone",
+      "Minutes without a message in the main conversation before a heartbeat",
     ),
   nextRunAt: z.number().nullable(),
   lastRunAt: z.number().nullable(),
   success: z.boolean(),
 });
 
-function heartbeatConfigResponse() {
-  const heartbeat = getConfig().heartbeat;
-  const svc = HeartbeatService.getInstance();
+const HeartbeatConfigUpdateSchema = HeartbeatConfigSchema.partial();
+
+async function heartbeatConfigResponse() {
+  const { enabled, quietMinutes } = getConfig().heartbeat;
   return {
-    enabled: heartbeat.enabled,
-    intervalMs: heartbeat.intervalMs,
-    activeHoursStart: heartbeat.activeHoursStart ?? null,
-    activeHoursEnd: heartbeat.activeHoursEnd ?? null,
-    cronExpression: heartbeat.cronExpression ?? null,
-    timezone: heartbeat.timezone ?? null,
-    effectiveTimezone: resolveScheduleTimezone(heartbeat.timezone),
-    nextRunAt: svc?.nextRunAt ?? null,
-    lastRunAt: svc?.lastRunAt ?? null,
+    enabled,
+    quietMinutes,
+    nextRunAt: await getNextHeartbeatAt(),
+    lastRunAt: getLastHeartbeatRunAt(),
     success: true,
   };
 }
@@ -157,7 +153,7 @@ export const ROUTES: RouteDefinition[] = [
       allowedPrincipalTypes: ACTOR_PRINCIPALS,
     },
     summary: "List heartbeat runs",
-    description: "Return recent heartbeat conversation runs.",
+    description: "Return recent heartbeat runs.",
     tags: ["heartbeat"],
     queryParams: RUNS_PAGINATION_QUERY_PARAMS(20),
     responseBody: z.object({
@@ -230,7 +226,7 @@ export const ROUTES: RouteDefinition[] = [
       allowedPrincipalTypes: ACTOR_PRINCIPALS,
     },
     summary: "Get heartbeat config",
-    description: "Return the current heartbeat schedule configuration.",
+    description: "Return the heartbeat settings and when the next one is due.",
     tags: ["heartbeat"],
     responseBody: HeartbeatConfigResponseSchema,
     handler: async (_args: RouteHandlerArgs) => heartbeatConfigResponse(),
@@ -244,82 +240,34 @@ export const ROUTES: RouteDefinition[] = [
       allowedPrincipalTypes: ACTOR_PRINCIPALS,
     },
     summary: "Update heartbeat config",
-    description: "Update the heartbeat schedule configuration.",
+    description: "Update the heartbeat settings.",
     tags: ["heartbeat"],
-    requestBody: z.object({
-      enabled: z.boolean().optional().describe("Enable or disable heartbeat"),
-      intervalMs: z.number().optional().describe("Heartbeat interval in ms"),
-      activeHoursStart: z
-        .number()
-        .nullable()
-        .optional()
-        .describe("Active hours start (0–23)"),
-      activeHoursEnd: z
-        .number()
-        .nullable()
-        .optional()
-        .describe("Active hours end (0–23)"),
-      cronExpression: z
-        .string()
-        .nullable()
-        .optional()
-        .describe(
-          "Cron expression for heartbeat timing, or null for fixed interval",
-        ),
-      timezone: z
-        .string()
-        .nullable()
-        .optional()
-        .describe("Timezone for cron and active-hours evaluation"),
-    }),
+    requestBody: HeartbeatConfigUpdateSchema,
     responseBody: HeartbeatConfigResponseSchema,
     handler: async ({ body = {} }: RouteHandlerArgs) => {
-      // Build a patch containing only the fields the caller actually set.
-      // Writing back the full Zod-defaulted heartbeat object would bake
-      // defaults onto disk, masking later schema changes from the user.
-      // Use "key in body" checks for nullable fields so explicit null clears them.
-      const heartbeatPatch: Record<string, unknown> = {};
-      if ("enabled" in body && typeof body.enabled === "boolean") {
-        heartbeatPatch.enabled = body.enabled;
+      const parsed = HeartbeatConfigUpdateSchema.safeParse(body);
+      if (!parsed.success) {
+        throw new BadRequestError(z.prettifyError(parsed.error));
       }
-      if ("intervalMs" in body && typeof body.intervalMs === "number") {
-        heartbeatPatch.intervalMs = body.intervalMs;
-      }
-      if ("activeHoursStart" in body) {
-        heartbeatPatch.activeHoursStart =
-          typeof body.activeHoursStart === "number"
-            ? body.activeHoursStart
-            : null;
-      }
-      if ("activeHoursEnd" in body) {
-        heartbeatPatch.activeHoursEnd =
-          typeof body.activeHoursEnd === "number" ? body.activeHoursEnd : null;
-      }
-      if ("cronExpression" in body) {
-        heartbeatPatch.cronExpression =
-          typeof body.cronExpression === "string" ? body.cronExpression : null;
-      }
-      if ("timezone" in body) {
-        heartbeatPatch.timezone =
-          typeof body.timezone === "string" ? body.timezone : null;
-      }
+      // Only the fields the caller sent: writing defaults to disk would hide
+      // later changes to them.
+      const patch = Object.fromEntries(
+        Object.entries(parsed.data).filter(([key]) => key in body),
+      );
 
       try {
         const raw = loadRawConfig();
         raw.heartbeat = {
           ...((raw.heartbeat as Record<string, unknown>) ?? {}),
-          ...heartbeatPatch,
+          ...patch,
         };
         saveRawConfig(raw);
         invalidateConfigCache();
-        log.info({ heartbeat: heartbeatPatch }, "Heartbeat config updated");
+        log.info({ heartbeat: patch }, "Heartbeat config updated");
       } catch (err) {
         log.error({ err }, "Failed to save heartbeat config");
         throw new InternalError("Failed to save config");
       }
-
-      const svc = HeartbeatService.getInstance();
-      svc?.reconfigure();
 
       return heartbeatConfigResponse();
     },
@@ -340,12 +288,8 @@ export const ROUTES: RouteDefinition[] = [
       ran: z.boolean().describe("Whether the heartbeat actually ran"),
     }),
     handler: async (_args: RouteHandlerArgs) => {
-      const svc = HeartbeatService.getInstance();
-      if (!svc) {
-        throw new InternalError("Heartbeat service not available");
-      }
       try {
-        const ran = await svc.runOnce({ force: true });
+        const ran = await runHeartbeatNow();
         return { success: true, ran };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);

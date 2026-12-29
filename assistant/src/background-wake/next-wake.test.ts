@@ -1,18 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
-import { setConfig } from "../__tests__/helpers/set-config.js";
-import { hasSetConstructs } from "../schedule/recurrence-engine.js";
-
-type MockHeartbeatConfig = {
-  enabled: boolean;
-  intervalMs: number;
-  cronExpression: string | null;
-  timezone: string | null;
-  activeHoursStart: number | null;
-  activeHoursEnd: number | null;
-  maxConsecutiveRuns: number | null;
-};
-
 type MockSchedule = {
   id: string;
   nextRunAt: number;
@@ -26,28 +13,7 @@ type MockSchedule = {
   updatedAt: number;
 };
 
-let heartbeatConfig: MockHeartbeatConfig;
-let heartbeatNextRunAt: number | null;
-let heartbeatConsecutiveRunCapReached: boolean;
 let schedules: MockSchedule[];
-let computedCronNextRunAt: number;
-
-mock.module("../heartbeat/heartbeat-service.js", () => ({
-  HeartbeatService: {
-    getInstance: () =>
-      heartbeatNextRunAt == null
-        ? undefined
-        : {
-            nextRunAt: heartbeatNextRunAt,
-            isConsecutiveRunCapReached: heartbeatConsecutiveRunCapReached,
-          },
-  },
-}));
-
-mock.module("../schedule/recurrence-engine.js", () => ({
-  hasSetConstructs,
-  computeNextRunAt: () => computedCronNextRunAt,
-}));
 
 mock.module("../schedule/schedule-store.js", () => ({
   listSchedules: (options?: { enabledOnly?: boolean }) =>
@@ -58,90 +24,14 @@ mock.module("../schedule/schedule-store.js", () => ({
 
 const { computeNextBackgroundWakeIntent } = await import("./next-wake.js");
 
-// Seed the current heartbeat config for real before invoking the intent
-// computer, mirroring the per-call read the old getConfig mock provided.
-function computeWakeIntent(now: number) {
-  setConfig("heartbeat", heartbeatConfig);
-  return computeNextBackgroundWakeIntent(now);
-}
-
 const NOW = 1_800_000_000_000;
 
 describe("computeNextBackgroundWakeIntent", () => {
   beforeEach(() => {
-    heartbeatConfig = {
-      enabled: true,
-      intervalMs: 30 * 60_000,
-      cronExpression: null,
-      timezone: null,
-      activeHoursStart: 8,
-      activeHoursEnd: 22,
-      maxConsecutiveRuns: 3,
-    };
-    heartbeatNextRunAt = null;
-    heartbeatConsecutiveRunCapReached = false;
     schedules = [];
-    computedCronNextRunAt = NOW + 3_600_000;
-    setConfig("ui", {});
   });
 
-  test("returns heartbeat-only interval wake intent", () => {
-    const intent = computeWakeIntent(NOW);
-
-    expect(intent).not.toBeNull();
-    expect(intent!.nextWakeAt).toBe(NOW + heartbeatConfig.intervalMs);
-    expect(intent!.actualNextDueAt).toBe(NOW + heartbeatConfig.intervalMs);
-    expect(intent!.reason).toBe("heartbeat");
-    expect(intent!.sourcePayload.heartbeat).toMatchObject({
-      nextRunAt: NOW + heartbeatConfig.intervalMs,
-      mode: "interval",
-      intervalMs: heartbeatConfig.intervalMs,
-      cronExpression: null,
-    });
-    expect(intent!.sourcePayload.schedules).toEqual([]);
-  });
-
-  test("uses the running heartbeat service next run when available", () => {
-    heartbeatNextRunAt = NOW + 12_345;
-
-    const intent = computeWakeIntent(NOW);
-
-    expect(intent).not.toBeNull();
-    expect(intent!.nextWakeAt).toBe(heartbeatNextRunAt);
-    expect(intent!.actualNextDueAt).toBe(heartbeatNextRunAt);
-    expect(intent!.reason).toBe("heartbeat");
-  });
-
-  test("resolves heartbeat timezone from the user zone when unset", () => {
-    setConfig("ui", { detectedTimezone: "America/Los_Angeles" });
-    const intent = computeWakeIntent(NOW);
-    expect(intent).not.toBeNull();
-    expect(intent!.sourcePayload.heartbeat!.timezone).toBe(
-      "America/Los_Angeles",
-    );
-    setConfig("ui", {});
-  });
-
-  test("returns heartbeat-only cron wake intent", () => {
-    heartbeatConfig.cronExpression = "0 9 * * *";
-    heartbeatConfig.timezone = "America/New_York";
-    computedCronNextRunAt = NOW + 42_000;
-
-    const intent = computeWakeIntent(NOW);
-
-    expect(intent).not.toBeNull();
-    expect(intent!.nextWakeAt).toBe(computedCronNextRunAt);
-    expect(intent!.reason).toBe("heartbeat");
-    expect(intent!.sourcePayload.heartbeat).toMatchObject({
-      nextRunAt: computedCronNextRunAt,
-      mode: "cron",
-      cronExpression: "0 9 * * *",
-      timezone: "America/New_York",
-    });
-  });
-
-  test("returns schedule-only wake intent", () => {
-    heartbeatConfig.enabled = false;
+  test("wakes for the earliest schedule", () => {
     schedules = [
       scheduleFixture({
         id: "schedule-later",
@@ -153,13 +43,12 @@ describe("computeNextBackgroundWakeIntent", () => {
       }),
     ];
 
-    const intent = computeWakeIntent(NOW);
+    const intent = computeNextBackgroundWakeIntent();
 
     expect(intent).not.toBeNull();
     expect(intent!.nextWakeAt).toBe(NOW + 30_000);
     expect(intent!.actualNextDueAt).toBe(NOW + 30_000);
     expect(intent!.reason).toBe("schedule");
-    expect(intent!.sourcePayload.heartbeat).toBeNull();
     expect(intent!.sourcePayload.schedules.map((s) => s.id)).toEqual([
       "schedule-sooner",
       "schedule-later",
@@ -167,7 +56,6 @@ describe("computeNextBackgroundWakeIntent", () => {
   });
 
   test("includes defer-created wake schedules", () => {
-    heartbeatConfig.enabled = false;
     schedules = [
       scheduleFixture({
         id: "defer-wake",
@@ -177,7 +65,7 @@ describe("computeNextBackgroundWakeIntent", () => {
       }),
     ];
 
-    const intent = computeWakeIntent(NOW);
+    const intent = computeNextBackgroundWakeIntent();
 
     expect(intent).not.toBeNull();
     expect(intent!.nextWakeAt).toBe(NOW + 10_000);
@@ -190,25 +78,7 @@ describe("computeNextBackgroundWakeIntent", () => {
     ]);
   });
 
-  test("returns mixed when heartbeat and schedule are co-due", () => {
-    heartbeatNextRunAt = NOW + 50_000;
-    schedules = [
-      scheduleFixture({
-        id: "co-due",
-        nextRunAt: NOW + 50_000,
-      }),
-    ];
-
-    const intent = computeWakeIntent(NOW);
-
-    expect(intent).not.toBeNull();
-    expect(intent!.nextWakeAt).toBe(NOW + 50_000);
-    expect(intent!.actualNextDueAt).toBe(NOW + 50_000);
-    expect(intent!.reason).toBe("mixed");
-  });
-
-  test("ignores disabled heartbeat and disabled schedules", () => {
-    heartbeatConfig.enabled = false;
+  test("ignores disabled schedules", () => {
     schedules = [
       scheduleFixture({
         id: "disabled",
@@ -217,11 +87,10 @@ describe("computeNextBackgroundWakeIntent", () => {
       }),
     ];
 
-    expect(computeWakeIntent(NOW)).toBeNull();
+    expect(computeNextBackgroundWakeIntent()).toBeNull();
   });
 
   test("ignores inactive enabled schedules", () => {
-    heartbeatConfig.enabled = false;
     schedules = [
       scheduleFixture({
         id: "fired",
@@ -234,11 +103,10 @@ describe("computeNextBackgroundWakeIntent", () => {
       }),
     ];
 
-    expect(computeWakeIntent(NOW)).toBeNull();
+    expect(computeNextBackgroundWakeIntent()).toBeNull();
   });
 
   test("reports far-future due work without applying storage horizon", () => {
-    heartbeatConfig.enabled = false;
     const actualNextDueAt = NOW + 45 * 24 * 60 * 60 * 1000;
     schedules = [
       scheduleFixture({
@@ -247,7 +115,7 @@ describe("computeNextBackgroundWakeIntent", () => {
       }),
     ];
 
-    const intent = computeWakeIntent(NOW);
+    const intent = computeNextBackgroundWakeIntent();
 
     expect(intent).not.toBeNull();
     expect(intent!.reason).toBe("schedule");
@@ -256,7 +124,6 @@ describe("computeNextBackgroundWakeIntent", () => {
   });
 
   test("sets computedAt to the local snapshot time", () => {
-    heartbeatConfig.enabled = false;
     schedules = [
       scheduleFixture({
         id: "scheduled",
@@ -265,7 +132,7 @@ describe("computeNextBackgroundWakeIntent", () => {
     ];
     const before = Date.now();
 
-    const intent = computeWakeIntent(NOW);
+    const intent = computeNextBackgroundWakeIntent();
 
     const after = Date.now();
     expect(intent).not.toBeNull();
@@ -274,7 +141,6 @@ describe("computeNextBackgroundWakeIntent", () => {
   });
 
   test("keeps sourceGeneration stable for unchanged sources", async () => {
-    heartbeatNextRunAt = NOW + 10_000;
     schedules = [
       scheduleFixture({
         id: "scheduled",
@@ -282,39 +148,14 @@ describe("computeNextBackgroundWakeIntent", () => {
       }),
     ];
 
-    const first = computeWakeIntent(NOW);
+    const first = computeNextBackgroundWakeIntent();
     await new Promise((resolve) => setTimeout(resolve, 2));
-    const second = computeWakeIntent(NOW);
+    const second = computeNextBackgroundWakeIntent();
 
     expect(first).not.toBeNull();
     expect(second).not.toBeNull();
     expect(first!.computedAt).not.toBe(second!.computedAt);
     expect(first!.sourceGeneration).toBe(second!.sourceGeneration);
-  });
-
-  test("returns null when heartbeat consecutive run cap is reached and no schedules", () => {
-    heartbeatNextRunAt = NOW + 30_000;
-    heartbeatConsecutiveRunCapReached = true;
-
-    expect(computeWakeIntent(NOW)).toBeNull();
-  });
-
-  test("returns schedule-only intent when heartbeat consecutive run cap is reached", () => {
-    heartbeatNextRunAt = NOW + 30_000;
-    heartbeatConsecutiveRunCapReached = true;
-    schedules = [
-      scheduleFixture({
-        id: "still-active",
-        nextRunAt: NOW + 60_000,
-      }),
-    ];
-
-    const intent = computeWakeIntent(NOW);
-
-    expect(intent).not.toBeNull();
-    expect(intent!.reason).toBe("schedule");
-    expect(intent!.sourcePayload.heartbeat).toBeNull();
-    expect(intent!.sourcePayload.schedules).toHaveLength(1);
   });
 });
 

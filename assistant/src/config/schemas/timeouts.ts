@@ -59,9 +59,7 @@ export const TimeoutConfigSchema = z
         "timeouts.backgroundTurnTimeoutSec must be at most 2147483 (setTimeout-safe limit)",
       )
       .default(1800)
-      .describe(
-        "Hard timeout for heartbeat and generic background agent turns (seconds)",
-      ),
+      .describe("Hard timeout for generic background agent turns (seconds)"),
     scheduleTurnTimeoutSec: z
       .number({ error: "timeouts.scheduleTurnTimeoutSec must be a number" })
       .int("timeouts.scheduleTurnTimeoutSec must be an integer")

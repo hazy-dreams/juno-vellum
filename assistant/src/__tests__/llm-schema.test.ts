@@ -205,7 +205,7 @@ describe("LLMSchema", () => {
       activeProfile: "glm-default",
       callSites: {
         mainAgent: { profile: "glm-default" },
-        heartbeatAgent: { profile: "glm-default" },
+        filingAgent: { profile: "glm-default" },
         proactiveArtifactDecision: { profile: "glm-default" },
         proactiveArtifactBuild: { profile: "glm-default" },
         meetConsentMonitor: { profile: "glm-default" },
@@ -216,7 +216,7 @@ describe("LLMSchema", () => {
     if (result.success) {
       expect(result.data.activeProfile).toBe("glm-default");
       expect(result.data.callSites.mainAgent?.profile).toBe("glm-default");
-      expect(result.data.callSites.heartbeatAgent?.profile).toBe("glm-default");
+      expect(result.data.callSites.filingAgent?.profile).toBe("glm-default");
       expect(
         (result.data.callSites as Record<string, unknown>)
           .proactiveArtifactDecision,

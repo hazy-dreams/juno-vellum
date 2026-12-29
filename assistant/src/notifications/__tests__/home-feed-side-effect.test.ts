@@ -1382,12 +1382,15 @@ describe("writeHomeFeedItemForSignal", () => {
     expect("category" in appendCalls[0]!).toBe(false);
   });
 
-  test("credential.health_alert is noteworthy regardless of source channel", async () => {
+  test("telegram.webhook_health_alert is noteworthy regardless of source channel", async () => {
     conversationRow = { conversationType: "background" };
     const signal = makeSignal({
       sourceChannel: "watcher",
-      sourceEventName: "credential.health_alert",
-      contextPayload: { title: "Credential expired", body: "Reconnect" },
+      sourceEventName: "telegram.webhook_health_alert",
+      contextPayload: {
+        title: "Telegram is not delivering",
+        body: "Reconnect",
+      },
     });
 
     const item = await writeHomeFeedItemForSignal(signal, makeDecision());

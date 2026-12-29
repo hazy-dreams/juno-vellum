@@ -49,7 +49,7 @@ describe("llm.callSites patch merge", () => {
   test("a null on an absent key is a no-op, not a write", () => {
     const after = mergedCallSites(
       { voiceFrontDoor: TUNED },
-      { heartbeatAgent: null },
+      { filingAgent: null },
     );
     expect(after).toEqual({ voiceFrontDoor: TUNED });
   });
@@ -69,7 +69,7 @@ describe("llm.callSites patch merge", () => {
       tuningOnly: { effort: "low", thinking: { enabled: false } },
     };
     const after = mergedCallSites(before, {
-      heartbeatAgent: { profile: "balanced", provider: null, model: null },
+      filingAgent: { profile: "balanced", provider: null, model: null },
     });
     expect(after.tuningOnly).toEqual({
       effort: "low",

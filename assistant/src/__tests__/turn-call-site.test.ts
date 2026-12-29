@@ -4,11 +4,11 @@ import { resolveTurnCallSite } from "../daemon/turn-call-site.js";
 
 describe("resolveTurnCallSite", () => {
   test("uses the explicit call site when one is provided", () => {
-    expect(resolveTurnCallSite("heartbeatAgent", { isSubagent: false })).toBe(
-      "heartbeatAgent",
+    expect(resolveTurnCallSite("filingAgent", { isSubagent: false })).toBe(
+      "filingAgent",
     );
-    expect(resolveTurnCallSite("heartbeatAgent", { isSubagent: true })).toBe(
-      "heartbeatAgent",
+    expect(resolveTurnCallSite("filingAgent", { isSubagent: true })).toBe(
+      "filingAgent",
     );
   });
 

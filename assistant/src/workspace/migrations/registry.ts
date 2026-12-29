@@ -162,6 +162,7 @@ import { repairRetiredFireworksGlm5p2ModelIdMigration } from "./161-repair-retir
 import { convertPinnedSubscriptionProfilesToChatgptMigration } from "./162-convert-pinned-subscription-profiles-to-chatgpt.js";
 import { retireDefaultProfilesMigration } from "./163-retire-default-profiles.js";
 import { removeCompactionAgentCallsiteMigration } from "./164-remove-compaction-agent-callsite.js";
+import { removeHeartbeatScheduleSettingsMigration } from "./165-remove-heartbeat-schedule-settings.js";
 import { migrateToWorkspaceVolumeMigration } from "./migrate-to-workspace-volume.js";
 import type { WorkspaceMigration } from "./types.js";
 
@@ -339,4 +340,5 @@ export const WORKSPACE_MIGRATIONS: WorkspaceMigration[] = [
   convertPinnedSubscriptionProfilesToChatgptMigration,
   retireDefaultProfilesMigration,
   removeCompactionAgentCallsiteMigration,
+  removeHeartbeatScheduleSettingsMigration,
 ];

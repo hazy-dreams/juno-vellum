@@ -375,7 +375,7 @@ describe("surface-completion-nudge — ignores outcomes it does not own", () => 
     const shown = showSurface(taskProgressShow("in_progress"));
     const ctx = makeCtx({
       messages: [userPrompt("go"), ...shown.messages],
-      callSite: "heartbeatAgent",
+      callSite: "filingAgent",
     });
 
     await postModelCall(ctx);

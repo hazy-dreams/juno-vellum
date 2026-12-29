@@ -126,11 +126,6 @@ export const NOTIFICATION_SOURCE_EVENT_NAMES = [
       "Background job execution failed (model_provider, exception, or timeout)",
   },
   {
-    id: "credential.health_alert",
-    description:
-      "OAuth credential health issue detected (expired, revoked, missing scopes)",
-  },
-  {
     id: "chat.assistant_reply",
     description:
       "Assistant finished replying to a user-initiated turn the user is no longer watching",

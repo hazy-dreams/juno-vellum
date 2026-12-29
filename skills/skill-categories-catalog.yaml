@@ -82,9 +82,8 @@ categories:
   - slug: system
     label: System
     description: >-
-      Core assistant capabilities — self-upgrade, memory
-      management, terminal sessions, heartbeat monitoring,
-      and more.
+      Core assistant capabilities: self-upgrade, memory
+      management, terminal sessions, heartbeats, and more.
     icon: settings
 
   - slug: integrations

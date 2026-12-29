@@ -734,6 +734,7 @@ export async function runClaudeSdkAgent(
       messages: history,
       sessionExists: (sessionId) =>
         (options.sessionExists ?? claudeSessionExists)(sessionId, cwd),
+      detached: run.detachedSession,
     });
     sessionId = session?.sessionId;
     // The last block Claude saw can fall inside a canonical message. The
@@ -895,10 +896,13 @@ export async function runClaudeSdkAgent(
           ],
         },
         includePartialMessages: true,
-        persistSession: !!store,
+        persistSession: !!store && !run.detachedSession,
         title: "Assistant conversation",
         ...(session?.resume
-          ? { resume: session.sessionId }
+          ? {
+              resume: session.sessionId,
+              ...(run.detachedSession ? { forkSession: true } : {}),
+            }
           : session
             ? { sessionId: session.sessionId }
             : {}),
@@ -1312,7 +1316,7 @@ export async function runClaudeSdkAgent(
     }
     pendingStarts.clear();
     query?.close();
-    if (query && sessionId) {
+    if (query && sessionId && !run.detachedSession) {
       rememberSessionPrefix(sessionId, sentPrefix());
     }
     let graceTimer: ReturnType<typeof setTimeout> | undefined;

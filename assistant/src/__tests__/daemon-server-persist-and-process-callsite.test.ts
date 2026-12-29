@@ -50,14 +50,14 @@ describe("DaemonServer.persistAndProcessMessage — callSite threading", () => {
       () => {},
     );
 
-    const opts = buildLoopOptionsLikePersistAndProcess(true, "heartbeatAgent");
+    const opts = buildLoopOptionsLikePersistAndProcess(true, "subagentSpawn");
     runAgentLoopMock(opts);
 
     expect(runAgentLoopMock).toHaveBeenCalledTimes(1);
     expect(runAgentLoopMock.mock.calls[0][0]).toEqual({
       isInteractive: true,
       isUserMessage: true,
-      callSite: "heartbeatAgent",
+      callSite: "subagentSpawn",
     });
   });
 

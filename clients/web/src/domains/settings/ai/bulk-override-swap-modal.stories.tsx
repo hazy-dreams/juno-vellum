@@ -35,8 +35,8 @@ const CALL_SITES = [
     defaultProfile: "balanced",
   },
   {
-    id: "heartbeatAgent",
-    displayName: "Heartbeat Agent",
+    id: "filingAgent",
+    displayName: "Filing Agent",
     description: "Runs background tasks and proactive checks on a schedule.",
     domain: "background",
     defaultProfile: "cost-optimized",
@@ -78,7 +78,7 @@ type Story = StoryObj<typeof BulkOverrideSwapModal>;
  * Balanced is used three ways at once: Subagent Spawn through its default,
  * Conversation Title through an explicit override, and Workflow Leaf as a
  * profileless site the catalog reports under the shipped Balanced tier.
- * The source dropdown also offers Cost (Heartbeat Agent's default).
+ * The source dropdown also offers Cost (Filing Agent's default).
  * Conversation Compaction carries a model pin ("Custom" in the editor) and
  * stays out of the list even though its default names Balanced.
  */
@@ -94,7 +94,7 @@ export const OverridesAndDefaults: Story = {
 /** A single affected action: singular copy throughout. */
 export const SingleAffected: Story = {
   args: {
-    callSites: CALL_SITES.filter((cs) => cs.id === "heartbeatAgent"),
+    callSites: CALL_SITES.filter((cs) => cs.id === "filingAgent"),
     persistedOverrides: {},
   },
 };

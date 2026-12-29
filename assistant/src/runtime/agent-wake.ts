@@ -143,6 +143,7 @@ import {
 } from "./agent-wake-queue.js";
 import { getCurrentSeq } from "./assistant-stream-state.js";
 import { createBoundChatDelivery } from "./bound-chat-delivery.js";
+import { hasDeliverableAssistantText } from "./no-response.js";
 
 export { hasPendingAgentWake } from "./agent-wake-queue.js";
 
@@ -450,6 +451,16 @@ export interface WakeOptions {
    * on a client that isn't there.
    */
   clientless?: boolean;
+  /**
+   * Keep the run only if it ends with a reply. The conversation then gets every
+   * step and its bound chat only the reply. Otherwise the run leaves no trace in
+   * the conversation or the provider's own session, even after using tools. A
+   * user message that arrives meanwhile takes over at the next checkpoint, and
+   * the run is dropped.
+   */
+  discardUnlessReply?: boolean;
+  /** Stops the wake when aborted. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -700,23 +711,14 @@ function buildWakeTrust(
  * the *first* assistant reply (used only for logging).
  */
 function inspectWakeOutput(
-  baselineLength: number,
-  hintMessageCount: number,
+  outputStart: number,
   updatedHistory: Message[],
 ): {
   tailMessages: Message[];
   hasVisibleText: boolean;
   toolUseNames: string[];
 } {
-  // The agent loop appends messages onto the history it was given. We
-  // injected `hintMessageCount` hint messages (0, 1, or 3 depending on
-  // hint mode), so anything at index >= baselineLength + hintMessageCount
-  // came from the run.
-  const firstAssistantIndex = baselineLength + hintMessageCount;
-  if (updatedHistory.length <= firstAssistantIndex) {
-    return { tailMessages: [], hasVisibleText: false, toolUseNames: [] };
-  }
-  const tailMessages = updatedHistory.slice(firstAssistantIndex);
+  const tailMessages = updatedHistory.slice(outputStart);
 
   // Scan every tail message for visible text or tool_use blocks. A
   // multi-step run (assistant → tool_result → assistant) still counts as
@@ -745,6 +747,19 @@ function inspectWakeOutput(
     }
   }
   return { tailMessages, hasVisibleText, toolUseNames };
+}
+
+/** Whether a run stopped on a message to the user, not on a tool or silence. */
+function endsWithReply(tailMessages: Message[]): boolean {
+  const last = tailMessages.at(-1);
+  return (
+    last?.role === "assistant" &&
+    !last.content.some((block) => block.type === "tool_use") &&
+    last.content.some(
+      (block) =>
+        block.type === "text" && hasDeliverableAssistantText(block.text),
+    )
+  );
 }
 
 /**
@@ -969,6 +984,13 @@ export async function wakeAgentForOpportunity(
     conversation.currentTurnWorkOrigins = wakeWorkOrigins;
     conversation.abortController = wakeAbortController;
     conversation.currentTurnCronRunId = opts.cronRunId;
+    const abortWake = (): void => {
+      wakeAbortController.abort(opts.signal?.reason);
+    };
+    opts.signal?.addEventListener("abort", abortWake, { once: true });
+    if (opts.signal?.aborted) {
+      abortWake();
+    }
     let restoreTurnScope = (): void => {};
     let drainReason: QueueDrainReason = "loop_complete";
     releaseWake = async () => {
@@ -1013,6 +1035,12 @@ export async function wakeAgentForOpportunity(
         producedToolCalls: false,
         reason: opts.cronRunId ? "timeout" : "run_error",
       };
+    }
+
+    // A conversation that was already loaded may hold the history another
+    // actor is allowed to see, without the messages this wake is about.
+    if (opts.trustContext) {
+      await conversation.ensureActorScopedHistory();
     }
 
     // ── Pre-run auto-compaction gate ──────────────────────────────────
@@ -1148,6 +1176,9 @@ export async function wakeAgentForOpportunity(
               },
             ];
     const wakeHintMessageCount = wakeMessages.length;
+    // The loop appends to the history it was given, so everything from here on
+    // came from the run.
+    const outputStart = baselineLength + wakeHintMessageCount;
     // Camera-frame retention, the wake's equivalent of the orchestrator's
     // pre-run pass. The wake sends this array itself and keeps the in-loop
     // budget gate disabled, so neither the loop's post-compaction transform nor
@@ -1420,8 +1451,7 @@ export async function wakeAgentForOpportunity(
       }
       if (!surfaceInjected) {
         if (!opts.suppressWakeSurface) {
-          const tailStart = baselineLength + wakeHintMessageCount;
-          const tail = currentHistory.slice(tailStart);
+          const tail = currentHistory.slice(outputStart);
           const firstAssistant = tail.find((m) => m.role === "assistant");
           if (firstAssistant && Array.isArray(firstAssistant.content)) {
             firstAssistant.content.unshift({
@@ -1483,7 +1513,7 @@ export async function wakeAgentForOpportunity(
       if (!ownsWake()) {
         return;
       }
-      const start = baselineLength + wakeHintMessageCount + persistedTailIndex;
+      const start = outputStart + persistedTailIndex;
       if (start >= currentHistory.length) {
         return;
       }
@@ -1498,18 +1528,21 @@ export async function wakeAgentForOpportunity(
         if (!ownsWake()) {
           return;
         }
+        const delivery =
+          msg.role === "assistant" &&
+          (!opts.discardUnlessReply || msg === currentHistory.at(-1))
+            ? wakeDelivery
+            : undefined;
         try {
           const persistedId = await persistWakeTailMessage(
             conversation,
             msg,
-            msg.role === "assistant"
-              ? wakeDelivery?.assistantRowMetadata
-              : undefined,
+            delivery?.assistantRowMetadata,
           );
           if (msg.role === "assistant") {
             lastPersistedAssistantMessageId = persistedId;
-            wakeDelivery?.send(persistedId);
           }
+          delivery?.send(persistedId);
         } catch (err) {
           log.warn(
             { conversationId, source, err, role: msg.role },
@@ -1628,6 +1661,12 @@ export async function wakeAgentForOpportunity(
     ): Promise<CheckpointDecision> => {
       if (!ownsWake()) {
         return "handoff";
+      }
+      if (opts.discardUnlessReply) {
+        return wakeAbortController.signal.aborted ||
+          conversation.canHandoffAtCheckpoint()
+          ? "handoff"
+          : "continue";
       }
       goLive(checkpoint.history);
       await flushPendingTail(checkpoint.history);
@@ -1805,6 +1844,7 @@ export async function wakeAgentForOpportunity(
             onEvent,
             requestId: `wake:${source}`,
             onCheckpoint,
+            detachedSession: opts.discardUnlessReply,
             // Route through the caller-supplied call site (defaults to
             // `mainAgent` so a normal user-turn wake shares the user's chat
             // selection). Without an explicit callSite, the resolver in
@@ -1914,7 +1954,9 @@ export async function wakeAgentForOpportunity(
       // The loop emits no exit event for a handoff, so record it here.
       if (pauseReason === "handoff" && !wakeAbortController.signal.aborted) {
         drainReason = "checkpoint_handoff";
-        persistExitReason(drainReason);
+        if (!opts.discardUnlessReply) {
+          persistExitReason(drainReason);
+        }
       }
 
       // The loop swallows provider rejections into a graceful no-output
@@ -1939,14 +1981,14 @@ export async function wakeAgentForOpportunity(
         tailMessages,
         hasVisibleText,
         toolUseNames: names,
-      } = inspectWakeOutput(
-        baselineLength,
-        wakeHintMessageCount,
-        updatedHistory,
-      );
+      } = inspectWakeOutput(outputStart, updatedHistory);
       toolUseNames = names;
       producedToolCalls = names.length > 0;
-      const producedOutput = producedToolCalls || hasVisibleText;
+      const producedOutput = opts.discardUnlessReply
+        ? endsWithReply(tailMessages) &&
+          !wakeAbortController.signal.aborted &&
+          !conversation.canHandoffAtCheckpoint()
+        : producedToolCalls || hasVisibleText;
 
       if (!producedOutput || tailMessages.length === 0) {
         // No output. Whether that reads as success depends on WHY the loop

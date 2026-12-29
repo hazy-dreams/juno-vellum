@@ -485,7 +485,6 @@ function flattenWhitespace(text: string): string {
 // ── Category & detail-panel derivation ────────────────────────────────
 
 const EVENT_CATEGORY_MAP: Record<string, FeedItemCategory> = {
-  "credential.health_alert": "security",
   "activity.failed": "background",
   "activity.complete": "background",
   "watcher.notification": "system",
@@ -513,10 +512,6 @@ function deriveCategory(
 function deriveDetailPanelKind(
   signal: NotificationSignal,
 ): FeedItemDetailPanelKind | undefined {
-  if (signal.sourceEventName === "credential.health_alert") {
-    return "toolPermission";
-  }
-
   // Every guardian request opens the permission-style panel: the client
   // dispatches the guardian card off the item's `guardianRequest`
   // projection, and the panel kind keeps pre-projection clients (and
@@ -653,7 +648,6 @@ const NOTEWORTHY_EVENT_NAMES: ReadonlySet<string> = new Set([
   "guardian.question",
   "guardian.channel_activation",
   "ingress.access_request",
-  "credential.health_alert",
   // A dark messaging channel is inbox-worthy: the guardian may be waiting on
   // replies that are silently queueing at Telegram.
   "telegram.webhook_health_alert",

@@ -277,7 +277,7 @@ export async function runBackgroundJob(
   // failed" rows visible in the sidebar the moment a real user hatches the
   // assistant — see `pre-first-message-gate.ts` for the rationale.
   //
-  // Service-level callers (e.g. heartbeat) are expected to gate
+  // Service-level callers are expected to gate
   // earlier and never reach this point; reaching the gate here means a
   // caller either forgot to gate or deliberately opted in via
   // `allowPreFirstUserMessage`. We log at `info` (not `warn`) because the

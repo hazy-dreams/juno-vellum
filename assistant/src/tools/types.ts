@@ -478,7 +478,7 @@ export interface ToolContext {
   cronRunId?: string | null;
   /**
    * The LLM call site of the turn currently executing this tool (`mainAgent`,
-   * `heartbeatAgent`, scheduled work, etc.). `subagent_spawn` reads it to
+   * `subagentSpawn`, scheduled work, etc.). `subagent_spawn` reads it to
    * default a spawned subagent's inference profile to the profile the invoking
    * turn resolved to, so subagents match whatever agent invoked them rather
    * than always falling back to the static `subagentSpawn` call-site default.

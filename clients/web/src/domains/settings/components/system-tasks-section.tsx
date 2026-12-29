@@ -199,7 +199,7 @@ export function SystemTasksSection({
       {showHeartbeat ? (
         <SystemTaskRow
           name={t("systemTasksSection.heartbeatName")}
-          subtitle={heartbeatSubtitle(heartbeatConfig)}
+          subtitle={heartbeatSubtitle()}
           enabled={heartbeatConfig.enabled}
           nextRunAt={heartbeatConfig.nextRunAt}
           lastRunAt={heartbeatConfig.lastRunAt}

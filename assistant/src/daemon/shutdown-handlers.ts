@@ -69,8 +69,7 @@ async function shutdown(): Promise<void> {
   stopConversationAutoArchive();
 
   // Force exit if graceful shutdown takes too long.
-  // Set this BEFORE awaiting heartbeat stop so it covers all
-  // potentially-blocking async shutdown work.
+  // Set this before any async shutdown work so it covers all of it.
   //
   // 30s budget: 15s reserved for Meet session teardown
   // (`MeetSessionManager.shutdownAll`), up to
@@ -98,7 +97,7 @@ async function shutdown(): Promise<void> {
   }, 30_000);
   forceTimer.unref();
 
-  await stopHeartbeatService();
+  stopHeartbeatService();
 
   // Stop the periodic consent-cache refresh (a daemon-owned interval).
   await stopConsentRefresh();

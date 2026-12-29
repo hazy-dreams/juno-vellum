@@ -336,7 +336,7 @@ export interface PostToolUseInputContext {
   /**
    * The LLM call site driving this turn — `mainAgent` for a live user-facing
    * turn, `subagentSpawn` for a subagent, or a background site (e.g.
-   * `heartbeatAgent`, `titleGenerate`). `null` when the run tagged none. A hook
+   * `titleGenerate`). `null` when the run tagged none. A hook
    * that should only act on a live user-facing turn gates on
    * `callSite === "mainAgent"`; one that should skip subagents checks
    * `callSite === "subagentSpawn"`.

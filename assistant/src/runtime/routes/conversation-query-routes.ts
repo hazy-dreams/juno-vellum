@@ -98,7 +98,6 @@ import {
   CONFIG_RELOAD_DEBOUNCE_MS,
   log,
 } from "../../daemon/handlers/shared.js";
-import { rescheduleHeartbeatIfTimezoneChanged } from "../../heartbeat/heartbeat-service.js";
 import { overlayWorkspaceMcpForConfigRead } from "../../mcp/workspace-mcp-config.js";
 import {
   getAssistantMessageIdsInTurn,
@@ -1157,7 +1156,6 @@ export async function commitConfigWrite(
 
   clearEmbeddingBackendCache();
   invalidateConfigCache();
-  rescheduleHeartbeatIfTimezoneChanged(preWrite, raw);
   // Reinitialize providers so the live registry reflects the new config.
   // Suppress disk writes inside loadConfig() — we just wrote the raw config
   // and the first-launch seed path would overwrite it with full defaults.
@@ -1272,7 +1270,7 @@ async function handlePatchConfig({ body }: RouteHandlerArgs) {
  * replaces) object subtrees. That's correct for partial updates (embedding
  * config, profile patches) but breaks single-key `set` semantics, where the
  * user expects:
- *   - `set heartbeat.activeHoursStart null` to persist explicit `null`
+ *   - `set ui.userTimezone null` to persist explicit `null`
  *   - `set llm {}` to replace `llm`, not merge into it
  *
  * `config_set` performs `setNestedValue` directly on the loaded raw config

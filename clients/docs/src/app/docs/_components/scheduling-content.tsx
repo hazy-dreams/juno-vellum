@@ -186,57 +186,46 @@ export function SchedulingContent() {
               Heartbeats
             </SectionHeading>
             <p className="mb-4 text-zinc-600">
-              A heartbeat is a periodic background checklist. Your assistant
-              runs through the items in{" "}
+              A heartbeat is a moment for your assistant to think after your
+              main chat, the one you text it in, goes quiet. It wakes in that
+              same chat, remembers everything you said, reads{" "}
               <code className="rounded bg-zinc-100 px-1 py-0.5 text-sm">
                 HEARTBEAT.md
-              </code>{" "}
-              at a configurable interval and only surfaces things when they
-              need your attention. It runs in a separate background
-              conversation, not your active chat.
+              </code>
+              , and either sends you one message or stays silent. You get at
+              most one heartbeat between your messages, and other chats never
+              affect it.
             </p>
             <p className="mb-4 text-zinc-600">
-              Configuration lives in{" "}
+              Heartbeats are off until you turn them on. They need iMessage
+              set up. The settings live in{" "}
               <code className="rounded bg-zinc-100 px-1 py-0.5 text-sm">
                 config.json
               </code>
-              :
+              , and changes apply without a restart:
             </p>
             <ul className="mb-4 list-disc space-y-1 pl-6 text-zinc-600">
               <li>
                 <code className="rounded bg-zinc-100 px-1 py-0.5 text-sm">
                   heartbeat.enabled
-                </code>{" "}
-                — toggle on/off (requires restart)
+                </code>
+                : turns heartbeats on or off (default: off)
               </li>
               <li>
                 <code className="rounded bg-zinc-100 px-1 py-0.5 text-sm">
-                  heartbeat.intervalMs
-                </code>{" "}
-                — milliseconds between runs (default: 1 hour)
-              </li>
-              <li>
-                <code className="rounded bg-zinc-100 px-1 py-0.5 text-sm">
-                  heartbeat.activeHoursStart
-                </code>{" "}
-                /{" "}
-                <code className="rounded bg-zinc-100 px-1 py-0.5 text-sm">
-                  activeHoursEnd
-                </code>{" "}
-                — restrict runs to certain hours (0–23, both must be set
-                together)
+                  heartbeat.quietMinutes
+                </code>
+                : how many minutes your main chat has to be quiet first
+                (default: 15)
               </li>
             </ul>
             <p className="mb-0 text-zinc-600">
-              The default checklist focuses on your user relationship —
-              reviewing the scratchpad, thinking about follow-ups from recent
-              conversations, and reaching out when there&apos;s something
-              worth sharing. You can customize{" "}
+              Edit{" "}
               <code className="rounded bg-zinc-100 px-1 py-0.5 text-sm">
                 HEARTBEAT.md
               </code>{" "}
-              to check whatever you want, and changes take effect on the next
-              run without a restart.
+              to change what your assistant thinks about. Changes apply to the
+              next heartbeat, and an empty file means no heartbeats.
             </p>
           </div>
 
@@ -589,10 +578,9 @@ export function SchedulingContent() {
               mode. &ldquo;Remind me to call the vet at 3pm.&rdquo;
             </li>
             <li>
-              <strong>Relationship check-ins</strong> — heartbeat running
-              every hour during work hours. Reviews the scratchpad, checks for
-              pending follow-ups, reaches out when there&apos;s something
-              worth sharing.
+              <strong>Check-ins</strong>: a heartbeat after your main chat
+              goes quiet. Brings up a follow-up from what you talked about, or
+              says nothing.
             </li>
           </ul>
         </section>
@@ -674,7 +662,7 @@ export function SchedulingContent() {
             <li>&ldquo;Every Monday at 9am, check my email and summarize it&rdquo;</li>
             <li>&ldquo;Watch my GitHub for new issues assigned to me&rdquo;</li>
             <li>&ldquo;When I get an email from a recruiter, draft a polite pass&rdquo;</li>
-            <li>&ldquo;Set up a heartbeat to check in every hour&rdquo;</li>
+            <li>&ldquo;Turn on heartbeats&rdquo;</li>
           </ul>
           <p className="mb-4 text-zinc-600">
             The assistant handles the translation to cron/RRULE expressions,

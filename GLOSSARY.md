@@ -50,7 +50,7 @@ The act of creating a new assistant. Not "sign up," "onboard," or "provision." H
 
 ### Heartbeat
 
-The assistant's own pulse: a regular moment when they check in on themselves, on their guardian, on whatever might be worth noticing. Unlike a schedule, which is the assistant doing a specific thing at a specific time, a heartbeat has no agenda. It is how the assistant stays present when no one is asking.
+The assistant's own pulse: a quiet moment after the main chat pauses when they think about what was said and whether anything is worth bringing up. Unlike a schedule, which is the assistant doing a specific thing at a specific time, a heartbeat has no agenda. It is how the assistant stays present when no one is asking.
 
 ### Home
 

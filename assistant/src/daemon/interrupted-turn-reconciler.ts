@@ -21,6 +21,7 @@
  * but left un-resumed.
  */
 
+import { hasRunningHeartbeat } from "../heartbeat/heartbeat-run-store.js";
 import {
   incrementProcessingResumeAttempts,
   listInterruptedConversations,
@@ -84,6 +85,10 @@ export interface InterruptedTurnReconciliation {
  * resumeInterruptedConversations}), so a crash mid-resume never burns the
  * budget of conversations that were never attempted.
  *
+ * A conversation interrupted during a heartbeat is not resumed: the user isn't
+ * waiting for anything, and the resume notice could make the assistant text
+ * about a turn they never saw.
+ *
  * Reads the still-set `processing_started_at` flags (the monitor's recovery
  * pass clears them out of process). Pure read — safe to run during startup as
  * soon as migrations settle. The wakes themselves must wait for full startup
@@ -100,6 +105,9 @@ export function reconcileInterruptedConversations(
   const capped: string[] = [];
   const trustUnrecoverable: string[] = [];
   for (const row of interrupted) {
+    if (hasRunningHeartbeat(row.id)) {
+      continue;
+    }
     if (row.resumeAttempts >= MAX_RESUME_ATTEMPTS) {
       capped.push(row.id);
       continue;

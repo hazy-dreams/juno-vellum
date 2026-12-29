@@ -272,7 +272,7 @@ describe("task-progress-nudge post-tool-use hook", () => {
   });
 
   test("skips non-mainAgent call sites (background work and subagents)", async () => {
-    for (const callSite of ["heartbeatAgent", "subagentSpawn"] as const) {
+    for (const callSite of ["filingAgent", "subagentSpawn"] as const) {
       const { messages, currentToolUseId } = turnWithRounds(
         TASK_PROGRESS_NUDGE_ROUND_THRESHOLD,
       );

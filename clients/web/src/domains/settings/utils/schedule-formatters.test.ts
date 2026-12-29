@@ -6,7 +6,6 @@ import { changeLocale, initI18n } from "@/i18n";
 import {
   consolidationSubtitle,
   formatInterval,
-  heartbeatSubtitle,
   retrospectiveSubtitle,
   systemTaskUsageCost,
   totalUsageCost,
@@ -74,70 +73,6 @@ describe("systemTaskUsageCost", () => {
   });
 });
 
-describe("heartbeatSubtitle", () => {
-  beforeEach(async () => {
-    await initI18n();
-    await changeLocale("en");
-  });
-
-  test("appends active hours without a zone when none is known", () => {
-    expect(
-      heartbeatSubtitle({
-        enabled: true,
-        intervalMs: 3_600_000,
-        activeHoursStart: 8,
-        activeHoursEnd: 22,
-        cronExpression: null,
-        timezone: null,
-        effectiveTimezone: null,
-        nextRunAt: null,
-        lastRunAt: null,
-        success: true,
-      }),
-    ).toBe("Every 1 hr (8:00–22:00)");
-  });
-
-  test("appends the fallback timezone to interval active hours", () => {
-    expect(
-      heartbeatSubtitle(
-        {
-          enabled: true,
-          intervalMs: 3_600_000,
-          activeHoursStart: 8,
-          activeHoursEnd: 22,
-          cronExpression: null,
-          timezone: null,
-          effectiveTimezone: null,
-          nextRunAt: null,
-          lastRunAt: null,
-          success: true,
-        },
-        "America/Los_Angeles",
-      ),
-    ).toBe("Every 1 hr (8:00–22:00 America/Los_Angeles)");
-  });
-
-  test("prefers effectiveTimezone over the stored override and fallback", () => {
-    expect(
-      heartbeatSubtitle(
-        {
-          enabled: true,
-          intervalMs: 3_600_000,
-          activeHoursStart: 8,
-          activeHoursEnd: 22,
-          cronExpression: null,
-          timezone: "America/New_York",
-          effectiveTimezone: "America/Chicago",
-          nextRunAt: null,
-          lastRunAt: null,
-          success: true,
-        },
-        "America/Los_Angeles",
-      ),
-    ).toBe("Every 1 hr (8:00–22:00 America/Chicago)");
-  });
-});
-
 describe("schedule formatters localization", () => {
   beforeEach(async () => {
     await initI18n();
@@ -181,22 +116,5 @@ describe("schedule formatters localization", () => {
       success: true,
     };
     expect(consolidationSubtitle(config)).toBe("每 2 小时");
-  });
-
-  test("formats heartbeat subtitle with active hours", async () => {
-    await changeLocale("zh");
-    const config = {
-      intervalMs: 3_600_000,
-      activeHoursStart: 9,
-      activeHoursEnd: 18,
-      enabled: true,
-      lastRunAt: null,
-      nextRunAt: null,
-      cronExpression: null,
-      timezone: null,
-      effectiveTimezone: null,
-      success: true,
-    };
-    expect(heartbeatSubtitle(config)).toBe("每 1 小时 (9:00–18:00)");
   });
 });

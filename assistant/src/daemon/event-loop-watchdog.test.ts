@@ -99,7 +99,7 @@ const fullActivity: DaemonActivityGroup[] = [
   ...Array.from({ length: 9 }, (_, i) => ({
     kind: "turn" as const,
     conversationType: "background" as const,
-    callSite: "heartbeatAgent" as const,
+    callSite: "filingAgent" as const,
     interactive: false,
     count: i + 1,
     running: 0,

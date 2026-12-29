@@ -9,7 +9,6 @@ import { extractUsageProfileMetadata } from "@/utils/profile-metadata";
 /** LLM call sites whose default profile the UI resolves for display. */
 export type ResolvableCallSite =
   | "mainAgent"
-  | "heartbeatAgent"
   | "memoryV2Consolidation"
   | "memoryRetrospective";
 

@@ -605,6 +605,7 @@ function makeWakeConversation(options: {
       stripAgedSightFrames(msgs, wakeSightFrameCaptureTimes).messages,
     messages,
     getMessages: () => messages,
+    ensureActorScopedHistory: async () => {},
     isProcessing: () => processing,
     canHandoffAtCheckpoint: () =>
       processing && (options.queuedMessages ?? 0) > 0,
@@ -1889,13 +1890,13 @@ describe("wakeAgentForOpportunity", () => {
         conversationId: conversation.conversationId,
         hint: "x",
         source: "unit-test",
-        callSite: "heartbeatAgent",
+        callSite: "filingAgent",
       },
       { resolveTarget: async () => conversation },
     );
 
     // During the run: the wake's call site and the conversation's pinned profile.
-    expect(observedCallSite).toBe("heartbeatAgent");
+    expect(observedCallSite).toBe("filingAgent");
     expect(observedOverrideProfile).toBe("quality-optimized");
 
     // Restored afterwards so a queued user turn / background read can't inherit them.
@@ -3659,6 +3660,31 @@ describe("wakeAgentForOpportunity", () => {
     ]);
   });
 
+  test("reads the history its trust allows when the conversation was already loaded", async () => {
+    const conversation = makeWakeConversation({
+      runImpl: async (input) => runResult(input),
+    });
+    const ownerMessage: Message = {
+      role: "user",
+      content: [{ type: "text", text: "Remind me to call the vet" }],
+    };
+    conversation.ensureActorScopedHistory = async () => {
+      conversation.messages.push(ownerMessage);
+    };
+
+    await wakeAgentForOpportunity(
+      {
+        conversationId: conversation.conversationId,
+        hint: "x",
+        source: "unit-test",
+        trustContext: { sourceChannel: "vellum", trustClass: "guardian" },
+      },
+      { resolveTarget: async () => conversation },
+    );
+
+    expect(conversation.runCalls[0]!.input).toContainEqual(ownerMessage);
+  });
+
   test("default resolver passes trustContext: undefined when WakeOptions.trustContext is omitted", async () => {
     // Inbound user-turn wakes get trust via processMessage(); the wake
     // must not synthesize a trust context out of thin air.
@@ -4264,6 +4290,131 @@ describe("messages sent while a wake is working", () => {
     expect(wake).toMatchObject({ exitReason: "no_tool_calls" });
     expect(conversation.persistedTailCalls.at(-1)).toEqual(reply);
     expect(conversation.drainReasons).toEqual(["loop_complete"]);
+  });
+});
+
+describe("a wake that is dropped unless it ends with a reply", () => {
+  const text = (value: string): Message => ({
+    role: "assistant",
+    content: [{ type: "text", text: value }],
+  });
+  const steps: Message[] = [
+    {
+      role: "assistant",
+      content: [
+        { type: "text", text: "Checking my notes." },
+        { type: "tool_use", id: "call-1", name: "example_tool", input: {} },
+      ],
+    },
+    {
+      role: "user",
+      content: [{ type: "tool_result", tool_use_id: "call-1", content: "ok" }],
+    },
+  ];
+
+  async function wake(options: {
+    reply: string;
+    useTool?: boolean;
+    endsOnTool?: boolean;
+    queuedMessages?: number;
+    signal?: AbortSignal;
+    onRun?: () => void;
+  }) {
+    const conversation = makeWakeConversation({
+      baseline: [text("Earlier reply")],
+      queuedMessages: options.queuedMessages,
+      runImpl: async (input, onEvent, run) => {
+        options.onRun?.();
+        const history = [...input];
+        if (options.endsOnTool) {
+          history.push(...steps);
+          await onEvent({ type: "text_delta", text: "Checking my notes." });
+          await onEvent({ type: "agent_loop_exit", reason: "yield_to_user" });
+          return runResult(history);
+        }
+        if (options.useTool ?? true) {
+          history.push(...steps);
+          await onEvent({ type: "text_delta", text: "Checking my notes." });
+          const decision = await run!.onCheckpoint!({
+            history,
+            turnIndex: 0,
+            toolCount: 1,
+            hasToolUse: true,
+          });
+          if (decision === "handoff") {
+            return { ...runResult(history), exitReason: "handoff" };
+          }
+        }
+        history.push(text(options.reply));
+        await onEvent({ type: "text_delta", text: options.reply });
+        await onEvent({ type: "agent_loop_exit", reason: "no_tool_calls" });
+        return runResult(history);
+      },
+    });
+    const result = await wakeAgentForOpportunity(
+      {
+        conversationId: conversation.conversationId,
+        source: "unit-test",
+        hint: "Take a look",
+        hintRole: "user",
+        suppressWakeSurface: true,
+        discardUnlessReply: true,
+        signal: options.signal,
+      },
+      { resolveTarget: async () => conversation },
+    );
+    return { conversation, result };
+  }
+
+  test("saves and shows every step when it replies", async () => {
+    const { conversation } = await wake({ reply: "Want me to book it?" });
+
+    const run = [...steps, text("Want me to book it?")];
+    expect(conversation.persistedTailCalls).toEqual(run);
+    expect(conversation.pushedMessages).toEqual(run);
+    expect(conversation.emittedEvents.map((event) => event.text)).toEqual([
+      "Checking my notes.",
+      "Want me to book it?",
+    ]);
+  });
+
+  test.each<[string, Parameters<typeof wake>[0]]>([
+    ["it has nothing to say", { reply: "<no_response/>" }],
+    ["a tool ends the turn", { reply: "", endsOnTool: true }],
+    [
+      "a message is waiting after a tool call",
+      { reply: "Want me to book it?", queuedMessages: 1 },
+    ],
+    [
+      "a message arrives while it writes its reply",
+      { reply: "Want me to book it?", useTool: false, queuedMessages: 1 },
+    ],
+  ])("leaves nothing when %s", async (_name, options) => {
+    const { conversation, result } = await wake(options);
+
+    expect(result.invoked).toBe(true);
+    expect(conversation.persistedTailCalls).toEqual([]);
+    expect(conversation.pushedMessages).toEqual([]);
+    expect(conversation.emittedEvents).toEqual([]);
+    expect(conversation.drainQueueCalls).toBe(1);
+  });
+
+  test("sends nothing once its signal aborts, during the run or before it", async () => {
+    const during = new AbortController();
+    const stopped = await wake({
+      reply: "Too late",
+      signal: during.signal,
+      onRun: () => during.abort(),
+    });
+    expect(stopped.result.invoked).toBe(false);
+    expect(stopped.conversation.persistedTailCalls).toEqual([]);
+
+    const before = await wake({
+      reply: "Too late",
+      signal: AbortSignal.abort(),
+    });
+    expect(before.result.invoked).toBe(false);
+    expect(before.conversation.runCalls).toEqual([]);
   });
 });
 

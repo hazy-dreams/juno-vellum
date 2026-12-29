@@ -28,14 +28,6 @@ const SEEDED_CALL_SITES: Record<string, Record<string, unknown>> = {
     temperature: 0,
     disableCache: true,
   },
-  heartbeatAgent: {
-    profile: "cost-optimized",
-    maxTokens: 2048,
-    effort: "low",
-    temperature: 0,
-    thinking: { enabled: false, streamThinking: false },
-    contextWindow: { maxInputTokens: 16000 },
-  },
   replySuggestion: {
     model: "claude-haiku-4-5-20251001",
     effort: "low",

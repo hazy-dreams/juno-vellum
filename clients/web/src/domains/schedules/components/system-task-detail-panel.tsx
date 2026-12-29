@@ -33,12 +33,11 @@ import type { ReactNode } from "react";
 import type { SystemTaskKind } from "@/domains/settings/types/schedules";
 import type { ResolvableCallSite } from "@/hooks/use-call-site-default-profile";
 
-// Each system task resolves its model from a dedicated LLM call site.
-const SYSTEM_TASK_PROFILE_CALL_SITES: Record<
-  SystemTaskKind,
-  ResolvableCallSite
+// Consolidation and retrospectives resolve their model from a dedicated LLM
+// call site. A heartbeat runs on the main chat's own model.
+const SYSTEM_TASK_PROFILE_CALL_SITES: Partial<
+  Record<SystemTaskKind, ResolvableCallSite>
 > = {
-  heartbeat: "heartbeatAgent",
   consolidation: "memoryV2Consolidation",
   retrospective: "memoryRetrospective",
 };
@@ -89,8 +88,7 @@ export function SystemTaskDetailPanel({
   const navigate = useNavigate();
   const { heartbeatConfig, consolidationConfig, retrospectiveConfig } =
     systemTasks;
-  const heartbeatTimezone =
-    heartbeatConfig?.effectiveTimezone || heartbeatConfig?.timezone || null;
+  const profileCallSite = SYSTEM_TASK_PROFILE_CALL_SITES[kind];
 
   let name: string;
   let subtitle: string;
@@ -102,9 +100,7 @@ export function SystemTaskDetailPanel({
 
   if (kind === "heartbeat") {
     name = t("systemTaskDetail.nameHeartbeat");
-    subtitle = heartbeatConfig
-      ? heartbeatSubtitle(heartbeatConfig, heartbeatTimezone)
-      : "";
+    subtitle = heartbeatSubtitle();
     enabled = heartbeatConfig?.enabled ?? false;
     nextRunAt = heartbeatConfig?.nextRunAt ?? null;
     lastRunAt = heartbeatConfig?.lastRunAt ?? null;
@@ -233,24 +229,20 @@ export function SystemTaskDetailPanel({
                   </>
                 }
               />
-              <ModelProfileRow
-                assistantId={assistantId}
-                defaultCallSite={SYSTEM_TASK_PROFILE_CALL_SITES[kind]}
-                fallbackLabel={t("systemTaskDetail.fallbackModelProfile")}
-                respectCallSiteOverride
-              />
+              {profileCallSite ? (
+                <ModelProfileRow
+                  assistantId={assistantId}
+                  defaultCallSite={profileCallSite}
+                  fallbackLabel={t("systemTaskDetail.fallbackModelProfile")}
+                  respectCallSiteOverride
+                />
+              ) : null}
               {/* The task's cadence, e.g. "Every 1 hr". Omitted until the config
                 query resolves, rather than rendering a labelled blank. */}
               {subtitle ? (
                 <InfoRow
                   label={t("systemTaskDetail.repeats")}
                   value={<span className="truncate">{subtitle}</span>}
-                />
-              ) : null}
-              {kind === "heartbeat" && heartbeatTimezone ? (
-                <InfoRow
-                  label={t("scheduleDetail.timezone")}
-                  value={<span className="truncate">{heartbeatTimezone}</span>}
                 />
               ) : null}
               {!isRetrospective ? (

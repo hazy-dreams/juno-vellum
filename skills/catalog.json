@@ -498,7 +498,7 @@
           "display-name": "LLM Cost Optimizer"
         }
       },
-      "updatedAt": "2026-12-22T21:13:59.000Z"
+      "updatedAt": "2026-12-29T01:17:22.000Z"
     },
     {
       "id": "llm-provider-setup",
@@ -565,7 +565,7 @@
         }
       },
       "compatibility": "Works on both the Vellum desktop app (local daemon) and the Vellum web app (platform-hosted).",
-      "updatedAt": "2026-12-28T18:55:51.000Z"
+      "updatedAt": "2026-12-28T19:32:25.000Z"
     },
     {
       "id": "meme-generator",
@@ -1123,22 +1123,22 @@
     {
       "id": "vellum-heartbeat",
       "name": "vellum-heartbeat",
-      "description": "Configure periodic background checklist runs",
+      "description": "Turn heartbeats on or off and change what they do. A heartbeat wakes the assistant in the main chat once it has been quiet for a while, so it can follow up or stay silent.",
       "metadata": {
         "emoji": "💓",
         "vellum": {
           "category": "system",
           "display-name": "Heartbeat",
           "activation-hints": [
-            "Set up a heartbeat, periodic checklist, background health check, or recurring background task"
+            "Turn heartbeats on or off, change how long the main chat must be quiet first, or edit HEARTBEAT.md"
           ],
           "avoid-when": [
-            "One-off or recurring schedules with specific payloads - use the schedule skill instead"
+            "Anything that should run at a set time or repeat - use the schedule skill instead"
           ]
         }
       },
       "compatibility": "Designed for Vellum personal assistants",
-      "updatedAt": "2026-09-08T20:16:38.000Z"
+      "updatedAt": "2026-12-29T01:17:22.000Z"
     },
     {
       "id": "vellum-memory-v2-migration",

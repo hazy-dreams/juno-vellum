@@ -151,7 +151,7 @@ function baseOpts(overrides: Record<string, unknown> = {}) {
     source: "test-source",
     prompt: "do the test",
     trustContext: TRUST_CONTEXT,
-    callSite: "heartbeatAgent" as const,
+    callSite: "filingAgent" as const,
     timeoutMs: 5_000,
     origin: "heartbeat" as const,
     ...overrides,
@@ -202,7 +202,7 @@ describe("runBackgroundJob", () => {
     expect(processMessageCalls).toHaveLength(1);
     expect(processMessageCalls[0].options).toMatchObject({
       trustContext: TRUST_CONTEXT,
-      callSite: "heartbeatAgent",
+      callSite: "filingAgent",
     });
     // No requestOrigin set on baseOpts → none threaded to processMessage, so no
     // origin-scoped permission grant can fire for an ordinary background job.
@@ -219,7 +219,7 @@ describe("runBackgroundJob", () => {
     expect(processMessageCalls).toHaveLength(1);
     expect(processMessageCalls[0].options).toMatchObject({
       trustContext: TRUST_CONTEXT,
-      callSite: "heartbeatAgent",
+      callSite: "filingAgent",
       requestOrigin: "memory_consolidation",
     });
   });
@@ -331,7 +331,7 @@ describe("runBackgroundJob", () => {
       (emitCalls[0].contextPayload as { errorKind: string }).errorKind,
     ).toBe("model_provider");
     // A provider-scoped failure code keys the notification on the cause and
-    // the resolved provider scope, not the job. `heartbeatAgent` resolves the
+    // the resolved provider scope, not the job. `filingAgent` resolves the
     // fast helper profile, so every job failing on this code through that
     // route collapses into one notification per UTC day.
     expect(emitCalls[0].dedupeKey as string).toMatch(

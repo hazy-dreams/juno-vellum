@@ -660,12 +660,7 @@ describe("SystemTasksSection", () => {
       createElement(SystemTasksSection, {
         heartbeatConfig: {
           enabled: true,
-          intervalMs: 60 * 60_000,
-          activeHoursStart: null,
-          activeHoursEnd: null,
-          cronExpression: null,
-          timezone: null,
-          effectiveTimezone: null,
+          quietMinutes: 15,
           nextRunAt: null,
           lastRunAt: null,
           success: true,

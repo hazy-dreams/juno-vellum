@@ -98,9 +98,6 @@ export const CALL_SITE_DEFAULTS: Record<LLMCallSite, CallSiteDefaultConfig> = {
   // `overrideProfile`, so the helper tier only applies when it finds none.
   vision: { helper: "fast" },
 
-  heartbeatAgent: {
-    helper: "fast",
-  },
   commitMessage: {
     helper: "fast",
     maxTokens: 120,

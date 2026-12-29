@@ -870,7 +870,6 @@ describe("postLocalNotification scoped presentation policy", () => {
     prepareIdentity(identity, "Verified Name");
 
     for (const sourceEventName of [
-      "credential.health_alert",
       "telegram.webhook_health_alert",
       "activity.failed",
     ]) {
@@ -883,7 +882,7 @@ describe("postLocalNotification scoped presentation policy", () => {
       });
     }
 
-    expect(showMock).toHaveBeenCalledTimes(3);
+    expect(showMock).toHaveBeenCalledTimes(2);
     for (const [payload] of showMock.mock.calls) {
       expect(payload).toMatchObject({
         presentation: "assistant",
@@ -1472,7 +1471,6 @@ describe("postLocalNotification iOS sender owner", () => {
   test("uses the native owner for health and failure notification pipelines", async () => {
     const identity = testIdentity();
     for (const sourceEventName of [
-      "credential.health_alert",
       "telegram.webhook_health_alert",
       "activity.failed",
     ]) {
@@ -1485,9 +1483,9 @@ describe("postLocalNotification iOS sender owner", () => {
       });
     }
 
-    expect(postSenderNotificationMock).toHaveBeenCalledTimes(3);
+    expect(postSenderNotificationMock).toHaveBeenCalledTimes(2);
     expect(scheduleMock).not.toHaveBeenCalled();
-    expect(ackArgs).toHaveLength(3);
+    expect(ackArgs).toHaveLength(2);
   });
 
   test("falls back to the legacy scheduler when the shell is unavailable", async () => {
@@ -1732,7 +1730,6 @@ describe("postLocalNotification browser avatar icons", () => {
     await withBrowserNotificationMock(async (calls) => {
       for (const sourceEventName of [
         "reminder.fired",
-        "credential.health_alert",
         "telegram.webhook_health_alert",
         "activity.failed",
       ]) {
@@ -1745,7 +1742,7 @@ describe("postLocalNotification browser avatar icons", () => {
         });
       }
 
-      expect(calls).toHaveLength(4);
+      expect(calls).toHaveLength(3);
       for (const call of calls) {
         expect(call.options?.icon).toBe(icon);
       }

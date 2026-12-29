@@ -55,11 +55,11 @@ Paths that match no other route reach the runtime proxy, which validates the tok
 
 **Host-only endpoints.** A few endpoints, which give a client its first token or manage paired devices, take no edge JWT and serve only the machine the gateway runs on:
 
-- `enforceLoopbackOnly` (`gateway/src/http/loopback-guard.ts`) answers 403 to requests bridged by the Velay tunnel, forwarded by the self-hosted web edge or carrying `X-Forwarded-For`, and to requests whose peer address or `Host` is not loopback.
+- `enforceLoopbackOnly` (`gateway/src/http/loopback-guard.ts`) answers 403 to requests forwarded by the self-hosted web edge or carrying `X-Forwarded-For`, and to requests whose peer address or `Host` is not loopback.
 - `rejectBrowserOrigin` answers 403 to any request with an `Origin` header, which keeps web pages out.
 - `/v1/devices` and `/v1/devices/revoke` apply both.
 - `/v1/guardian/reset-bootstrap` applies both, and also requires `GUARDIAN_BOOTSTRAP_SECRET` when one is set.
-- `/v1/guardian/init` always refuses tunnel and web edge traffic. Who else it admits depends on the deployment. In the hosted deployment (`IS_PLATFORM`), the hosting proxy authenticates the caller before forwarding and no bootstrap secret is set. With `GUARDIAN_BOOTSTRAP_SECRET` set, as in container setups, the caller presents that one-time secret. With neither, both guards apply. The endpoint locks once it is used, or once every configured secret is.
+- `/v1/guardian/init` always refuses traffic forwarded by the self-hosted web edge. With `GUARDIAN_BOOTSTRAP_SECRET` set, as in container setups, the caller must present that one-time secret. Without one, both guards apply. The endpoint locks once it is used, or once every configured secret is.
 - `/v1/pair` applies the loopback guard and rate limiting, and has its own `Origin` rule for each kind of client: the browser extension must send a known extension origin, and the CLI must send none.
 - The `/v1/remote-web/*` pairing endpoints apply the loopback guard, except for the one that issues a challenge, which the self-hosted web edge may also reach for its own public host.
 
@@ -69,14 +69,14 @@ Paths that match no other route reach the runtime proxy, which validates the tok
 
 **Key source files:**
 
-| File                                      | Purpose                                                                |
-| ----------------------------------------- | ---------------------------------------------------------------------- |
-| `gateway/src/http/router.ts`              | Route table types, matching, and dispatch by auth strategy             |
-| `gateway/src/http/middleware/auth.ts`     | Edge JWT, scope and guardian guards                                    |
-| `gateway/src/http/loopback-guard.ts`      | Host-only guards: loopback peer and `Host`, tunnel and browser refusal |
-| `gateway/src/http/routes/guardian-pin.ts` | Guardian check for streaming upgrades                                  |
-| `gateway/src/auth-rate-limiter.ts`        | Counts failed authentication per client IP                             |
-| `gateway/src/index.ts`                    | The route table itself, and the WebSocket upgrades handled ahead of it |
+| File                                      | Purpose                                                                           |
+| ----------------------------------------- | --------------------------------------------------------------------------------- |
+| `gateway/src/http/router.ts`              | Route table types, matching, and dispatch by auth strategy                        |
+| `gateway/src/http/middleware/auth.ts`     | Edge JWT, scope and guardian guards                                               |
+| `gateway/src/http/loopback-guard.ts`      | Host-only guards: loopback peer and `Host`, forwarded and browser traffic refused |
+| `gateway/src/http/routes/guardian-pin.ts` | Guardian check for streaming upgrades                                             |
+| `gateway/src/auth-rate-limiter.ts`        | Counts failed authentication per client IP                                        |
+| `gateway/src/index.ts`                    | The route table itself, and the WebSocket upgrades handled ahead of it            |
 
 ### STT Route Proxying (Assistant-Scoped Rewrite)
 
@@ -98,7 +98,7 @@ The request carries base64-encoded WAV audio and a MIME type. The daemon resolve
 
 ### STT Streaming WebSocket Proxy
 
-Clients open WebSocket connections through the gateway to the daemon's real-time STT streaming endpoint for conversation chat message capture. The gateway authenticates the downstream client using an edge JWT (actor principal required), or a velay-attested caller when the client arrived through the gateway's velay tunnel, then opens an upstream WebSocket connection to the daemon's `/v1/stt/stream` endpoint with a short-lived gateway service token. This keeps the daemon's WebSocket endpoint unreachable from the public internet while allowing authenticated clients to stream audio for real-time transcription.
+Clients open WebSocket connections through the gateway to the daemon's real-time STT streaming endpoint for conversation chat message capture. The gateway authenticates the downstream client using an edge JWT (actor principal required), then opens an upstream WebSocket connection to the daemon's `/v1/stt/stream` endpoint with a short-lived gateway service token. This keeps the daemon's WebSocket endpoint unreachable from the public internet while allowing authenticated clients to stream audio for real-time transcription.
 
 **Config-authoritative model:** The runtime always resolves the streaming transcriber from the assistant config, regardless of any `provider` query parameter. Dictation reads its own role (`services.stt.roles.dictation`, falling back to `services.stt.provider`). The `provider` parameter is optional compatibility metadata: when supplied and it disagrees with the provider that role resolves to, the runtime logs a mismatch warning for operator visibility.
 
@@ -113,7 +113,7 @@ Clients open WebSocket connections through the gateway to the daemon's real-time
 | `sampleRate` | No       | Sample rate in Hz (e.g. `16000`). Passed through to the daemon.                                                                                                                                                                                                                          |
 | `token`      | No       | Edge JWT (alternative to `Authorization: Bearer` header for WS upgrades)                                                                                                                                                                                                                 |
 
-**Auth model:** STT streaming is an authenticated, assistant-scoped path. The client presents a valid edge JWT with an actor principal; service tokens are rejected. A client that reached the gateway through its velay tunnel (a managed pod, or a locally hosted assistant dialled from the mobile app) carries no edge JWT: velay validated the browser's token and injected `X-Velay-*` headers, and the gateway admits that attestation when it has a velay tunnel configured (`acceptsVelayAttestation` in `guardian-pin.ts`) and the request carries the process-local bridge proof. Live voice and the watch stream take the same velay path and additionally pin the caller to the bound guardian; dictation accepts any valid actor. When `RUNTIME_PROXY_REQUIRE_AUTH` is off (a development setting, see [Gateway Authentication](#gateway-authentication)), the upgrade proceeds without token validation.
+**Auth model:** STT streaming is an authenticated, assistant-scoped path. The client presents a valid edge JWT with an actor principal; service tokens are rejected. Dictation accepts any valid actor; live voice and the watch stream use the same token check and also pin the caller to the bound guardian. When `RUNTIME_PROXY_REQUIRE_AUTH` is off (a development setting, see [Gateway Authentication](#gateway-authentication)), the upgrade proceeds without token validation.
 
 **Proxy behavior:** The gateway buffers up to 100 downstream messages while the upstream connection to the daemon is being established. If the buffer overflows, the downstream connection is closed with code 1008 (policy violation). Once the upstream connection opens, buffered messages are flushed in order. All subsequent messages are forwarded bidirectionally: client audio frames flow upstream, daemon session events (JSON text frames: `ready`, the transcript and turn-boundary events of the daemon's `SttStreamServerEvent` union, and `error` / `closed`) flow downstream. The gateway forwards these opaquely and needs no change when the daemon adds an event type. When either side closes, the other side is closed with the same code/reason.
 
@@ -221,7 +221,7 @@ Runtime health is exposed directly by the gateway at `GET /v1/health` and forwar
 
 Telegram integration setup/config endpoints and contacts/invites endpoints are also exposed directly by the gateway for dedicated auth handling. Contact endpoints are gateway-native — the gateway DB is the ACL source of truth, with a best-effort identity/info mirror to the assistant DB; search-filtered list reads relay through the runtime (which owns filter/search + info) and get an authoritative gateway ACL overlay. Invite endpoints are gateway-native — they run against the gateway DB's `ingress_invites` table with no runtime round-trip (the outbound-call relay is the one exception: the gateway validates its invite row, then delegates the provider call to the assistant).
 
-All contact paths are registered flat only (`/v1/contacts...`, `/v1/contact-channels...`); the gateway registers no assistant-scoped contact variants. Clients emit assistant-scoped URLs (`/v1/assistants/{id}/...`), and the deployment boundary strips the prefix before the gateway routes the request: cloud's Django `RuntimeProxyView` strips it for every route, and the self-hosted web client's `rewriteForSelfHostedIngress` (`clients/web/src/lib/api-interceptors.ts`) flattens the contact family the same way.
+All contact paths are registered flat only (`/v1/contacts...`, `/v1/contact-channels...`); the gateway registers no assistant-scoped contact variants. Clients emit assistant-scoped URLs (`/v1/assistants/{id}/...`), and the web client's `rewriteForSelfHostedIngress` (`clients/web/src/lib/api-interceptors.ts`) strips the prefix from the contact family before the request reaches the gateway.
 
 **Forwarded Telegram endpoints:**
 
@@ -336,10 +336,9 @@ Channel bindings follow a three-phase lifecycle:
 
 The public URL where the gateway is reachable is configured via:
 
-| Source                                              | Description                                                                                                                                                                 |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ingress.publicBaseUrl` (workspace config)          | Canonical public ingress URL for Telegram webhooks, OAuth callbacks and client metadata, email callbacks, generic JSON webhooks, Twilio webhooks, and Twilio WebSocket URLs |
-| `ingress.publicBaseUrlManagedBy` (workspace config) | Ownership marker used when Velay published `ingress.publicBaseUrl`; lets the gateway clear stale Velay-managed URLs without disturbing manual URLs                          |
+| Source                                     | Description                                                                                                                                                                 |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ingress.publicBaseUrl` (workspace config) | Canonical public ingress URL for Telegram webhooks, OAuth callbacks and client metadata, email callbacks, generic JSON webhooks, Twilio webhooks, and Twilio WebSocket URLs |
 
 ### Tunnel-Agnostic Setup
 
@@ -348,53 +347,11 @@ To expose the gateway for external callbacks during local development:
 1. **Start your tunnel** service (ngrok, Cloudflare Tunnel, or any similar tool), pointing it at the local gateway: `http://127.0.0.1:7830`
 2. **Set the public URL** provided by the tunnel as `ingress.publicBaseUrl` in the Settings UI (Public Ingress section)
 
-The assistant runtime reads this URL via the centralized `public-ingress-urls.ts` module and uses it to construct webhook and callback URLs automatically. Ngrok and custom tunnels remain supported for every ingress surface, including Twilio fallback.
+The assistant runtime reads this URL via the centralized `public-ingress-urls.ts` module and uses it to construct webhook and callback URLs automatically. The same URL serves every ingress surface. When it changes, the gateway re-registers the Telegram webhook and updates the webhooks on the assigned Twilio number.
 
-### Velay Twilio Ingress
+### Webhook Route Authentication
 
-Velay is a platform-managed tunnel for assistant-hosted HTTP and WebSocket traffic. When it is active, Velay publishes the registered public assistant URL to `ingress.publicBaseUrl` and marks it with `ingress.publicBaseUrlManagedBy: "velay"`.
-
-When `VELAY_BASE_URL` is present in the gateway environment, the gateway creates `VelayTunnelClient` but starts it only after Twilio setup has been started in the workspace. The Twilio setup skill writes `twilio.setupStarted: true` at the beginning of setup so the tunnel can open while credentials and phone-number selection are still in progress. On boot, existing Twilio credentials or existing `twilio.accountSid` / `twilio.phoneNumber` config also count as prior setup. Before credential-backed startup side effects run, the gateway clears any stale Velay-managed `ingress.publicBaseUrl`; if setup has not started, it does this without opening a tunnel. The client registers with Velay over `GET /v1/register` using the assistant API key, then receives a `registered` frame containing a public assistant URL such as `https://velay.vellum.ai/<assistant-id>`. If Vellum platform credentials change while the tunnel is already running or waiting on backoff, the gateway asks the client to reconnect with fresh credentials instead of waiting for process restart. The gateway writes the registered URL to `ingress.publicBaseUrl`. When the tunnel disconnects, it clears that value only if the Velay ownership marker is still present and the URL still matches what the tunnel published, leaving manual URLs intact.
-
-Velay forwards both HTTP request frames and WebSocket frames into the local gateway loopback listener:
-
-```text
-Public Velay HTTPS/WSS URL
-  → Velay tunnel session
-  → Gateway Velay bridge
-  → Gateway loopback listener (http://127.0.0.1:<GATEWAY_PORT>)
-  → Existing gateway route handlers
-```
-
-The HTTP bridge can carry normal JSON requests and health checks, so it is useful for local bridge smoke tests. Velay-managed `ingress.publicBaseUrl` changes are tagged with `publicBaseUrlManagedBy` so gateway side effects can skip unrelated webhook reconciliation while still refreshing Twilio phone-number webhooks. While `velay-webhooks` is on, the Telegram reconcile runs on that change too, because the published URL is then the address Telegram is meant to point at; email callback re-registration stays suppressed either way.
-
-Local platform smoke-test flow:
-
-1. In `vellum-assistant-platform`, run `vel up velay`.
-2. Ensure vembda passes the environment-appropriate `VELAY_BASE_URL` into assistant gateway containers.
-3. Start or complete Twilio setup in the workspace so the gateway is allowed to connect the tunnel.
-4. Re-hatch or restart the assistant so the gateway receives the new environment.
-5. Confirm gateway logs show `Velay tunnel connected` and `Velay tunnel registered`.
-6. Verify HTTP forwarding by requesting `${VELAY_PUBLIC_BASE_URL}/<assistant-id>/healthz` and `${VELAY_PUBLIC_BASE_URL}/<assistant-id>/schema`. For MCP OAuth testing, request `${VELAY_PUBLIC_BASE_URL}/<assistant-id>/oauth/client-metadata.json` and confirm its `redirect_uris` entry points at the same public assistant URL. When validating a JSON webhook route under active development, POST a small JSON body through the same Velay public URL and confirm it reaches the loopback gateway.
-7. Verify Twilio WebSocket forwarding with a synthetic local WebSocket client against `${VELAY_PUBLIC_BASE_URL}/<assistant-id>/webhooks/twilio/media-stream/<callSessionId>/<token>`, then with a real Twilio call after the gateway has registered with Velay.
-
-### Webhook Ingress Route Registry
-
-The whole `/webhooks/` namespace used to be reachable through the tunnel as one wildcard. The registry replaces that with a per-assistant allowlist: an assistant answers exactly the subpaths it has claimed, and nothing else. It is gated on the `velay-webhooks` feature flag; with the flag off every rule below is the pre-registry one.
-
-**Three admission layers**, outermost first. Each is narrower than the one in front of it, and none replaces the others:
-
-1. **Velay edge rules.** Every WebSocket upgrade to Velay carries the `X-Vellum-Velay-Allowed-Paths` header, a JSON array of Go RE2 patterns built in `gateway/src/velay/allowed-paths.ts`. Velay compiles them and drops any request matching none of them before it enters the tunnel. With the flag on, the array carries one exact-match rule per registered row in place of the `^/webhooks/` wildcard.
-2. **Bridge re-validation.** `isAllowedVelayHttpPath` (`gateway/src/velay/bridge-utils.ts`) consults the registry again as the frame arrives, so an edge rule that has gone stale still admits nothing the gateway has stopped claiming.
-3. **Route table and per-route authentication.** An admitted path must still match a registered gateway route, and each provider route runs its own check: Telegram's `secret_token`, Twilio's HMAC-SHA1 signature, a plugin webhook's token.
-
-**Where the registry lives.** One `webhook_ingress_routes` row per path in `gateway.sqlite`, which sits in `GATEWAY_SECURITY_DIR` (the PVC in a managed deployment), so claims survive a pod restart. A row holds the origin-relative path, the owning `type` (`telegram`, `twilio_voice`, `plugin`, and so on), an optional `source` naming the instance within that type, and `last_registered_at`, refreshed on every re-registration so a path nothing claims any more is visible as a stale row. Rows never expire on their own; `unregister_webhook_route` removes one.
-
-**Who claims what.** The daemon claims over IPC (`register_webhook_route`, `gateway/src/ipc/webhook-route-handlers.ts`) for plugin webhooks and its own callback registration. The gateway claims in-process for the channels it owns end to end: Telegram in `telegram/webhook-manager.ts`, Twilio in `twilio/webhook-sync.ts`. Registration is gated on the flag at every call site; revocation and listing are not, so an operator can always see and remove what was claimed while the flag was on. Where no claim is available, because the flag is off, no tunnel URL is published yet, or the write fails, the caller registers a Django-hosted callback route instead (`POST /v1/internal/gateway/callback-routes/register/`), which is the pre-registry behavior and stays the fallback.
-
-**Propagation and its window.** Registering a row that changes the advertised set fires `onWebhookIngressRoutesChanged`, which asks the tunnel client to reconnect so the new rules ride the next upgrade header. That reconnect is debounced 5s and deferred while the tunnel is carrying traffic, so for a short window Velay is still enforcing the previous rules and drops a just-claimed path at the edge. Nothing retries a request the edge dropped, so a path is claimed before its URL is handed to a provider, never after.
-
-**Twilio's static entries.** `^/webhooks/twilio/` stays a prefix rule at the edge and in the bridge, because the media-stream path carries call state in its segments (`/webhooks/twilio/media-stream/<callSessionId>/<token>`) that an exact-match row cannot express. The voice and status paths are exact, and the Twilio webhook sync claims them so the registry describes them. Those claims are bookkeeping toward narrowing the static prefix down to the media-stream subtree.
+A tunnel exposes the gateway to the internet, so each provider webhook route checks the sender before it forwards anything: Telegram by its `secret_token`, and Twilio, WhatsApp, Resend, Mailgun and plugin webhooks by a signature. A plugin webhook is served only when its declared route may be served (`gateway/src/http/routes/plugin-webhook.ts`); a route awaiting approval answers 404 like one that was never declared, and a route whose signing secret is missing is refused.
 
 ### URL Builders
 
@@ -512,7 +469,7 @@ The guardian system adds a cryptographic trust layer for channel-based interacti
 
 #### Canonical Assistant ID Scoping
 
-The daemon uses the fixed constant `DAEMON_INTERNAL_ASSISTANT_ID` (`"self"`) from `runtime/assistant-scope.ts` for all assistant-scoped storage keys. Public/external assistant IDs are a gateway/platform concern and never leak into daemon scoping logic. The `normalizeAssistantId()` function in `util/platform.ts` exists solely for the gateway layer to canonicalize inbound requests before proxying -- daemon and runtime code must not call it or accept an `assistantId` parameter for scoping.
+The daemon uses the fixed constant `DAEMON_INTERNAL_ASSISTANT_ID` (`"self"`) from `runtime/assistant-scope.ts` for all assistant-scoped storage keys. Public/external assistant IDs are a gateway concern and never leak into daemon scoping logic. The `normalizeAssistantId()` function in `util/platform.ts` exists solely for the gateway layer to canonicalize inbound requests before proxying -- daemon and runtime code must not call it or accept an `assistantId` parameter for scoping.
 
 #### Guardian Verify Code Parsing
 
@@ -660,7 +617,7 @@ The channel inbound handler (`inbound-message-handler.ts`) enforces an access co
 
 **Invite-based onboarding:** Invite tokens are minted by the gateway via the invite HTTP API and stored SHA-256 hashed on the gateway DB's `ingress_invites` row -- the raw token is returned exactly once at creation time. External users redeem invites by sending the token as a channel message, which atomically creates a member record with `active` status and `allow` policy.
 
-A `vellum-shared` invite is redeemed instead through `POST /v1/shared/invites/redeem`, which the platform calls on the invitee's behalf with the link token and a device id. In one gateway DB transaction it claims the invite's single use, mints a principal, binds it to the invite's contact-role contact, records it as that contact's active `vellum-shared` channel, and mints a device-bound `contact`-role token pair; a failure at any step rolls all of it back and leaves the invite redeemable. `writeSharedPrincipalChannel` is the only writer of `vellum-shared` rows. The route accepts only the link token, never the 6-digit code, answers 404 while `vellum-trusted-contacts` is off, limits failed attempts per client IP, and is denied at the remote web ingress. The principal then resolves as `trusted_contact` through its `vellum-shared` channel for as long as that channel stays active.
+A `vellum-shared` invite is redeemed instead through `POST /v1/shared/invites/redeem`, which takes the link token and a device id in the request body. In one gateway DB transaction it claims the invite's single use, mints a principal, binds it to the invite's contact-role contact, records it as that contact's active `vellum-shared` channel, and mints a device-bound `contact`-role token pair; a failure at any step rolls all of it back and leaves the invite redeemable. `writeSharedPrincipalChannel` is the only writer of `vellum-shared` rows. The route accepts only the link token, never the 6-digit code, answers 404 while `vellum-trusted-contacts` is off, limits failed attempts per client IP, and is denied at the remote web ingress. The principal then resolves as `trusted_contact` through its `vellum-shared` channel for as long as that channel stays active.
 
 **Relationship to guardian verification:** Guardian verification and ingress contact management are independent systems. Guardian verification establishes who controls the assistant on a channel (the trust anchor for approvals). Ingress contacts control who can interact with the assistant.
 
@@ -743,17 +700,13 @@ The gateway reads Telegram credentials via its `credential-reader` module (`gate
 
 On startup, the gateway automatically reconciles the Telegram webhook registration:
 
-1. Reads Telegram credentials (bot token, webhook secret) from secure storage via the credential reader, and resolves the URL to register (see the tiers below)
+1. Reads Telegram credentials (bot token, webhook secret) from secure storage via the credential reader, and resolves the URL to register (see below)
 2. Calls `getWebhookInfo` to log the current registration state
 3. Unconditionally calls `setWebhook` with the expected URL, secret, and allowed updates (idempotent — Telegram does not expose the current secret via `getWebhookInfo`, so a compare-then-set approach would miss secret rotations)
 
-**Which URL Telegram is pointed at.** `resolveExpectedTelegramWebhookUrl` (`gateway/src/telegram/webhook-manager.ts`) resolves it, and has to agree tier for tier with `hasWebhookRoutingConfigured` in `assistant/src/config/webhook-routing.ts`, because that derivation is what the daemon reports to the user:
+**Which URL Telegram is pointed at.** `resolveExpectedTelegramWebhookUrl` (`gateway/src/telegram/webhook-manager.ts`) uses `<ingress.publicBaseUrl>/webhooks/telegram`. An explicit `ingress.enabled: false` deregisters the webhook instead, and with no public URL configured there is nothing to register. The resolver has to agree with `hasWebhookRoutingConfigured` in `assistant/src/config/webhook-routing.ts`, because that is what the daemon reports to the user.
 
-- A **platform pod** with `velay-webhooks` off registers a Django-hosted callback route and never consults ingress. A pod's `ingress.publicBaseUrl` is written by the Velay tunnel client and cleared when the tunnel drops, while Telegram keeps delivering to whatever was last registered, so resolving through that address alone would leave the pod pointed at a dead one.
-- A **platform pod** with the flag on claims `/webhooks/telegram` in the webhook ingress route registry and points Telegram at `<published Velay URL>/webhooks/telegram`. The claim comes first because both admission layers in front of the route consult the registry. No published URL, or a claim that fails, falls back to the Django callback route.
-- **Everyone else** uses a configured `ingress.publicBaseUrl` when there is one (a self-hosted tunnel) and a Django callback route otherwise. An explicit `ingress.enabled: false` deregisters the webhook instead; platform pods are exempt from that flag, having no self-owned ingress to disable.
-
-Reconciliation re-runs when the credential watcher sees Telegram or `vellum` credentials change, when the config file watcher sees an ingress change, on system wake, and when `velay-webhooks` flips. The flag flip and the tunnel publishing its URL are what move a pod between the two addresses, in either direction, so a gradual flag rollout migrates assistants without a restart. Those triggers arrive in bursts, because a tunnel refresh clears `ingress.publicBaseUrl` and republishes it moments later, so `reconcileTelegramWebhook` serializes them: one reconciliation runs, everything that arrives during it collapses into a single rerun, and that rerun re-reads config so the last `setWebhook` is the one holding the settled address. No daemon involvement is needed for any of it, and manual webhook registration is not required.
+Reconciliation re-runs when the credential watcher sees Telegram credentials change, when the config file watcher sees an ingress change, and on system wake. Triggers can arrive in bursts, so `reconcileTelegramWebhook` serializes them: one reconciliation runs, everything that arrives during it collapses into a single rerun, and that rerun re-reads config so the last `setWebhook` is the one holding the settled address. No daemon involvement is needed for any of it, and manual webhook registration is not required.
 
 ### Routing
 
@@ -1174,8 +1127,7 @@ Signature validation is **fail-closed**: if the Twilio auth token is not configu
 **Webhook base URL resolution:** Public ingress URL construction is centralized in `public-ingress-urls.ts`:
 
 - Twilio voice/status/media-stream URLs use `ingress.publicBaseUrl`.
-- Velay registration publishes its public assistant URL to `ingress.publicBaseUrl` with `ingress.publicBaseUrlManagedBy: "velay"`.
-- Telegram webhooks, OAuth callbacks, email callbacks, and normal JSON webhook URLs also use `ingress.publicBaseUrl`; Velay-managed URL changes are tagged so unrelated reconciliation can be skipped when appropriate. With `velay-webhooks` on, the Telegram reconcile stops skipping them, because a pod's Velay URL is then the address it registers.
+- Telegram webhooks, OAuth callbacks, email callbacks, and normal JSON webhook URLs also use `ingress.publicBaseUrl`.
 - Module-level assistant state remains a fallback for legacy tunnel start/stop flows.
 
 All webhook paths (`/webhooks/twilio/voice`, `/webhooks/twilio/status`, `/webhooks/telegram`, `/webhooks/oauth/callback`, etc.) are appended automatically.

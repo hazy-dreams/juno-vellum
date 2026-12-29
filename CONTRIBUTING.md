@@ -1,20 +1,19 @@
 # Contributing
 
-Thank you for your interest in Vellum Assistant! We welcome contributions of all kinds — bug fixes, new features, documentation improvements, and more.
+Juno's Vellum is a personal fork, and contributions are welcome: bug fixes, new features, documentation improvements and more. To run your own copy first, see [FORKING.md](FORKING.md).
 
 ## Before You Start
 
-- **Bug reports and feature requests**: [Open an issue](https://github.com/vellum-ai/vellum-assistant/issues). Use the provided templates.
+- **Bug reports, feature requests and questions**: [Open an issue](https://github.com/hazy-dreams/juno-vellum/issues). There are templates for bugs and features. Issues are public, so leave out anything private.
 - **Security vulnerabilities**: Report these privately. See [SECURITY.md](SECURITY.md).
-- **Questions and discussion**: Join us on the #contributors channel on [Discord](https://discord.com/channels/1471183263174234245/1503398277092081875).
 
 ## Development Setup
 
 ### Getting Started
 
 ```bash
-git clone https://github.com/<your-username>/vellum-assistant.git
-cd vellum-assistant
+git clone https://github.com/<your-username>/juno-vellum.git
+cd juno-vellum
 ./setup.sh    # installs Bun (if needed), installs deps, links packages, registers the global vellum CLI
 ```
 
@@ -105,41 +104,37 @@ Adding or changing a **core tool** (anything under `assistant/src/tools/` regist
 
 - a **new primitive** that can't be expressed as a skill composed from existing tools, or
 - a bug fix, performance, security, or developer-experience improvement to existing behavior, or
-- there is pre-existing discussion on GitHub or Discord with the core team on why it will be broadly useful to most users.
+- a change already discussed in an issue, where we agreed it would be useful to most users.
 
-If you can build it as a skill in your own workspace, do that first. If you think a personal skill would genuinely benefit others, contribute it to [`skills/`](skills/) (see [`skills/AGENTS.md`](skills/AGENTS.md)) rather than adding a core tool. When in doubt, [open an issue](https://github.com/vellum-ai/vellum-assistant/issues) or ask on [Discord](https://vellum.ai/community) before writing new core capabilities.
+If you can build it as a skill in your own workspace, do that first. If you think a personal skill would genuinely benefit others, contribute it to [`skills/`](skills/) (see [`skills/AGENTS.md`](skills/AGENTS.md)) rather than adding a core tool. When in doubt, [open an issue](https://github.com/hazy-dreams/juno-vellum/issues) before writing new core capabilities.
 
 ## Submitting a Pull Request
 
 1. Fork the repo and create a branch from `main`.
 2. Make your changes. Write tests where applicable.
-3. Make sure CI passes locally: `bun run lint && bun run typecheck && bun run test` in the relevant package(s).
+3. In each package you changed, run `bun run lint && bun run typecheck`, plus the tests for what you changed (see [Running Tests](#running-tests)).
 4. Open a PR against `main`. Fill out the PR template.
-5. A maintainer will review your PR. We aim to respond within a few business days.
+5. A maintainer will review your PR. This is a personal project, so replies can take a while.
 
 ### PR guidelines
 
 - **Keep PRs focused.** One logical change per PR. Smaller PRs get reviewed faster.
 - **PR titles** follow conventional commits format: `type(scope): description` (e.g., `feat(slack): add user token support`, `fix(cli): handle missing config`).
 - **We assume AI was used.** That's fine — just include the prompt or plan you used in the PR description.
-- **Don't submit PRs against `release/*` branches.** These are for release management only.
 
 ### What makes a good contribution
 
 - Fixes a bug you encountered while using the assistant
 - Improves documentation or developer experience
 - Adds test coverage for untested paths
-- Implements a feature you've discussed in an issue or on Discord
+- Implements a feature you've discussed in an issue
 - Adds a broadly useful primitive or a reusable skill to [`skills/`](skills/)
 
 ### When to seek feedback
 
-**Small changes (single PR, ~300 source lines or fewer):** go straight to a PR. The PR itself is the discussion medium and serves as the explicit go-ahead from the core team. No need to coordinate ahead of time.
+**Small changes (single PR, ~300 source lines or fewer):** go straight to a PR. The PR itself is the place to discuss it. No need to coordinate ahead of time.
 
-**Large changes (multiple PRs, ~1,000+ source lines):** loop us in before you start. This helps us confirm (1) we aren't already planning to tackle the same area this week, and (2) your approach doesn't conflict with future plans we have in flight. You can:
-
-- DM a member of the core team directly to coordinate a call, or
-- start a thread in the [#contributors](https://discord.com/channels/1471183263174234245/1503398277092081875) channel on Discord.
+**Large changes (multiple PRs, ~1,000+ source lines):** [open an issue](https://github.com/hazy-dreams/juno-vellum/issues) before you start, so we can check that nobody is already working on the same area and that your approach fits what's planned.
 
 ## Code of Conduct
 

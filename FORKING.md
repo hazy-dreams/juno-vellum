@@ -2,7 +2,7 @@
 
 This repository is a personal fork of Vellum Assistant, maintained to run one assistant locally on a Mac. You can fork it or clone it and run your own assistant. Nothing in the repository belongs to a particular person: your assistant's settings, memory, credentials and conversations are created on your machine when you set it up, and they never live in Git.
 
-The official Vellum downloads, cloud sign-in and `bun install -g vellum` package in the main [README](README.md) install upstream Vellum, not this fork. Use the steps below instead.
+Don't use Vellum's own downloads or `bun install -g vellum`: they install upstream Vellum, not this fork. Use the steps below instead.
 
 > **Status:** these steps are written from the code. Nobody has yet run them from scratch on a clean Mac. If a step doesn't match what you see, please open an issue.
 
@@ -16,8 +16,8 @@ The official Vellum downloads, cloud sign-in and `bun install -g vellum` package
 ## 1. Install and hatch the assistant
 
 ```sh
-git clone https://github.com/<you>/vellum-assistant.git
-cd vellum-assistant
+git clone https://github.com/<you>/juno-vellum.git
+cd juno-vellum
 ./setup.sh
 source ~/.zshrc   # or open a new terminal so `vellum` is on PATH
 vellum hatch

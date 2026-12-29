@@ -143,6 +143,7 @@ import {
 } from "./agent-wake-queue.js";
 import { getCurrentSeq } from "./assistant-stream-state.js";
 import { createBoundChatDelivery } from "./bound-chat-delivery.js";
+import { hasDeliverableAssistantText } from "./no-response.js";
 
 export { hasPendingAgentWake } from "./agent-wake-queue.js";
 
@@ -450,6 +451,16 @@ export interface WakeOptions {
    * on a client that isn't there.
    */
   clientless?: boolean;
+  /**
+   * Keep only what the assistant says after its last tool call. Everything
+   * before it is dropped at each checkpoint, so a wake that ends with nothing
+   * to say leaves no trace in the chat or the provider's own session, even
+   * after using tools. A user message that arrives meanwhile takes over at the
+   * next checkpoint and the wake ends silently.
+   */
+  keepOnlyFinalReply?: boolean;
+  /** Stops the wake when aborted. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -700,23 +711,15 @@ function buildWakeTrust(
  * the *first* assistant reply (used only for logging).
  */
 function inspectWakeOutput(
-  baselineLength: number,
-  hintMessageCount: number,
+  outputStart: number,
   updatedHistory: Message[],
 ): {
   tailMessages: Message[];
   hasVisibleText: boolean;
+  hasDeliverableText: boolean;
   toolUseNames: string[];
 } {
-  // The agent loop appends messages onto the history it was given. We
-  // injected `hintMessageCount` hint messages (0, 1, or 3 depending on
-  // hint mode), so anything at index >= baselineLength + hintMessageCount
-  // came from the run.
-  const firstAssistantIndex = baselineLength + hintMessageCount;
-  if (updatedHistory.length <= firstAssistantIndex) {
-    return { tailMessages: [], hasVisibleText: false, toolUseNames: [] };
-  }
-  const tailMessages = updatedHistory.slice(firstAssistantIndex);
+  const tailMessages = updatedHistory.slice(outputStart);
 
   // Scan every tail message for visible text or tool_use blocks. A
   // multi-step run (assistant → tool_result → assistant) still counts as
@@ -728,6 +731,7 @@ function inspectWakeOutput(
   // `send_user_message` (the tool is off for direct wakes, see the turn-snapshot
   // pin below), so its assistant text is what the user reads.
   let hasVisibleText = false;
+  let hasDeliverableText = false;
   const toolUseNames: string[] = [];
   for (const msg of tailMessages) {
     if (msg.role !== "assistant") {
@@ -739,12 +743,15 @@ function inspectWakeOutput(
         if (block.text.trim().length > 0) {
           hasVisibleText = true;
         }
+        if (hasDeliverableAssistantText(block.text)) {
+          hasDeliverableText = true;
+        }
       } else if (block.type === "tool_use") {
         toolUseNames.push(block.name);
       }
     }
   }
-  return { tailMessages, hasVisibleText, toolUseNames };
+  return { tailMessages, hasVisibleText, hasDeliverableText, toolUseNames };
 }
 
 /**
@@ -969,6 +976,13 @@ export async function wakeAgentForOpportunity(
     conversation.currentTurnWorkOrigins = wakeWorkOrigins;
     conversation.abortController = wakeAbortController;
     conversation.currentTurnCronRunId = opts.cronRunId;
+    const abortWake = (): void => {
+      wakeAbortController.abort(opts.signal?.reason);
+    };
+    opts.signal?.addEventListener("abort", abortWake, { once: true });
+    if (opts.signal?.aborted) {
+      abortWake();
+    }
     let restoreTurnScope = (): void => {};
     let drainReason: QueueDrainReason = "loop_complete";
     releaseWake = async () => {
@@ -1148,6 +1162,9 @@ export async function wakeAgentForOpportunity(
               },
             ];
     const wakeHintMessageCount = wakeMessages.length;
+    // The loop appends to the history it was given, so everything from here on
+    // came from the run.
+    let outputStart = baselineLength + wakeHintMessageCount;
     // Camera-frame retention, the wake's equivalent of the orchestrator's
     // pre-run pass. The wake sends this array itself and keeps the in-loop
     // budget gate disabled, so neither the loop's post-compaction transform nor
@@ -1420,8 +1437,7 @@ export async function wakeAgentForOpportunity(
       }
       if (!surfaceInjected) {
         if (!opts.suppressWakeSurface) {
-          const tailStart = baselineLength + wakeHintMessageCount;
-          const tail = currentHistory.slice(tailStart);
+          const tail = currentHistory.slice(outputStart);
           const firstAssistant = tail.find((m) => m.role === "assistant");
           if (firstAssistant && Array.isArray(firstAssistant.content)) {
             firstAssistant.content.unshift({
@@ -1483,7 +1499,7 @@ export async function wakeAgentForOpportunity(
       if (!ownsWake()) {
         return;
       }
-      const start = baselineLength + wakeHintMessageCount + persistedTailIndex;
+      const start = outputStart + persistedTailIndex;
       if (start >= currentHistory.length) {
         return;
       }
@@ -1628,6 +1644,14 @@ export async function wakeAgentForOpportunity(
     ): Promise<CheckpointDecision> => {
       if (!ownsWake()) {
         return "handoff";
+      }
+      if (opts.keepOnlyFinalReply) {
+        buffered.length = 0;
+        outputStart = checkpoint.history.length;
+        return wakeAbortController.signal.aborted ||
+          conversation.canHandoffAtCheckpoint()
+          ? "handoff"
+          : "continue";
       }
       goLive(checkpoint.history);
       await flushPendingTail(checkpoint.history);
@@ -1805,6 +1829,7 @@ export async function wakeAgentForOpportunity(
             onEvent,
             requestId: `wake:${source}`,
             onCheckpoint,
+            detachedSession: opts.keepOnlyFinalReply,
             // Route through the caller-supplied call site (defaults to
             // `mainAgent` so a normal user-turn wake shares the user's chat
             // selection). Without an explicit callSite, the resolver in
@@ -1914,7 +1939,9 @@ export async function wakeAgentForOpportunity(
       // The loop emits no exit event for a handoff, so record it here.
       if (pauseReason === "handoff" && !wakeAbortController.signal.aborted) {
         drainReason = "checkpoint_handoff";
-        persistExitReason(drainReason);
+        if (!opts.keepOnlyFinalReply) {
+          persistExitReason(drainReason);
+        }
       }
 
       // The loop swallows provider rejections into a graceful no-output
@@ -1938,15 +1965,16 @@ export async function wakeAgentForOpportunity(
       const {
         tailMessages,
         hasVisibleText,
+        hasDeliverableText,
         toolUseNames: names,
-      } = inspectWakeOutput(
-        baselineLength,
-        wakeHintMessageCount,
-        updatedHistory,
-      );
+      } = inspectWakeOutput(outputStart, updatedHistory);
       toolUseNames = names;
       producedToolCalls = names.length > 0;
-      const producedOutput = producedToolCalls || hasVisibleText;
+      const producedOutput = opts.keepOnlyFinalReply
+        ? hasDeliverableText &&
+          !wakeAbortController.signal.aborted &&
+          !conversation.canHandoffAtCheckpoint()
+        : producedToolCalls || hasVisibleText;
 
       if (!producedOutput || tailMessages.length === 0) {
         // No output. Whether that reads as success depends on WHY the loop

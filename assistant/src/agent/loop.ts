@@ -706,6 +706,11 @@ interface AgentLoopRunOptionsBase {
    */
   injectionLedgerResets?: Set<string>;
   signal?: AbortSignal;
+  /**
+   * Run on a throwaway copy of the provider's own session, so the session is
+   * unchanged for the next run. For runs whose output may be dropped.
+   */
+  detachedSession?: boolean;
   requestId: string;
   /** Locale for daemon-authored text emitted during this run. */
   locale?: SupportedLocale;

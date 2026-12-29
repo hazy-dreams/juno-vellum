@@ -4267,6 +4267,123 @@ describe("messages sent while a wake is working", () => {
   });
 });
 
+describe("a wake that keeps only its final reply", () => {
+  const text = (value: string): Message => ({
+    role: "assistant",
+    content: [{ type: "text", text: value }],
+  });
+  const steps: Message[] = [
+    {
+      role: "assistant",
+      content: [
+        { type: "text", text: "Checking my notes." },
+        { type: "tool_use", id: "call-1", name: "example_tool", input: {} },
+      ],
+    },
+    {
+      role: "user",
+      content: [{ type: "tool_result", tool_use_id: "call-1", content: "ok" }],
+    },
+  ];
+
+  async function wake(options: {
+    reply: string;
+    useTool?: boolean;
+    queuedMessages?: number;
+    signal?: AbortSignal;
+    onRun?: () => void;
+  }) {
+    const conversation = makeWakeConversation({
+      baseline: [text("Earlier reply")],
+      queuedMessages: options.queuedMessages,
+      runImpl: async (input, onEvent, run) => {
+        options.onRun?.();
+        const history = [...input];
+        if (options.useTool ?? true) {
+          history.push(...steps);
+          await onEvent({ type: "text_delta", text: "Checking my notes." });
+          const decision = await run!.onCheckpoint!({
+            history,
+            turnIndex: 0,
+            toolCount: 1,
+            hasToolUse: true,
+          });
+          if (decision === "handoff") {
+            return { ...runResult(history), exitReason: "handoff" };
+          }
+        }
+        history.push(text(options.reply));
+        await onEvent({ type: "text_delta", text: options.reply });
+        await onEvent({ type: "agent_loop_exit", reason: "no_tool_calls" });
+        return runResult(history);
+      },
+    });
+    const result = await wakeAgentForOpportunity(
+      {
+        conversationId: conversation.conversationId,
+        source: "unit-test",
+        hint: "Take a look",
+        hintRole: "user",
+        suppressWakeSurface: true,
+        keepOnlyFinalReply: true,
+        signal: options.signal,
+      },
+      { resolveTarget: async () => conversation },
+    );
+    return { conversation, result };
+  }
+
+  test("saves and shows the last message, not the steps before it", async () => {
+    const { conversation } = await wake({ reply: "Want me to book it?" });
+
+    expect(conversation.persistedTailCalls).toEqual([
+      text("Want me to book it?"),
+    ]);
+    expect(conversation.pushedMessages).toEqual([text("Want me to book it?")]);
+    expect(conversation.emittedEvents.map((event) => event.text)).toEqual([
+      "Want me to book it?",
+    ]);
+  });
+
+  test.each<[string, Parameters<typeof wake>[0]]>([
+    ["it has nothing to say", { reply: "<no_response/>" }],
+    [
+      "a message is waiting after a tool call",
+      { reply: "Want me to book it?", queuedMessages: 1 },
+    ],
+    [
+      "a message arrives while it writes its reply",
+      { reply: "Want me to book it?", useTool: false, queuedMessages: 1 },
+    ],
+  ])("leaves nothing when %s", async (_name, options) => {
+    const { conversation, result } = await wake(options);
+
+    expect(result.invoked).toBe(true);
+    expect(conversation.persistedTailCalls).toEqual([]);
+    expect(conversation.pushedMessages).toEqual([]);
+    expect(conversation.emittedEvents).toEqual([]);
+    expect(conversation.drainQueueCalls).toBe(1);
+  });
+
+  test("sends nothing once its signal aborts, during the run or before it", async () => {
+    const during = new AbortController();
+    const stopped = await wake({
+      reply: "Too late",
+      signal: during.signal,
+      onRun: () => during.abort(),
+    });
+    expect(stopped.result.invoked).toBe(false);
+    expect(stopped.conversation.persistedTailCalls).toEqual([]);
+
+    const before = await wake({
+      reply: "Too late",
+      signal: AbortSignal.abort(),
+    });
+    expect(before.result.invoked).toBe(false);
+    expect(before.conversation.runCalls).toEqual([]);
+  });
+});
+
 describe("scheduled wake cancellation", () => {
   test("a wake loading its target cannot resume a failed run", async () => {
     scheduleRunStatus = "running";

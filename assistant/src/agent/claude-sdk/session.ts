@@ -201,6 +201,8 @@ export class ClaudeSdkSessionStore {
     requestId: string;
     messages: Message[];
     sessionExists: (sessionId: string) => Promise<boolean>;
+    /** Work out the turn without saving it as this conversation's place. */
+    detached?: boolean;
   }): Promise<ClaudeSdkTurn> {
     return withSessionLock(this.path, async () => {
       const canonicalMessages = structuredClone(options.messages);
@@ -260,7 +262,9 @@ export class ClaudeSdkSessionStore {
         runId: randomUUID(),
         requestId: options.requestId,
       };
-      await this.writeState(state);
+      if (!options.detached) {
+        await this.writeState(state);
+      }
       return {
         sessionId: state.sessionId,
         resume,

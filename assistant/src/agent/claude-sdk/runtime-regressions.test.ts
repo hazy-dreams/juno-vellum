@@ -1575,6 +1575,51 @@ describe("Claude SDK root runtime regressions", () => {
     expect(await toolsOf(sent)).toEqual(await toolsOf(live));
   });
 
+  test("a detached run reads the saved session and leaves it for the next turn", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "sdk-runtime-detached-"));
+    cleanups.push(async () => {
+      assertNotLiveDb(directory);
+      await rm(directory, { recursive: true, force: true });
+    });
+    const ask = (text: string): Message => ({
+      role: "user",
+      content: [{ type: "text", text }],
+    });
+    async function turn(messages: Message[], detachedSession = false) {
+      const f = transport(async function* () {
+        yield* textBlocks("reply", ["Answer"]);
+        yield result();
+      });
+      f.options.conversationDir = directory;
+      f.options.canonicalMessages = messages;
+      f.options.run.messages = messages;
+      f.options.run.detachedSession = detachedSession;
+      const run = await runClaudeSdkAgent(f.options);
+      expect(run.error).toBeUndefined();
+      return { history: run.history, options: f.sdkOptions[0]! };
+    }
+    const savedState = () =>
+      readFile(join(directory, ".claude-sdk-session.json"), "utf8");
+
+    const first = await turn([ask("First request")]);
+    const saved = await savedState();
+
+    const detached = await turn([...first.history, ask("Take a look")], true);
+    expect(detached.options).toMatchObject({
+      resume: first.options.sessionId,
+      forkSession: true,
+      persistSession: false,
+    });
+    expect(await savedState()).toBe(saved);
+
+    const next = await turn([...first.history, ask("Next request")]);
+    expect(next.options).toMatchObject({
+      resume: first.options.sessionId,
+      persistSession: true,
+    });
+    expect(next.options.forkSession).toBeUndefined();
+  });
+
   test("a restarted root runtime resumes from canonical history and sends only appended input", async () => {
     const directory = await mkdtemp(join(tmpdir(), "sdk-runtime-resume-"));
     cleanups.push(async () => {

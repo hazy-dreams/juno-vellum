@@ -68,13 +68,10 @@ function readConfig(): Record<string, unknown> {
   return JSON.parse(readFileSync(CONFIG_PATH, "utf-8"));
 }
 
-const SCHEMA_MANAGED_DEFAULT_SERVICES = [
-  "google-oauth",
-  "notion-oauth",
-] as const;
-
 // web-search and image-generation are absent: they carry no mode at all.
 const SCHEMA_YOUR_OWN_DEFAULT_SERVICES = [
+  "google-oauth",
+  "notion-oauth",
   "outlook-oauth",
   "linear-oauth",
   "github-oauth",
@@ -96,7 +93,7 @@ describe("service mode defaults", () => {
     invalidateConfigCache();
   });
 
-  test("no config file: the written service modes follow schema defaults (your-own except google/notion-oauth which are managed)", () => {
+  test("no config file: the written service modes follow schema defaults (your-own)", () => {
     loadConfig();
 
     expect(existsSync(CONFIG_PATH)).toBe(true);
@@ -106,12 +103,9 @@ describe("service mode defaults", () => {
     for (const svc of SCHEMA_YOUR_OWN_DEFAULT_SERVICES) {
       expect((services[svc] as { mode?: string })?.mode).toBe("your-own");
     }
-    for (const svc of SCHEMA_MANAGED_DEFAULT_SERVICES) {
-      expect((services[svc] as { mode?: string })?.mode).toBe("managed");
-    }
   });
 
-  test("config file without a services key: the in-memory modes follow schema defaults (your-own except google/notion-oauth which are managed)", () => {
+  test("config file without a services key: the in-memory modes follow schema defaults (your-own)", () => {
     writeFileSync(
       CONFIG_PATH,
       JSON.stringify(
@@ -135,12 +129,6 @@ describe("service mode defaults", () => {
         (config.services as unknown as Record<string, { mode: string }>)[svc]!
           .mode,
       ).toBe("your-own");
-    }
-    for (const svc of SCHEMA_MANAGED_DEFAULT_SERVICES) {
-      expect(
-        (config.services as unknown as Record<string, { mode: string }>)[svc]!
-          .mode,
-      ).toBe("managed");
     }
   });
 });

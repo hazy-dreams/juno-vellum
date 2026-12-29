@@ -40,7 +40,7 @@ compaction and model switching.
 
 Safe storage limits protect the workspace volume from running out of disk. The disk pressure guard samples storage continuously and blocks work, injects cleanup guidance, and narrows tool access while the workspace is critically full.
 
-**Disk pressure state:** `src/daemon/disk-pressure-guard.ts` samples the filesystem containing the workspace on a timer (`DISK_PRESSURE_CHECK_INTERVAL_MS`) through `src/util/disk-usage.ts`. The shared sampler uses `statfsSync` filesystem counters for the guard, detailed health, and resource monitor. Docker named volumes and minikube hostPath volumes report the backing filesystem, including usage outside the workspace; directory sizes and provisioned quotas are not measured. At or above `DISK_PRESSURE_THRESHOLD_PERCENT`, unless at least `DISK_PRESSURE_MIN_FREE_FLOOR_MB` is still free, it creates an in-memory lock with `lockId`, usage snapshot, `acknowledged`, `overrideActive`, `effectivelyLocked`, and the blocked capabilities `agent-turns`, `background-work`, and `remote-ingress`. The lock clears when usage drops below the lower `DISK_PRESSURE_CLEAR_THRESHOLD_PERCENT`, when enough space is free, when a disk reading fails, or when the process restarts; the gap between the two thresholds keeps it from flapping. `acknowledgeDiskPressureLock()` only lets the guardian enter cleanup mode; `overrideDiskPressureLock()` requires the exact confirmation phrase (`DISK_PRESSURE_OVERRIDE_CONFIRMATION`) and disables the effective lock while usage remains critical.
+**Disk pressure state:** `src/daemon/disk-pressure-guard.ts` samples the filesystem containing the workspace on a timer (`DISK_PRESSURE_CHECK_INTERVAL_MS`) through `src/util/disk-usage.ts`. The shared sampler uses `statfsSync` filesystem counters for the guard, detailed health, and resource monitor. Docker named volumes report the backing filesystem, including usage outside the workspace; directory sizes are not measured. At or above `DISK_PRESSURE_THRESHOLD_PERCENT`, unless at least `DISK_PRESSURE_MIN_FREE_FLOOR_MB` is still free, it creates an in-memory lock with `lockId`, usage snapshot, `acknowledged`, `overrideActive`, `effectivelyLocked`, and the blocked capabilities `agent-turns`, `background-work`, and `remote-ingress`. The lock clears when usage drops below the lower `DISK_PRESSURE_CLEAR_THRESHOLD_PERCENT`, when enough space is free, when a disk reading fails, or when the process restarts; the gap between the two thresholds keeps it from flapping. `acknowledgeDiskPressureLock()` only lets the guardian enter cleanup mode; `overrideDiskPressureLock()` requires the exact confirmation phrase (`DISK_PRESSURE_OVERRIDE_CONFIRMATION`) and disables the effective lock while usage remains critical.
 
 **Runtime API and events:** `src/runtime/routes/disk-pressure-routes.ts` exposes `GET /v1/disk-pressure/status`, `POST /v1/disk-pressure/acknowledge`, and `POST /v1/disk-pressure/override`. Route auth policies require normal runtime protection, and `disk_pressure_status_changed` events are emitted when the status changes so clients can update live.
 
@@ -50,21 +50,17 @@ Safe storage limits protect the workspace volume from running out of disk. The d
 
 **Prompt and tools:** The agent loop marks a cleanup-mode turn on the conversation (`diskPressureCleanupModeActive`), and the injector in `src/plugins/defaults/workspace/injectors.ts` then adds the concise `<disk_pressure_warning>` block. The instruction tells the assistant to warn first, call `skill_load` for `system-storage-cleanup`, and explain that background processes and trusted-contact messages are blocked. Tool setup marks the turn as cleanup mode; `skill_load` remains available so the assistant can load the cleanup skill (or another already-installed skill) for its instructions, but under the lock it performs **no side effects**: it skips catalog auto-install (workspace writes / `bun install`) and strips inline command tokens instead of executing them, so loading a skill cannot write to the workspace or run shell. `skill_execute` and skill-origin tools remain unavailable, and a loaded skill's own tools stay filtered by the cleanup allowlist. The bundled `system-storage-cleanup` skill (`src/config/bundled-skills/system-storage-cleanup/SKILL.md`) carries the detailed cleanup procedure and deletion safety rules, including read-only SQLite diagnosis only. `src/tools/tool-approval-handler.ts` rejects non-cleanup-safe tools, and foreground shell inspection remains available while background `bash` and `host_bash` modes are rejected. When a new lock is created, active background terminal tools are cancelled with reason `disk_pressure`.
 
-### Resource Pressure Monitoring
-
-Resource pressure monitoring reports sustained CPU/memory pressure on platform-hosted assistants so clients can suggest a plan upgrade. Unlike disk pressure it never locks or blocks work; it is observe-and-report only.
-
-**Guard state:** `src/daemon/resource-pressure-guard.ts` is gated on `getIsPlatform()`: off-platform there is no plan allocation to measure against, so the guard stays disabled and samples nothing. On platform it samples every 30 seconds. CPU percent comes from the shared rolling container CPU sampler (`src/util/container-cpu-sampler.ts`) measured against the cgroup CPU allocation (null when no CPU cores are reported); memory percent is the working set (cgroup usage minus reclaimable file cache) measured against the container memory limit. Each signal keeps a 20-sample window (10 minutes) with hysteresis: it enters `elevated` only when the window is full and at least 18 samples exceeded the enter threshold (CPU 85%, memory 90%), and clears only after 10 consecutive samples below the clear threshold (CPU 70%, memory 80%). An unavailable sample resets that signal's window; when both samples fail the status becomes `unknown` with the sample error. The overall state is `elevated` while either signal holds.
-
-**Runtime API and events:** `src/runtime/routes/resource-pressure-routes.ts` exposes the read-only `GET /v1/resource-pressure/status` (scope `settings.read`, actor principals); there are no acknowledge or override transitions. `resource_pressure_status_changed` events broadcast the same status shape, but only on substantive transitions: the raw percents and `lastCheckedAt` are excluded from the change fingerprint so the 30-second cadence does not spam the SSE hub. The canonical wire contract lives in `src/api/events/resource-pressure-status-changed.ts`.
-
-**Lifecycle:** `src/daemon/resource-pressure-guard-lifecycle.ts` starts the guard at daemon boot with the first sample deferred onto a macrotask so it never blocks startup, and stops the guard (cancelling any pending deferred sample) on shutdown. The web chat banner built on this status is documented in the repo-level [`/ARCHITECTURE.md`](../ARCHITECTURE.md) "Resource Pressure Monitoring" section.
-
 ### OOM Priority
 
-When the container hits its memory limit, the kernel kills the process with the highest `oom_score` (memory share plus `oom_score_adj`). `src/util/oom-priority.ts` steers that choice so the assistant is never the victim of a runaway tool: the daemon sets itself to -700 as the first thing in `runDaemon`, before any spawn. Children inherit the parent's value at fork, so every spawn path resets its child: shell children get +1000 from the Linux prefix in `buildShellInvocation` (`packages/environments`), desktop children and ACP agents and terminals get +1000 from `withOomScoreAdj`, an `sh -c ... exec` wrapper that keeps pid and process group, and workers, the embedding worker, and Qdrant get 0 from a parent-side write right after spawn (the resource monitor gets -500 so it outlives everything but the daemon and records the kill). The monitor also sweeps the daemon's descendants every few seconds (`src/monitoring/oom-inheritance-sweep.ts`) and writes 0 over any negative value it finds, logging the comm, so a spawn path that forgets the reset degrades to a few seconds of inherited protection instead of a protected runaway. Bundled plugins (the memory plugin's rerank worker, for one) rely on the sweep rather than importing the helper, since the plugin import boundary forbids reaching outside the plugin. Raising never needs a capability; lowering needs `CAP_SYS_RESOURCE`, which the platform grants and self-hosted Docker does not, where the daemon simply stays at 0. Nothing here caps a single process or acts early: it only decides who dies once the kernel has to kill.
+On Linux, when a container's memory limit or the host's memory is exhausted, the kernel kills the process with the highest `oom_score` (memory share plus `oom_score_adj`). `src/util/oom-priority.ts` steers that choice toward tools and away from the assistant.
 
-**Verification telemetry:** the resource monitor reports kernel OOM kills in the container as a `watchdog` event with `check_name` `oom_kill` (`src/monitoring/oom-kill-reporter.ts`). It reads the kernel log through `dmesg` (the `/dev/kmsg` device is not mounted in the container; `dmesg` uses the syslog syscall, which the Kata profile permits) when the cgroup `memory.events` kill counter moves, on its first scan after start (the kill that took the daemon down restarts the monitor with it), and once a minute as a fallback. The log is shared by every container on that kernel, so a kill is attributed by the cgroup path in the kernel's `oom-kill:` header, matched against the container's own id, which it reads from the runtime-named mounts in `/proc/self/mountinfo` because `/proc/self/cgroup` reads `/` inside a cgroup namespace (`attribution: "cgroup"`). The kernel rate-limits that header in a burst, so header-less kills are attributed by the counter, re-read after the log: credit left after the header-attributed kills names header-less kills oldest first, header-less kills beyond the credit are another container's, and credit for a kill counted but not yet logged is spent on the next scan or reported unnamed (`attribution: "cgroup_counter"`). The first scan and hosts without the counter claim every new kill not assigned elsewhere by a header (`attribution: "kernel_log"`). The `detail` bag lists each victim's comm, `oom_score_adj` and resident size, the cgroup memory figures at the time, and `killed_daemon`, detected by the daemon's -700 score rather than a pid the restart has since replaced; where the log is unreadable a counter move still yields a victimless event. A cursor (kernel boot id plus last log timestamp) on the monitor data dir advances only after the event is queued, so a telemetry store outage delays a report rather than losing one, and resets when the kernel reboots.
+- **Tools go first.** Shell children, through the prefix in `buildShellInvocation` (`packages/environments`), and ACP agents and terminals, through `withOomScoreAdj`, raise their own score to `CHILD_OOM_SCORE_ADJ`. Raising a score needs no capability, so this works on every Linux install.
+- **The daemon is protected where it can be.** It asks for `DAEMON_OOM_SCORE_ADJ` before it spawns anything, and the resource monitor gets `MONITOR_OOM_SCORE_ADJ` so it can record the kill. Lowering a score needs `CAP_SYS_RESOURCE`, which `vellum hatch --remote docker` does not grant: there both stay at 0, still behind every tool.
+- **Protection is not inherited.** Children take the parent's score at fork, so workers, the embedding worker, and Qdrant are reset to `WORKER_OOM_SCORE_ADJ` right after spawn. The monitor also sweeps the daemon's descendants (`src/monitoring/oom-inheritance-sweep.ts`) and resets any other negative value it finds, logging the process name. Bundled plugins rely on the sweep, because the plugin import boundary keeps them from using the helper.
+
+Nothing here caps a single process or acts early: it only decides who dies once the kernel has to kill.
+
+**Recording kills:** the resource monitor logs kernel OOM kills in its container and records them as a `watchdog` event with `check_name` `oom_kill` (`src/monitoring/oom-kill-reporter.ts`), unless analytics are opted out. It scans when the cgroup `memory.events` kill counter moves, on its first scan after start, and at `FALLBACK_SCAN_INTERVAL_MS`. The kernel log, read through `dmesg`, names the victims. That log is shared by every container on the kernel, so a kill is attributed by the cgroup in the kernel's `oom-kill:` header, and by the counter when the header is missing. Where the log is unreadable, a counter move is still recorded without naming the victim. A cursor in the monitor's data directory advances only after the event is stored, so a telemetry store outage delays a report rather than losing one.
 
 ### Single-Header JWT Auth Model
 
@@ -102,14 +98,13 @@ All HTTP API requests use a single `Authorization: Bearer <jwt>` header for auth
 | `gateway_service_v1` | `chat.{read,write}`, `settings.{read,write}`, `attachments.{read,write}`, `internal.write`                                                            | Gateway service-to-daemon calls              |
 | `local_v1`           | `local.all`                                                                                                                                           | Local (loopback) conversation sessions       |
 | `oauth_proxy_v1`     | `oauth.proxy`                                                                                                                                         | OAuth passthrough proxy route only           |
-| `speech_relay_v1`    | `speech.relay`                                                                                                                                        | Daemon dial of the gateway speech relay only |
 | `ui_page_v1`         | `settings.read`                                                                                                                                       | Served UI pages                              |
 
 **Identity lifecycle:**
 
 The gateway mints, stores and rotates every client token.
 
-1. **Bootstrap**: `POST /v1/guardian/init` with `{ platform, deviceId }` mints an access and refresh token pair for the guardian. How the endpoint is protected depends on the deployment: the platform authenticates callers before they reach a managed gateway, a Docker install requires a single-use bootstrap secret, and a bare local install accepts loopback callers only. The public ingress blocks the path. The CLI calls it while hatching and stores the result.
+1. **Bootstrap**: `POST /v1/guardian/init` with `{ platform, deviceId }` mints an access and refresh token pair for the guardian. A Docker install requires a single-use bootstrap secret, and a bare local install accepts loopback callers only. Requests that arrive through the public web edge are refused. The CLI calls it while hatching and stores the result.
 
 2. **Refresh**: `POST /v1/guardian/refresh` exchanges a refresh token for a new pair. Each refresh token works once; presenting a used one is detected and revokes its whole family.
 
@@ -658,7 +653,6 @@ Each provider that advertises a conversation streaming mode in the catalog ships
 | **Deepgram**       | `src/providers/speech-to-text/deepgram-realtime.ts`         | `realtime-ws`       | Opens a WebSocket to Deepgram's `/v1/listen` endpoint, forwards raw PCM audio, normalizes Deepgram's `is_final`/`speech_final` semantics into `partial`/`final` events.                                                               |
 | **Deepgram Flux**  | `src/providers/speech-to-text/deepgram-flux-realtime.ts`    | `realtime-ws`       | Opens a WebSocket to Deepgram's `/v2/listen` conversational endpoint. The model decides turn boundaries, so the adapter also emits `turn-start`, `eager-turn-end`, `turn-resumed`, and `turn-end`. Streaming only, no batch endpoint. |
 | **Google Gemini**  | `src/providers/speech-to-text/google-gemini-live-stream.ts` | `realtime-ws`       | Opens a bidirectional streaming session against Gemini's Live API (`ai.live.connect`), forwards PCM audio frames, and normalizes `serverContent.inputTranscription` events into `partial`/`final` events.                             |
-| **Vellum managed** | `src/providers/speech-to-text/vellum-managed-realtime.ts`   | `realtime-ws`       | Wraps the Deepgram adapter and dials the gateway speech relay (`/v1/speech/stt/stream`) instead of Deepgram directly; both relay legs speak Deepgram's wire protocol, and the model is pinned server-side.                            |
 | **xAI**            | `src/providers/speech-to-text/xai-realtime.ts`              | `realtime-ws`       | Opens a WebSocket to `wss://api.x.ai/v1/stt` and normalizes xAI's `transcript.partial`/`transcript.done` payloads into `partial`/`final` events.                                                                                      |
 | **OpenAI Whisper** | `src/providers/speech-to-text/openai-whisper-stream.ts`     | `incremental-batch` | Whisper exposes no streaming endpoint, so the shared `incremental-batch-stream.ts` strategy re-transcribes an accumulating buffer and diffs successive results into `partial`/`final` events.                                         |
 
@@ -719,7 +713,7 @@ The conversation streaming path degrades gracefully to the existing batch STT pa
 
 The local live voice channel uses a single gateway-authenticated WebSocket at `/v1/live-voice`. Native clients connect to the gateway route, the gateway validates an actor token, mints a gateway service token, and opens an upstream WebSocket to the assistant runtime route. Both text control frames and binary audio frames are proxied opaquely by `gateway/src/http/routes/live-voice-websocket.ts`; `gateway/src/index.ts` dispatches `open`, `message`, and `close` callbacks to that handler before the generic runtime proxy fallback.
 
-The assistant runtime route lives in `src/runtime/http-server.ts`. It mirrors the STT streaming security posture: direct access must come from private-network peers/origins, and authenticated deployments require the gateway service token. The runtime parses JSON frames with `parseLiveVoiceClientTextFrame()`, parses binary frames with `parseLiveVoiceBinaryAudioFrame()`, and routes accepted sessions through `LiveVoiceSessionManager`. The V1 manager owns a single-active-session lock and returns a `busy` frame for concurrent sessions.
+The assistant runtime route lives in `src/runtime/http-server.ts`. It mirrors the STT streaming security posture: direct access must come from private-network peers/origins, and every connection must carry the gateway service token. The runtime parses JSON frames with `parseLiveVoiceClientTextFrame()`, parses binary frames with `parseLiveVoiceBinaryAudioFrame()`, and routes accepted sessions through `LiveVoiceSessionManager`. The V1 manager owns a single-active-session lock and returns a `busy` frame for concurrent sessions.
 
 The assistant-side live voice module is intentionally bounded under `src/live-voice/`:
 
@@ -732,13 +726,13 @@ The assistant-side live voice module is intentionally bounded under `src/live-vo
 | `live-voice-archive.ts`         | Audio artifact creation/linking for user utterance and assistant response message IDs                                                                       |
 | `src/calls/voice-metrics.ts`    | Shared per-session and per-turn latency marks; live voice emits each snapshot as a `metrics` frame, phone calls log the per-turn aggregate                  |
 
-Live voice STT uses the same `resolveStreamingTranscriber()` path as conversation streaming, dialed with the provider the `liveVoice` STT role resolves to after managed-speech defaulting (`resolveEffectiveSpeechProviders`, see `config/managed-speech-defaults.ts`). For V1 latency-sensitive behavior, that provider must resolve to a `daemon-streaming` transcriber whose catalog entry has `conversationStreamingMode: "realtime-ws"` and usable credentials. Providers that only support batch or incremental-batch transcription remain valid for other voice surfaces, but do not satisfy live voice's streaming STT requirement.
+Live voice STT uses the same `resolveStreamingTranscriber()` path as conversation streaming, dialed with the provider the `liveVoice` STT role resolves to. For V1 latency-sensitive behavior, that provider must resolve to a `daemon-streaming` transcriber whose catalog entry has `conversationStreamingMode: "realtime-ws"` and usable credentials. Providers that only support batch or incremental-batch transcription remain valid for other voice surfaces, but do not satisfy live voice's streaming STT requirement.
 
-Live voice TTS uses `streamLiveVoiceTtsAudio()` and the TTS provider that `resolveEffectiveSpeechProviders` settles on (the configured `services.tts.provider`, or the managed `vellum` provider when the configured one has no usable credentials). The selected provider must be registered, catalog-compatible, and expose `capabilities.supportsStreaming` plus `synthesizeStream()`. Providers whose catalog entry advertises `supportsStreaming` satisfy this requirement; a buffered-only provider would remain available for buffered message playback or other supported surfaces, but live voice reports a TTS error instead of silently falling back to buffered playback.
+Live voice TTS uses `streamLiveVoiceTtsAudio()` and the configured `services.tts.provider`. The selected provider must be registered, catalog-compatible, and expose `capabilities.supportsStreaming` plus `synthesizeStream()`. Providers whose catalog entry advertises `supportsStreaming` satisfy this requirement; a buffered-only provider would remain available for buffered message playback or other supported surfaces, but live voice reports a TTS error instead of silently falling back to buffered playback.
 
 The `voiceFrontDoor` prompt skips current-turn legacy and v3 memory retrieval, while prior frozen memory cards and static memory context remain available. The front-door rule escalates rather than guessing when required personal context is absent. The escalated leg runs the ordinary memory pipeline against the latest visible caller prompt before the quality model, with low selector effort. This keeps memory work off the front-door TTFT path without cross-leg speculative state.
 
-V1 is local/gateway-scoped. Managed/cloud WebSocket proxy support, cross-region routing, and p50/p95 latency guarantees are out of scope for this version. Metrics frames expose timing data for measurement, but the architecture does not promise a hard latency SLO.
+Metrics frames expose timing data for measurement, but the architecture does not promise a hard latency SLO.
 
 **Client service-first boundary:**
 
@@ -753,7 +747,7 @@ The web client implements these flows in `clients/web/src/domains/chat/voice/`: 
 **Cross-boundary notes:**
 
 - The `services.stt` config block is the single source of truth for STT provider selection across the daemon batch boundary, the conversation streaming boundary, the client service-first boundary, and the telephony boundary. The batch and streaming resolvers (`resolveBatchTranscriber()`, `resolveStreamingTranscriber()`) both read it, taking the caller's `role` override (`services.stt.roles.<role>`) when one is set and the global `services.stt.provider` otherwise, and resolve credentials through the same catalog; the telephony boundary's media-stream STT session uses these same resolvers, selecting streaming vs batch transcription via `resolveStreamingTranscriber()`/`resolveBatchTranscriber()` under the `calls.voice.telephonyStreaming` flag, gated by `resolveTelephonySttCapability()`, while call placement/TwiML is gated by `resolveTelephonyCredentialReadiness()`. The daemon provider catalog (`src/providers/speech-to-text/provider-catalog.ts`) is the authoritative registry of supported providers. Native clients fetch display metadata via `GET /v1/stt/providers`.
-- **Spoken language** is a second axis on the same block: `services.stt.language` is read by `resolveStreamingTranscriber()` and `resolveBatchTranscriber()` and forwarded to the adapters that accept one (Deepgram, xAI, and the managed relay, which passes it to Deepgram server-side). Callers may override it per streaming session, but none need to: reading it in the resolvers means every boundary inherits the setting. Gemini and Whisper take no language option and auto-detect natively, so they ignore it. Leaving it unset is **not** auto-detection on Deepgram or the managed relay: Deepgram's default is English, so non-English speech transcribes as English-sounding nonsense. `"multi"` selects code-switching across the languages in `DEEPGRAM_MULTI_LANGUAGE_CODES`, the mode to use when a speaker mixes languages inside one utterance. When the user brings their own Deepgram key, **any** configured language, not just `"multi"`, also pins the model the language rosters were verified against, because the adapter default supports only a subset; `deepgramLanguageOptions()` owns that pairing so every call site inherits it, and leaving the language unset keeps the default model with no language param. `"multi"` is never forwarded to xAI (it is not a BCP-47 code; xAI auto-handles multilingual audio). The managed relay pins its own model and allowlists `language`, so streaming needs no platform-side change; managed **batch** goes through the platform speech proxy, which accepts no language parameter, so forwarding it there is deferred pending a platform-side change.
+- **Spoken language** is a second axis on the same block: `services.stt.language` is read by `resolveStreamingTranscriber()` and `resolveBatchTranscriber()` and forwarded to the adapters that accept one (Deepgram and xAI). Callers may override it per streaming session, but none need to: reading it in the resolvers means every boundary inherits the setting. Gemini and Whisper take no language option and auto-detect natively, so they ignore it. Leaving it unset is **not** auto-detection on Deepgram: its default is English, so non-English speech transcribes as English-sounding nonsense. `"multi"` selects code-switching across the languages in `DEEPGRAM_MULTI_LANGUAGE_CODES`, the mode to use when a speaker mixes languages inside one utterance. **Any** configured Deepgram language, not just `"multi"`, also pins the model the language rosters were verified against, because the adapter default supports only a subset; `deepgramLanguageOptions()` owns that pairing so every call site inherits it, and leaving the language unset keeps the default model with no language param. `"multi"` is never forwarded to xAI (it is not a BCP-47 code; xAI auto-handles multilingual audio).
 - Conversation streaming does not replace the client service-first batch path. When streaming is available, it runs concurrently during recording and provides real-time partials and finals. The batch path remains the fallback for providers that do not support streaming, when streaming fails mid-session, or when streaming produces no final transcript.
 - Credential mapping is catalog-driven: `provider-secret-catalog.ts` derives STT API-key provider names from the daemon catalog via `listCredentialProviderNames()`, deduplicating against the LLM/search provider list. Adding a provider to the catalog automatically includes its credential name in `API_KEY_PROVIDERS`.
 - Terminology: "STT", "transcription", and "speech recognition" all refer to the same operation (converting audio to text).
@@ -991,7 +985,7 @@ Clients use HTTP for request/response operations and Server-Sent Events (SSE) fo
 
 **Server → Client (SSE):** The daemon streams events to clients via `GET /v1/events`. All agent events (text deltas, tool execution, confirmations, conversation state changes) are published through the `assistantEventHub` and delivered as SSE events.
 
-**WebSocket:** Continuous media uses WebSocket upgrades on the same server: phone call media streams, speech-to-text streaming, live voice, watch sessions, and the desktop stream.
+**WebSocket:** Continuous media uses WebSocket upgrades on the same server: phone call media streams, speech-to-text streaming, live voice, and watch sessions.
 
 ---
 
@@ -1010,7 +1004,7 @@ Conversation-scoped failures use `conversation_error`, whose structured metadata
 
 `ConversationErrorCodeSchema` (`src/api/events/conversation-error.ts`) lists every code. They cover:
 
-- **Provider access**: network failures, rate limits, overload, API errors, billing, missing or invalid keys, and managed usage limits.
+- **Provider access**: network failures, rate limits, overload, API errors, provider billing, and missing or invalid keys.
 - **Request shape**: context too large, image too large, message ordering, web search, and output token limits.
 - **Runtime**: aborted or failed processing, critically low disk space, and `UNKNOWN` for anything unrecognized.
 
@@ -1020,14 +1014,14 @@ Conversation-scoped failures use `conversation_error`, whose structured metadata
 
 1. **User cancellation**: `isUserCancellation()` recognizes an abort the user asked for. The daemon emits `generation_cancelled` and no `conversation_error`.
 2. **Provider setup**: a missing or unresolvable provider connection is recognized before anything else, and the event carries the connection and profile names.
-3. **Status code**: a `ProviderError` with a status code is classified by that code, refined by message patterns such as billing, managed usage limits, and context size.
+3. **Status code**: a `ProviderError` with a status code is classified by that code, refined by message patterns such as provider billing and context size.
 4. **Message patterns**: errors without a status code are matched against known network, rate limit, and API failure text.
 
 Debug details are capped at `MAX_DEBUG_DETAIL_LENGTH`.
 
 ### Client Handling
 
-The web client handles the event in `clients/web/src/domains/chat/utils/stream-handlers/error-handlers.ts`: it marks the conversation as not processing, ends the turn, and shows the error in that conversation. Errors that have their own banner, such as billing, do not also show the generic notice (`clients/web/src/domains/chat/utils/error-classification.ts`).
+The web client handles the event in `clients/web/src/domains/chat/utils/stream-handlers/error-handlers.ts`: it marks the conversation as not processing, ends the turn, and shows the error in that conversation. Errors that have their own banner, such as provider billing, do not also show the generic notice (`clients/web/src/domains/chat/utils/error-classification.ts`).
 
 ---
 
@@ -1103,7 +1097,7 @@ All overflow recovery settings live under `contextWindow.overflowRecovery` in th
 
 The model picks between sandbox tools (`file_*`, `bash`), host tools (`host_file_*`, `host_bash`), browser tools, and computer use within one agent loop.
 
-Computer-use tools are proxy tools provided by the bundled `computer-use` skill. `src/daemon/host-proxy-preactivation.ts` activates the skill for conversations whose client, or another connected client of the same person, can carry out the actions. Each tool forwards its action through `HostCuProxy` (`src/daemon/host-cu-proxy.ts`), which handles request/resolve proxying, step counting, loop detection, and observation formatting. Skill projection drops actions the client's operating system does not support (`supported_client_os` in `TOOLS.json`). On platform-hosted assistants an action can target the assistant's own desktop instead of a connected computer (`src/tools/computer-use/target.ts`). These tools are not core-registered at daemon startup; they exist only through skill projection.
+Computer-use tools are proxy tools provided by the bundled `computer-use` skill. `src/daemon/host-proxy-preactivation.ts` activates the skill for conversations whose client, or another connected client of the same person, can carry out the actions. Each tool forwards its action through `HostCuProxy` (`src/daemon/host-cu-proxy.ts`), which handles request/resolve proxying, step counting, loop detection, and observation formatting. Skill projection drops actions the client's operating system does not support (`supported_client_os` in `TOOLS.json`). These tools are not core-registered at daemon startup; they exist only through skill projection.
 
 ### Sandbox Filesystem and Host Access
 
@@ -1124,13 +1118,13 @@ graph TB
     WRAP --> GUARD["guardShellInvocation()<br/>(macOS: sandbox-exec)"]
     GUARD --> SHELL["bash -c in $VELLUM_WORKSPACE_DIR<br/>sanitized env (safe-env allowlist)"]
     SHELL --> SB_FS
-    SHELL -.->|containerized deployments| CONTAINER["Container boundary<br/>(Docker / remote host) provides<br/>OS-level isolation"]
+    SHELL -.->|containerized deployments| CONTAINER["Container boundary<br/>(Docker) provides<br/>OS-level isolation"]
 
     RUN -->|"host_file_* / host_bash"| HOST_EXEC["Host filesystem / shell"]
     RUN -->|"computer_use_*"| CU["HostCuProxy<br/>→ desktop client"]
 ```
 
-- **Workspace scoping (software-enforced)**: `file_read`, `file_write`, and `file_edit` path-check every access against `$VELLUM_WORKSPACE_DIR`, including symlink resolution. `bash` spawns `bash -c` in the workspace directory with a sanitized environment. On macOS it runs under `sandbox-exec` (`tools/terminal/shell-guard.ts`), so a command can only signal processes it started and can read but not change `data/db`, the workspace's `.git`, the protected directory, the installed runtimes and local backups; nothing else is OS-confined on local installs. A tool that brings its own macOS sandbox fails inside it. Commands are gated by risk classification and the conversation's auto-approve threshold, with workspace path checks applied to allowlisted commands on non-containerized installs. Containerized deployments (`vellum hatch --remote docker`, remote hosts) get OS-level isolation from the container boundary. Workflow scripts run in a separate QuickJS-WASM sandbox with no ambient capabilities.
+- **Workspace scoping (software-enforced)**: `file_read`, `file_write`, and `file_edit` path-check every access against `$VELLUM_WORKSPACE_DIR`, including symlink resolution. `bash` spawns `bash -c` in the workspace directory with a sanitized environment. On macOS it runs under `sandbox-exec` (`tools/terminal/shell-guard.ts`), so a command can only signal processes it started and can read but not change `data/db`, the workspace's `.git`, the protected directory, the installed runtimes and local backups; nothing else is OS-confined on local installs. A tool that brings its own macOS sandbox fails inside it. Commands are gated by risk classification and the conversation's auto-approve threshold, with workspace path checks applied to allowlisted commands on non-containerized installs. Containerized deployments (`vellum hatch --remote docker`) get OS-level isolation from the container boundary. Workflow scripts run in a separate QuickJS-WASM sandbox with no ambient capabilities.
 - **Host tools unchanged**: `host_bash`, `host_file_read`, `host_file_write`, and `host_file_edit` always execute directly on the host regardless of deployment mode.
 - Sandbox defaults: `file_*` and `bash` execute within `$VELLUM_WORKSPACE_DIR`.
 - Host access is explicit: `host_file_read`, `host_file_write`, `host_file_edit`, and `host_bash` are separate tools.
@@ -1615,7 +1609,6 @@ Producer → NotificationSignal → Candidate Generation → Decision Engine (LL
 - **`conversationStrategy`** — how the notification pipeline materializes conversations for the channel:
   - `start_new_conversation` — creates a fresh conversation per delivery (e.g. vellum desktop/mobile conversations)
   - `continue_existing_conversation` — intended to append to an existing channel-scoped conversation; currently materializes a background audit conversation per delivery (e.g. Telegram)
-  - `push_only`: a mobile push with no conversation of its own (the platform channel)
   - `not_deliverable` — channel cannot receive notifications (e.g. phone)
 
 Helper functions: `getDeliverableChannels()`, `getChannelPolicy()`, `isNotificationDeliverable()`, `getConversationStrategy()`.
@@ -1693,13 +1686,12 @@ Schedules, including one-time reminders, carry a `routingIntent` (`single_channe
 The daemon sends to external channels itself, calling each provider's API through the send modules in `src/messaging/providers/<channel>/`; nothing goes through the gateway.
 
 - **Vellum (always connected)**: SSE via the daemon's broadcast mechanism. The `VellumAdapter` emits a `notification_intent` message with rendered copy and optional `deepLinkMetadata` (includes `conversationId` for conversation navigation and `messageId` for message-level scroll anchoring).
-- **Platform (always connected)**: the `PlatformPushAdapter` posts the notification to the platform's `/v1/assistants/{id}/push/dispatch/` endpoint for native mobile push. Without platform credentials the delivery is recorded as failed.
 - **Telegram (when the guardian has a chat ID)**: the `TelegramAdapter` calls the Telegram Bot API through `telegram-bot/send.ts`. Approval cards carry inline keyboard buttons and fall back to plain text with typed-reply instructions if the rich send fails.
 - **Slack (when the guardian's chat is a DM)**: the `SlackAdapter` posts through `slack/send.ts`. Only `D`-prefixed DM channels qualify, so a binding made from a shared channel never receives notifications.
 - **Discord (when the guardian binding names a user)**: the `DiscordAdapter` opens the guardian's DM through the Discord REST API and sends through `discord/send.ts`.
 - **iMessage (when the guardian's chat is the one the enabled channel is set up for)**: the `IMessageAdapter` texts the guardian's direct chat. An approval or question arrives as text plus a poll of its options, or with typed-reply instructions when there is no poll.
 
-Connected channels are resolved at signal emission time by `getConnectedChannels()` in `emit-signal.ts`, from the guardian delivery list (`getGuardianDelivery()`): vellum and platform are always included, and Telegram, iMessage, Slack, and Discord are included only when that list gives the guardian a deliverable endpoint on the channel.
+Connected channels are resolved at signal emission time by `getConnectedChannels()` in `emit-signal.ts`, from the guardian delivery list (`getGuardianDelivery()`): vellum is always included, and Telegram, iMessage, Slack, and Discord are included only when that list gives the guardian a deliverable endpoint on the channel.
 
 **Key modules:**
 
@@ -1713,7 +1705,6 @@ Connected channels are resolved at signal emission time by `getConnectedChannels
 | `assistant/src/notifications/conversation-pairing.ts`    | Materializes conversation + message per delivery; executes conversation reuse decisions                                               |
 | `assistant/src/notifications/conversation-candidates.ts` | Builds per-channel candidate set of recent conversations for the decision engine                                                      |
 | `assistant/src/notifications/adapters/macos.ts`          | Vellum adapter: broadcasts `notification_intent` via SSE with deep-link metadata                                                      |
-| `assistant/src/notifications/adapters/platform.ts`       | Platform adapter: posts to the platform push-dispatch endpoint for native mobile push                                                 |
 | `assistant/src/notifications/adapters/telegram.ts`       | Telegram adapter: calls the Telegram Bot API through `messaging/providers/telegram-bot/send.ts`                                       |
 | `assistant/src/notifications/adapters/slack.ts`          | Slack adapter: posts to the guardian's DM through `messaging/providers/slack/send.ts`                                                 |
 | `assistant/src/notifications/adapters/discord.ts`        | Discord adapter: sends to the guardian's DM through `messaging/providers/discord/send.ts`                                             |
@@ -1752,7 +1743,7 @@ The assistant's databases are SQLite in WAL mode, accessed with Drizzle ORM.
 | Memory job queue                                        | `$VELLUM_WORKSPACE_DIR/data/db/assistant-memory.db`               | SQLite                                                  | Completed jobs persist                                                           |
 | Vector index                                            | `$VELLUM_WORKSPACE_DIR/data/qdrant`                               | Qdrant                                                  | Permanent                                                                        |
 | LLM request logs                                        | `$VELLUM_WORKSPACE_DIR/data/db/assistant-logs.db`                 | SQLite                                                  | `memory.cleanup.llmRequestLogRetentionMs`                                        |
-| Telemetry events                                        | `$VELLUM_WORKSPACE_DIR/data/db/assistant-telemetry.db`            | SQLite                                                  | Until flushed, aged out or opted out                                             |
+| Telemetry events                                        | `$VELLUM_WORKSPACE_DIR/data/db/assistant-telemetry.db`            | SQLite                                                  | `OUTBOX_MAX_ROW_AGE_MS`, or until analytics are opted out                        |
 | Workspace files                                         | `$VELLUM_WORKSPACE_DIR`                                           | Real filesystem tree                                    | Persistent across sessions                                                       |
 | Proxy CA and leaf certs                                 | `{dataDir}/proxy-ca/`, leaf certs under `issued/`                 | PEM files                                               | Validity set in `src/outbound-proxy/certs.ts`; leaf certs re-issued on CA change |
 | Proxy sessions                                          | In-memory (`packages/egress-proxy/src/session-core.ts`)           | Map                                                     | Ephemeral; idle timeout, cleared on shutdown                                     |
@@ -1781,7 +1772,7 @@ For full notification developer guidance and lifecycle details, see [`assistant/
 
 ### Assistant Identity Boundary
 
-The daemon uses a single fixed internal scope constant — `DAEMON_INTERNAL_ASSISTANT_ID` (`'self'`), exported from `src/runtime/assistant-scope.ts` — for all assistant-scoped storage and routing within the daemon process. Public/external assistant IDs (e.g., those assigned during hatch, invite links, or platform registration) are an **edge concern** owned by the gateway and platform layers.
+The daemon uses a single fixed internal scope constant, `DAEMON_INTERNAL_ASSISTANT_ID` (`'self'`, exported from `src/runtime/assistant-scope.ts`), for all assistant-scoped storage and routing within the daemon process. External assistant IDs, such as the one assigned during hatch, are an **edge concern** owned by the gateway.
 
 **Boundary rule:** Daemon code must never derive internal scoping decisions from externally-provided assistant IDs. When a daemon path needs an assistant scope and none is provided, it defaults to `DAEMON_INTERNAL_ASSISTANT_ID`. The gateway is responsible for mapping public assistant IDs to internal routing before forwarding requests to the daemon.
 
@@ -1833,11 +1824,11 @@ All text-to-speech (in-app message playback, live voice, and phone calls) goes t
 
 The `TtsUseCase` discriminator (`"phone-call"` or `"message-playback"`) lets providers tailor format, latency, and quality trade-offs per product surface.
 
-**Config:** `services.tts.provider` names the active provider (`"vellum"` is the platform-managed one) and `services.tts.providers.<id>` holds each provider's settings. `resolveTtsConfig()` (`tts-config-resolver.ts`) returns the active provider with its settings.
+**Config:** `services.tts.provider` names the active provider and `services.tts.providers.<id>` holds each provider's settings. `resolveTtsConfig()` (`tts-config-resolver.ts`) returns the active provider with its settings.
 
 **Synthesis (`synthesize-text.ts`):** `synthesizeText()` resolves the configured provider, looks up its adapter in the catalog, and delegates to it.
 
-**Phone calls:** Phone calls run on the media-stream transport, where the daemon synthesises speech via the effective TTS provider (the configured one after managed-speech defaulting, `resolveEffectiveSpeechProviders`, the same substitution live voice makes) and transcodes it to mu-law frames (`media-stream-output.ts`). Two catalog fields shape this path:
+**Phone calls:** Phone calls run on the media-stream transport, where the daemon synthesises speech via the configured TTS provider and transcodes it to mu-law frames (`media-stream-output.ts`). Two catalog fields shape this path:
 
 - `callMode`, read by `resolveCallStrategy()` (`src/calls/tts-call-strategy.ts`): `native-twilio` sends spoken text through `sendTextToken()`, which the transport synthesizes through daemon TTS. `synthesized-play` synthesizes through the provider's API and streams the audio through the audio store and `sendPlayUrl()`.
 - `mediaStreamPlayback.outputFormat`: whether the provider can produce the raw PCM this transport needs. `resolveTelephonyTtsCapability()` (`src/calls/telephony-tts-capability.ts`) combines it with credential availability into a playable / not-playable verdict, and the call TTS resolver falls back to a credentialed playable provider rather than producing silence.
@@ -1863,59 +1854,6 @@ The `TtsUseCase` discriminator (`"phone-call"` or `"message-playback"`) lets pro
 | `src/calls/tts-call-strategy.ts`                         | Resolves call mode from the catalog                |
 | `meta/tts-provider-catalog.json`                         | Client artifact                                    |
 | `src/tts/__tests__/provider-catalog-consistency.test.ts` | Guard: catalog and client artifact agree           |
-
-### Managed Profiler Runtime
-
-Managed cloud assistants use Bun's built-in CPU and heap profiling to capture runtime performance data. The profiler subsystem consists of a persistent on-disk run store, a retention/pruning sweep, and HTTP routes for remote management.
-
-**Bun profiler flags:** Managed containers activate profiling by setting `VELLUM_PROFILER_MODE` (e.g. `cpu`, `heap`, `cpu+heap`) and `VELLUM_PROFILER_RUN_ID` environment variables before boot. Bun writes profiler artifacts (`.cpuprofile`, `.heapsnapshot`, markdown summaries) into the run directory.
-
-**Directory contract:**
-
-```
-<workspace>/data/profiler/
-  runs/
-    <runId>/
-      manifest.json          — run metadata (status, timestamps, byte count)
-      profile.cpuprofile     — Bun CPU profile output
-      profile-summary.md     — Bun-generated markdown summary
-      *.heapsnapshot          — Bun heap profile output (when heap mode active)
-```
-
-Each profiler run lives in its own sub-directory under `<workspace>/data/profiler/runs/<runId>/`. A `manifest.json` in each run directory records metadata: status (`active` or `completed`), creation/update timestamps, and total byte count. The active run (identified by `VELLUM_PROFILER_RUN_ID`) is never pruned.
-
-**Retention budgets:** On daemon startup and after explicit cleanup operations, the profiler sweep enforces three budgets:
-
-| Budget                                | Env var                       | Default |
-| ------------------------------------- | ----------------------------- | ------- |
-| Max total bytes across all runs       | `VELLUM_PROFILER_MAX_BYTES`   | 500 MB  |
-| Max number of completed runs retained | `VELLUM_PROFILER_MAX_RUNS`    | 10      |
-| Minimum free disk space               | `VELLUM_PROFILER_MIN_FREE_MB` | 200 MB  |
-
-Completed runs are pruned oldest-first until all budgets are satisfied. The active run is never deleted, even if it alone exceeds the byte budget.
-
-**Runtime HTTP endpoints (gateway-only, `internal.write` scope):**
-
-| Method   | Endpoint                          | Description                                                                      |
-| -------- | --------------------------------- | -------------------------------------------------------------------------------- |
-| `GET`    | `/v1/profiler/runs`               | List all profiler runs with manifest metadata, sorted newest-first               |
-| `GET`    | `/v1/profiler/runs/:runId`        | Detail view: manifest metadata, Bun markdown summary, active/retention state     |
-| `POST`   | `/v1/profiler/runs/:runId/export` | Package a single run directory as a tar.gz bundle (same size cap as log exports) |
-| `DELETE` | `/v1/profiler/runs/:runId`        | Delete a completed run; rejects active run deletion; recalculates disk budget    |
-
-These endpoints allow the platform (via vembda proxy) to enumerate, inspect, export, and clean up profiler runs without opening a shell on the assistant pod.
-
-**Key files:**
-
-| File                                       | Purpose                                                                  |
-| ------------------------------------------ | ------------------------------------------------------------------------ |
-| `src/daemon/profiler-run-store.ts`         | Manifest management, rescan, retention sweep                             |
-| `src/runtime/routes/profiler-routes.ts`    | HTTP route handlers for profiler run management                          |
-| `src/runtime/routes/archive-utils.ts`      | Shared tar.gz creation and size-cap utilities                            |
-| `src/config/env-registry.ts`               | Profiler env var accessors (`getProfilerRunId`, `getProfilerMode`, etc.) |
-| `src/util/platform.ts`                     | Profiler directory path helpers                                          |
-| `src/__tests__/profiler-run-store.test.ts` | Profiler store unit tests                                                |
-| `src/__tests__/profiler-routes.test.ts`    | Profiler HTTP route tests                                                |
 
 ### LLM Provider Transport — OpenAI Responses API
 

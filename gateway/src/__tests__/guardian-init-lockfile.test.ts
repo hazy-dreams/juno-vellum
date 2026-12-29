@@ -849,7 +849,7 @@ describe("guardian/init bare-metal loopback gating", () => {
     expect(body.accessToken).toBeTruthy();
   });
 
-  test("skips loopback check in platform-managed mode (IS_PLATFORM=true)", async () => {
+  test("IS_PLATFORM does not skip the loopback check", async () => {
     delete process.env.GUARDIAN_BOOTSTRAP_SECRET;
     process.env.IS_PLATFORM = "true";
     try {
@@ -859,17 +859,12 @@ describe("guardian/init bare-metal loopback gating", () => {
         new Request("http://localhost:7830/v1/guardian/init", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            platform: "web",
-            deviceId: "platform-abc123",
-          }),
+          body: JSON.stringify({ platform: "web", deviceId: "test-device" }),
         }),
-        "::ffff:10.112.1.68",
+        "192.168.1.100",
       );
 
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.accessToken).toBeTruthy();
+      expect(res.status).toBe(403);
     } finally {
       delete process.env.IS_PLATFORM;
     }

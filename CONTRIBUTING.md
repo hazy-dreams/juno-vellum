@@ -77,7 +77,7 @@ bun run typecheck
 
 ### Using AI Coding Assistants
 
-If you use Claude Code, see [.claude/README.md](.claude/README.md) for setup (shared slash commands, fast mode, typical workflow).
+If you use Claude Code, see [.claude/README.md](.claude/README.md) for this repo's slash commands.
 
 ## Project Structure
 

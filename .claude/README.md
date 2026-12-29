@@ -1,45 +1,18 @@
 # Claude Code Configuration
 
-This directory contains Claude Code slash commands, helper scripts, and documentation for development workflows.
+Slash commands, hooks and settings for working on this repo with Claude Code. Other coding agents can use the commands too: point them at the `SKILL.md` file.
 
-## Shared Commands (claude-skills)
+## Commands
 
-Most commands, phases, and scripts are shared from the [`claude-skills`](https://github.com/vellum-ai/claude-skills) repo via symlinks. After cloning this repo, run:
+Each command is a skill in `.claude/skills/<name>/SKILL.md`:
 
-```bash
-path/to/claude-skills/setup
-```
+- **`/update`**: Restart the assistant from this checkout with `vellum ps`, `vellum sleep` and `vellum wake`, pulling the latest `main` first when you're on `main`.
+- **`/add-mcp-integration`**: Add a vendor's remote MCP server to the bundled integrations catalog, from checking its OAuth support to opening the PR.
+- **`/cli-testing`**: Test a running assistant end to end from the terminal.
 
-This creates the command, phase-file, and utility-script symlinks. See the [claude-skills README](https://github.com/vellum-ai/claude-skills) for the full, current command reference.
+## Remote runtime tunnel
 
-Re-run `setup` after pulling updates to the claude-skills repo.
-
-### Repo-local commands
-
-These commands are specific to vellum-assistant and live in `.claude/skills/<name>/` as local skill directories (NOT symlinks):
-
-- **`/update`** — Pull latest from main, use `vellum ps/sleep/wake` to manage assistant/gateway lifecycle, rebuild/launch the macOS app (`.claude/skills/update/SKILL.md`)
-- **`/add-mcp-integration`**: Add a vendor's remote MCP server to the bundled integrations catalog, from vetting its OAuth support to the PR (`.claude/skills/add-mcp-integration/SKILL.md`)
-
-The shared-vs-local model:
-- **Shared commands**: maintained in the `claude-skills` repo, symlinked by `setup` to `.claude/skills/<name>` and `.claude/commands/<name>.md`
-- **Local commands**: maintained directly in `.claude/skills/<name>/SKILL.md` — these are NOT symlinks and are tracked in this repo's git. The `setup` script preserves local skill directories (it detects non-symlink directories with real files and skips them).
-
-## Utility Scripts
-
-### `worktree` — Git worktree management (shared)
-
-Creates and removes isolated git worktrees for parallel development. Used by `/swarm`, `/do`, and `/blitz` commands.
-
-```bash
-.claude/worktree create feat/streaming
-.claude/worktree remove feat/streaming --delete-branch
-.claude/worktree list
-```
-
-### `scripts/vellum-runtime-tunnel.sh` — SSH tunnel for remote runtime access
-
-Forwards a local TCP port to a remote Vellum runtime HTTP server via SSH. Use this when running the web app in local mode against a remote assistant.
+`scripts/vellum-runtime-tunnel.sh` forwards a local TCP port to a remote Vellum runtime HTTP server via SSH. Use this when running the web app in local mode against a remote assistant.
 
 ```bash
 # Start a tunnel to a remote host
@@ -56,54 +29,3 @@ scripts/vellum-runtime-tunnel.sh stop
 ```
 
 Options: `--local-port PORT` and `--remote-port PORT` (both default to 7821).
-
-## Setup
-
-### 1. Run setup
-
-```bash
-# Clone claude-skills alongside this repo (if not already done)
-git clone git@github.com:vellum-ai/claude-skills.git
-
-# Create symlinks
-path/to/claude-skills/setup
-```
-
-The `.private/` directory (for `TODO.md`, `UNREVIEWED_PRS.md`) is created automatically by the setup script.
-
-### 2. **IMPORTANT** Enable fast mode
-
-Type `/fast` in your Claude Code session in order to toggle fast mode. Fast mode uses the same Opus model but with massively reduced latency and increased cost.
-You should use this almost all the time for both running these scripts and adhoc work.
-The only exception is `/check-reviews` since that's not a time-sensitive command.
-
-## Typical workflow
-
-3 shells with Claude Code open, one for each of do/swarm, check-reviews, and brainstorm.
-
-### Do / Swarm
-
-```
-/do Fix the broken login flow
-/swarm 4 20
-```
-
-### Check-reviews
-
-```
-/check-reviews
-/check-reviews-and-swarm
-```
-
-### Brainstorm
-
-```
-/brainstorm
-/brainstorm focus on ideas relating to the desktop app
-```
-
-## Using with other coding agents
-
-These commands are designed for Claude Code, but you can use them in other coding agents by telling them to follow the instructions in the corresponding command file (e.g., `Follow the instructions in .claude/commands/do.md`).
-
-The swarm command specifically relies on Claude Code's Agent Teams, so you might not be able to use it in other agents.

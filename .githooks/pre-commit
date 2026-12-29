@@ -1318,7 +1318,7 @@ fi
 
 # --- New tool registration check ---
 # Block creation of new tools registered on the assistant. New tools must be
-# approved by Team Jarvis. Use --no-verify to bypass if you have approval.
+# approved by the owner. Use --no-verify to bypass if you have approval.
 #
 # Detects:
 # 1. New .ts files in assistant/src/tools/ containing `implements Tool` or `registerTool`
@@ -1387,7 +1387,7 @@ if [ $TOOL_VIOLATIONS -gt 0 ]; then
     echo -e "${RED}COMMIT REJECTED: New tool registration detected!${NC}"
     echo -e "${RED}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo ""
-    echo "Adding new tools to the assistant requires approval from Team Jarvis."
+    echo "Adding new tools to the assistant requires the owner's approval."
     echo "The tool registration system is being phased out in favor of skills."
     echo ""
     echo "Detected tool registration in:"
@@ -1401,7 +1401,7 @@ if [ $TOOL_VIOLATIONS -gt 0 ]; then
     echo ""
     echo "See assistant/src/tools/AGENTS.md for more information."
     echo ""
-    echo "If you have approval from Team Jarvis, bypass with:"
+    echo "If the owner approved it, bypass with:"
     echo "  git commit --no-verify"
     echo ""
     exit 1

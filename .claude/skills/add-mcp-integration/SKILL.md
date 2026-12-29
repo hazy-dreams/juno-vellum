@@ -241,10 +241,7 @@ the `mcp-catalog-qa-integrations` description in
 `clients/web/src/lib/feature-flags/feature-flag-registry.json`. Then the entry
 stays hidden until it passes QA.
 
-The flag key and default do not change, so this needs no platform Terraform
-change. Check its row in `meta/feature-flags/PENDING_PLATFORM_PRS.md`: while
-the flag is not provisioned, nobody can turn it on remotely, so QA uses a local
-flag override.
+QA turns the flag on with a local override.
 
 ## 10. Open the PR
 

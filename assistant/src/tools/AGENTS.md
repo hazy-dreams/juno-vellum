@@ -2,7 +2,7 @@
 
 ## New Non-Skill Tools Are Strongly Discouraged
 
-**Prefer skills over new non-skill tool registrations.** Non-skill tools require approval from the core team.
+**Prefer skills over new non-skill tool registrations.** Non-skill tools require the owner's approval.
 
 Skills are the preferred approach for adding new capabilities — they are progressively disclosed into context, more portable, and can be iterated on independently. New non-skill tool registrations (`class ... implements Tool` + `registerTool()`) carry additional costs:
 
@@ -22,12 +22,8 @@ Instead of creating a new tool, consider:
 
 ## If You Have Approval
 
-If the core team has approved your new tool:
+If the owner has approved your new tool:
 
 1. The pre-commit hook will block your commit by default
 2. Use `git commit --no-verify` to bypass the hook
 3. Include the approval context in your PR description
-
-## Questions?
-
-Contact the core team before shipping a new tool.

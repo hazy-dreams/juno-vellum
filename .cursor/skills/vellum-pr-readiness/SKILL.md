@@ -22,11 +22,9 @@ Confirm the branch is reviewable, scoped, and verified before opening a PR. Pref
 5. Check required follow-ups:
    - Migration needed for persisted data or workspace format changes.
    - Docs needed for significant architecture, service, or data-flow changes.
-   - Companion `vellum-assistant-platform` PR needed for platform-affecting contracts or new feature flags.
-6. Check Linear conventions:
-   - Branch, commit body, and PR body should include the Linear issue ID when one exists.
-   - Use `Closes JARVIS-123` for single final PRs.
-   - Use `Part of JARVIS-123` for intermediate PRs in multi-PR plans.
+6. Check issue links:
+   - Use `Closes #123` in the PR body when the PR finishes a GitHub issue.
+   - Use `Part of #123` for intermediate PRs in multi-PR plans.
 7. Check verification:
    - Focused tests ran for changed behavior.
    - Typecheck ran when exported contracts or cross-package types changed.

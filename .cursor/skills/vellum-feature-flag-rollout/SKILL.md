@@ -19,7 +19,6 @@ New flags require:
 - a canonical kebab-case key
 - a safe default
 - tests or guard coverage when resolver behavior changes
-- a companion `vellum-assistant-platform` PR to provision the flag in Terraform
 
 ## Rollout Hygiene
 
@@ -35,8 +34,7 @@ Under `permission-controls-v2`, do not add new deterministic approval modes for 
 2. Check registry declaration and key format.
 3. Check default behavior and rollout safety.
 4. Check docs, release notes, and user-facing copy for flag leaks.
-5. Check whether the platform repo needs a Terraform update.
-6. Recommend focused tests for resolver, route, UI, or behavior changes.
+5. Recommend focused tests for resolver, route, UI, or behavior changes.
 
 ## PR Notes
 

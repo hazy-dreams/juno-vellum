@@ -32,6 +32,8 @@ import {
   test,
 } from "bun:test";
 
+import { BACKUP_OWNER_ENV } from "@vellumai/environments/backups-dir";
+
 import type { RestoreResult, VerifyResult } from "../../../backup/restore.js";
 import * as configLoader from "../../../config/loader.js";
 import type { BackupConfig } from "../../../config/schema.js";
@@ -245,6 +247,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  delete process.env[BACKUP_OWNER_ENV];
   try {
     rmSync(ROOT, { recursive: true, force: true });
   } catch {
@@ -708,6 +711,19 @@ describe("handleBackupStatus", () => {
       lastRunAt: "2026-04-11T10:00:00.000Z",
       nextRunAt: "2026-04-12T10:00:00.000Z",
       localSnapshotCount: 2,
+    });
+  });
+
+  test("another assistant's backups in the same folder don't count", async () => {
+    process.env[BACKUP_OWNER_ENV] = "alpha";
+    writeBackupFile(LOCAL_DIR, "backup-20260409-100000.vbundle");
+    writeBackupFile(join(LOCAL_DIR, "alpha"), "backup-20260410-100000.vbundle");
+    writeBackupFile(join(LOCAL_DIR, "beta"), "backup-20260411-100000.vbundle");
+
+    expect(await handleBackupStatus()).toMatchObject({
+      lastRunAt: "2026-04-10T10:00:00.000Z",
+      localSnapshotCount: 2,
+      localDir: join(LOCAL_DIR, "alpha"),
     });
   });
 

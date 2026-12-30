@@ -14,6 +14,8 @@ them back.
 The automated worker runs on a configurable interval and writes to a local pool under ~/.vellum/backups/local/, optionally
 mirroring each snapshot to one or more offsite destinations. macOS uses
 encrypted iCloud Drive by default. Windows and Linux require an explicit path.
+Each assistant has its own folder in every pool, and only its own backups there
+are pruned.
 
 Offsite destinations can be per-destination encrypted (AES-256-GCM) or
 plaintext — plaintext only makes sense when the user owns physical access to

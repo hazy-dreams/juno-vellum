@@ -26,6 +26,7 @@ import {
   BACKUP_FILE_MODE,
   lockBackup,
 } from "@vellumai/environments/backup-lock";
+import { getOwnBackupsDir } from "@vellumai/environments/backups-dir";
 
 import { mintServiceToken } from "../auth/token-exchange.js";
 import { readConfigFileOrEmpty } from "../config-file-utils.js";
@@ -193,7 +194,7 @@ async function performBackup(
   deps: BackupDeps,
 ): Promise<BackupRunResult> {
   const startTimestamp = Date.now();
-  const localDir = getLocalBackupsDir(config.localDirectory);
+  const localDir = getOwnBackupsDir(getLocalBackupsDir(config.localDirectory));
 
   // Resolve offsite destinations
   const destinations = config.offsite.enabled

@@ -11,19 +11,28 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
 import { unlockBackup } from "@vellumai/environments/backup-lock";
+import { BACKUP_OWNER_ENV } from "@vellumai/environments/backups-dir";
 import { z } from "zod";
 
 import type { FetchInit } from "../fetch.js";
 
 let root: string;
 let localDir: string;
+let offsiteDir: string;
+let offsiteEnabled: boolean;
 let cliDir: string;
 let forwarded: { url: string; body: unknown; timeout: unknown } | null = null;
 const originalDataHome = process.env.XDG_DATA_HOME;
 const deps = { assistantRuntimeBaseUrl: "http://127.0.0.1:7821" };
 
+const PoolSchema = z.object({
+  directory: z.string(),
+  snapshots: z.array(z.object({ path: z.string(), filename: z.string() })),
+});
+
 const ListSchema = z.object({
-  local: z.object({ snapshots: z.array(z.object({ filename: z.string() })) }),
+  local: PoolSchema,
+  offsite: z.array(PoolSchema),
   cli: z.object({
     directory: z.string(),
     snapshots: z.array(
@@ -40,6 +49,8 @@ const ListSchema = z.object({
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "backup-routes-"));
   localDir = join(root, "local");
+  offsiteDir = join(root, "offsite");
+  offsiteEnabled = false;
   process.env.XDG_DATA_HOME = join(root, "data");
   cliDir = join(root, "data", "vellum", "backups");
   mkdirSync(localDir, { recursive: true });
@@ -50,7 +61,10 @@ beforeEach(() => {
     readConfigFileOrEmpty: () => ({
       backup: {
         retention: 2,
-        offsite: { enabled: false },
+        offsite: {
+          enabled: offsiteEnabled,
+          destinations: [{ path: offsiteDir, encrypt: false }],
+        },
         localDirectory: localDir,
       },
     }),
@@ -74,13 +88,14 @@ beforeEach(() => {
 
 afterEach(() => {
   mock.restore();
+  delete process.env[BACKUP_OWNER_ENV];
   if (originalDataHome === undefined) {
     delete process.env.XDG_DATA_HOME;
   } else {
     process.env.XDG_DATA_HOME = originalDataHome;
   }
-  for (const name of readdirSync(localDir)) {
-    unlockBackup(join(localDir, name));
+  for (const path of readdirSync(localDir, { recursive: true })) {
+    unlockBackup(join(localDir, String(path)));
   }
   rmSync(root, { recursive: true, force: true });
 });
@@ -137,6 +152,54 @@ test("a new backup locks what it keeps and still deletes the oldest", async () =
   expect(readdirSync(localDir)).toHaveLength(2);
   if (process.platform === "darwin") {
     expect(() => rmSync(older)).toThrow(/EPERM/);
+  }
+});
+
+test("an assistant prunes and lists its own backups, not another's", async () => {
+  process.env[BACKUP_OWNER_ENV] = "alpha";
+  offsiteEnabled = true;
+  const names = [1, 2, 3].map(
+    (day) => `backup-2026010${day}-000000-000.vbundle`,
+  );
+  const [oldest, , newest] = names;
+  for (const pool of [localDir, offsiteDir]) {
+    // Directly in the pool: backups that don't say whose they are.
+    for (const dir of [pool, join(pool, "alpha"), join(pool, "alpha-prod")]) {
+      mkdirSync(dir, { recursive: true });
+      names.forEach((name) => writeFileSync(join(dir, name), "a"));
+    }
+  }
+  const { createBackupSnapshotHandler, createListBackupsHandler } =
+    await import("../backup/backup-routes.js");
+
+  const created = await createBackupSnapshotHandler(deps)(
+    new Request("http://gateway/v1/backups/create", { method: "POST" }),
+  );
+
+  expect(created.status).toBe(200);
+  const response = await createListBackupsHandler(deps)(
+    new Request("http://gateway/v1/assistants/alpha/backups"),
+    "alpha",
+  );
+  const { local, offsite } = ListSchema.parse(await response.json());
+  for (const [pool, listed] of [
+    [localDir, local],
+    [offsiteDir, offsite[0]!],
+  ] as const) {
+    const own = join(pool, "alpha");
+    // Retention is 2: the new backup and the newest old one.
+    expect(readdirSync(own)).toHaveLength(2);
+    expect(existsSync(join(own, newest!))).toBe(true);
+    expect(existsSync(join(own, oldest!))).toBe(false);
+    expect(readdirSync(join(pool, "alpha-prod")).sort()).toEqual(names);
+    expect(names.every((name) => existsSync(join(pool, name)))).toBe(true);
+
+    expect(listed.directory).toBe(own);
+    expect(listed.snapshots).toHaveLength(5);
+    expect(listed.snapshots[0]!.path.startsWith(own)).toBe(true);
+    expect(listed.snapshots.some((s) => s.path.includes("alpha-prod"))).toBe(
+      false,
+    );
   }
 });
 

@@ -25,7 +25,11 @@
 import { promises as fs } from "node:fs";
 import { dirname, sep } from "node:path";
 
-import { getBackupsDir } from "@vellumai/environments/backups-dir";
+import {
+  getBackupsDir,
+  getOwnBackupsDir,
+  listOwnBackups,
+} from "@vellumai/environments/backups-dir";
 import { z } from "zod";
 
 import {
@@ -171,7 +175,7 @@ export interface BackupListResponse {
 export async function handleBackupList(): Promise<BackupListResponse> {
   const config = getConfig();
   const localDir = getLocalBackupsDir(config.backup.localDirectory);
-  const local = await listSnapshotsInDir(localDir);
+  const local = await listOwnBackups(localDir, listSnapshotsInDir);
 
   const offsiteEnabled = config.backup.offsite.enabled;
   const offsite: BackupListResponse["offsite"] = [];
@@ -187,7 +191,7 @@ export async function handleBackupList(): Promise<BackupListResponse> {
         reachable = false;
       }
       const snapshots = reachable
-        ? await listSnapshotsInDir(destination.path)
+        ? await listOwnBackups(destination.path, listSnapshotsInDir)
         : [];
       offsite.push({ destination, snapshots, reachable });
     }
@@ -439,7 +443,7 @@ export async function handleBackupStatus(): Promise<{
   const backup = config.backup;
 
   const localDir = getLocalBackupsDir(backup.localDirectory);
-  const localSnapshots = await listSnapshotsInDir(localDir);
+  const localSnapshots = await listOwnBackups(localDir, listSnapshotsInDir);
   const localSnapshotCount = localSnapshots.length;
   const { lastRunAt, nextRunAt } = backupTimes(backup, localSnapshots);
 
@@ -463,7 +467,9 @@ export async function handleBackupStatus(): Promise<{
       } catch {
         reachable = false;
       }
-      const snapshots = reachable ? await listSnapshotsInDir(dest.path) : [];
+      const snapshots = reachable
+        ? await listOwnBackups(dest.path, listSnapshotsInDir)
+        : [];
       offsite.push({
         path: dest.path,
         encrypt: dest.encrypt,
@@ -479,7 +485,7 @@ export async function handleBackupStatus(): Promise<{
     retention: backup.retention,
     lastRunAt,
     nextRunAt,
-    localDir,
+    localDir: getOwnBackupsDir(localDir),
     localSnapshotCount,
     offsiteEnabled,
     offsite,

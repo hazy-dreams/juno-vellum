@@ -258,7 +258,11 @@ describe("recover error cases", () => {
       expect(startGatewayMock).toHaveBeenCalledWith(
         false,
         expect.objectContaining({ signingKey: "cd".repeat(32) }),
-        { signingKey: "cd".repeat(32), bootstrapSecret: "existing-bootstrap" },
+        {
+          assistantId: name,
+          signingKey: "cd".repeat(32),
+          bootstrapSecret: "existing-bootstrap",
+        },
       );
       rmSync(
         named ? entry.resources!.instanceDir : join(homedir(), ".vellum"),
@@ -381,7 +385,11 @@ describe("recover extraction path — default instance (instanceDir === homedir(
       expect(startGatewayMock.mock.calls[0]).toEqual([
         false,
         expect.objectContaining({ signingKey: "ab".repeat(32) }),
-        { signingKey: "ab".repeat(32), bootstrapSecret: "existing-bootstrap" },
+        {
+          assistantId: name,
+          signingKey: "ab".repeat(32),
+          bootstrapSecret: "existing-bootstrap",
+        },
       ]);
     } finally {
       rmSync(expectedTargetDir, { recursive: true, force: true });
@@ -424,7 +432,11 @@ describe("recover extraction path — named instance (instanceDir !== homedir())
     expect(startGatewayMock.mock.calls[0]).toEqual([
       false,
       expect.objectContaining({ signingKey: "ab".repeat(32) }),
-      { signingKey: "ab".repeat(32), bootstrapSecret: "existing-bootstrap" },
+      {
+        assistantId: name,
+        signingKey: "ab".repeat(32),
+        bootstrapSecret: "existing-bootstrap",
+      },
     ]);
   });
 

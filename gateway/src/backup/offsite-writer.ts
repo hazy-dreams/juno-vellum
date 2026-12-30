@@ -15,6 +15,8 @@
 import { copyFile, mkdir, rename, stat, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
+import { getOwnBackupsDir } from "@vellumai/environments/backups-dir";
+
 import type { SnapshotEntry } from "./list-snapshots.js";
 import { pruneDir } from "./list-snapshots.js";
 import { formatBackupFilename } from "./paths.js";
@@ -41,7 +43,12 @@ function deriveSafeAncestor(destinationPath: string): string {
   // iCloud Drive subtrees anchor on the iCloud root
   const home = process.env.HOME || "";
   if (home) {
-    const iCloudRoot = join(home, "Library", "Mobile Documents", "com~apple~CloudDocs");
+    const iCloudRoot = join(
+      home,
+      "Library",
+      "Mobile Documents",
+      "com~apple~CloudDocs",
+    );
     if (
       destinationPath === iCloudRoot ||
       destinationPath.startsWith(`${iCloudRoot}/`)
@@ -81,12 +88,13 @@ export async function writeOffsiteSnapshotToOne(
       throw err;
     }
 
-    await mkdir(destination.path, { recursive: true, mode: 0o700 });
+    const outputDir = getOwnBackupsDir(destination.path);
+    await mkdir(outputDir, { recursive: true, mode: 0o700 });
 
     const filename = formatBackupFilename(now, {
       encrypted: destination.encrypt,
     });
-    const outputPath = join(destination.path, filename);
+    const outputPath = join(outputDir, filename);
 
     if (destination.encrypt) {
       if (key == null) {
@@ -173,7 +181,7 @@ export async function pruneOffsiteSnapshotsInAll(
   }> = [];
   for (const destination of destinations) {
     const { kept, deleted, skipped } = await pruneDir(
-      destination.path,
+      getOwnBackupsDir(destination.path),
       retention,
     );
     results.push({ destination, kept, deleted, skipped });

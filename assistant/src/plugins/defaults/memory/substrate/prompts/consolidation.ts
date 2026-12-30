@@ -283,7 +283,7 @@ export const CORE_PAGES_CONSOLIDATION_SECTION = `## 10. Review \`memory/core-pag
  * How both prompts keep `memory/threads.md`. The ask-by date is what the
  * default `HEARTBEAT.md` reads to decide which open item to ask the user about.
  */
-const THREADS_RULE = `- **\`threads.md\`** ≤10K: open items only, meaning commitments and follow-ups that still need something. **Every item ends with an ask-by date**, like \`(ask by 2027-01-06)\`: the item's own date if it has one, otherwise 7 days after it last came up. Heartbeats read it to ask the user where an item left off. When an item comes up again, move its date and drop its \`asked\` mark if it has one. When it's done or the user closes it, delete it. Leave out anything already tracked somewhere else, like an issue tracker or a to-do app. **Aggressively prune.**`;
+const THREADS_RULE = `- **\`threads.md\`** ≤10K: open items only, meaning commitments and follow-ups that still need something. **Every item ends with an ask-by date**, like \`(ask by 2027-01-06)\`: with a deadline, a day that leaves time to act, and keep the deadline in the item; with a date of its own, that date; otherwise 7 days after it last came up. Heartbeats read it to ask the user where an item left off. When an item comes up again, move its date and drop its \`asked\` mark if it has one. When it's done or the user closes it, delete it. Leave out anything already tracked somewhere else, like an issue tracker or a to-do app. **Aggressively prune.**`;
 
 /**
  * Consolidation prompt — live-mode only. The agent runs as itself (full

@@ -36,7 +36,7 @@ function completedSummary(
   return {
     id: SESSION_ID,
     conversationId: CONVERSATION_ID,
-    mode: "browser",
+    mode: "ambient",
     status: "completed",
     sourceStartedAt: 1_000,
     firstIncludedAt: 2_000,
@@ -68,7 +68,7 @@ function project({
 }
 
 function membership(
-  mode: ModeSessionMode = "browser",
+  mode: ModeSessionMode = "ambient",
   id = SESSION_ID,
 ): ModeSession {
   return { id, mode };
@@ -181,6 +181,29 @@ describe("Live vision prefix grouping", () => {
   });
 });
 
+test.each(["browser", "computer_use"] as const)(
+  "never wraps messages in a %s session",
+  (mode) => {
+    const items = [
+      messageItem("assistant-1", "assistant", 2_000),
+      messageItem("user-2", "user", 3_000),
+      messageItem("assistant-2", "assistant", 5_000),
+    ];
+    const session = membership(mode);
+    expect(
+      project({
+        items,
+        summary: completedSummary({ mode }),
+        memberships: {
+          "assistant-1": session,
+          "user-2": session,
+          "assistant-2": session,
+        },
+      }),
+    ).toEqual(items);
+  },
+);
+
 describe("membership boundaries", () => {
   test("keeps disjoint segments with the same session id separate", () => {
     const first = messageItem("assistant-1", "assistant", 2_000);
@@ -219,7 +242,7 @@ describe("membership boundaries", () => {
         items: [host, assistant],
         memberships: {
           "frame-1": membership(),
-          "user-1": membership("computer_use"),
+          "user-1": membership("live_vision"),
           "assistant-1": membership(),
         },
       }),
@@ -259,7 +282,7 @@ describe("membership boundaries", () => {
     ],
     [
       "different summary mode",
-      completedSummary({ mode: "computer_use" }),
+      completedSummary({ mode: "live_vision" }),
       membership(),
     ],
   ] as const)("leaves rows flat for %s", (_name, summary, member) => {

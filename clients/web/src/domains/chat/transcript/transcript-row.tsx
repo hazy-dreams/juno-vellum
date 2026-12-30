@@ -1,4 +1,5 @@
 import type { ResponseArtifact } from "@/domains/chat/transcript/response-artifacts";
+import type { StepSession } from "@/domains/chat/transcript/step-sessions";
 import {
   memo,
   type MouseEvent as ReactMouseEvent,
@@ -99,6 +100,9 @@ export interface TranscriptRowProps {
    *  the message that ends a completed response, so the response closes with
    *  one reopen link per document (see `resolveResponseDocumentIds`). */
   responseArtifacts?: ResponseArtifact[];
+  /** The browser or computer-use session this reply worked in, which heads
+   *  its steps. */
+  stepSession?: StepSession;
   /** True when this row belongs to the actively-streaming turn. Forwarded to
    *  `TranscriptMessageBody` so the streaming message's last tool-call group
    *  defaults open. History rows leave it `false`. */
@@ -185,6 +189,7 @@ export const TranscriptRow = memo(function TranscriptRow({
   onWorkflowClick,
   onStopWorkflow,
   responseArtifacts,
+  stepSession,
   isStreaming,
   isLatestMessage,
 }: TranscriptRowProps) {
@@ -266,6 +271,7 @@ export const TranscriptRow = memo(function TranscriptRow({
           onWorkflowClick={onWorkflowClick}
           onStopWorkflow={onStopWorkflow}
           responseArtifacts={responseArtifacts}
+          stepSession={stepSession}
           isStreaming={isStreaming}
           isLatestMessage={isLatestMessage}
         />

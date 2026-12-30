@@ -2043,6 +2043,63 @@ describe("TranscriptMessageBody", () => {
     await waitForComputerUseScreenshot(container);
   });
 
+  test("keeps a step awaiting approval outside its closed browser session", () => {
+    const done: ChatMessageToolCall = {
+      id: "browser-done",
+      name: "bash",
+      input: { activity: "Opening the page" },
+      completedAt: 2,
+    };
+    const pending: ChatMessageToolCall = {
+      id: "browser-pending",
+      name: "bash",
+      input: { activity: "Submitting the form" },
+      pendingConfirmation: {
+        requestId: "confirm-submit",
+        title: "Allow this step?",
+      },
+    };
+    const { container, getByRole } = render(
+      <TranscriptMessageBody
+        message={{
+          id: "browser-confirmation",
+          role: "assistant",
+          contentBlocks: [
+            toolUseBlock(done),
+            textBlock("The form is filled in."),
+            toolUseBlock(pending),
+          ],
+          toolCalls: [done, pending],
+        }}
+        stepSession={{
+          mode: "browser",
+          summary: {
+            state: "waiting",
+            startedAt: 1,
+            lastActivityAt: 2,
+            endedAt: null,
+            now: 3,
+          },
+        }}
+        onSurfaceAction={noop}
+        onConfirmationSubmit={noop}
+      />,
+    );
+
+    expect(
+      getByRole("button", { name: /Browser session/ }).getAttribute(
+        "aria-expanded",
+      ),
+    ).toBe("false");
+    const cards = container.querySelectorAll(
+      "[data-testid='tool-progress-card']",
+    );
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.getAttribute("data-tool-call-ids")).toBe(
+      "browser-pending",
+    );
+  });
+
   test("opens the one disclosure above the pinned rows it cannot swallow", () => {
     // The shape the containment rule is for: work, a still-running tool that
     // must stay visible, more work, then the answer. One trigger, anchored

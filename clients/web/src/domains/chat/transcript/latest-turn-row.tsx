@@ -1,4 +1,5 @@
 import type { ResponseArtifact } from "@/domains/chat/transcript/response-artifacts";
+import type { StepSessionsByKey } from "@/domains/chat/transcript/step-sessions";
 import { memo, type ReactNode } from "react";
 
 import type {
@@ -77,6 +78,8 @@ export interface LatestTurnRowProps {
    *  responses by `Transcript`. Only the message that ends a completed response
    *  has an entry, and the in-flight response has none. */
   responseArtifactsByKey?: ReadonlyMap<string, ResponseArtifact[]>;
+  /** Browser and computer-use sessions per transcript item key. */
+  stepSessionsByKey?: StepSessionsByKey;
 }
 
 export const LatestTurnRow = memo(function LatestTurnRow({
@@ -103,6 +106,7 @@ export const LatestTurnRow = memo(function LatestTurnRow({
   onWorkflowClick,
   onStopWorkflow,
   responseArtifactsByKey,
+  stepSessionsByKey,
 }: LatestTurnRowProps) {
   // The response cluster is "streaming" while response output can still
   // append. This keeps each response message's last tool-call group expanded
@@ -161,6 +165,7 @@ export const LatestTurnRow = memo(function LatestTurnRow({
         onWorkflowClick={onWorkflowClick}
         onStopWorkflow={onStopWorkflow}
         responseArtifactsByKey={responseArtifactsByKey}
+        stepSessionsByKey={stepSessionsByKey}
         isStreaming={isStreaming}
       />
     </div>

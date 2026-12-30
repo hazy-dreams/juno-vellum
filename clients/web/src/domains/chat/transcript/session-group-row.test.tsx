@@ -255,45 +255,6 @@ describe("SessionGroupRow", () => {
     expect(queryByText("Exiting child")).toBeNull();
   });
 
-  test("keeps the child subtree mounted when the header reveals", () => {
-    const onMount = mock(() => {});
-    function Child() {
-      useState(() => {
-        onMount();
-        return null;
-      });
-      return <input aria-label="Stable field" />;
-    }
-
-    const props = {
-      mode: "computerUse" as const,
-      summary: {
-        state: "working" as const,
-        startedAt: STARTED_AT,
-        now: ENDED_AT,
-      },
-      open: true,
-      onOpenChange: () => {},
-    };
-    const { getByLabelText, getByTestId, rerender } = render(
-      <SessionGroupRow {...props} headerVisible={false}>
-        <Child />
-      </SessionGroupRow>,
-    );
-    const field = getByLabelText("Stable field");
-    expect(getByTestId("session-group-trigger").hasAttribute("disabled")).toBe(
-      true,
-    );
-
-    rerender(
-      <SessionGroupRow {...props} headerVisible>
-        <Child />
-      </SessionGroupRow>,
-    );
-    expect(getByLabelText("Stable field")).toBe(field);
-    expect(onMount).toHaveBeenCalledTimes(1);
-  });
-
   test("retains the caller's open choice when a live session completes", () => {
     const { getByRole, getByText, rerender } = render(
       <SessionGroupRow

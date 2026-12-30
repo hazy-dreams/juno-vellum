@@ -147,7 +147,7 @@ function activeDescriptor(
     summary: {
       id,
       conversationId: "conv-1",
-      mode: "browser",
+      mode: "ambient",
       sourceStartedAt: 1_000,
       firstIncludedAt: 1_000,
       firstIncludedMessageId: messageId,
@@ -354,78 +354,76 @@ describe("Transcript", () => {
     }
   });
 
-  test.each(["browser", "computer_use"] as const)(
-    "%s keeps a stamped structural response inside its group before the next reply",
-    (mode) => {
-      const first = sessionMessage(
-        assistantMessage("a1", "Choose an option"),
-        mode,
-      );
-      const answer = sessionMessage(userMessage("u2", "Chosen option"), mode);
-      const reply = sessionMessage(
-        assistantMessage("a2", "Continuing the task"),
-        mode,
-      );
-      const descriptor: ModeSessionDescriptor = {
-        summary: { ...activeDescriptor("session-1", "a1").summary, mode },
-      };
-      const view = (items: TranscriptItem[]) => (
-        <Transcript
-          items={items}
-          conversationId="conv-1"
-          modeSessionDescriptors={[descriptor]}
-          sessionGroupsEnabled
-          sessionDisclosureState={openDisclosure}
-          onSurfaceAction={noop}
-        />
-      );
-      const { getByText, getAllByTestId, rerender } = render(
-        view([first, answer]),
-      );
-      const header = getAllByTestId("session-group-trigger").find(
-        (trigger) => !trigger.hidden,
-      )!;
-      for (const text of ["Choose an option", "Chosen option"]) {
-        expect(
-          controlledRegions(header).some((region) =>
-            region.contains(getByText(text)),
-          ),
-        ).toBe(true);
-      }
-      expect(
-        getAllByTestId("session-group-trigger").filter(
-          (trigger) => !trigger.hidden,
-        ),
-      ).toHaveLength(1);
-      rerender(view([first, answer, reply]));
+  test("keeps a stamped structural response inside its group before the next reply", () => {
+    const mode = "ambient";
+    const first = sessionMessage(
+      assistantMessage("a1", "Choose an option"),
+      mode,
+    );
+    const answer = sessionMessage(userMessage("u2", "Chosen option"), mode);
+    const reply = sessionMessage(
+      assistantMessage("a2", "Continuing the task"),
+      mode,
+    );
+    const descriptor: ModeSessionDescriptor = {
+      summary: { ...activeDescriptor("session-1", "a1").summary, mode },
+    };
+    const view = (items: TranscriptItem[]) => (
+      <Transcript
+        items={items}
+        conversationId="conv-1"
+        modeSessionDescriptors={[descriptor]}
+        sessionGroupsEnabled
+        sessionDisclosureState={openDisclosure}
+        onSurfaceAction={noop}
+      />
+    );
+    const { getByText, getAllByTestId, rerender } = render(
+      view([first, answer]),
+    );
+    const header = getAllByTestId("session-group-trigger").find(
+      (trigger) => !trigger.hidden,
+    )!;
+    for (const text of ["Choose an option", "Chosen option"]) {
       expect(
         controlledRegions(header).some((region) =>
-          region.contains(getByText("Continuing the task")),
+          region.contains(getByText(text)),
         ),
       ).toBe(true);
-      expect(
-        getAllByTestId("session-group-trigger").filter(
-          (trigger) => !trigger.hidden,
-        ),
-      ).toHaveLength(1);
-      rerender(
-        view([first, answer, reply, userMessage("u3", "Unrelated question")]),
-      );
-      const settledHeader = getAllByTestId("session-group-trigger").find(
+    }
+    expect(
+      getAllByTestId("session-group-trigger").filter(
         (trigger) => !trigger.hidden,
-      )!;
-      expect(
-        controlledRegions(settledHeader).some((region) =>
-          region.contains(getByText("Unrelated question")),
-        ),
-      ).toBe(false);
-      expect(
-        controlledRegions(settledHeader).some((region) =>
-          region.contains(getByText("Chosen option")),
-        ),
-      ).toBe(true);
-    },
-  );
+      ),
+    ).toHaveLength(1);
+    rerender(view([first, answer, reply]));
+    expect(
+      controlledRegions(header).some((region) =>
+        region.contains(getByText("Continuing the task")),
+      ),
+    ).toBe(true);
+    expect(
+      getAllByTestId("session-group-trigger").filter(
+        (trigger) => !trigger.hidden,
+      ),
+    ).toHaveLength(1);
+    rerender(
+      view([first, answer, reply, userMessage("u3", "Unrelated question")]),
+    );
+    const settledHeader = getAllByTestId("session-group-trigger").find(
+      (trigger) => !trigger.hidden,
+    )!;
+    expect(
+      controlledRegions(settledHeader).some((region) =>
+        region.contains(getByText("Unrelated question")),
+      ),
+    ).toBe(false);
+    expect(
+      controlledRegions(settledHeader).some((region) =>
+        region.contains(getByText("Chosen option")),
+      ),
+    ).toBe(true);
+  });
 
   test("keeps the session prefix above the latest viewport and closes only owned content", () => {
     const view = (includeTrailing: boolean) => (
@@ -536,47 +534,62 @@ describe("Transcript", () => {
     }
   });
 
-  test("keeps the latest reply DOM mounted while its session header appears", () => {
-    const anchor = userMessage("u-session", "Open the page");
-    const response = assistantMessage("a-session", "Session reply");
-    const { getByText, queryByRole, rerender } = render(
-      <Transcript
-        items={[anchor, response]}
-        conversationId="conv-1"
-        sessionGroupsEnabled
-        sessionDisclosureState={openDisclosure}
-        onSurfaceAction={noop}
-      />,
-    );
-    const replyNode = getByText("Session reply").closest("[data-message-id]");
-    expect(queryByRole("button", { name: /Browser session/ })).toBeNull();
-
-    if (response.kind !== "message") {
-      throw new Error("Expected message fixture");
-    }
-    const stampedResponse: TranscriptItem = {
-      ...response,
-      message: {
-        ...response.message,
-        timestamp: 2_000,
-        modeSession: { mode: "browser", id: "session-1" },
-      },
+  test("heads a reply's steps with its browser session and keeps the talk outside", () => {
+    const reply = (id: string, step: string, answer: string) => {
+      const toolCall = {
+        id: `${id}-tool`,
+        name: "bash",
+        input: { command: "assistant browser snapshot", activity: step },
+        startedAt: 2_000,
+        completedAt: 2_500,
+      };
+      return sessionMessage(
+        {
+          kind: "message",
+          key: id,
+          message: {
+            id,
+            role: "assistant",
+            contentBlocks: [
+              { type: "tool_use", toolCall },
+              { type: "text", text: answer },
+            ],
+            toolCalls: [toolCall],
+          },
+        },
+        "browser",
+      );
     };
-    rerender(
+    const summary = activeDescriptor("session-1", "a1").summary;
+    const { getAllByRole, getByText, queryByText } = render(
       <Transcript
-        items={[anchor, stampedResponse]}
+        items={[
+          userMessage("u1", "Check the page"),
+          reply("a1", "Opening the page", "It looks right"),
+          sessionMessage(userMessage("u2", "And on a phone?"), "browser"),
+          reply("a2", "Resizing the page", "It fits"),
+        ]}
         conversationId="conv-1"
-        modeSessionDescriptors={[activeDescriptor("session-1")]}
+        modeSessionDescriptors={[{ summary: { ...summary, mode: "browser" } }]}
         sessionGroupsEnabled
-        sessionDisclosureState={openDisclosure}
+        sessionClockNow={3_000}
         onSurfaceAction={noop}
       />,
     );
 
-    expect(getByText("Session reply").closest("[data-message-id]")).toBe(
-      replyNode,
-    );
-    expect(queryByRole("button", { name: /Browser session/ })).toBeTruthy();
+    for (const text of ["It looks right", "And on a phone?", "It fits"]) {
+      expect(getByText(text).closest("[data-session-mode]")).toBeNull();
+    }
+    const headings = getAllByRole("button", { name: /Browser session/ });
+    expect(headings).toHaveLength(2);
+    expect(headings[0]!.textContent).not.toContain("Working");
+    expect(headings[1]!.textContent).toContain("Working");
+    expect(queryByText("Opening the page")).toBeNull();
+    fireEvent.click(headings[0]!);
+    expect(
+      getByText("Opening the page").closest("[data-session-mode]"),
+    ).toBeTruthy();
+    expect(queryByText("Resizing the page")).toBeNull();
   });
 
   test("opens a closed recorded group before a deep-link retry scrolls", () => {
@@ -586,7 +599,7 @@ describe("Transcript", () => {
       throw new Error("Expected message fixture");
     }
     stamped.message.timestamp = 2_000;
-    stamped.message.modeSession = { mode: "browser", id: "session-1" };
+    stamped.message.modeSession = { mode: "ambient", id: "session-1" };
     const { queryByText } = render(
       <Transcript
         ref={ref}
@@ -615,7 +628,7 @@ describe("Transcript", () => {
     }
     stamped.message.clientMessageId = "nonce-1";
     stamped.message.timestamp = 2_000;
-    stamped.message.modeSession = { mode: "browser", id: "session-1" };
+    stamped.message.modeSession = { mode: "ambient", id: "session-1" };
     const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
     HTMLElement.prototype.scrollIntoView = mock(() => {});
     try {
@@ -662,7 +675,7 @@ describe("Transcript", () => {
     }
     stamped.message.mergedMessageIds = ["saved-alias"];
     stamped.message.timestamp = 2_000;
-    stamped.message.modeSession = { mode: "browser", id: "session-1" };
+    stamped.message.modeSession = { mode: "ambient", id: "session-1" };
     const revealed = mock(() => {});
     const { queryByText } = render(
       <Transcript
@@ -732,7 +745,7 @@ describe("Transcript", () => {
       ] as const) {
         if (item.kind === "message") {
           item.message.timestamp = 2_000;
-          item.message.modeSession = { mode: "browser", id };
+          item.message.modeSession = { mode: "ambient", id };
         }
       }
       const descriptors = [
@@ -758,7 +771,7 @@ describe("Transcript", () => {
       );
       const { getByText, queryByText, getAllByRole, rerender, unmount } =
         render(view([first, second]));
-      const headers = getAllByRole("button", { name: /Browser session/ });
+      const headers = getAllByRole("button", { name: /Ambient session/ });
       expect(headers).toHaveLength(2);
       expect(queryByText("Closed waiting reply")).toBeNull();
       expect(interval).toHaveBeenCalledTimes(1);
@@ -783,7 +796,7 @@ describe("Transcript", () => {
           ]),
         );
         expect(getByText(`Stream ${i}`)).toBeTruthy();
-        expect(getAllByRole("button", { name: /Browser session/ })[0]).toBe(
+        expect(getAllByRole("button", { name: /Ambient session/ })[0]).toBe(
           headers[0],
         );
       }
@@ -822,7 +835,7 @@ describe("Transcript", () => {
     if (stamped.kind !== "message") {
       throw new Error("Expected message fixture");
     }
-    stamped.message.modeSession = { mode: "browser", id: "session-1" };
+    stamped.message.modeSession = { mode: "ambient", id: "session-1" };
     try {
       const { getByText, queryByRole } = render(
         <Transcript
@@ -834,7 +847,7 @@ describe("Transcript", () => {
       );
 
       expect(getByText("Flat reply")).toBeTruthy();
-      expect(queryByRole("button", { name: /Browser session/ })).toBeNull();
+      expect(queryByRole("button", { name: /Ambient session/ })).toBeNull();
       expect(observerCount).toBe(0);
       expect(interval).not.toHaveBeenCalled();
     } finally {

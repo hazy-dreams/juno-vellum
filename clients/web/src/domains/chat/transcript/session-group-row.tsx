@@ -18,6 +18,7 @@ import {
   type SessionGroupSummaryDescriptor,
   type SessionGroupSummaryInput,
 } from "./session-group-summary";
+import { useSessionDurationClock } from "./use-session-duration-clock";
 
 const SESSION_VALUE = "session";
 const SESSION_RAIL_CLASS =
@@ -60,11 +61,11 @@ export interface SessionGroupRowProps {
   summary: SessionGroupSummaryInput;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Keeps the reply subtree mounted while its grouping header arrives. */
-  headerVisible?: boolean;
   spaceBefore?: boolean;
+  spaceAfter?: boolean;
   continuationId?: string;
-  children: ReactNode;
+  /** Omitted when nothing folds under the header, which then only labels. */
+  children?: ReactNode;
 }
 
 export function SessionGroupContinuation({
@@ -219,8 +220,8 @@ export function SessionGroupRow({
   summary,
   open,
   onOpenChange,
-  headerVisible = true,
   spaceBefore = true,
+  spaceAfter = true,
   continuationId,
   children,
 }: SessionGroupRowProps) {
@@ -268,10 +269,9 @@ export function SessionGroupRow({
       value={open ? SESSION_VALUE : ""}
       onValueChange={handleValueChange}
       data-session-mode={mode}
-      data-header-visible={headerVisible}
       className={cn(
-        headerVisible && spaceBefore && "pt-3",
-        headerVisible && (!continuationId || !open) && "pb-3",
+        spaceBefore && "pt-3",
+        spaceAfter && (!continuationId || !open) && "pb-3",
       )}
     >
       <Collapsible.Item value={SESSION_VALUE}>
@@ -283,13 +283,10 @@ export function SessionGroupRow({
                 "aria-controls": `${continuationId}-prefix ${continuationId}`,
               }
             : {})}
-          hidden={!headerVisible}
-          disabled={!headerVisible}
-          aria-hidden={!headerVisible}
-          tabIndex={headerVisible ? 0 : -1}
+          disabled={!children}
           data-testid="session-group-trigger"
           className={cn(
-            "group text-left transition-colors hover:bg-[var(--surface-hover)]",
+            "group text-left transition-colors enabled:hover:bg-[var(--surface-hover)]",
             "-mx-1.5 w-fit max-w-full flex-none items-center gap-2 rounded-md px-1.5 py-1.5",
             "animate-in fade-in [animation-duration:var(--anim-standard)] motion-reduce:animate-none motion-reduce:transition-none",
           )}
@@ -325,10 +322,12 @@ export function SessionGroupRow({
               >
                 {summaryText}
               </Typography>
-              <ChevronRight
-                aria-hidden
-                className="size-4 shrink-0 text-[var(--content-tertiary)] transition-transform duration-[var(--anim-standard)] ease-[var(--anim-spring)] group-data-[state=open]:rotate-90 motion-reduce:transition-none"
-              />
+              {children ? (
+                <ChevronRight
+                  aria-hidden
+                  className="size-4 shrink-0 text-[var(--content-tertiary)] transition-transform duration-[var(--anim-standard)] ease-[var(--anim-spring)] group-data-[state=open]:rotate-90 motion-reduce:transition-none"
+                />
+              ) : null}
             </span>
           </span>
         </Collapsible.Trigger>
@@ -344,17 +343,14 @@ export function SessionGroupRow({
           style={{ animationDuration: "var(--anim-standard)" }}
           className={cn(
             "origin-top transition-[opacity,transform] ease-[var(--anim-spring)] data-[state=closed]:-translate-y-1 data-[state=closed]:opacity-0 data-[state=open]:translate-y-0 data-[state=open]:opacity-100 motion-reduce:translate-y-0 motion-reduce:animate-none motion-reduce:transition-none",
-            // Ungrouped replies keep the inline activity buttons' hover gutters.
-            !headerVisible && "overflow-visible",
           )}
         >
           <div
             className={cn(
               "flex flex-col",
               !continuationId && "pb-1",
-              headerVisible
-                ? cn(SESSION_RAIL_CLASS, "pt-3")
-                : "ml-0 border-l border-transparent pl-0 pt-0",
+              SESSION_RAIL_CLASS,
+              "pt-3",
             )}
           >
             {children}
@@ -362,5 +358,24 @@ export function SessionGroupRow({
         </Collapsible.Content>
       </Collapsible.Item>
     </Collapsible.Root>
+  );
+}
+
+/** A `SessionGroupRow` whose running time ticks while its session is live. */
+export function ClockedSessionGroupRow({
+  summary,
+  clockNow,
+  ...rowProps
+}: SessionGroupRowProps & {
+  /** Deterministic story/test override for the running time. */
+  clockNow?: number;
+}) {
+  const ticking = summary.state === "working" || summary.state === "waiting";
+  const tickingNow = useSessionDurationClock(clockNow === undefined && ticking);
+  return (
+    <SessionGroupRow
+      {...rowProps}
+      summary={{ ...summary, now: clockNow ?? tickingNow }}
+    />
   );
 }

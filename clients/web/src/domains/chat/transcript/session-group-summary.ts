@@ -1,3 +1,18 @@
+import type {
+  ModeSession,
+  ModeSessionDescriptor,
+} from "@vellumai/assistant-api";
+
+import type { SessionGroupMode } from "./session-group-row";
+
+export const MODE_PRESENTATION: Record<ModeSession["mode"], SessionGroupMode> =
+  {
+    computer_use: "computerUse",
+    browser: "browser",
+    live_vision: "liveVision",
+    ambient: "ambient",
+  };
+
 export type SessionGroupPresentationState =
   | "working"
   | "waiting"
@@ -74,6 +89,42 @@ export function describeSessionGroupSummary(
       : null;
 
   return { state: input.state, durationSeconds, lastActivityAt, endedAt };
+}
+
+/** The stretch of a session that one heading covers. */
+export interface SessionSpan {
+  containsFirstBoundary: boolean;
+  containsLastBoundary: boolean;
+  firstActivityAt: number | null;
+  lastActivityAt: number | null;
+}
+
+/**
+ * What one heading says about its stretch of a session. Only the stretch that
+ * holds the session's newest activity carries its live or final state.
+ */
+export function sessionSpanSummary(
+  span: SessionSpan,
+  { summary, runtimeState }: ModeSessionDescriptor,
+  connected: boolean,
+): SessionGroupSummaryInput {
+  const isTail = span.containsLastBoundary;
+  let state: SessionGroupPresentationState;
+  if (!isTail) {
+    state = "settledSegment";
+  } else if (summary.status !== "active") {
+    state = summary.status;
+  } else {
+    state = connected ? (runtimeState ?? "working") : "disconnected";
+  }
+  return {
+    state,
+    startedAt: span.containsFirstBoundary
+      ? (summary.firstIncludedAt ?? span.firstActivityAt)
+      : span.firstActivityAt,
+    lastActivityAt: isTail ? summary.lastActivityAt : span.lastActivityAt,
+    endedAt: isTail ? summary.endedAt : span.lastActivityAt,
+  };
 }
 
 /**

@@ -1,7 +1,10 @@
 import { mkdirSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 
-import { lockBackup } from "@vellumai/environments/backup-lock";
+import {
+  BACKUP_FILE_MODE,
+  lockBackup,
+} from "@vellumai/environments/backup-lock";
 import { getBackupsDir } from "@vellumai/environments/backups-dir";
 
 import { findAssistantByName } from "../lib/assistant-config.js";
@@ -203,7 +206,7 @@ export async function backup(): Promise<void> {
   mkdirSync(dirname(outputPath), { recursive: true });
 
   // Write the archive to disk
-  writeFileSync(outputPath, data);
+  writeFileSync(outputPath, data, { mode: BACKUP_FILE_MODE });
   if (!outputArg) {
     lockBackup(outputPath);
   }

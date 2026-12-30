@@ -7,10 +7,11 @@ export const backupHelp: CliCommandHelp = {
   description: "Manage automated backup configuration and list snapshots",
   helpText: `
 Backups capture a snapshot of the assistant workspace (config, conversations,
-trust rules, hooks, the SQLite database) as a .vbundle file. Credentials are
-NOT included — they live in the OS keychain / CES and users re-authenticate
-integrations after a restore (via the gateway). The automated worker runs on a configurable
-interval and writes to a local pool under ~/.vellum/backups/local/, optionally
+trust rules, hooks, the SQLite database) as a .vbundle file. Saved logins are
+included in plain text, so keep these files private. Restoring from the app does
+not bring the logins back. 'vellum restore' does.
+
+The automated worker runs on a configurable interval and writes to a local pool under ~/.vellum/backups/local/, optionally
 mirroring each snapshot to one or more offsite destinations. macOS uses
 encrypted iCloud Drive by default. Windows and Linux require an explicit path.
 

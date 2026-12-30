@@ -14,18 +14,13 @@
  * IV with the same key.
  */
 
-import {
-  createCipheriv,
-  createDecipheriv,
-  randomBytes,
-} from "node:crypto";
-import {
-  createReadStream,
-  createWriteStream,
-} from "node:fs";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createReadStream, createWriteStream } from "node:fs";
 import { open, rename, stat, unlink } from "node:fs/promises";
 import { Readable, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+
+import { BACKUP_FILE_MODE } from "@vellumai/environments/backup-lock";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -84,7 +79,7 @@ export async function encryptFile(
   const cipher = createCipheriv(ALGORITHM, key, iv);
 
   const tmp = tempPath(outputPath);
-  const writeStream = createWriteStream(tmp);
+  const writeStream = createWriteStream(tmp, { mode: BACKUP_FILE_MODE });
 
   try {
     // Write IV first so decrypt can read it without knowing the ciphertext size.
@@ -161,7 +156,7 @@ export async function decryptFile(
   const hasCiphertext = ciphertextEnd >= ciphertextStart;
 
   const tmp = tempPath(outputPath);
-  const writeStream = createWriteStream(tmp);
+  const writeStream = createWriteStream(tmp, { mode: BACKUP_FILE_MODE });
 
   try {
     const ciphertextStream = hasCiphertext

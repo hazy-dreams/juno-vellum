@@ -3,13 +3,18 @@
  * assistant wakes in it, with its full history, and follows HEARTBEAT.md. It
  * speaks up in one message or leaves no trace.
  *
- * Each message from the user gets at most one heartbeat. When the next one is
- * due is worked out from the conversation itself, so a restart changes nothing.
+ * Each message from the user gets one heartbeat. If the user then stays away,
+ * there is one a day for a week, and none after that. When the next one is due
+ * is worked out from the conversation and past runs, so a restart changes
+ * nothing.
  */
 import { getConfig } from "../config/loader.js";
 import { getGuardianDelivery } from "../contacts/guardian-delivery-reader.js";
 import { findConversation } from "../daemon/conversation-registry.js";
-import { formatTurnTimestamp } from "../daemon/date-context.js";
+import {
+  formatTurnTimestamp,
+  resolveTurnTimezoneContext,
+} from "../daemon/date-context.js";
 import {
   checkDiskPressureBackgroundGate,
   diskPressureBackgroundSkipLogFields,
@@ -26,6 +31,7 @@ import {
   hasPendingAgentWake,
   wakeAgentForOpportunity,
 } from "../runtime/agent-wake.js";
+import { computeNextRunAt } from "../schedule/recurrence-engine.js";
 import { readTextFileSync } from "../util/fs.js";
 import { getLogger } from "../util/logger.js";
 import { getWorkspacePromptPath } from "../util/platform.js";
@@ -33,6 +39,7 @@ import { stripCommentLines } from "../util/strip-comment-lines.js";
 import {
   closeInterruptedHeartbeatRuns,
   finishHeartbeatRun,
+  getLastHeartbeatRunAt,
   hadHeartbeatFor,
   HEARTBEAT_TIME_LIMIT_MS,
   startHeartbeatRun,
@@ -42,12 +49,25 @@ const log = getLogger("heartbeat");
 
 const MAIN_CHANNEL = "imessage";
 const CHECK_INTERVAL_MS = 30_000;
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** Daily heartbeats run from 9:30 AM to 4:30 PM in the user's time zone. */
+const MIDNIGHT = "0 0 * * *";
+const DAYTIME_START = "30 9 * * *";
+const DAYTIME_MS = 7 * HOUR_MS;
+/** How long before daytime ends a daily heartbeat is due at the latest. */
+const DAYTIME_MARGIN_MS = HOUR_MS / 2;
+/** Daily heartbeats stop this long after the user's last message. */
+const DAILY_LIMIT_MS = 7 * DAY_MS;
+
 const REPLY_RULE =
   "Only your last message here is sent. To say nothing, reply with only <no_response/>.";
 
 interface NextHeartbeat {
   conversationId: string;
-  userMessageId: string;
+  /** The user's message it is for, or null for a daily one. */
+  userMessageId: string | null;
   dueAt: number;
 }
 
@@ -71,7 +91,26 @@ async function findMainConversationId(): Promise<string | null> {
     : null;
 }
 
-async function findNextHeartbeat(): Promise<NextHeartbeat | null> {
+/**
+ * When the daily heartbeat after `lastRunAt` is due: 24 hours later, kept within
+ * daytime on the next day. Daytime that is already over at `now` doesn't count.
+ */
+function dailyHeartbeatDueAt(lastRunAt: number, now: number): number {
+  const { userTimezone, detectedTimezone } = getConfig().ui;
+  const timezone = resolveTurnTimezoneContext({
+    configuredUserTimeZone: userTimezone,
+    detectedTimezone,
+  }).effectiveTimezone;
+  const next = (expression: string, after: number) =>
+    computeNextRunAt({ syntax: "cron", expression, timezone }, after);
+
+  const nextDay = next(MIDNIGHT, lastRunAt);
+  const start = next(DAYTIME_START, Math.max(nextDay, now - DAYTIME_MS));
+  const latest = start + DAYTIME_MS - DAYTIME_MARGIN_MS;
+  return Math.max(start, Math.min(lastRunAt + DAY_MS, latest));
+}
+
+async function findNextHeartbeat(now: number): Promise<NextHeartbeat | null> {
   const { enabled, quietMinutes } = getConfig().heartbeat;
   if (!enabled || !readInstructions()) {
     return null;
@@ -82,19 +121,27 @@ async function findNextHeartbeat(): Promise<NextHeartbeat | null> {
   }
   const lastMessageAt = getConversation(conversationId)?.lastMessageAt;
   const userMessage = getLastMessageFromUser(conversationId);
-  if (!lastMessageAt || !userMessage || hadHeartbeatFor(userMessage.id)) {
+  if (!lastMessageAt || !userMessage) {
     return null;
   }
-  return {
-    conversationId,
-    userMessageId: userMessage.id,
-    dueAt: lastMessageAt + quietMinutes * 60_000,
-  };
+  const quietAt = lastMessageAt + quietMinutes * 60_000;
+  if (!hadHeartbeatFor(userMessage.id)) {
+    return { conversationId, userMessageId: userMessage.id, dueAt: quietAt };
+  }
+  const lastRunAt = getLastHeartbeatRunAt();
+  const dailyUntil = userMessage.createdAt + DAILY_LIMIT_MS;
+  if (!lastRunAt || now > dailyUntil) {
+    return null;
+  }
+  const dueAt = Math.max(quietAt, dailyHeartbeatDueAt(lastRunAt, now));
+  return dueAt <= dailyUntil
+    ? { conversationId, userMessageId: null, dueAt }
+    : null;
 }
 
 /** When the next heartbeat is due if nobody says anything, or null if none is. */
 export async function getNextHeartbeatAt(): Promise<number | null> {
-  return (await findNextHeartbeat())?.dueAt ?? null;
+  return (await findNextHeartbeat(Date.now()))?.dueAt ?? null;
 }
 
 async function runHeartbeat(
@@ -144,7 +191,7 @@ async function runHeartbeat(
 
 /** Runs the heartbeat that is due, if there is one. */
 export async function runDueHeartbeat(now = Date.now()): Promise<boolean> {
-  const next = await findNextHeartbeat();
+  const next = await findNextHeartbeat(now);
   if (
     !next ||
     next.dueAt > now ||
@@ -168,7 +215,7 @@ export async function runDueHeartbeat(now = Date.now()): Promise<boolean> {
 }
 
 /**
- * Runs a heartbeat right away, outside the one each user message gets. Returns
+ * Runs a heartbeat right away, outside the ones that come due. Returns
  * whether it ran: it needs a main conversation and something in HEARTBEAT.md.
  */
 export async function runHeartbeatNow(): Promise<boolean> {

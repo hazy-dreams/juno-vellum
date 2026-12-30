@@ -192,9 +192,11 @@ export function SchedulingContent() {
               <code className="rounded bg-zinc-100 px-1 py-0.5 text-sm">
                 HEARTBEAT.md
               </code>
-              , and either sends you one message or stays silent. You get at
-              most one heartbeat between your messages, and other chats never
-              affect it.
+              , and either sends you one message or stays silent. You get one
+              heartbeat after each of your messages. If you stay away, you get
+              one a day after that, between 9:30 AM and 4:30 PM your time, for
+              up to 7 days after your last message. Other chats never affect
+              it.
             </p>
             <p className="mb-4 text-zinc-600">
               Heartbeats are off until you turn them on. They need iMessage

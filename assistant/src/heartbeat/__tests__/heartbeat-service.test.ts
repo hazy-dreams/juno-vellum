@@ -17,7 +17,7 @@ const MAIN_CHAT = "chat-123";
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
-// Stored times only move forward, so every test gets its own day.
+// Stored times only move forward, so every test gets its own two days.
 let now = Date.UTC(2026, 0, 5, 18, 0, 0);
 
 let guardianChatId: string | null = MAIN_CHAT;
@@ -92,7 +92,7 @@ async function say(
 }
 
 beforeEach(() => {
-  now += DAY;
+  now += 2 * DAY;
   setSystemTime(new Date(now - DAY / 2));
   for (const table of [
     "heartbeat_runs",
@@ -144,7 +144,6 @@ describe("when a heartbeat is due", () => {
     await say("user", 0, { automated: true });
     await say("user", 0, { backgroundEventSource: "email" });
     expect(await runDueHeartbeat(now + 60 * MINUTE)).toBe(false);
-    expect(await getNextHeartbeatAt()).toBeNull();
 
     await say("user", 0);
     expect(await runDueHeartbeat(now + 16 * MINUTE)).toBe(true);
@@ -161,7 +160,7 @@ describe("when a heartbeat is due", () => {
       status: "error",
       error: "model unavailable",
     });
-    expect(await runDueHeartbeat()).toBe(false);
+    expect(await runDueHeartbeat(now + 60 * MINUTE)).toBe(false);
 
     await say("user", 0);
     let finish = () => {};
@@ -233,6 +232,72 @@ describe("when a heartbeat is due", () => {
     expect(await runDueHeartbeat()).toBe(false);
     unblock();
     expect(await runDueHeartbeat()).toBe(true);
+  });
+});
+
+describe("while the user stays away", () => {
+  // A test starts at 1 PM in New York, on a day this returns times from.
+  const at = (day: number, hour: number, minute = 0) =>
+    now + day * DAY + (hour - 13) * 60 * MINUTE + minute * MINUTE;
+
+  /** Moves the clock to `time` and runs the heartbeat if one is due. */
+  async function runAt(time: number): Promise<boolean> {
+    setSystemTime(new Date(time));
+    return runDueHeartbeat(time);
+  }
+
+  /** The user's last message was at `time` and got its heartbeat. */
+  async function lastHeardFrom(time: number): Promise<void> {
+    await say("user", (now - time) / MINUTE);
+    expect(await runAt(time + 15 * MINUTE)).toBe(true);
+  }
+
+  test.each([
+    ["24 hours later", 13, 0, 13, 15],
+    ["at 9:30 AM after an early morning", 7, 0, 9, 30],
+    ["by 4 PM after an evening", 20, 0, 16, 0],
+  ])(
+    "the next one is a day later: %s",
+    async (_name, hour, minute, dueHour, dueMinute) => {
+      await lastHeardFrom(at(0, hour, minute));
+      const due = at(1, dueHour, dueMinute);
+      expect(await getNextHeartbeatAt()).toBe(due);
+      expect(await runAt(due - MINUTE)).toBe(false);
+      expect(await runAt(due)).toBe(true);
+      expect(await runAt(due + MINUTE)).toBe(false);
+    },
+  );
+
+  test("one that was missed waits for daytime", async () => {
+    await lastHeardFrom(at(0, 13));
+    expect(await runAt(at(1, 16, 30))).toBe(false);
+    expect(await runAt(at(2, 9, 29))).toBe(false);
+    expect(await runAt(at(2, 9, 30))).toBe(true);
+  });
+
+  test("it still waits for the conversation to go quiet", async () => {
+    await lastHeardFrom(at(0, 13));
+    await say("assistant", (now - at(1, 13, 10)) / MINUTE);
+    expect(await runAt(at(1, 13, 24))).toBe(false);
+    expect(await runAt(at(1, 13, 25))).toBe(true);
+  });
+
+  test("they stop a week after the user's last message", async () => {
+    await lastHeardFrom(at(0, 13));
+    const days: number[] = [];
+    for (let day = 1; day <= 10; day++) {
+      if (await runAt(at(day, 16))) {
+        days.push(day);
+      }
+    }
+    expect(days).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(await getNextHeartbeatAt()).toBeNull();
+  });
+
+  test("one missed on the last day doesn't run after the week is over", async () => {
+    await lastHeardFrom(at(0, 13));
+    expect(await runAt(at(7, 13, 1))).toBe(false);
+    expect(await runAt(at(7, 13))).toBe(true);
   });
 });
 

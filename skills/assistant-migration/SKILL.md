@@ -15,7 +15,7 @@ metadata:
       - "User has an assistant export, workspace, prompt bundle, memory dump, tool config, or migration request from another assistant system"
       - "User asks what can be preserved when switching from another assistant"
     avoid-when:
-      - "User is moving an existing Vellum assistant between Vellum homes; use backup/restore or teleport workflows instead"
+      - "User is moving an existing Vellum assistant between Vellum homes; use backup/restore workflows instead"
 ---
 
 # Assistant Migration

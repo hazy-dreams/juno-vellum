@@ -10,6 +10,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -17,6 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Database } from "bun:sqlite";
 import {
   afterAll,
   afterEach,
@@ -50,6 +52,7 @@ import {
   handleMigrationImport,
   handleMigrationImportPreflight,
 } from "../runtime/routes/migration-routes.js";
+import { resetDbForTesting } from "./db-test-helpers.js";
 import { callHandler } from "./helpers/call-route-handler.js";
 
 const originalWorkspaceDir = process.env.VELLUM_WORKSPACE_DIR;
@@ -105,6 +108,7 @@ interface ImportCommitResponse {
   };
   files: Array<{ path: string }>;
   manifest: Record<string, unknown>;
+  warnings: string[];
 }
 
 interface PreflightResponse {
@@ -186,14 +190,53 @@ describe("handleMigrationImport — JSON {path} body", () => {
     expect(body.success).toBe(true);
   });
 
-  test("both url and path returns 400", async () => {
+  test("warns when the imported database is from a newer version", async () => {
+    const dbPath = join(testParent, "newer.db");
+    const db = new Database(dbPath);
+    db.exec(
+      "CREATE TABLE memory_checkpoints (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)",
+    );
+    db.query("INSERT INTO memory_checkpoints VALUES (?, ?, ?)").run(
+      "step:migrationFromTheFuture",
+      "1",
+      Date.now(),
+    );
+    db.close();
+    const { archive } = buildVBundle({
+      files: [
+        { path: "workspace/data/db/assistant.db", data: readFileSync(dbPath) },
+      ],
+      ...defaultV1Options(),
+    });
+    const relativePath = stageBundle(testWorkspaceRoot, archive);
+    resetDbForTesting();
+
+    try {
+      const res = await callHandler(
+        handleMigrationImport,
+        new Request("http://localhost/v1/migrations/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: relativePath }),
+        }),
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as ImportCommitResponse;
+      expect(body.warnings.join("\n")).toContain("from a newer version");
+    } finally {
+      resetDbForTesting();
+    }
+  });
+
+  test.each([
+    ["an empty body", {}],
+    ["an empty path", { path: "" }],
+    ["a url", { url: "https://storage.googleapis.com/b/o?X-Goog-Signature=x" }],
+  ])("%s returns 400", async (_label, payload) => {
     const req = new Request("http://localhost/v1/migrations/import", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        url: "https://storage.googleapis.com/b/o?X-Goog-Signature=x",
-        path: `${RESTORE_STAGING_DIRNAME}/backup.vbundle`,
-      }),
+      body: JSON.stringify(payload),
     });
 
     const res = await callHandler(handleMigrationImport, req);
@@ -201,7 +244,7 @@ describe("handleMigrationImport — JSON {path} body", () => {
 
     expect(res.status).toBe(400);
     expect(body.error.code).toBe("BAD_REQUEST");
-    expect(body.error.message).toContain("exactly one");
+    expect(body.error.message).toContain("path");
   });
 
   test("missing staged file returns 400", async () => {

@@ -32,7 +32,7 @@ afterAll(() => {
   // the whole run, not each file), and `mock.restore()` does not undo
   // `mock.module()` registrations anyway. A file that calls `mock.module()`
   // must restore the real module itself in its own `afterAll` by re-registering
-  // the captured real exports (see e.g. teleport.test.ts / recover.test.ts),
+  // the captured real exports (see e.g. recover.test.ts),
   // otherwise the mock leaks into whichever file Bun runs next.
   mock.restore();
 });

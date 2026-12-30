@@ -242,6 +242,33 @@ describe("handleMigrationExport", () => {
       arrayBuffer.byteLength,
     );
   });
+
+  test("managed origin leaves credentials out and marks the bundle redacted", async () => {
+    const originalIsPlatform = process.env.IS_PLATFORM;
+    process.env.IS_PLATFORM = "true";
+    try {
+      const res = await callHandler(
+        handleMigrationExport,
+        new Request("http://localhost/v1/migrations/export", {
+          method: "POST",
+        }),
+      );
+      expect(res.headers.get("X-Vbundle-Credentials-Included")).toBe("0");
+
+      const validation = validateVBundle(
+        new Uint8Array(await res.arrayBuffer()),
+      );
+      expect(validation.is_valid).toBe(true);
+      expect(validation.manifest?.origin.mode).toBe("managed");
+      expect(validation.manifest?.secrets_redacted).toBe(true);
+    } finally {
+      if (originalIsPlatform === undefined) {
+        delete process.env.IS_PLATFORM;
+      } else {
+        process.env.IS_PLATFORM = originalIsPlatform;
+      }
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------

@@ -9,10 +9,9 @@
  *
  *   1. Raw bytes (octet-stream / multipart) — proxied synchronously. The
  *      caller's connection stays open for the full import duration. Used
- *      by docker teleport, local .vbundle restore, and any client that
- *      uploads the bundle body directly. Unchanged.
+ *      by any client that uploads the bundle body directly.
  *
- *   2. JSON `{ url }` body — run asynchronously. The gateway generates a
+ *   2. JSON `{ path }` body — run asynchronously. The gateway generates a
  *      jobId, kicks off the upstream daemon call on an unawaited promise,
  *      and returns `202 Accepted` with `{ job_id, status: "pending" }`
  *      immediately. Callers poll `GET /v1/migrations/import/:jobId/status`
@@ -34,7 +33,6 @@ import {
   buildUpstreamUrl,
   createTimeoutController,
   isTimeoutError,
-  stripHopByHop,
 } from "@vellumai/assistant-client";
 
 import { mintServiceToken } from "../../auth/token-exchange.js";
@@ -166,7 +164,7 @@ export function createMigrationImportProxyHandler(config: GatewayConfig) {
 }
 
 /**
- * Async path: called by the external caller for URL-based imports. Returns
+ * Async path: imports a bundle already staged in the workspace. Returns
  * 202 immediately with a job_id; the upstream daemon call runs in the
  * background and the job map is updated when it completes.
  */
@@ -185,30 +183,6 @@ async function handleAsyncJsonImport(
       { error: "Bad Request", message: "Failed to read request body" },
       { status: 400 },
     );
-  }
-
-  // The gateway doesn't validate the URL or re-serialize — that's the
-  // daemon's job. We just need enough of the headers and the raw body to
-  // proxy the request. Log a preview of the path/host if the body parses
-  // so ops has something to grep on.
-  let previewHost: string | undefined;
-  try {
-    const parsed = JSON.parse(bodyText) as unknown;
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      "url" in parsed &&
-      typeof (parsed as { url: unknown }).url === "string"
-    ) {
-      try {
-        previewHost = new URL((parsed as { url: string }).url).host;
-      } catch {
-        // Malformed URL — daemon will 400 on it; log without the host.
-      }
-    }
-  } catch {
-    // Malformed JSON — daemon will 400 on it; let the error body flow
-    // through when the daemon responds.
   }
 
   const jobId = randomUUID();
@@ -232,8 +206,8 @@ async function handleAsyncJsonImport(
   );
 
   log.info(
-    { jobId, previewHost },
-    "Migration import proxy: kicking off async URL import",
+    { jobId },
+    "Migration import proxy: kicking off async staged-path import",
   );
 
   // Fire-and-forget the upstream call. Errors are captured in the job map
@@ -484,153 +458,5 @@ export function createMigrationImportStatusProxyHandler(
     if (job.result !== undefined) body.result = job.result;
 
     return Response.json(body, { status: 200 });
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Teleport-GCS proxies (POST export-to-gcs / POST import-from-gcs / GET jobs)
-// ---------------------------------------------------------------------------
-
-/**
- * These three endpoints back the unified teleport-GCS flow on the daemon.
- * Unlike the legacy `/v1/migrations/import` endpoint, they're already async
- * by design: POSTs return `202 { job_id }` quickly, and GET `/jobs/:job_id`
- * is a cheap status lookup. So the gateway just needs to forward the
- * request transparently — no job-tracking wrapping is required.
- *
- * They're registered as explicit routes (rather than relying on the runtime
- * proxy catch-all) so they get dedicated auth and timeout handling.
- */
-
-/**
- * Timeout for the teleport-GCS proxies. Much shorter than
- * `MIGRATION_TIMEOUT_MS` because the daemon returns 202 immediately on
- * POST and GET job-status is a cheap in-memory lookup — no multi-GB body
- * flows through the gateway on this path.
- */
-const TELEPORT_GCS_TIMEOUT_MS = 60_000;
-
-function createSimpleMigrationProxy(
-  config: GatewayConfig,
-  opts: {
-    method: "POST" | "GET";
-    upstreamPathFor: (pathParam: string | null) => string;
-    logTag: string;
-  },
-) {
-  const { method, upstreamPathFor, logTag } = opts;
-
-  return async function handleSimpleMigrationProxy(
-    req: Request,
-    pathParam: string | null = null,
-  ): Promise<Response> {
-    const start = performance.now();
-    const hasBody = method !== "GET";
-    const bodyBuffer = hasBody ? await req.arrayBuffer() : null;
-
-    const upstream = `${config.assistantRuntimeBaseUrl}${upstreamPathFor(
-      pathParam,
-    )}`;
-
-    const reqHeaders = stripHopByHop(new Headers(req.headers));
-    reqHeaders.delete("host");
-    reqHeaders.delete("authorization");
-    reqHeaders.set("authorization", `Bearer ${mintServiceToken()}`);
-    if (bodyBuffer !== null) {
-      reqHeaders.set("content-length", String(bodyBuffer.byteLength));
-    }
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => {
-      controller.abort(
-        new DOMException(
-          "The operation was aborted due to timeout",
-          "TimeoutError",
-        ),
-      );
-    }, TELEPORT_GCS_TIMEOUT_MS);
-
-    let response: Response;
-    try {
-      response = await fetchImpl(upstream, {
-        method,
-        headers: reqHeaders,
-        body: bodyBuffer,
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-    } catch (err) {
-      clearTimeout(timeoutId);
-      const duration = Math.round(performance.now() - start);
-      if (err instanceof DOMException && err.name === "TimeoutError") {
-        log.error({ duration }, `${logTag} proxy upstream timed out`);
-        return Response.json({ error: "Gateway Timeout" }, { status: 504 });
-      }
-      log.error(
-        { err, duration },
-        `${logTag} proxy upstream connection failed`,
-      );
-      return Response.json({ error: "Bad Gateway" }, { status: 502 });
-    }
-
-    const resHeaders = stripHopByHop(new Headers(response.headers));
-    const duration = Math.round(performance.now() - start);
-
-    if (response.status >= 400) {
-      const body = await response.text();
-      log.warn(
-        { status: response.status, duration },
-        `${logTag} proxy upstream error`,
-      );
-      return new Response(body, {
-        status: response.status,
-        headers: resHeaders,
-      });
-    }
-
-    log.info(
-      { status: response.status, duration },
-      `${logTag} proxy completed`,
-    );
-    return new Response(response.body, {
-      status: response.status,
-      headers: resHeaders,
-    });
-  };
-}
-
-/** POST /v1/migrations/export-to-gcs → daemon. Returns 202 { job_id }. */
-export function createMigrationExportToGcsProxyHandler(config: GatewayConfig) {
-  return createSimpleMigrationProxy(config, {
-    method: "POST",
-    upstreamPathFor: () => "/v1/migrations/export-to-gcs",
-    logTag: "Migration export-to-gcs",
-  });
-}
-
-/** POST /v1/migrations/import-from-gcs → daemon. Returns 202 { job_id }. */
-export function createMigrationImportFromGcsProxyHandler(
-  config: GatewayConfig,
-) {
-  return createSimpleMigrationProxy(config, {
-    method: "POST",
-    upstreamPathFor: () => "/v1/migrations/import-from-gcs",
-    logTag: "Migration import-from-gcs",
-  });
-}
-
-/** GET /v1/migrations/jobs/:job_id → daemon. Returns job status JSON. */
-export function createMigrationJobStatusProxyHandler(config: GatewayConfig) {
-  const proxy = createSimpleMigrationProxy(config, {
-    method: "GET",
-    upstreamPathFor: (jobId) =>
-      `/v1/migrations/jobs/${encodeURIComponent(jobId ?? "")}`,
-    logTag: "Migration job-status",
-  });
-  return async function handleMigrationJobStatus(
-    req: Request,
-    jobId: string,
-  ): Promise<Response> {
-    return proxy(req, jobId);
   };
 }

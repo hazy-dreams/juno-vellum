@@ -208,8 +208,7 @@ export function commitImport(options: ImportCommitOptions): ImportCommitResult {
   // Defense-in-depth: refuse to import a bundle whose declared compat range
   // excludes this runtime BEFORE any state mutation. The platform-side gate
   // is the primary check; this catches legacy bundles whose ExportJob row
-  // predates PR #5470 (compat columns NULL → platform gate skipped) and
-  // any caller that bypasses the platform-issued signed URL flow.
+  // predates PR #5470 (compat columns NULL → platform gate skipped).
   const compatResult = policy.evaluateRuntimeCompatibility(
     manifest.compatibility,
     APP_VERSION,
@@ -340,10 +339,7 @@ export function commitImport(options: ImportCommitOptions): ImportCommitResult {
         sha256: fileEntry.sha256,
         backup_path: null,
       });
-      if (
-        !policy.isRetiredArchivePath(fileEntry.path) &&
-        !policy.isGatewayArchivePath(fileEntry.path)
-      ) {
+      if (!policy.isRetiredArchivePath(fileEntry.path)) {
         warnings.push(
           `Skipped "${fileEntry.path}": no known disk target for this archive path`,
         );

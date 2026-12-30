@@ -11,6 +11,7 @@ import {
 import { z } from "zod";
 
 import { credentialKey } from "../../security/credential-key.js";
+import { parseJsonSafe } from "../../util/json.js";
 import { getLogger } from "../../util/logger.js";
 
 const log = getLogger("bundle-credentials");
@@ -70,16 +71,18 @@ export function readBundleCredentials(
 }
 
 function parseRecords(json: string): Map<string, CredentialRecord> {
-  try {
-    const records = z.array(CredentialRecordSchema).parse(JSON.parse(json));
-    return new Map(
-      records.map((record) => [
-        credentialKey(record.service, record.field),
-        record,
-      ]),
+  const parsed = z.array(CredentialRecordSchema).safeParse(parseJsonSafe(json));
+  if (!parsed.success) {
+    log.warn(
+      { err: parsed.error },
+      "Ignoring unreadable login records in bundle",
     );
-  } catch (err) {
-    log.warn({ err }, "Ignoring unreadable login records in bundle");
     return new Map();
   }
+  return new Map(
+    parsed.data.map((record) => [
+      credentialKey(record.service, record.field),
+      record,
+    ]),
+  );
 }

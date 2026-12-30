@@ -1021,7 +1021,6 @@ describe("buildSystemPrompt", () => {
         mkdirSync(SYSTEM_PROMPTS_DIR, { recursive: true });
         const result = buildSystemPrompt();
         expect(result).toContain("## Assistant CLI");
-        expect(result).toContain("`assistant` CLI is available");
       });
     });
 

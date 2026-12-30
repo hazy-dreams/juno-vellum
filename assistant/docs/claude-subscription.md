@@ -173,7 +173,10 @@ each time. `agent/claude-sdk/compact-instructions.ts` adds a
 `/compact`, which Claude Code follows for each compaction, including the ones it
 starts itself. It asks Claude to update the previous summary, drop what is
 finished, and quote only the newest `compaction.quotedMessages` user messages
-(30 by default). Vellum's own compactor and Codex don't use that setting.
+(30 by default), with Claude's 5 newest replies in between where they were sent.
+Claude Code keeps the very last reply whole after the summary and doesn't show it
+to the model writing one, so the section also says not to call that message
+unanswered. Vellum's own compactor and Codex don't use that setting.
 
 Idle compaction (`daemon/idle-compaction.ts`) runs the same `/compact` on a
 long-lived conversation (today the iMessage ones) that has gone quiet and fills

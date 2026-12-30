@@ -14,7 +14,6 @@ import { registerBackupCommand } from "./commands/backup.js";
 import { registerBashCommand } from "./commands/bash.js";
 import { registerBrowserCommand } from "./commands/browser.js";
 import { registerCacheCommand } from "./commands/cache.js";
-import { registerChangelogCommand } from "./commands/changelog.js";
 import { registerChannelVerificationSessionsCommand } from "./commands/channel-verification-sessions.js";
 import { registerChannelsCommand } from "./commands/channels/index.js";
 import { registerClientsCommand } from "./commands/clients.js";
@@ -114,7 +113,6 @@ Examples:
   registerBashCommand(program);
   registerBrowserCommand(program);
   registerCacheCommand(program);
-  registerChangelogCommand(program);
   registerChannelVerificationSessionsCommand(program);
   registerChannelsCommand(program);
   registerClientsCommand(program);
@@ -167,17 +165,10 @@ Examples:
   // Workspace-independent commands are exempt:
   //   completions — pure shell-script generation, no workspace files needed
   //   status     — diagnostic; should run even when the workspace is broken
-  //   changelog  — pure read-only network surface backed by GitHub Releases;
-  //                its on-disk cache is best-effort and tolerates a missing
-  //                workspace dir (see changelog.ts:writeCache)
-  const workspaceExemptCommands = new Set([
-    "completions",
-    "status",
-    "changelog",
-  ]);
-  // An action command's `.name()` returns the leaf (e.g. "show" for
-  // `changelog show <ver>`), so we walk up the parent chain to see whether
-  // any ancestor — typically the top-level subcommand — is exempt.
+  const workspaceExemptCommands = new Set(["completions", "status"]);
+  // An action command's `.name()` returns the leaf (e.g. "list" for
+  // `config list`), so we walk up the parent chain to see whether any
+  // ancestor, typically the top-level subcommand, is exempt.
   const isExemptFromWorkspaceCheck = (command: Command): boolean => {
     let current: Command | null | undefined = command;
     while (current && current !== program) {

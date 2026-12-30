@@ -5,7 +5,7 @@
  * A plugin directory is recognized by a legacy `package.json` or standard
  * `plugin.json` manifest. The loader
  * delegates to the mtime cache's `populateCacheAtBoot`, which builds each
- * plugin via `buildExternalPlugin` and stores it keyed by mtime. The cache
+ * plugin's hooks and tools and stores them keyed by mtime. The cache
  * is the single source of truth for user plugin state — the registry is no
  * longer used for user plugins (only for first-party defaults).
  *
@@ -14,10 +14,9 @@
  * - Uses `getWorkspaceDir()` so each instance loads its own plugin set
  *   when `VELLUM_WORKSPACE_DIR` is set.
  * - Prefers `.js` over `.ts` per surface file (compiled-binary semantics);
- *   the rule is applied by `buildExternalPlugin`.
+ *   the rule is applied by `listSurfaceDir`.
  * - Treats any error from a plugin load as a per-plugin isolation
- *   boundary. `buildExternalPlugin` owns its own try/catch/timeout, so
- *   one bad user plugin must not crash the daemon.
+ *   boundary, so one bad user plugin must not crash the daemon.
  *
  * Call order relative to the rest of the plugin system:
  *
@@ -41,7 +40,7 @@ const log = getLogger("user-plugin-loader");
  * otherwise block daemon startup indefinitely. Ten seconds is generous
  * relative to a typical plugin load (milliseconds) and matches the per-plugin
  * isolation contract: slow plugins get skipped the same way thrown-error
- * plugins do. Enforced by `buildExternalPlugin`.
+ * plugins do. Enforced by `importWithTimeout`.
  */
 const USER_PLUGIN_IMPORT_TIMEOUT_MS = 10_000;
 
@@ -106,7 +105,7 @@ export async function loadUserPlugins(
   }
 
   // Populate the mtime cache. This scans the plugins directory, builds
-  // each plugin via buildExternalPlugin, and stores the results keyed by
-  // mtime. The cache is the source of truth — no registry calls needed.
+  // each plugin's hooks and tools, and stores the results keyed by mtime.
+  // The cache is the source of truth, no registry calls needed.
   await populateCacheAtBoot({ importTimeoutMs });
 }

@@ -42,8 +42,7 @@ const hookRegistry = new Map<
 /**
  * Register all hooks from a plugin's `hooks` map. Each hook is appended to
  * the list for its hook name, preserving registration order. Called by
- * `registerDefaultPlugins` at boot and by `loadExternalPlugin` for test
- * fixtures.
+ * `registerPlugin`, which first-party defaults go through at boot.
  */
 export function registerPluginHooks(
   pluginName: string,

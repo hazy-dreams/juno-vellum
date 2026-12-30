@@ -5,9 +5,9 @@
  * The host discovers a plugin's contributions from fixed directory conventions:
  *
  * - `hooks/<name>.{ts,js}`     → a lifecycle hook keyed by the file basename
- *                                (see the external plugin loader's `loadHooks`).
+ *                                (see `hooks/hook-loader.ts`).
  * - `tools/<name>.{ts,js}`     → a tool, also keyed by the file basename
- *                                (see the external plugin loader's tool walk).
+ *                                (see `plugins/mtime-cache.ts`).
  * - `skills/<id>/SKILL.md`     → a skill owned by the plugin (see the skills
  *                                catalog's `discoverPluginResidentSkills`).
  * - `schedules/<name>/`        → a declared schedule (see the daemon's plugin

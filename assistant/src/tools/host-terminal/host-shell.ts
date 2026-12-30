@@ -124,7 +124,7 @@ export const hostShellInputSchema = z.looseObject({
     z
       .string()
       .describe(
-        "Optional absolute path on the host's filesystem, which is separate from your workspace (defaults to the host user's home).",
+        "Optional absolute path on the computer the command runs on (defaults to the user's home folder).",
       ),
   ),
   timeout_seconds: z
@@ -144,7 +144,7 @@ export const hostShellInputSchema = z.looseObject({
   target_client_id: z
     .string()
     .describe(
-      "Optional ID of the specific client to execute this command on. Without it, the most recently active eligible client is used. Obtain IDs from `assistant clients list --capability host_bash`.",
+      "Optional ID of the specific client to execute this command on. Required when more than one is connected. Obtain IDs from `assistant clients list --capability host_bash`.",
     )
     .optional()
     .catch(undefined),
@@ -153,7 +153,7 @@ export const hostShellInputSchema = z.looseObject({
 export const hostShellTool = {
   name: "host_bash",
   description:
-    "LAST RESORT — Execute a shell command directly on the host machine. You MUST strongly prefer the regular `bash` tool for all commands. Only use `host_bash` when you are absolutely certain the command MUST run on the host machine and CANNOT run in the workspace (e.g., managing host-level system services, accessing host-only peripherals, or interacting with host paths outside the workspace). If in doubt, use `bash` instead. Paths resolve on the host's filesystem, which is separate from your workspace; write output somewhere on the host and read it back with `host_file_read`. Approval-gated: each invocation must be explicitly approved. Do not use for commands that require injected credentials or secrets.",
+    "LAST RESORT: run a shell command through a connected desktop app, without the protections `bash` has. Use `bash` for everything it can do. Use this only for what it can't: changing folders `bash` may only read, starting or stopping the assistant, managing system services, or working on another of the user's computers. When the app is on the computer you run on, both tools see the same files. Otherwise paths are on that other computer, and `host_file_read` reads them. Approval-gated: each command must be explicitly approved. Do not use for commands that require injected credentials or secrets.",
   category: "host-terminal",
   executionTarget: "host",
   defaultRiskLevel: RiskLevel.Medium,

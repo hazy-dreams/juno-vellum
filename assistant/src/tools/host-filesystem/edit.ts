@@ -26,12 +26,7 @@ import type {
  * a non-string (or empty) value means "untargeted".
  */
 export const hostFileEditInputSchema = z.looseObject({
-  path: z
-    .string()
-    .min(1)
-    .describe(
-      "Absolute path on the guardian's device, which is a separate filesystem from your workspace, to edit.",
-    ),
+  path: z.string().min(1).describe("Absolute path, on that computer, to edit."),
   old_string: z
     .string()
     .min(1, { message: "old_string must not be empty" })
@@ -56,7 +51,7 @@ export const hostFileEditInputSchema = z.looseObject({
 export const hostFileEditTool = {
   name: "host_file_edit",
   description:
-    "Replace exact text in a file on your guardian's device with new text. For files on your own machine, use file_edit instead.",
+    "Replace exact text in a file on a computer connected through the desktop app with new text. For files on the computer you run on, use file_edit instead.",
   category: "host-filesystem",
   executionTarget: "host",
   defaultRiskLevel: RiskLevel.Medium,

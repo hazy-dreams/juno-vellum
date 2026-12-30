@@ -248,24 +248,28 @@ export function pickSameUserAutoResolve(args: {
 }
 
 /**
- * Pick the most recently active capable client owned by the turn actor.
- * `listClientsByCapability` is ordered by recent activity, so the first
- * same-user match provides deterministic routing without broadcasting a host
- * request across multiple devices.
+ * The client an untargeted host request goes to: the turn actor's only capable
+ * one. Several are an error rather than a guess, because running a command or
+ * writing a file on the wrong computer can't be undone. A turn with no actor
+ * gets no client, which leaves the request unrouted.
  */
-export function pickMostRecentSameUserClient(args: {
+export function resolveUntargetedHostClient(args: {
   hub: Pick<AssistantEventHub, "listClientsByCapability">;
   capability: HostProxyCapability;
   sourceActorPrincipalId: string | undefined;
-}): string | undefined {
-  const { hub, capability, sourceActorPrincipalId } = args;
-  if (sourceActorPrincipalId == null) {
-    return undefined;
+}):
+  | { clientId: string | undefined }
+  | { error: { content: string; isError: true } } {
+  const resolved = pickSameUserAutoResolve(args);
+  if (resolved.kind === "ambiguous") {
+    return { error: ambiguousSameUserError(args.capability) };
   }
-  return hub
-    .listClientsByCapability(capability)
-    .find((client) => client.actorPrincipalId === sourceActorPrincipalId)
-    ?.clientId;
+  if (resolved.kind === "none" && args.sourceActorPrincipalId !== undefined) {
+    return { error: unavailableSameUserClientError(args.capability) };
+  }
+  return {
+    clientId: resolved.kind === "match" ? resolved.clientId : undefined,
+  };
 }
 
 /**

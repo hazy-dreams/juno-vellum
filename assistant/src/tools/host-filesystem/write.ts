@@ -28,9 +28,7 @@ export const hostFileWriteInputSchema = z.looseObject({
   path: z
     .string()
     .min(1)
-    .describe(
-      "Absolute path on the guardian's device, which is a separate filesystem from your workspace, to write.",
-    ),
+    .describe("Absolute path, on that computer, to write."),
   content: z.string().describe("The content to write to the file"),
   target_client_id: z
     .string()
@@ -44,7 +42,7 @@ export const hostFileWriteInputSchema = z.looseObject({
 export const hostFileWriteTool = {
   name: "host_file_write",
   description:
-    "Write content to a file on your guardian's device, creating it if it does not exist. For files on your own machine, use file_write instead.",
+    "Write content to a file on a computer connected through the desktop app, creating it if it does not exist. For files on the computer you run on, use file_write instead.",
   category: "host-filesystem",
   executionTarget: "host",
   defaultRiskLevel: RiskLevel.Medium,

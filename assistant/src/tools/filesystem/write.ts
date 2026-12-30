@@ -97,7 +97,7 @@ export const fileWriteInputSchema = z.looseObject({
 export const fileWriteTool = {
   name: "file_write",
   description:
-    "Write content to a file on your own machine, creating it if it does not exist. Use host_file_write for files on your guardian's device instead.",
+    "Write content to a file on your own machine, creating it if it does not exist. Use host_file_write for files on another computer connected through the desktop app instead.",
   category: "filesystem",
   executionTarget: "sandbox",
   defaultRiskLevel: RiskLevel.Low,

@@ -174,10 +174,21 @@ reconciliation path. Explicit stale revisions cannot replace newer cached
 descriptors; an omitted descriptor remains unavailable. There is no separate
 descriptor store, session event stream, or polling endpoint.
 
-The transcript keeps lightweight segment identities for stable disclosure keys,
-not duplicate message bodies. Closed children unmount, and eligible mounted
-headers share one coarse clock that pauses while the app is hidden. No header
-visibility observer is required. The clock reads initial desktop visibility
-from the existing attention state on its coarse tick, without publishing a
-shared lifecycle edge. With grouping disabled, the load-older guard uses the
-ordinary flat-transcript behavior and skips grouped DOM scans.
+The transcript shows a session in one of two ways, by mode:
+
+- **Browser and computer use** head each reply's own steps. The reply's words
+  and the owner's messages stay outside, so a closed heading never hides the
+  conversation or shrinks the page that history loading measures. A session
+  over several replies gives each its own heading and time, and the newest
+  reply with steps carries the live or final state. Each heading stays as the
+  reader left it for the whole visit.
+- **Live vision and ambient** wrap contiguous whole messages, because the
+  exchange itself is the session. The transcript keeps lightweight segment
+  identities for their stable disclosure keys, not duplicate message bodies.
+
+Closed children unmount, and eligible mounted headers share one coarse clock
+that pauses while the app is hidden. No header visibility observer is required.
+The clock reads initial desktop visibility from the existing attention state on
+its coarse tick, without publishing a shared lifecycle edge. With grouping
+disabled, the load-older guard uses the ordinary flat-transcript behavior and
+skips grouped DOM scans.

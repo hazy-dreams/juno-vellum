@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 interface SessionDisclosureVisitState {
   conversationId: string | null;
@@ -109,10 +109,18 @@ export function useSessionDisclosureState(
     [activeConversationId, visit],
   );
 
-  return {
-    isSessionOpen,
-    isSessionExplicitlyClosed,
-    observeLiveSession,
-    setSessionOpen,
-  };
+  return useMemo(
+    () => ({
+      isSessionOpen,
+      isSessionExplicitlyClosed,
+      observeLiveSession,
+      setSessionOpen,
+    }),
+    [
+      isSessionOpen,
+      isSessionExplicitlyClosed,
+      observeLiveSession,
+      setSessionOpen,
+    ],
+  );
 }

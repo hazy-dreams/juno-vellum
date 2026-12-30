@@ -67,6 +67,7 @@ import { hasRenderableAnswer } from "@/domains/chat/answered-question";
 import { AnsweredQuestionCard } from "@/domains/chat/components/answered-question-card";
 import { useCoarsePointerReveal } from "@/domains/chat/transcript/use-coarse-pointer-reveal";
 import { AssistantContentDisclosure } from "@/domains/chat/transcript/assistant-content-disclosure";
+import { StepSessionRow } from "@/domains/chat/transcript/step-session-row";
 import {
   QuietTurnProgress,
   QuietTurnWorkSummary,
@@ -184,6 +185,7 @@ export function TranscriptMessageBody({
   onWorkflowClick,
   onStopWorkflow,
   responseArtifacts,
+  stepSession,
   isStreaming = false,
   isLatestMessage = false,
 }: TranscriptMessageBodyProps) {
@@ -1349,17 +1351,24 @@ export function TranscriptMessageBody({
   // projected into thinking blocks with the reply as its own text; and a row
   // the reader watched stream in. The third reason is the row's own marker,
   // so a row sent under the flag stays inline after the flag is turned off.
+  //
+  // The last does not apply to a session's steps: their heading is there from
+  // the first one, open while the row streams, so finishing moves nothing.
   const collapsibleGroupIndexes = groups.flatMap((group, groupIndex) => {
     if (
       inlineAssistantIntermediates ||
       hideThinkingUi ||
       message.assistantTextVisibility === "private" ||
-      isStreaming ||
-      watchedLive
+      (!stepSession && (isStreaming || watchedLive))
     ) {
       return [];
     }
-    if (groupIndex >= finalResponseGroupIndex) {
+    // A session heads all of its reply's steps, including any the reply took
+    // after its latest words. Those words may still turn out to be the answer.
+    if (
+      groupIndex >= finalResponseGroupIndex &&
+      !(stepSession && group.type === "activity")
+    ) {
       return [];
     }
     if (group.type === "surface") {
@@ -1374,6 +1383,10 @@ export function TranscriptMessageBody({
         : [groupIndex];
     }
 
+    // What a session's steps saw or are still doing belongs with the steps.
+    if (stepSession) {
+      return activityNeedsItsOwnRow(group) ? [] : [groupIndex];
+    }
     const { toolCalls } = activityItemsToCardData(group.items);
     const hasVisibleOutputOrControl =
       // Pinned only when the strip actually draws something. A group whose
@@ -1394,9 +1407,11 @@ export function TranscriptMessageBody({
   // already a single one-line link (`SingleActivity`'s bare "Thinking" / tool
   // link, or `MultiActivityGroup`'s header) whose reasoning and step timeline
   // live in a drawer, so collapsing it swaps one line of chrome for another.
-  // Two or more rows, or a single row of prose, still collapse.
+  // Two or more rows, or a single row of prose, still collapse. So does a
+  // session's lone step, whose heading is the sign a browser was used.
   const earnsDisclosure =
     collapsibleRowIndexes.length > 1 ||
+    (stepSession !== undefined && collapsibleRowIndexes.length === 1) ||
     (collapsibleRowIndexes.length === 1 &&
       groups[collapsibleRowIndexes[0]!]?.type !== "activity");
   // Every group the disclosure swallows, collected message-wide rather than per
@@ -1420,9 +1435,15 @@ export function TranscriptMessageBody({
   const disclosedGroupIndexes = new Set<number>(
     earnsDisclosure ? collapsibleGroupIndexes : [],
   );
-  const disclosureAnchorIndex = earnsDisclosure
-    ? collapsibleGroupIndexes[0]
-    : undefined;
+  // A session's heading sits above the reply's first step, even when every
+  // step keeps its own row and nothing folds under it.
+  const disclosureAnchorIndex = groups.findIndex((group, groupIndex) =>
+    stepSession
+      ? disclosedGroupIndexes.has(groupIndex) ||
+        (group.type === "activity" &&
+          groupDrawsVisibleOutput(group, groupIndex))
+      : disclosedGroupIndexes.has(groupIndex),
+  );
 
   const assistantContent: ReactNode[] = [];
   if (quietTurn) {
@@ -1464,16 +1485,35 @@ export function TranscriptMessageBody({
   ) {
     if (groupIndex === disclosureAnchorIndex) {
       assistantContent.push(
-        <AssistantContentDisclosure
-          key={`earlier-activity-${groupIndex}`}
-          items={collapsibleRowIndexes.map((rowIndex) => ({
-            key: `earlier-activity-item-${rowIndex}`,
-            node: renderedGroups[rowIndex],
-            iconName: disclosureIconForGroup(groups[rowIndex]!),
-          }))}
-        />,
+        stepSession ? (
+          <div key="session-steps" className="w-full">
+            <StepSessionRow
+              messageId={message.id}
+              session={stepSession}
+              watchedLive={isStreaming || watchedLive}
+            >
+              {earnsDisclosure ? (
+                <div className="flex flex-col items-start gap-2">
+                  {collapsibleRowIndexes.map((rowIndex) => (
+                    <Fragment key={`session-step-${rowIndex}`}>
+                      {renderedGroups[rowIndex]}
+                    </Fragment>
+                  ))}
+                </div>
+              ) : null}
+            </StepSessionRow>
+          </div>
+        ) : (
+          <AssistantContentDisclosure
+            key={`earlier-activity-${groupIndex}`}
+            items={collapsibleRowIndexes.map((rowIndex) => ({
+              key: `earlier-activity-item-${rowIndex}`,
+              node: renderedGroups[rowIndex],
+              iconName: disclosureIconForGroup(groups[rowIndex]!),
+            }))}
+          />
+        ),
       );
-      continue;
     }
     // Rendered inside the disclosure at the anchor above.
     if (disclosedGroupIndexes.has(groupIndex)) {

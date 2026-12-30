@@ -11,6 +11,7 @@ import type {
   ModeSession,
 } from "@vellumai/assistant-api";
 import { useAssistantFeatureFlagStore } from "@/stores/assistant-feature-flag-store";
+import { useClientFeatureFlagStore } from "@/stores/client-feature-flag-store";
 
 import {
   Transcript,
@@ -490,6 +491,190 @@ export const SessionHistoryAndLatestTurnMobile: Story = {
     transcriptWidth: "100%",
   },
   render: () => <SessionGroupingStory />,
+};
+
+/** A reply that checked files, then used the browser, then answered. */
+function browserReply(
+  id: string,
+  {
+    answer = "The header lines up now and the logo is centered.",
+    steps = 2,
+    pendingApproval = false,
+  }: { answer?: string | null; steps?: 1 | 2; pendingApproval?: boolean } = {},
+): TranscriptItem {
+  const startedAt = SESSION_NOW - 60_000;
+  const screenshot: ChatMessageToolCall = {
+    id: `${id}-screenshot`,
+    name: "bash",
+    input: {
+      command: "assistant browser screenshot",
+      activity: "Taking a screenshot of the page",
+    },
+    startedAt: startedAt + 5_000,
+    completedAt: pendingApproval ? undefined : startedAt + 9_000,
+    pendingConfirmation: pendingApproval
+      ? { requestId: `${id}-approval`, title: "Take a screenshot?" }
+      : undefined,
+  };
+  const check: ChatMessageToolCall = {
+    id: `${id}-check`,
+    name: "bash",
+    input: { command: "ls", activity: "Checking the page files" },
+    startedAt,
+    completedAt: startedAt + 4_000,
+  };
+  const toolCalls = steps === 1 ? [screenshot] : [check, screenshot];
+  return {
+    kind: "message",
+    key: id,
+    message: {
+      id,
+      role: "assistant",
+      timestamp: startedAt,
+      modeSession: { mode: "browser", id: BROWSER_REPLY_SESSION_ID },
+      modeSessionActivity: { firstAt: startedAt, lastAt: startedAt + 45_000 },
+      contentBlocks: [
+        ...(steps === 1
+          ? []
+          : [
+              { type: "text" as const, text: "Let me look at the page." },
+              { type: "tool_use" as const, toolCall: check },
+              {
+                type: "text" as const,
+                text: "The files are there, taking the picture now.",
+              },
+            ]),
+        { type: "tool_use", toolCall: screenshot },
+        ...(answer ? [{ type: "text" as const, text: answer }] : []),
+      ],
+      toolCalls,
+    },
+  };
+}
+
+const BROWSER_REPLY_SESSION_ID = "browser-reply-session";
+
+function browserReplySession(
+  status: "active" | "completed" | "interrupted",
+): ModeSessionDescriptor {
+  const span = {
+    id: BROWSER_REPLY_SESSION_ID,
+    conversationId: "browser-reply-story",
+    mode: "browser" as const,
+    sourceStartedAt: SESSION_NOW - 60_000,
+    firstIncludedAt: SESSION_NOW - 60_000,
+    firstIncludedMessageId: "browser-reply",
+    lastActivityAt: SESSION_NOW - 15_000,
+    lastOwnedMessageId: "browser-reply",
+    revision: 2,
+  };
+  return {
+    summary:
+      status === "active"
+        ? { ...span, status, endedAt: null, endReason: null }
+        : {
+            ...span,
+            status,
+            endedAt: SESSION_NOW - 15_000,
+            endReason: "completed",
+          },
+  };
+}
+
+const browserReplyStory = (
+  status: "active" | "completed" | "interrupted",
+  reply: TranscriptItem,
+): Story => ({
+  args: {
+    items: [user("browser-request", "Can you check the new page?"), reply],
+    conversationId: "browser-reply-story",
+    modeSessionDescriptors: [browserReplySession(status)],
+    sessionGroupsEnabled: true,
+    sessionClockNow: SESSION_NOW,
+  },
+});
+
+function streamingTurn() {
+  useTurnStore.setState({ phase: "streaming" });
+  return () => {
+    useTurnStore.setState({ phase: "idle" });
+  };
+}
+
+/** The live heading, open over the steps. The latest words stay outside it. */
+export const BrowserReplyWorking: Story = {
+  ...browserReplyStory(
+    "active",
+    browserReply("browser-reply", { answer: "The page looks good so far." }),
+  ),
+  beforeEach: streamingTurn,
+};
+
+/** A reply watched to its end keeps its steps open. */
+export const BrowserReplyJustFinished: Story = {
+  ...browserReplyStory("completed", browserReply("browser-reply")),
+  beforeEach: streamingTurn,
+  render: function JustFinishedStory(args) {
+    useEffect(() => {
+      useTurnStore.setState({ phase: "idle" });
+    }, []);
+    return <TranscriptAtLatest {...args} />;
+  },
+};
+
+/** Opened again later: one closed heading with the answer below it. */
+export const BrowserReplyReopened: Story = browserReplyStory(
+  "completed",
+  browserReply("browser-reply"),
+);
+
+export const BrowserReplyOneStep: Story = browserReplyStory(
+  "completed",
+  browserReply("browser-reply", { steps: 1 }),
+);
+
+export const BrowserReplyInterrupted: Story = browserReplyStory(
+  "interrupted",
+  browserReply("browser-reply", { answer: null }),
+);
+
+/** The step waiting on the owner keeps its own row outside the heading. */
+export const BrowserReplyNeedsApproval: Story = browserReplyStory(
+  "active",
+  browserReply("browser-reply", { answer: null, pendingApproval: true }),
+);
+
+/** With intermediates kept inline, the heading labels the steps below it. */
+export const BrowserReplyInlineSteps: Story = {
+  ...browserReplyStory("completed", browserReply("browser-reply")),
+  beforeEach: () => {
+    useClientFeatureFlagStore.setState({ inlineAssistantIntermediates: true });
+    return () => {
+      useClientFeatureFlagStore.setState({
+        inlineAssistantIntermediates: false,
+      });
+    };
+  },
+};
+
+/** One session over two replies: each has its own heading, and the message
+ *  between them stays out of both. */
+export const BrowserSessionAcrossReplies: Story = {
+  args: {
+    ...BrowserReplyReopened.args,
+    items: [
+      user("browser-request", "Can you check the new page?"),
+      browserReply("browser-reply"),
+      withSession(
+        user("browser-follow-up", "Does it look right on a phone?"),
+        { mode: "browser", id: BROWSER_REPLY_SESSION_ID },
+        SESSION_NOW - 30_000,
+      ),
+      browserReply("browser-reply-2", {
+        answer: "Yes, it fits a phone screen and nothing gets cut off.",
+      }),
+    ],
+  },
 };
 
 const REPEATED_SESSION_RUNS = [

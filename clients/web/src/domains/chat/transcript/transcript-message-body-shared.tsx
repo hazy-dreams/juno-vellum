@@ -3,6 +3,7 @@ import {
   type ReactionEmojiFields,
 } from "@vellumai/service-contracts/reactions";
 import type { ResponseArtifact } from "@/domains/chat/transcript/response-artifacts";
+import type { StepSession } from "@/domains/chat/transcript/step-sessions";
 import {
   isAcpSpawnCall,
   isBackgroundBashCall,
@@ -92,6 +93,9 @@ export interface TranscriptMessageBodyProps {
    * of its messages wrote to it.
    */
   responseArtifacts?: ResponseArtifact[];
+  /** The browser or computer-use session this reply worked in, which heads
+   *  its steps in place of "Earlier activity". */
+  stepSession?: StepSession;
   /**
    * True when this message belongs to the turn that is actively streaming.
    * Set by `LatestTurnRow` for the in-progress response cluster; history

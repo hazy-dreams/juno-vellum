@@ -6,14 +6,18 @@ import type {
   TranscriptItem,
 } from "@/domains/chat/transcript/types";
 
-import { normalizeSessionTimestamp } from "./session-group-summary";
+import {
+  normalizeSessionTimestamp,
+  type SessionSpan,
+} from "./session-group-summary";
+import { isStepSession } from "./step-sessions";
 import {
   messageItemHasIdentity,
   messageItemIdentityIds,
   messageItemMembers,
 } from "./transcript-message-identity";
 
-export interface SessionGroupSegment {
+export interface SessionGroupSegment extends SessionSpan {
   kind: "sessionGroup";
   key: string;
   modeSession: ModeSession;
@@ -21,10 +25,6 @@ export interface SessionGroupSegment {
   items: MessageItem[];
   rawMemberMessageIds: string[];
   memberMessageIds: string[];
-  firstActivityAt: number | null;
-  lastActivityAt: number | null;
-  containsFirstBoundary: boolean;
-  containsLastBoundary: boolean;
 }
 
 export type SessionGroupIdentity = Pick<
@@ -88,7 +88,7 @@ function eligibleMessageItem(
   let modeSession: ModeSession | null = null;
   for (const message of messageItemMembers(item)) {
     const membership = input.getModeSession(message);
-    if (!membership) {
+    if (!membership || isStepSession(membership)) {
       return null;
     }
     if (modeSession && !sameModeSession(modeSession, membership)) {
@@ -214,7 +214,9 @@ function createSegment(
 }
 
 /**
- * Projects a flat transcript into contiguous recorded-session segments.
+ * Projects a flat transcript into contiguous recorded-session segments, for the
+ * sessions that wrap whole messages. Browser and computer-use sessions head
+ * each reply's own steps instead (`resolveStepSessions`).
  * Canonical transcript items remain untouched and in order.
  */
 export function groupSessionItems(

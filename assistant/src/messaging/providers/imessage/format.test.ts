@@ -70,10 +70,15 @@ describe("formatForIMessage", () => {
     }
   });
 
-  it("writes a labeled link out and keeps a plain URL", () => {
-    expect(styled("see [the **docs**](https://a.example/x) ok")).toEqual([
-      "see the docs (https://a.example/x) ok",
+  it("puts a labeled link's URL under its line and keeps a plain URL", () => {
+    expect(
+      styled(
+        "- [the **docs**](https://a.example/x), long\n- *then* [b](https://b.example)",
+      ),
+    ).toEqual([
+      "- the docs, long\nhttps://a.example/x\n- then b\nhttps://b.example",
       ["bold", "docs"],
+      ["italic", "then"],
     ]);
     expect(styled("see https://a.example/x ok")).toEqual([
       "see https://a.example/x ok",

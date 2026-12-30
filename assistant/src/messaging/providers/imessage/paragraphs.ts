@@ -12,6 +12,7 @@
  * - A list stays in one text even when its items are spaced apart, because a
  *   list reads as one thought and a bubble per item reads as spam.
  * - A line that is only a URL is its own text, so it can show a preview card.
+ *   A paragraph's only labeled link gets the same card right after it.
  * - A paragraph longer than `maxChars` is cut at sentence boundaries, then at
  *   word boundaries, never mid-word, so no single text runs past what reads
  *   comfortably on a phone.
@@ -21,7 +22,7 @@
  * split the same way.
  */
 
-import { previewableUrl } from "./format.js";
+import { previewableUrl, splitOutLink } from "./format.js";
 
 export const DEFAULT_MAX_TEXT_CHARS = 1200;
 
@@ -170,5 +171,6 @@ export function splitIntoTexts(
 ): string[] {
   return joinLists(blocksOf(text))
     .flatMap(splitOutUrls)
+    .flatMap((block) => (isListBlock(block) ? [block] : splitOutLink(block)))
     .flatMap((block) => chunk(block, maxChars));
 }

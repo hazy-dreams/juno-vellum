@@ -17,15 +17,30 @@ bun ../scripts/testbox/guard.ts || exit 1
 WORKERS="${TEST_WORKERS:-$(sysctl -n hw.logicalcpu 2>/dev/null || nproc 2>/dev/null || echo 8)}"
 
 # Collect all test files under src/
-test_files=()
-while IFS= read -r test_file; do
-  test_files+=("${test_file}")
-done < <(find src -type f -name '*.test.ts' | sort)
+selected="$(find src -type f -name '*.test.ts' | sort)"
 
-if [[ ${#test_files[@]} -eq 0 ]]; then
+if [[ -z "${selected}" ]]; then
   echo "No test files found under src/"
   exit 1
 fi
+
+# --changed <commit> keeps only the tests that changes since that commit can affect
+if [[ "${1:-}" == "--changed" ]]; then
+  if affected="$(bun scripts/affected-tests.ts "${2:-}" <<< "${selected}")"; then
+    selected="${affected}"
+  else
+    echo "Couldn't work out which tests the changes affect, so running all of them"
+  fi
+  if [[ -z "${selected}" ]]; then
+    echo "The changes affect no gateway tests"
+    exit 0
+  fi
+fi
+
+test_files=()
+while IFS= read -r test_file; do
+  test_files+=("${test_file}")
+done <<< "${selected}"
 
 echo "Running ${#test_files[@]} test files (${WORKERS} workers)"
 

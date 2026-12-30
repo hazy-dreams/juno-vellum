@@ -195,7 +195,6 @@ function SessionSegment({
   descriptor,
   disclosure,
   children,
-  onBeforeToggle,
   clockConnected = true,
   clockNow,
   continuationId,
@@ -205,7 +204,6 @@ function SessionSegment({
   descriptor: ModeSessionDescriptor;
   disclosure: SessionDisclosureState;
   children: ReactNode;
-  onBeforeToggle?: () => void;
   clockConnected?: boolean;
   clockNow?: number;
   continuationId?: string;
@@ -217,10 +215,9 @@ function SessionSegment({
       summary={sessionSpanSummary(segment, descriptor, clockConnected)}
       clockNow={clockNow}
       open={disclosure.isSessionOpen(segment.modeSession.id)}
-      onOpenChange={(nextOpen) => {
-        onBeforeToggle?.();
-        disclosure.setSessionOpen(segment.modeSession.id, nextOpen);
-      }}
+      onOpenChange={(open) =>
+        disclosure.setSessionOpen(segment.modeSession.id, open)
+      }
       continuationId={continuationId}
       spaceBefore={spaceBefore}
     >
@@ -306,6 +303,19 @@ export const Transcript = forwardRef<TranscriptHandle, TranscriptProps>(
       sessionGroupsOn,
     );
     const disclosure = sessionDisclosureState ?? fallbackDisclosure;
+    const { onBeforeSessionDisclosureToggle } = rest;
+    // What a heading's click goes through, so the scroll position is ready for
+    // the height to change.
+    const headingDisclosure = useMemo<SessionDisclosureState>(
+      () => ({
+        ...disclosure,
+        setSessionOpen: (id, open) => {
+          onBeforeSessionDisclosureToggle?.();
+          disclosure.setSessionOpen(id, open);
+        },
+      }),
+      [disclosure, onBeforeSessionDisclosureToggle],
+    );
     const scrollRef = useRef<HTMLDivElement | null>(null);
     const contentRef = useRef<HTMLDivElement | null>(null);
     const latestEdgeSpacerRef = useRef<HTMLDivElement | null>(null);
@@ -718,8 +728,7 @@ export const Transcript = forwardRef<TranscriptHandle, TranscriptProps>(
                   grouped.history[index - 1]?.kind !== "sessionGroup"
                 }
                 descriptor={descriptor}
-                disclosure={disclosure}
-                onBeforeToggle={rest.onBeforeSessionDisclosureToggle}
+                disclosure={headingDisclosure}
                 clockConnected={rest.sessionClockConnected}
                 clockNow={rest.sessionClockNow}
                 continuationId={
@@ -801,8 +810,7 @@ export const Transcript = forwardRef<TranscriptHandle, TranscriptProps>(
                     ?.kind !== "sessionGroup"
                 }
                 descriptor={descriptor}
-                disclosure={disclosure}
-                onBeforeToggle={rest.onBeforeSessionDisclosureToggle}
+                disclosure={headingDisclosure}
                 clockConnected={rest.sessionClockConnected}
                 clockNow={rest.sessionClockNow}
               >
@@ -952,7 +960,7 @@ export const Transcript = forwardRef<TranscriptHandle, TranscriptProps>(
       </div>
     );
     return (
-      <SessionDisclosureContext.Provider value={disclosure}>
+      <SessionDisclosureContext.Provider value={headingDisclosure}>
         {transcript}
       </SessionDisclosureContext.Provider>
     );

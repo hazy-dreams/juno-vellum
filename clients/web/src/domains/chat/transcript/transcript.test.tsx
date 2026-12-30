@@ -567,6 +567,7 @@ describe("Transcript", () => {
       sessionMessage(userMessage("u2", "And on a phone?"), "browser"),
       reply("a2", "Resizing the page", "It fits"),
     ];
+    const prepareScroll = mock(() => {});
     const view = (shown: TranscriptItem[]) => (
       <Transcript
         items={shown}
@@ -574,6 +575,7 @@ describe("Transcript", () => {
         modeSessionDescriptors={[{ summary: { ...summary, mode: "browser" } }]}
         sessionGroupsEnabled
         sessionClockNow={3_000}
+        onBeforeSessionDisclosureToggle={prepareScroll}
         onSurfaceAction={noop}
       />
     );
@@ -590,6 +592,7 @@ describe("Transcript", () => {
     expect(headings[1]!.textContent).toContain("Working");
     expect(queryByText("Opening the page")).toBeNull();
     fireEvent.click(headings[0]!);
+    expect(prepareScroll).toHaveBeenCalledTimes(1);
     expect(
       getByText("Opening the page").closest("[data-session-mode]"),
     ).toBeTruthy();

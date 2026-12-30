@@ -101,7 +101,7 @@ Loader rules:
 
 ## Manifest — `package.json`
 
-The external loader reads three fields:
+The fields a plugin sets:
 
 ```json
 {
@@ -114,15 +114,13 @@ The external loader reads three fields:
 }
 ```
 
-- **`name`** _(required)_ — any npm-style name. The loader strips the
-  scope (`@you/`) for the in-runtime plugin name. Duplicates fail
-  registration.
+- **`name`** _(required)_: any npm-style name. The assistant knows the
+  plugin by its install directory name, not by this field.
 - **`version`** — informational. Defaults to `"0.0.0"` if absent.
-- **`peerDependencies["@vellumai/plugin-api"]`** — semver range
-  checked against the running assistant version. Mismatch is **logged
-  but does not block load today** (the install path is still in flux);
-  once it stabilizes the mismatch will harden into a hard reject.
-  Omitting the peerDep entirely is also logged.
+- **`peerDependencies["@vellumai/plugin-api"]`**: the versions you built
+  against. `assistant plugins publish` requires it, but nothing checks the
+  range when a plugin installs or loads. If your plugin needs a minimum
+  version, compare `ctx.assistantVersion` in its `init` hook.
 - **`vellum`** - reserved for future use.
 
 Any other `package.json` field passes through untouched — write
@@ -917,8 +915,8 @@ Install flow for an entry that has a stub:
    aborts and rolls back the install.
 4. The installer rebuilds the plugin's `package.json` from the **upstream**
    manifest captured before the overlay — preserving its `version`,
-   `description`, `license`, and every other field — mutating only the two the
-   loader requires: `name` (set to the install directory) and the
+   `description`, `license`, and every other field. It sets only two:
+   `name` (the install directory) and the
    `@vellumai/plugin-api` peer dependency. The spent `postinstall` script is
    dropped. An adapter therefore never needs to touch `package.json`.
 

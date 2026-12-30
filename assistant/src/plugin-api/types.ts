@@ -92,10 +92,8 @@ export interface InitContext {
    */
   pluginStorageDir: string;
   /**
-   * Assistant semver. Plugins can compare against this for defensive
-   * runtime checks — but the canonical compat contract is the host
-   * version against the plugin's `peerDependencies["@vellumai/plugin-api"]`
-   * semver range, enforced at load time by the external-plugin loader.
+   * Assistant semver. A plugin that needs a minimum version checks it here:
+   * the `peerDependencies["@vellumai/plugin-api"]` range is not enforced.
    */
   assistantVersion: string;
 }

@@ -8,7 +8,7 @@
  *
  * Designed to be lenient: a malformed `package.json` is reported as an
  * error on that one entry rather than failing the whole listing. The
- * daemon makes the same call on boot via `external-plugin-loader.ts`
+ * daemon makes the same call on boot via `mtime-cache.ts`
  * and we want both surfaces to agree on what's present.
  */
 

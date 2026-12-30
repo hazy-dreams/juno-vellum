@@ -1074,10 +1074,8 @@ async function deactivatePlugin(
  * `runHook(HOOKS.SHUTDOWN)` pipeline; a runtime uninstall/disable tears a single
  * owner down via {@link deactivatePlugin}.
  *
- * This replaces the old `loadExternalPlugin` → `registerPlugin` →
- * `bootstrapPlugins` path for user plugins. Instead of registering whole
- * `Plugin` objects into the plugin registry, we cache individual surfaces by
- * mtime; the tool registry pulls the active tool set through
+ * User plugins are not registered as whole `Plugin` objects in the plugin
+ * registry. We cache individual surfaces by mtime; the tool registry pulls the active tool set through
  * {@link getActiveUserPluginTools}.
  *
  * Called by `loadUserPlugins()` during daemon startup. After boot, the same

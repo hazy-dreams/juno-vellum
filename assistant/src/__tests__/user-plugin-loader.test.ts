@@ -7,16 +7,14 @@
  *
  * The loader's own responsibility is directory discovery and dispatch: it
  * scans `<workspaceDir>/plugins/*` and populates the per-surface mtime
- * cache with each plugin's hooks and tools. The plugin-build mechanics
- * (manifest parsing, hook/tool wiring, the per-plugin timeout, error
- * isolation) are covered directly in `external-plugin-loader.test.ts`;
- * here we assert the discovery contract:
+ * cache with each plugin's hooks and tools. Manifest parsing is covered in
+ * `external-plugin-loader.test.ts`; here we assert the discovery contract:
  *
  * - A directory with a `package.json` is loaded and cached.
  * - A directory without a `package.json` is skipped silently.
  * - A missing `getWorkspaceDir()/plugins/` directory is a no-op (zero
  *   installed user plugins is the default shape of a fresh daemon).
- * - One failing plugin does not prevent a sibling from loading.
+ * - One failing or hanging plugin does not prevent a sibling from loading.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,11 +22,16 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { getUserHooksFor } from "../hooks/registry.js";
+import { RiskLevel } from "../permissions/types.js";
 import {
   getCachedUserTools,
   resetPluginCacheForTests,
 } from "../plugins/mtime-cache.js";
 import { resetPluginRegistryForTests } from "../plugins/registry.js";
+import {
+  getSurfaceImportTimeout,
+  setSurfaceImportTimeout,
+} from "../plugins/surface-import.js";
 import { loadUserPlugins } from "../plugins/user-loader.js";
 
 // Isolate every run under its own tempdir so parallel test files (and
@@ -163,5 +166,61 @@ describe("user plugin loader", () => {
     // package.json name. No hooks were written, so we just verify it loads
     // without crashing.
     expect(await getUserHooksFor("user-prompt-submit")).toHaveLength(0);
+  });
+
+  test("a plugin that hangs on import does not block startup or its sibling", async () => {
+    const timeout = getSurfaceImportTimeout();
+    writePlugin(
+      "hanging",
+      { name: "hanging", version: "0.1.0" },
+      {
+        "hooks/user-prompt-submit.ts":
+          "await new Promise(() => {});\nexport default async function hook(): Promise<void> {}\n",
+        "tools/stuck.ts": "await new Promise(() => {});\nexport default {};\n",
+      },
+    );
+    writePlugin(
+      "healthy",
+      { name: "healthy", version: "0.1.0" },
+      { "tools/works.ts": "export default {};\n" },
+    );
+
+    try {
+      await loadUserPlugins({ importTimeoutMs: 50 });
+
+      expect(getCachedUserTools().map((t) => t.name)).toEqual(["works"]);
+      expect(await getUserHooksFor("user-prompt-submit")).toHaveLength(0);
+    } finally {
+      setSurfaceImportTimeout(timeout);
+    }
+  });
+
+  test("fills in the fields a tool leaves out and keeps the ones it sets", async () => {
+    writePlugin(
+      "partial-tools",
+      { name: "partial-tools", version: "0.1.0" },
+      {
+        "tools/empty.ts": "export default {};\n",
+        "tools/partial.ts":
+          'export default {\n  description: "custom",\n  async execute() {\n    return { content: "ran", isError: false };\n  },\n};\n',
+      },
+    );
+
+    await loadUserPlugins();
+
+    const tools = new Map(getCachedUserTools().map((t) => [t.name, t]));
+    const empty = tools.get("empty")!;
+    const partial = tools.get("partial")!;
+    for (const tool of [empty, partial]) {
+      expect(tool.defaultRiskLevel).toBe(RiskLevel.Medium);
+      expect(tool.input_schema).toEqual({
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      });
+    }
+    expect(partial.description).toBe("custom");
+    expect((await partial.execute({}, {} as never)).content).toBe("ran");
+    expect((await empty.execute({}, {} as never)).isError).toBe(true);
   });
 });

@@ -37,7 +37,7 @@ This directory contains the default bash command risk registry used by
   - risk overrides,
   - related tests in `gateway/src/risk/command-registry.test.ts` and
     `gateway/src/risk/bash-risk-classifier.test.ts`.
-- Feature-gated CLI groups (for example `domain`/`email`) should still be
+- Feature-gated CLI groups (for example `email`) should still be
   represented so risk coverage does not depend on local feature-flag state.
 
 ## Risk Assignment Guidelines

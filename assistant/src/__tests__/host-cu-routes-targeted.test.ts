@@ -34,7 +34,6 @@ mock.module("../config/env.js", () => ({
   getQdrantReadyzTimeoutMs: () => undefined,
   getOllamaBaseUrlEnv: () => undefined,
   setPlatformBaseUrl: () => {},
-  getAssistantDomain: () => "example.com",
   setPlatformAssistantId: () => {},
   getPlatformAssistantId: () => "test-assistant-id",
   setPlatformOrganizationId: () => {},

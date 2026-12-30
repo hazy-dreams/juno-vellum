@@ -152,50 +152,6 @@ export function getPlatformBaseUrl(): string {
   );
 }
 
-/**
- * Returns the environment-level apex domain (e.g. "vellum.me",
- * "dev.vellum.me", "staging.vellum.me"). Never includes the
- * assistant-specific subdomain.
- */
-export function getApexDomain(): string {
-  try {
-    const url = getPlatformBaseUrl();
-    const host = new URL(url).hostname;
-
-    if (host.endsWith("platform.vellum.ai")) {
-      const prefix = host.replace(/[-.]?platform\.vellum\.ai$/, "");
-      if (prefix) {
-        return `${prefix}.vellum.me`;
-      }
-      return "vellum.me";
-    }
-
-    const env = str("VELLUM_ENVIRONMENT")?.trim();
-    if (env && env !== "production") {
-      return `${env}.vellum.me`;
-    }
-    return "local.vellum.me";
-  } catch {
-    // Fall through to default
-  }
-  return "vellum.me";
-}
-
-export function getAssistantDomain(): string {
-  const subdomain = (() => {
-    try {
-      return getConfig().platform?.subdomain;
-    } catch {
-      return undefined;
-    }
-  })();
-  const apex = getApexDomain();
-  if (subdomain) {
-    return `${subdomain}.${apex}`;
-  }
-  return apex;
-}
-
 let _platformAssistantIdOverride: string | undefined;
 
 export function setPlatformAssistantId(value: string | undefined): void {

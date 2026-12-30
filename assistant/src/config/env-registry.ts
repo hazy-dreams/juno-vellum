@@ -57,7 +57,7 @@ export function getIsContainerized(): boolean {
  * IS_PLATFORM — boolean, default: false
  * When true, indicates the assistant is running as a platform-managed
  * remote instance. Controls platform-specific behaviors like webhook
- * callback registration and blocking `platform disconnect`.
+ * callback registration.
  *
  * Separate from IS_CONTAINERIZED because local Docker assistants are
  * containerized (need CES sidecar, gateway trust store, etc.) but are
@@ -65,13 +65,6 @@ export function getIsContainerized(): boolean {
  */
 export function getIsPlatform(): boolean {
   return flag("IS_PLATFORM");
-}
-
-/**
- * Whether this assistant is running as a platform-managed remote instance.
- */
-export function isPlatformRemote(): boolean {
-  return getIsPlatform();
 }
 
 /**
@@ -232,7 +225,6 @@ const KNOWN_VELLUM_VARS = new Set([
   "VELLUM_HOOK_NAME",
   "VELLUM_HOOK_SETTINGS",
   "VELLUM_LOCKFILE_DIR",
-  "VELLUM_MARKETING_URL",
   "VELLUM_MIGRATION_EXPORT_ALLOWED_HOSTS",
   "VELLUM_MIGRATION_IMPORT_ALLOWED_HOSTS",
   "VELLUM_PLATFORM_URL",

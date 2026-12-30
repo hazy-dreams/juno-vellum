@@ -521,10 +521,6 @@ describe("command-registry", () => {
 
     // ── low-risk subcommands (no further subcommands) ────────────────────
     describe("simple low-risk subcommands", () => {
-      test("assistant platform is low risk", () => {
-        expect(assistantSubs.platform.baseRisk).toBe("low");
-      });
-
       test("assistant backup is low risk", () => {
         expect(assistantSubs.backup.baseRisk).toBe("low");
       });
@@ -583,7 +579,6 @@ describe("command-registry", () => {
       const requiredTopLevel = [
         "attachment",
         "audit",
-        "auth",
         "avatar",
         "backup",
         "bash",
@@ -596,7 +591,6 @@ describe("command-registry", () => {
         "contacts",
         "conversations",
         "credentials",
-        "domain",
         "email",
         "image-generation",
         "inference",
@@ -606,7 +600,6 @@ describe("command-registry", () => {
         "memory",
         "notifications",
         "oauth",
-        "platform",
         "plugins",
         "routes",
         "schedules",
@@ -648,7 +641,6 @@ describe("command-registry", () => {
         "medium",
       );
       expect(getAssistantPath("email send").baseRisk).toBe("high");
-      expect(getAssistantPath("domain register").baseRisk).toBe("medium");
       expect(getAssistantPath("conversations clear").baseRisk).toBe("medium");
       expect(getAssistantPath("backup restore").baseRisk).toBe("high");
       expect(getAssistantPath("inference session open").baseRisk).toBe("low");
@@ -679,22 +671,6 @@ describe("command-registry", () => {
       expect(getAssistantPath("plugins uninstall").baseRisk).toBe("medium");
       expect(getAssistantPath("plugins enable").baseRisk).toBe("medium");
       expect(getAssistantPath("plugins disable").baseRisk).toBe("medium");
-      expect(getAssistantPath("platform invoices list").baseRisk).toBe("low");
-      expect(getAssistantPath("platform invoices get").baseRisk).toBe("low");
-    });
-
-    // Every roadmap write lands on the public Vellum roadmap under the
-    // assistant's name, so none of them may drift back to a risk level an
-    // auto-approve policy would wave through.
-    test("roadmap reads are low and every roadmap write is at least medium", () => {
-      expect(getAssistantPath("roadmap").baseRisk).toBe("low");
-      expect(getAssistantPath("roadmap list").baseRisk).toBe("low");
-      expect(getAssistantPath("roadmap get").baseRisk).toBe("low");
-      expect(getAssistantPath("roadmap create").baseRisk).toBe("high");
-      expect(getAssistantPath("roadmap delete").baseRisk).toBe("high");
-      expect(getAssistantPath("roadmap update").baseRisk).toBe("medium");
-      expect(getAssistantPath("roadmap upvote").baseRisk).toBe("medium");
-      expect(getAssistantPath("roadmap unvote").baseRisk).toBe("medium");
     });
 
     test("assistant schedules update escalates to high for script payloads", () => {

@@ -11,11 +11,9 @@ import * as pluginSurfaces from "./cli/lib/plugin-surfaces.js";
 import * as pluginSearch from "./cli/lib/search-plugins.js";
 import * as pluginUninstall from "./cli/lib/uninstall-plugin.js";
 import * as pluginUpgrade from "./cli/lib/upgrade-plugin.js";
-import * as configEnv from "./config/env.js";
 import * as providerSecretCatalog from "./providers/provider-secret-catalog.js";
 
 setBundledCliModules({
-  configEnv,
   providerSecretCatalog,
   pluginCatalogCache,
   pluginCatalogLocal,

@@ -24,7 +24,6 @@ import { ROUTES as APPROVAL_ROUTES } from "./approval-routes.js";
 import { ROUTES as ATTACHMENT_ROUTES } from "./attachment-routes.js";
 import { ROUTES as AUDIO_ROUTES } from "./audio-routes.js";
 import { ROUTES as AUDIT_ROUTES } from "./audit-routes.js";
-import { ROUTES as AUTH_ROUTES } from "./auth-routes.js";
 import { ROUTES as AVATAR_ROUTES } from "./avatar-routes.js";
 import { ROUTES as BACKGROUND_TOOL_ROUTES } from "./background-tool-routes.js";
 import { ROUTES as BACKGROUND_WAKE_ROUTES } from "./background-wake-routes.js";
@@ -68,7 +67,6 @@ import { ROUTES as DIAGNOSTICS_ROUTES } from "./diagnostics-routes.js";
 import { ROUTES as DISK_PRESSURE_ROUTES } from "./disk-pressure-routes.js";
 import { ROUTES as DOCUMENT_COMMENT_ROUTES } from "./document-comments-routes.js";
 import { ROUTES as DOCUMENT_ROUTES } from "./documents-routes.js";
-import { ROUTES as DOMAIN_ROUTES } from "./domain-routes.js";
 import { ROUTES as EMAIL_ROUTES } from "./email-routes.js";
 import { ROUTES as EVENTS_ROUTES } from "./events-routes.js";
 import { ROUTES as FILING_ROUTES } from "./filing-routes.js";
@@ -140,7 +138,6 @@ import { ROUTES as RECORDING_ROUTES } from "./recording-routes.js";
 import { ROUTES as RENAME_CONVERSATION_ROUTES } from "./rename-conversation-routes.js";
 import { ROUTES as RESOURCE_PRESSURE_ROUTES } from "./resource-pressure-routes.js";
 import { ROUTES as RETROSPECTIVE_ROUTES } from "./retrospective-routes.js";
-import { ROUTES as ROADMAP_ROUTES } from "./roadmap-routes.js";
 import { ROUTES as ROUTE_HOST_WORKER_ROUTES } from "./route-host-worker-routes.js";
 import { ROUTES as SANITY_ROUTES } from "./sanity-routes.js";
 import { ROUTES as SCHEDULE_ROUTES } from "./schedule-routes.js";
@@ -183,7 +180,6 @@ export const ROUTES: RouteDefinition[] = [
   ...APPROVAL_ROUTES,
   ...AUDIO_ROUTES,
   ...AUDIT_ROUTES,
-  ...AUTH_ROUTES,
   ...AVATAR_ROUTES,
   ...BACKGROUND_WAKE_ROUTES,
   ...BACKGROUND_TOOL_ROUTES,
@@ -228,7 +224,6 @@ export const ROUTES: RouteDefinition[] = [
   ...DIAGNOSTICS_ROUTES,
   ...DISK_PRESSURE_ROUTES,
   ...RESOURCE_PRESSURE_ROUTES,
-  ...DOMAIN_ROUTES,
   ...DOCUMENT_COMMENT_ROUTES,
   ...DOCUMENT_ROUTES,
   ...EMAIL_ROUTES,
@@ -296,7 +291,6 @@ export const ROUTES: RouteDefinition[] = [
   ...RENAME_CONVERSATION_ROUTES,
   ...MONITORING_ROUTES,
   ...RETROSPECTIVE_ROUTES,
-  ...ROADMAP_ROUTES,
   ...SCHEDULE_ROUTES,
   ...SCHEDULE_WORKER_ROUTES,
   ...ROUTE_HOST_WORKER_ROUTES,

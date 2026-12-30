@@ -57,6 +57,7 @@ import {
   getCredentialMetadataById,
   setCredentialRecordBackend,
 } from "../tools/credentials/metadata-store.js";
+import { assertNotLiveDb } from "./assert-not-live-db.js";
 import { callHandler } from "./helpers/call-route-handler.js";
 const TEST_CONFIG = { provider: "anthropic", model: "test-model" };
 
@@ -351,6 +352,7 @@ describe("saved logins across a backup and a restore", () => {
         ),
       });
     } finally {
+      assertNotLiveDb(dir);
       rmSync(dir, { recursive: true, force: true });
     }
   }

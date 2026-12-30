@@ -330,7 +330,7 @@ export async function handleMigrationExport(
         const recordList = await listCredentialRecordsLive();
         if (recordList.unreachable) {
           log.warn(
-            "Login records are unreachable — export will carry logins without them",
+            "Login records are unreachable, so the export will carry logins without them",
           );
         }
         const recordByAccount = new Map(

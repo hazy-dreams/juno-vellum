@@ -115,6 +115,7 @@ Checked means built and released. The designs are in the linked issues, and the 
 - [ ] **[Better browsing](https://github.com/hazy-dreams/juno-vellum/issues/35):** clicks that notice what's covering a button, drags, unnamed buttons and date boxes
 - [ ] **[Step in from a phone](https://github.com/hazy-dreams/juno-vellum/issues/20):** finish a human check on a helper's page from anywhere. Built, and still needs to pass on a real phone
 - [ ] **[Plugins and apps that survive updates](https://github.com/hazy-dreams/juno-vellum/issues/49):** a written promise, sample plugins that prove it, and a clear message when one breaks
+- [ ] **Skills and plugins we'd recommend:** go through everything that came with Vellum, remove what doesn't work or isn't worth installing, and update the rest
 - [ ] **[Bring your own memory](https://github.com/hazy-dreams/juno-vellum/issues/46):** connect the memory system you already use
 - [ ] **Search, voice and models as plugins:** add a provider without changing the core
 - [ ] **[Watch the assistant's screen](https://github.com/hazy-dreams/juno-vellum/issues/14):** see it work on its Mac, and take over when needed

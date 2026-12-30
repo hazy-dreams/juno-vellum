@@ -144,7 +144,7 @@ export interface StreamCommitArgs {
    * Optional callback for importing credentials into CES after the atomic
    * swap succeeds. Failures are treated as non-fatal warnings. When omitted,
    * credentials discovered in the bundle are ignored — the caller
-   * (`migration-routes.ts`) is responsible for wiring this.
+   * is responsible for wiring this.
    */
   importCredentials?: (
     credentials: Array<{ account: string; value: string }>,

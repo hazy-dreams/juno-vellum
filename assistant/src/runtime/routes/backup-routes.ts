@@ -223,10 +223,7 @@ export async function handleBackupRestore({ body }: RouteHandlerArgs) {
 
     invalidateConfigCache();
 
-    return {
-      manifest: result.manifest,
-      restoredFiles: result.restoredFiles,
-    };
+    return result;
   } catch (err) {
     log.error({ err, snapshotPath }, "Snapshot restore failed");
     throw new RouteError(
@@ -550,7 +547,7 @@ export const ROUTES: RouteDefinition[] = [
     handler: handleBackupRestore,
     summary: "Restore from a backup snapshot",
     description:
-      "Restores a snapshot into the workspace. Destructive: the underlying commit flow backs up existing files before overwriting. The daemon closes the live SQLite handle before writing and invalidates its config cache afterwards. Restart the assistant after restoring a backup from an older version, because its database is only updated at startup. Credentials are NOT included, so users re-authenticate integrations after a restore.",
+      "Restores a snapshot into the workspace. Destructive: the underlying commit flow backs up existing files before overwriting. The daemon closes the live SQLite handle before writing and invalidates its config cache afterwards. Restart the assistant after restoring a backup from an older version, because its database is only updated at startup. The saved logins in the snapshot are restored too, and `credentialsImported` reports any that could not be saved.",
     tags: ["backups"],
     requestBody: z.object({
       path: z
@@ -560,6 +557,15 @@ export const ROUTES: RouteDefinition[] = [
     responseBody: z.object({
       manifest: z.object({}).passthrough(),
       restoredFiles: z.number(),
+      credentialsImported: z
+        .object({
+          total: z.number(),
+          succeeded: z.number(),
+          failed: z.number(),
+          failedAccounts: z.array(z.string()),
+          skippedPlatform: z.number(),
+        })
+        .optional(),
     }),
   },
   {

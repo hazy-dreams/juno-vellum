@@ -319,7 +319,7 @@ export function commitImport(options: ImportCommitOptions): ImportCommitResult {
 
   for (const fileEntry of manifest.contents) {
     // Credential entries are handled separately by extractCredentialsFromBundle()
-    // in migration-routes.ts — skip them silently without warnings or skip counts.
+    // in bundle-credential-import.ts — skip them silently without warnings or skip counts.
     if (fileEntry.path.startsWith("credentials/")) {
       continue;
     }

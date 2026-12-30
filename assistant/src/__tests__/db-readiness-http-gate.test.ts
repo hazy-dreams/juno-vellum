@@ -122,6 +122,22 @@ describe("DB migration readiness HTTP gate", () => {
     expect(body.reason).toBe("db_migrations_failed");
   });
 
+  test("a backup can be restored after migrations fail, never while they run", async () => {
+    const restore = () =>
+      fetch(url("/backups/restore"), {
+        method: "POST",
+        headers: { ...AUTH_HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify({ path: "/missing.vbundle" }),
+      });
+    setDbMigrating();
+    await startServer();
+    expect((await restore()).status).toBe(503);
+
+    // 400 comes from the restore itself, which found no such backup.
+    setDbMigrationFailed(new Error("boom"));
+    expect((await restore()).status).toBe(400);
+  });
+
   test("continues serving debug/database while migrations are running", async () => {
     setDbMigrating();
     await startServer();

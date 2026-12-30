@@ -196,7 +196,8 @@ describe("Invariant 2: no generic plaintext secret read API", () => {
       "runtime/routes/secret-routes.ts", // HTTP secret management routes (set/delete secrets)
       "acp/acp-claude-oauth.ts", // Connect Claude OAuth token vault-store helper (stores access token plus broker-owned refresh/expiry companions via setSecureKeyAsync)
       "runtime/routes/acp-claude-auth-routes.ts", // Connect Claude Code daemon OAuth flow (stores OAuth token in vault)
-      "runtime/routes/migration-routes.ts", // migration import credential restore
+      "runtime/migrations/bundle-credential-import.ts", // puts a backup's saved logins back (bulkSetSecureKeysAsync only; no reads, values never logged or returned)
+      "runtime/routes/migration-routes.ts", // export reads saved logins into the bundle; import checks which platform fields are set
       "daemon/conversation-messaging.ts", // credential storage during session messaging
       "runtime/routes/settings-routes.ts", // settings routes OAuth credential lookup (client_secret)
       "oauth/oauth-store.ts", // OAuth provider disconnect (delete stored tokens)

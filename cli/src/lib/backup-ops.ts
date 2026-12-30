@@ -3,7 +3,6 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  statSync,
   writeFileSync,
 } from "fs";
 import { dirname, join } from "path";
@@ -267,39 +266,6 @@ export async function restoreBackup(
     console.warn(`Warning: restore failed: ${msg}`);
     return false;
   }
-}
-
-/**
- * Modification times of the `.vbundle` backups this CLI has written for
- * `assistantId` before an upgrade or a teleport, as ISO timestamps.
- * Missing directory yields `[]`.
- */
-export function listAssistantBackupTimes(assistantId: string): string[] {
-  const backupsDir = getBackupsDir();
-  let names: string[];
-  try {
-    names = readdirSync(backupsDir);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return [];
-    }
-    throw err;
-  }
-  const times: string[] = [];
-  for (const name of names) {
-    const backup = parseCliBackupFilename(assistantId, name);
-    if (!backup || backup.kind === "manual") {
-      continue;
-    }
-    try {
-      times.push(statSync(join(backupsDir, name)).mtime.toISOString());
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-        throw err;
-      }
-    }
-  }
-  return times;
 }
 
 /**

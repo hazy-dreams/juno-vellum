@@ -36,7 +36,6 @@ import { rollback } from "./commands/rollback";
 import { setup } from "./commands/setup";
 import { sleep } from "./commands/sleep";
 import { ssh } from "./commands/ssh";
-import { teleport } from "./commands/teleport";
 import { tunnel } from "./commands/tunnel";
 import { unpair } from "./commands/unpair";
 import { upgrade } from "./commands/upgrade";
@@ -73,7 +72,6 @@ const commands = {
   setup,
   sleep,
   ssh,
-  teleport,
   tunnel,
   unpair,
   upgrade,
@@ -123,7 +121,6 @@ function printHelp(): void {
   console.log("  setup    Configure API keys interactively");
   console.log("  sleep    Stop the assistant process");
   console.log("  ssh      SSH into a remote assistant instance");
-  console.log("  teleport Transfer assistant data between environments");
   console.log("  tunnel   Create a tunnel for a locally hosted assistant");
   console.log(
     "  unpair   Forget a paired assistant imported from another machine [beta]",

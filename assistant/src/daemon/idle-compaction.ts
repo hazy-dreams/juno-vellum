@@ -19,8 +19,9 @@ export const QUIET_MS = 50 * 60 * 1000;
 const listLongLivedConversations = () =>
   listConversations({ originChannel: "imessage" });
 
-/** The last message each conversation was settled at, so it is settled once. */
+/** The last message each conversation was settled at, so it is settled once per threshold. */
 const settledAt = new Map<string, number>();
+let settledThreshold: number | null = null;
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let running = false;
@@ -30,6 +31,10 @@ export async function runIdleCompaction(now = Date.now()): Promise<string[]> {
   const { enabled, threshold } = getConfig().compaction.idle;
   if (!enabled) {
     return compacted;
+  }
+  if (threshold !== settledThreshold) {
+    settledAt.clear();
+    settledThreshold = threshold;
   }
   for (const row of listLongLivedConversations()) {
     const lastMessageAt = row.lastMessageAt ?? row.updatedAt;

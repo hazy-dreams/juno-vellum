@@ -125,6 +125,18 @@ describe("runIdleCompaction", () => {
     }
   });
 
+  test("looks again at a skipped conversation when the setting is lowered", async () => {
+    const { idle } = getConfig().compaction;
+    add("skipped", QUIET_MS, 0.5);
+    expect(await runIdleCompaction(NOW)).toEqual([]);
+    try {
+      idle.threshold = 0.4;
+      expect(await runIdleCompaction(NOW)).toEqual(["skipped"]);
+    } finally {
+      idle.threshold = MIN_FILL;
+    }
+  });
+
   test("leaves a conversation that was active recently", async () => {
     const c = add("recent", QUIET_MS - 1, MIN_FILL);
     expect(await runIdleCompaction(NOW)).toEqual([]);

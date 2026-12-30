@@ -96,10 +96,11 @@ Checked means built and released. The designs are in the linked issues, and the 
 - [x] **Browsing helper:** web tasks go to a helper with its own page, which you can watch live and step into
 - [x] **[Test box](scripts/testbox/README.md):** tests run in a sealed machine that can't reach a living assistant
 - [x] **[Heartbeats](https://github.com/hazy-dreams/juno-vellum/issues/41):** one quiet check after a conversation pauses, to follow up on what got dropped
+- [x] **[Compaction that doesn't grow](https://github.com/hazy-dreams/juno-vellum/issues/47):** summaries quote only the newest messages, and you choose how full a chat gets before it's summarized
+- [x] **[A clearer browser session](https://github.com/hazy-dreams/juno-vellum/issues/36):** the row holds a reply's steps, and the conversation stays outside it
 
 ### Planned
 
-- [ ] **[Compaction that doesn't grow](https://github.com/hazy-dreams/juno-vellum/issues/47):** summaries quote only your newest messages, with a settings tab for all of it
 - [ ] **[Backups in Google Drive](https://github.com/hazy-dreams/juno-vellum/issues/11):** an encrypted copy away from the machine, with a restore that has been tested
 - [ ] **[Vellum's cloud, removed](https://github.com/hazy-dreams/juno-vellum/issues/5):** account login, billing, [staff access](https://github.com/hazy-dreams/juno-vellum/issues/6) and [usage reporting](https://github.com/hazy-dreams/juno-vellum/issues/4)
 - [ ] **[No connections to Vellum's servers](https://github.com/hazy-dreams/juno-vellum/issues/15):** and a test that keeps new ones out
@@ -110,7 +111,6 @@ Checked means built and released. The designs are in the linked issues, and the 
 - [ ] **[Jobs that report to your assistant](https://github.com/hazy-dreams/juno-vellum/issues/66):** each scheduled job leaves a notification in the app, tells the assistant, which decides what reaches you, or both
 - [ ] **[One owner per chat](https://github.com/hazy-dreams/juno-vellum/issues/43):** guests get a separate chat. Comes before any channel that lets other people in
 - [ ] **[Apps box and pinned sections](https://github.com/hazy-dreams/juno-vellum/issues/37):** every app one tap away in the sidebar
-- [ ] **[A clearer browser session](https://github.com/hazy-dreams/juno-vellum/issues/36):** the row holds the steps, and the answer sits outside it
 - [ ] **[Delete documents from the Library](https://github.com/hazy-dreams/juno-vellum/issues/38):** the same way apps are deleted
 - [ ] **[Better browsing](https://github.com/hazy-dreams/juno-vellum/issues/35):** clicks that notice what's covering a button, drags, unnamed buttons and date boxes
 - [ ] **[Step in from a phone](https://github.com/hazy-dreams/juno-vellum/issues/20):** finish a human check on a helper's page from anywhere. Built, and still needs to pass on a real phone

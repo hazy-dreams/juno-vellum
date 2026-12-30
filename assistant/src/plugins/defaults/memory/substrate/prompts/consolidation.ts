@@ -280,6 +280,12 @@ export const CORE_PAGES_CONSOLIDATION_SECTION = `## 10. Review \`memory/core-pag
 `;
 
 /**
+ * How both prompts keep `memory/threads.md`. The ask-by date is what the
+ * default `HEARTBEAT.md` reads to decide which open item to ask the user about.
+ */
+const THREADS_RULE = `- **\`threads.md\`** ≤10K: open items only, meaning commitments and follow-ups that still need something. **Every item ends with an ask-by date**, like \`(ask by 2027-01-06)\`: the day before it's due, the day itself for something to check on then, otherwise 7 days after it last came up. Keep the due date in the item. Heartbeats read it to ask the user where an item left off. When an item comes up again, move its date and drop its \`asked\` mark if it has one. When it's done or the user closes it, delete it. Leave out anything already tracked somewhere else, like an issue tracker or a to-do app. **Aggressively prune.**`;
+
+/**
  * Consolidation prompt — live-mode only. The agent runs as itself (full
  * SOUL.md + IDENTITY.md + persona + memory autoloads) with the standard
  * tool surface, and is asked to route this pass's buffer entries into
@@ -616,7 +622,7 @@ Not a log — a note to next-you about what's currently in motion.
 ## 7. \`essentials.md\` and \`threads.md\`
 
 - **\`essentials.md\`** ≤10K — facts that MUST load every conversation. Identity, disambiguations, corrections, hard rules. Embarrassment-prevention. Promote from articles when something graduates to MUST; demote when an article can carry it.
-- **\`threads.md\`** ≤10K — active commitments and follow-ups. Add new threads, close completed ones, demote stale ones to articles. **Aggressively prune.**
+${THREADS_RULE}
 
 Surgical edits work for arcs and concepts but starve essentials/threads. **Every ~7-10 passes, rewrite both from scratch** rather than surgical-edit. Otherwise they accumulate per-pass append-debt at the bottom.
 
@@ -936,7 +942,7 @@ Rewrite as fresh ~400-token narrative. **Today gets full-fidelity narrative; any
 ## 7. \`essentials.md\` and \`threads.md\`
 
 - **\`essentials.md\`** ≤10K — facts that MUST load every conversation. Identity, disambiguations, corrections, hard rules. Embarrassment-prevention. Promote from articles when something graduates to MUST; demote when an article can carry it.
-- **\`threads.md\`** ≤10K — active commitments and follow-ups. Add new threads, close completed ones, demote stale ones to articles. **Aggressively prune.**
+${THREADS_RULE}
 
 Every ~7-10 passes, rewrite both from scratch rather than surgical-edit — otherwise they accumulate per-pass append-debt at the bottom.
 

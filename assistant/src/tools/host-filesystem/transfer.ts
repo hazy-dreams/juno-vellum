@@ -8,7 +8,7 @@ import { RiskLevel } from "../../permissions/types.js";
 import { assistantEventHub } from "../../runtime/assistant-event-hub.js";
 import { formatDesktopAppRequired } from "../capability-offer.js";
 import { declareDaemonActivityField } from "../schema-transforms.js";
-import { sandboxPolicy } from "../shared/filesystem/path-policy.js";
+import { hostPolicy, sandboxPolicy } from "../shared/filesystem/path-policy.js";
 import type {
   ToolContext,
   ToolDefinition,
@@ -161,11 +161,14 @@ export const hostFileTransferTool = {
         isError: true,
       };
     }
-    if (direction === "to_sandbox" && !isAbsolute(sourcePath)) {
-      return {
-        content: `Error: source_path must be absolute for host file access: ${sourcePath}`,
-        isError: true,
-      };
+    if (direction === "to_sandbox") {
+      const pathCheck = hostPolicy(sourcePath);
+      if (!pathCheck.ok) {
+        return {
+          content: `Invalid source path: ${pathCheck.error}`,
+          isError: true,
+        };
+      }
     }
 
     // Normalize sandbox-side paths — resolves relative paths, remaps /workspace/...,

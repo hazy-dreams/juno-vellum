@@ -9,6 +9,8 @@ import {
   resolve,
 } from "node:path";
 
+import { isBackupOrKey } from "@vellumai/environments/backups-dir";
+
 import { getIsContainerized } from "../../../config/env-registry.js";
 import { resolveTrailingLinkTarget } from "../../../util/fs-symlinks.js";
 import { getDotEnvPath } from "../../../util/platform.js";
@@ -17,23 +19,6 @@ import { getDotEnvPath } from "../../../util/platform.js";
  * Result type shared by both sandbox and host path policies.
  */
 export type PathFailureReason = "not_absolute" | "out_of_bounds" | "denied";
-
-/**
- * Basenames that must never be read or written by the assistant, regardless
- * of where they resolve. Defense-in-depth: even if a key file is accidentally
- * placed inside the workspace boundary, the assistant cannot access it.
- */
-const DENIED_BASENAMES = new Set([".backup.key", "backup.key"]);
-
-/**
- * Whether a path's basename is on the denylist of files the assistant must
- * never read or write. Shared so callers that walk the filesystem (e.g.
- * `code_search`) apply the same denylist as `sandboxPolicy`/`hostPolicy`,
- * keeping the three in sync.
- */
-export function isDeniedBasename(path: string): boolean {
-  return DENIED_BASENAMES.has(basename(path));
-}
 
 /**
  * `/proc/<pid>/environ` for any pid, including the `self` and `thread-self`
@@ -196,10 +181,7 @@ function outOfBoundsFailure(
 // path so a symlink with a non-denied name pointing at a denied file is
 // still caught.
 function deniedFailure(target: SandboxTarget): PathResult | null {
-  if (
-    isDeniedBasename(target.resolved) ||
-    isDeniedBasename(target.realResolved)
-  ) {
+  if (isBackupOrKey(target.resolved) || isBackupOrKey(target.realResolved)) {
     return {
       ok: false,
       reason: "denied",
@@ -435,8 +417,9 @@ export function sandboxReadPolicy(
 // ---------------------------------------------------------------------------
 
 /**
- * Validate a path for host filesystem access.
- * Only requirement: the path must be absolute. No sandbox boundary check.
+ * Validate a path for host filesystem access. It must be absolute, and neither
+ * it nor the file it links to may be a backup or the key to one. No sandbox
+ * boundary check.
  */
 export function hostPolicy(rawPath: string): PathResult {
   if (!isAbsolute(rawPath)) {
@@ -446,7 +429,7 @@ export function hostPolicy(rawPath: string): PathResult {
       error: `path must be absolute for host file access: ${rawPath}`,
     };
   }
-  if (isDeniedBasename(rawPath)) {
+  if (isBackupOrKey(rawPath) || isBackupOrKey(resolveRealPath(rawPath))) {
     return {
       ok: false,
       reason: "denied",

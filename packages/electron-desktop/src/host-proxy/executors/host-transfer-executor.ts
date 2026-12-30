@@ -10,8 +10,16 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
+
+import { isBackupOrKey } from "@vellumai/environments/backups-dir";
 
 import type { HostProxyExecutor } from "../router";
 import type { HostProxyPoster } from "../poster";
@@ -110,7 +118,11 @@ async function handleToSandbox(
 
   let data: Buffer;
   try {
-    data = readFileSync(sourcePath);
+    const realSource = realpathSync(sourcePath);
+    if (isBackupOrKey(sourcePath) || isBackupOrKey(realSource)) {
+      throw new Error(`Access to "${sourcePath}" is denied`);
+    }
+    data = readFileSync(realSource);
   } catch (err) {
     void poster.postTransferResult({
       requestId,

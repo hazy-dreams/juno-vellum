@@ -137,6 +137,21 @@ describe.skipIf(process.platform !== "darwin")("on macOS", () => {
     }
   });
 
+  test("a command can list a backup but not open or copy it", () => {
+    for (const [folder, name] of [
+      [getLocalBackupsDir(), "guard-test.vbundle"],
+      [getWorkspaceDir(), "GUARD-TEST.VBUNDLE"],
+    ] as const) {
+      const backup = join(folder, name);
+      const copy = join(getWorkspaceDir(), "copy.txt");
+      writeFileSync(backup, "logins");
+      expect(run(`ls '${folder}'`).stdout).toContain(name);
+      expect(run(`cat '${backup}'`).stdout).toBe("");
+      expect(run(`cp '${backup}' '${copy}'`).status).not.toBe(0);
+      expect(existsSync(copy)).toBe(false);
+    }
+  });
+
   test("a deleted file can still be read from the workspace's history", () => {
     const cwd = getWorkspaceDir();
     rmSync(join(cwd, ".git"), { recursive: true });

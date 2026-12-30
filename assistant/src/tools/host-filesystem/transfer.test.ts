@@ -3,6 +3,7 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -97,6 +98,33 @@ function makeContext(
 // ---------------------------------------------------------------------------
 // Local-mode tests (proxy unavailable — falls back to local copy)
 // ---------------------------------------------------------------------------
+
+describe("host_file_transfer of a backup", () => {
+  test.each([
+    [true, "nightly.vbundle"],
+    [false, "nightly.vbundle"],
+    [false, "latest-backup"],
+  ])("is denied (client connected: %p, %s)", async (connected, name) => {
+    mockProxyAvailable = connected;
+    const workingDir = makeTempDir();
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "nightly.vbundle"), "logins");
+    symlinkSync("nightly.vbundle", join(dir, "latest-backup"));
+
+    const result = await hostFileTransferTool.execute(
+      {
+        source_path: join(dir, name),
+        dest_path: "notes.txt",
+        direction: "to_sandbox",
+      },
+      makeContext(workingDir),
+    );
+
+    expect(result.isError).toBe(true);
+    expect(toSandboxCalls).toHaveLength(0);
+    expect(existsSync(join(workingDir, "notes.txt"))).toBe(false);
+  });
+});
 
 describe("host_file_transfer local mode", () => {
   test("relative path resolves to workingDir", async () => {

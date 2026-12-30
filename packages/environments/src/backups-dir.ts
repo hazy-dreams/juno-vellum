@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 /**
  * Where the `vellum` CLI keeps the backups it makes, including the one before
@@ -9,6 +9,25 @@ export function getBackupsDir(): string {
   const dataHome =
     process.env.XDG_DATA_HOME?.trim() || join(homedir(), ".local", "share");
   return join(dataHome, "vellum", "backups");
+}
+
+/**
+ * Matches a backup's filename: `.vbundle`, and what follows it on an encrypted
+ * or half-written one. The macOS sandbox reads this too, so it uses only syntax
+ * both understand, which leaves out a case-insensitive flag.
+ */
+export const BACKUP_FILE_PATTERN = String.raw`\.[vV][bB][uU][nN][dD][lL][eE](\.[^/\\]*)?$`;
+
+const BACKUP_FILE_RE = new RegExp(BACKUP_FILE_PATTERN);
+const BACKUP_KEY_NAMES = new Set([".backup.key", "backup.key"]);
+
+/**
+ * Whether a path names a backup, which holds the saved logins in plain text, or
+ * the key to an encrypted one. The assistant's file tools open neither. A link
+ * can carry any name, so check the path it leads to as well.
+ */
+export function isBackupOrKey(path: string): boolean {
+  return BACKUP_FILE_RE.test(path) || BACKUP_KEY_NAMES.has(basename(path));
 }
 
 /** What a CLI backup was made for. `manual` is `vellum backup`. */

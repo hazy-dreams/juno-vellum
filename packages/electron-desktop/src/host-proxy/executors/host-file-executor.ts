@@ -10,6 +10,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { Stats } from "node:fs";
 
+import { isBackupOrKey } from "@vellumai/environments/backups-dir";
+
 import type { HostProxyExecutor } from "../router";
 import type { HostProxyPoster } from "../poster";
 import type { HostProxySseMessage } from "../sse";
@@ -20,7 +22,6 @@ import log from "./logger";
 // ---------------------------------------------------------------------------
 
 const MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024;
-const DENIED_BASENAMES = new Set([".backup.key", "backup.key"]);
 
 /**
  * Characters returned by a read that names no `maxChars`. The daemon resolves
@@ -80,7 +81,7 @@ function validateHostPath(
   }
 
   const basename = path.basename(rawPath);
-  if (DENIED_BASENAMES.has(basename)) {
+  if (isBackupOrKey(rawPath)) {
     return {
       content: `Access to "${basename}" is denied`,
       isError: true,
@@ -96,7 +97,7 @@ function validateRegularFile(
 ): { ok: true; stat: Stats } | { ok: false; content: string; isError: true } {
   const resolved = fs.realpathSync(filePath);
   const resolvedBasename = path.basename(resolved);
-  if (DENIED_BASENAMES.has(resolvedBasename)) {
+  if (isBackupOrKey(resolved)) {
     return {
       content: `Access to "${resolvedBasename}" is denied`,
       isError: true,
@@ -176,7 +177,7 @@ function validateWriteTarget(
 
   if (lstat.isSymbolicLink()) {
     const resolved = resolveSymlinkChain(filePath);
-    if (DENIED_BASENAMES.has(path.basename(resolved))) {
+    if (isBackupOrKey(resolved)) {
       return {
         content: `Access to "${path.basename(resolved)}" is denied`,
         isError: true,

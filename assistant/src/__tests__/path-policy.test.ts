@@ -582,6 +582,18 @@ describe("sandboxReadPolicy", () => {
     }
   });
 
+  test("denies a backup outside the boundary", () => {
+    const boundary = makeTempDir();
+    const backup = join(makeTempDir(), "nightly.vbundle");
+    writeFileSync(backup, "logins");
+    process.env.IS_CONTAINERIZED = "true";
+
+    expect(sandboxReadPolicy(backup, boundary)).toMatchObject({
+      ok: false,
+      reason: "denied",
+    });
+  });
+
   test("denies a denylisted basename outside the boundary", () => {
     const boundary = makeTempDir();
     const outside = makeTempDir();
@@ -693,6 +705,17 @@ describe("hostPolicy", () => {
     if (result.ok) {
       expect(result.resolved).toBe("/usr/local/bin/something");
     }
+  });
+
+  test("denies a link to a backup", () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "nightly.vbundle"), "logins");
+    symlinkSync("nightly.vbundle", join(dir, "latest-backup"));
+
+    expect(hostPolicy(join(dir, "latest-backup"))).toMatchObject({
+      ok: false,
+      reason: "denied",
+    });
   });
 
   test("accepts root path", () => {

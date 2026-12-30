@@ -9,7 +9,10 @@
  */
 import { dirname, join } from "node:path";
 
-import { getBackupsDir } from "@vellumai/environments/backups-dir";
+import {
+  BACKUP_FILE_PATTERN,
+  getBackupsDir,
+} from "@vellumai/environments/backups-dir";
 import type { ShellInvocation } from "@vellumai/environments/shell";
 
 import { getLocalBackupsDir } from "../../backup/paths.js";
@@ -61,6 +64,7 @@ function buildProfile(folderCount: number): string {
 (allow signal (target self))
 (allow signal (target same-sandbox))
 ${folderRules.join("\n")}
+(deny file-read-data (regex #"${BACKUP_FILE_PATTERN}"))
 (allow process-exec (literal "/bin/ps") (with no-sandbox))`;
 }
 

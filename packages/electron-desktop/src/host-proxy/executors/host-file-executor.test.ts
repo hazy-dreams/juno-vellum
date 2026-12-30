@@ -151,17 +151,20 @@ describe("host-file-executor", () => {
       expect(result.content).toContain('Access to ".backup.key" is denied');
     });
 
-    test("rejects symlinks pointing to denied basenames", () => {
-      const dir = freshTmpDir();
-      const target = path.join(dir, ".backup.key");
-      const link = path.join(dir, "innocent.txt");
-      fs.writeFileSync(target, "secret");
-      fs.symlinkSync(target, link);
+    test.each([".backup.key", "nightly.vbundle"])(
+      "rejects a symlink to %s",
+      (name) => {
+        const dir = freshTmpDir();
+        const target = path.join(dir, name);
+        const link = path.join(dir, "innocent.txt");
+        fs.writeFileSync(target, "secret");
+        fs.symlinkSync(target, link);
 
-      const result = __testing.executeRead({ path: link });
-      expect(result.isError).toBe(true);
-      expect(result.content).toContain('Access to ".backup.key" is denied');
-    });
+        const result = __testing.executeRead({ path: link });
+        expect(result.isError).toBe(true);
+        expect(result.content).toContain(`Access to "${name}" is denied`);
+      },
+    );
 
     test("rejects non-regular files before reading", () => {
       const result = __testing.executeRead({ path: "/dev/null" });

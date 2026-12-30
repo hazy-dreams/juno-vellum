@@ -1,3 +1,4 @@
+import { isBackupOrKey } from "@vellumai/environments/backups-dir";
 import { v4 as uuid } from "uuid";
 
 import type { HostFileRequestEvent } from "../api/events/host-file.js";
@@ -78,6 +79,12 @@ export class HostFileProxy {
   ): Promise<ToolExecutionResult> {
     if (signal?.aborted) {
       return Promise.resolve({ content: "Aborted", isError: true });
+    }
+    if (isBackupOrKey(input.path)) {
+      return Promise.resolve({
+        content: `Error: Access to "${input.path}" is denied`,
+        isError: true,
+      });
     }
 
     // Resolve targetClientId: explicit → validate; single same-user

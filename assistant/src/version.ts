@@ -20,6 +20,28 @@ function readPackageVersion(): string | undefined {
   return undefined;
 }
 
+/**
+ * The release this source was downloaded as. GitHub writes the tag into
+ * `release-tag.txt` when it builds the archive (`export-subst` in
+ * `.gitattributes`). A checkout, or an archive of an untagged commit, has no
+ * exact tag there.
+ *
+ * `package.json` can't hold it: plugins check their supported range against
+ * that version, which doesn't follow the release number.
+ */
+function readReleaseVersion(): string | undefined {
+  try {
+    const tag = readFileSync(
+      join(import.meta.dirname ?? __dirname, "..", "release-tag.txt"),
+      "utf-8",
+    );
+    return tag.trim().match(/^v(\d+\.\d+\.\d+)$/)?.[1];
+  } catch {
+    // Compiled builds don't ship the file
+    return undefined;
+  }
+}
+
 function resolveVersion(): string {
   const envVersion = process.env.APP_VERSION;
 
@@ -27,7 +49,7 @@ function resolveVersion(): string {
     return envVersion;
   }
 
-  return readPackageVersion() ?? DEV_VERSION_SENTINEL;
+  return readReleaseVersion() ?? readPackageVersion() ?? DEV_VERSION_SENTINEL;
 }
 
 export const APP_VERSION: string = resolveVersion();

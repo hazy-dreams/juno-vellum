@@ -1,1 +1,3 @@
 plugins/assets/**/*.png binary
+# Release installs unpack GitHub's source archive, which fills in the tag.
+assistant/release-tag.txt export-subst

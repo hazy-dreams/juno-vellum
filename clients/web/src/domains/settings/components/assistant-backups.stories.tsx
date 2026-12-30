@@ -2,13 +2,11 @@
  * The backups table on the Doctor and debug panels: one row per snapshot with
  * its name and a copy button, a type tag, a ready or pending tag, the creation
  * time, and a restore button that stays disabled until the snapshot is ready.
- * A platform-hosted assistant also gets an Export button beside "Create
- * Backup". The component fetches its own rows from both the daemon and the
+ * The component fetches its own rows from both the daemon and the
  * platform, so `beforeEach` answers those two reads from fixtures through each
  * generated client's `fetch` and marks the active assistant platform-hosted.
  * The stories cover a populated list, with enough point-in-time backups to
- * show the rotation notice, an assistant with no backups yet, and a
- * self-hosted assistant, which has no Export button.
+ * show the rotation notice, and an assistant with no backups yet.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
@@ -128,7 +126,9 @@ const meta = {
     return () => {
       restorePlatform();
       restoreDaemon();
-      useAssistantLifecycleStore.setState({ assistantState: previousLifecycle });
+      useAssistantLifecycleStore.setState({
+        assistantState: previousLifecycle,
+      });
     };
   },
   decorators: [
@@ -154,14 +154,5 @@ export const Populated: Story = {};
 export const Empty: Story = {
   args: {
     assistantId: ASSISTANT_IDS.fresh,
-  },
-};
-
-/** A self-hosted assistant: the same list without the Export button. */
-export const SelfHosted: Story = {
-  beforeEach: () => {
-    useAssistantLifecycleStore.setState({
-      assistantState: { kind: "self_hosted" },
-    });
   },
 };

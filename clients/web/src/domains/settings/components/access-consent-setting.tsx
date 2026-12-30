@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 
 import { PlatformLoginNotice } from "@/components/platform-login-notice";
-import { DebugBundleExport } from "@/domains/settings/components/debug-bundle-export";
 import {
   formatRelativeAge,
   useRelativeAgeTick,
@@ -13,7 +12,6 @@ import {
 } from "@/generated/api/@tanstack/react-query.gen";
 import { assistantsAccessConsentDetailPartialUpdate } from "@/generated/api/sdk.gen";
 import {
-  useActiveAssistantIsSelfHosted,
   useActiveAssistantLifecycleIsLoading,
   usePlatformGate,
 } from "@/hooks/use-platform-gate";
@@ -29,12 +27,7 @@ const MAX_REFETCH_DELAY_MS = 2 ** 31 - 1;
 
 export function AccessConsentSetting() {
   const { t } = useTranslation("settings");
-  // The grant applies to hosted and self-hosted assistants alike: staff
-  // open a hosted assistant's disk directly, and a self-hosted one through
-  // the debug bundle the owner exports below. So the standard gate, not
-  // `platformHostedOnly`.
   const platformGate = usePlatformGate();
-  const isSelfHosted = useActiveAssistantIsSelfHosted();
   // Race-window indicator used for the spinner UX only. Narrow to
   // `kind: "loading"` so already-resolved lifecycle states (`retired`,
   // `error`) don't show a permanent spinner.
@@ -228,9 +221,6 @@ export function AccessConsentSetting() {
                 {t("accessConsentSetting.expireAgain")}
               </Button>
             </div>
-          )}
-          {isOn && isSelfHosted && assistantId !== null && (
-            <DebugBundleExport assistantId={assistantId} />
           )}
         </div>
         <div className="flex items-center gap-2">

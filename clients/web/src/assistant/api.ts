@@ -558,27 +558,14 @@ export async function restoreAssistantBackup(
 }
 
 export type RetireResult =
-  { ok: true } | { ok: false; status: number; error: Record<string, unknown> };
-
-export interface RetireAssistantOptions {
-  /**
-   * Platform id of the assistant that inherits this one's managed OAuth
-   * connections (a teleport target). The platform moves the rows before it
-   * revokes the retiring assistant's credentials, so this is the only moment
-   * they can follow the user to the new assistant.
-   */
-  successorAssistantId?: string;
-}
+  | { ok: true }
+  | { ok: false; status: number; error: Record<string, unknown> };
 
 export async function retireAssistantById(
   assistantId: string,
-  options: RetireAssistantOptions = {},
 ): Promise<RetireResult> {
   const { error, response } = await assistantsRetireDetailDestroy({
     path: { id: assistantId },
-    query: options.successorAssistantId
-      ? { successor_assistant_id: options.successorAssistantId }
-      : undefined,
     throwOnError: false,
   });
 

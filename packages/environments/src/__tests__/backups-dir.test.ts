@@ -10,9 +10,6 @@ describe("parseCliBackupFilename", () => {
     expect(
       parseCliBackupFilename("alpha", `alpha-pre-upgrade-${STAMP}.vbundle`),
     ).toEqual({ kind: "pre-upgrade", createdAt: CREATED_AT });
-    expect(
-      parseCliBackupFilename("alpha", `alpha-pre-teleport-${STAMP}.vbundle`),
-    ).toEqual({ kind: "pre-teleport", createdAt: CREATED_AT });
     expect(parseCliBackupFilename("alpha", `alpha-${STAMP}.vbundle`)).toEqual({
       kind: "manual",
       createdAt: CREATED_AT,
@@ -23,7 +20,7 @@ describe("parseCliBackupFilename", () => {
     for (const name of [
       `alpha-prod-${STAMP}.vbundle`,
       `alpha-prod-pre-upgrade-${STAMP}.vbundle`,
-      `alpha-pre-teleport-prod-pre-teleport-${STAMP}.vbundle`,
+      `alpha-pre-upgrade-prod-pre-upgrade-${STAMP}.vbundle`,
     ]) {
       expect(parseCliBackupFilename("alpha", name)).toBeNull();
     }

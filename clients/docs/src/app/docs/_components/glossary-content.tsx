@@ -146,11 +146,6 @@ const GLOSSARY_ENTRIES: GlossaryEntry[] = [
       "The kind of assistant a guardian builds. Different organizations may build different species of assistant on shared infrastructure: Vellum builds one species; OpenClaw and Hermes Agents are examples of others. The species sets the assistant’s underlying architecture, capabilities, and behavioral patterns. A guardian could in principle have assistants of multiple species.",
   },
   {
-    term: "Teleport",
-    definition:
-      "Moving an assistant from one home to another. For example, migrating from the Vellum managed platform to a self-hosted Mac Mini, or from a desktop app to a Docker container. The assistant’s identity, memory, and relationships should survive the move intact.",
-  },
-  {
     term: "Trust Rules",
     definition:
       "Policies governing what assistants can do autonomously without the guardian’s consent. The guardian sets trust rules; the gateway enforces them. For example, the guardian can define a rule stating that interacting with files on their machine is “high risk” and therefore requires their explicit approval whereas interacting with files in the assistants’ workspace is “low risk” and therefore can be performed autonomously. Assistants come with a broad set of default trust rules.",

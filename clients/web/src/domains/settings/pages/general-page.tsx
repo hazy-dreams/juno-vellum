@@ -28,7 +28,6 @@ import { RetireAssistant } from "@/domains/settings/components/retire-assistant"
 import { TimezoneSection } from "@/domains/settings/components/timezone-section";
 import { UpdateWindowModal } from "@/domains/settings/components/update-window-modal";
 import { TwoFactorSection } from "@/domains/settings/security/two-factor-section";
-import { TeleportCard } from "@/domains/settings/teleport/teleport-card";
 import { Button } from "@vellumai/design-library/components/button";
 
 import {
@@ -44,7 +43,6 @@ import {
   isLocalClient,
   isRemoteGatewayMode,
 } from "@/lib/local-mode";
-import { isElectron } from "@/runtime/is-electron";
 import { useIsNativeMobile } from "@/runtime/platform-detection";
 import { useAssistantFeatureFlagStore } from "@/stores/assistant-feature-flag-store";
 import { useIsAuthenticated } from "@/stores/auth-store";
@@ -331,8 +329,6 @@ export function GeneralPage() {
           }
         />
       )}
-
-      {isElectron() && <TeleportCard />}
 
       {(showRetire || showDeleteAccount) && (
         <DetailCard variant="danger" title={t("generalPage.dangerZoneTitle")}>

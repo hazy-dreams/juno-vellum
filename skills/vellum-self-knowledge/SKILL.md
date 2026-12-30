@@ -1,6 +1,6 @@
 ---
 name: vellum-self-knowledge
-description: Answer questions about this assistant and the Vellum app it runs on, from live commands and the project's own docs
+description: Answer questions about this assistant and the Vellum app it runs on, including what's new in the latest update
 compatibility: "Designed for Vellum personal assistants"
 metadata:
   emoji: "🪞"
@@ -8,12 +8,12 @@ metadata:
     category: "system"
     display-name: "Vellum Self-Knowledge"
     activation-hints:
+      - "what's new in the latest update, or how to install it"
       - "what model or version it runs on"
-      - "how Vellum works, its memory, or where its data is stored"
+      - "how it works, its memory, where data is stored"
       - "its settings, skills or tools"
-      - "whether a service is connected, and in which sense"
+      - "whether a service is connected"
       - "what it costs, tokens used, Claude or ChatGPT subscriptions"
-      - "how to install or update it"
     avoid-when:
       - "changing configuration"
 ---
@@ -96,7 +96,9 @@ If that address returns a 404, there is no release with that number. Use `main` 
 | Connecting to other services                             | `assistant/docs/architecture/integrations.md` |
 | How the parts fit together                               | `ARCHITECTURE.md`                             |
 
-What changed in a release is at `https://github.com/hazy-dreams/juno-vellum/releases`.
+**What's new.** The newest release's notes are at `https://github.com/hazy-dreams/juno-vellum/releases/latest`, and an older one's at `https://github.com/hazy-dreams/juno-vellum/releases/tag/v<version>`. Compare the newest number with the version that is running, and say so if that update isn't installed yet.
+
+The notes are a list of pull requests. Open the ones that matter to see what they do, then tell the user what is different for them, in plain words. Leave out changes they won't notice, such as docs and tests.
 
 In the README's roadmap, only checked items exist. Never describe a planned item as something the assistant can do.
 

@@ -1203,19 +1203,19 @@
     {
       "id": "vellum-self-knowledge",
       "name": "vellum-self-knowledge",
-      "description": "Answer questions about this assistant and the Vellum app it runs on, from live commands and the project's own docs",
+      "description": "Answer questions about this assistant and the Vellum app it runs on, including what's new in the latest update",
       "metadata": {
         "emoji": "🪞",
         "vellum": {
           "category": "system",
           "display-name": "Vellum Self-Knowledge",
           "activation-hints": [
+            "what's new in the latest update, or how to install it",
             "what model or version it runs on",
-            "how Vellum works, its memory, or where its data is stored",
+            "how it works, its memory, where data is stored",
             "its settings, skills or tools",
-            "whether a service is connected, and in which sense",
-            "what it costs, tokens used, Claude or ChatGPT subscriptions",
-            "how to install or update it"
+            "whether a service is connected",
+            "what it costs, tokens used, Claude or ChatGPT subscriptions"
           ],
           "avoid-when": [
             "changing configuration"
@@ -1223,7 +1223,7 @@
         }
       },
       "compatibility": "Designed for Vellum personal assistants",
-      "updatedAt": "2026-12-30T17:23:30.000Z"
+      "updatedAt": "2026-12-30T17:35:00.000Z"
     },
     {
       "id": "vellum-skills-catalog",

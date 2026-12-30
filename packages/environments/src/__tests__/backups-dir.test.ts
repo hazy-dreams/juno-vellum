@@ -59,6 +59,7 @@ describe("isBackupFile", () => {
     "/repo/src/vbundle-builder.ts",
     "/notes/my-vbundle",
     "/old.vbundle.d/notes.txt",
+    "C:\\old.vbundle.d\\notes.txt",
   ])("doesn't match %s", (path) => {
     expect(isBackupFile(path)).toBe(false);
   });

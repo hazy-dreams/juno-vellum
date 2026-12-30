@@ -17,7 +17,7 @@ export function getBackupsDir(): string {
  * assistant's own tools don't open one. The macOS sandbox reads this too, so it
  * uses only syntax both understand.
  */
-export const BACKUP_FILE_PATTERN = String.raw`\.vbundle(\.[^/]*)?$`;
+export const BACKUP_FILE_PATTERN = String.raw`\.vbundle(\.[^/\\]*)?$`;
 
 const BACKUP_FILE_RE = new RegExp(BACKUP_FILE_PATTERN, "i");
 

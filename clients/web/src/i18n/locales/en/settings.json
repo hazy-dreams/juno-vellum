@@ -606,8 +606,9 @@
     "versionTitle": "Version"
   },
   "idleCompactionCard": {
-    "subtitle": "Shortens your main agent's chat after 50 minutes of quiet, so you don't wait for it mid-conversation. Your full history is always saved.",
-    "title": "Summarize while you're away",
+    "subtitle": "Summarize your main agent's chat before the cache expires.",
+    "thresholdLabel": "When the context window is at least this full",
+    "title": "Idle compaction",
     "updateFailedToast": "Couldn't save this setting."
   },
   "imageGenerationCard": {

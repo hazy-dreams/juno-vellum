@@ -8,6 +8,14 @@ const IdleCompactionConfigSchema = z
       .describe(
         "Whether long-lived conversations are compacted while they are quiet, so the next message doesn't wait for it",
       ),
+    threshold: z
+      .number({ error: "compaction.idle.threshold must be a number" })
+      .min(0.3, "compaction.idle.threshold must be at least 0.3")
+      .max(0.8, "compaction.idle.threshold must be at most 0.8")
+      .default(0.65)
+      .describe(
+        "Fraction of the context window a quiet conversation has to fill before it is compacted.",
+      ),
   })
   .describe("Compaction of long-lived conversations during quiet stretches");
 

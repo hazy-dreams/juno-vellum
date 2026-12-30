@@ -649,7 +649,10 @@ const MemoryWireConfigSchema = z
 const CompactionWireConfigSchema = z
   .object({
     idle: z
-      .object({ enabled: z.boolean().optional() })
+      .object({
+        enabled: z.boolean().optional(),
+        threshold: z.number().optional(),
+      })
       .passthrough()
       .optional(),
   })

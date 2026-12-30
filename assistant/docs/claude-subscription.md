@@ -180,8 +180,10 @@ unanswered. Vellum's own compactor and Codex don't use that setting.
 
 Idle compaction (`daemon/idle-compaction.ts`) runs the same `/compact` on a
 long-lived conversation (today the iMessage ones) that has gone quiet and fills
-at least 65% of its profile's context window. `compaction.idle.enabled`, a switch
-in Models & Services, turns it off.
+at least `compaction.idle.threshold` of its profile's context window: 65% by
+default, 30% to 80% in Models & Services. Claude compacts by itself somewhere
+above 80%, so a higher setting would rarely get a turn.
+`compaction.idle.enabled`, a switch in the same place, turns it off.
 
 Claude keeps a conversation cached for about an hour after a request, but only
 rereads it for a request that starts the same way: same model, effort, thinking,

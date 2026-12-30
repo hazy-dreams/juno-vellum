@@ -172,6 +172,7 @@ describe("identity routes — health endpoint", () => {
         claudeAgentSdkModelDiscovery: true,
         chatgptModelDiscovery: true,
         idleCompaction: true,
+        idleCompactionThreshold: true,
       });
 
       // Profiler should either be absent or show enabled: false

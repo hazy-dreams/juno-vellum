@@ -14,7 +14,6 @@ import { isAbsolute, join } from "node:path";
 import { z } from "zod";
 
 import { supportsHostProxy } from "../../channels/types.js";
-import { getConfig } from "../../config/loader.js";
 import { HostBashProxy } from "../../daemon/host-bash-proxy.js";
 import { RiskLevel } from "../../permissions/types.js";
 import { applyActivePluginName } from "../../plugins/active-plugin-env.js";
@@ -44,6 +43,7 @@ import {
   attachBoundedStdio,
   MAX_OUTPUT_LENGTH,
 } from "../shared/shell-output.js";
+import { resolveShellTimeoutSec } from "../shared/shell-timeout.js";
 import {
   invalidToolInputResult,
   nullAsOmitted,
@@ -130,7 +130,7 @@ export const hostShellInputSchema = z.looseObject({
   timeout_seconds: z
     .number()
     .describe(
-      "Optional timeout in seconds. Uses configured default and max limits.",
+      "Optional timeout in seconds. A command still running at its timeout is killed. Defaults to the configured default (120), or to the configured maximum (600) with `background: true`.",
     )
     .optional()
     .catch(undefined),
@@ -204,8 +204,10 @@ export const hostShellTool = {
         ? parsed.data.target_client_id
         : undefined;
 
-    const config = getConfig();
-    const { shellDefaultTimeoutSec, shellMaxTimeoutSec } = config.timeouts;
+    const timeoutSec = resolveShellTimeoutSec(
+      parsed.data.timeout_seconds,
+      background,
+    );
 
     const transportInterface = context.transportInterface;
 
@@ -237,11 +239,6 @@ export const hostShellTool = {
     // Proxy to connected client for execution on the user's machine
     // when a capable client is available (managed/cloud-hosted mode).
     if (HostBashProxy.instance.isAvailable()) {
-      const rawSec = parsed.data.timeout_seconds ?? shellDefaultTimeoutSec;
-      const normalizedTimeout = Math.max(
-        1,
-        Math.min(rawSec, shellMaxTimeoutSec),
-      );
       // Forward instance-routing env vars so nested `assistant` CLI commands
       // executed on a proxied host machine can still resolve the correct
       // daemon IPC socket and workspace.
@@ -264,7 +261,7 @@ export const hostShellTool = {
           {
             command,
             working_dir: rawWorkingDir as string | undefined,
-            timeout_seconds: normalizedTimeout,
+            timeout_seconds: timeoutSec,
             env: proxyEnv,
             targetClientId,
           },
@@ -415,7 +412,7 @@ export const hostShellTool = {
         {
           command,
           working_dir: rawWorkingDir as string | undefined,
-          timeout_seconds: normalizedTimeout,
+          timeout_seconds: timeoutSec,
           env: proxyEnv,
           targetClientId,
         },
@@ -428,8 +425,6 @@ export const hostShellTool = {
     const workingDir =
       typeof rawWorkingDir === "string" ? rawWorkingDir : homedir();
 
-    const requestedSec = parsed.data.timeout_seconds ?? shellDefaultTimeoutSec;
-    const timeoutSec = Math.max(1, Math.min(requestedSec, shellMaxTimeoutSec));
     const timeoutMs = timeoutSec * 1000;
 
     log.info(

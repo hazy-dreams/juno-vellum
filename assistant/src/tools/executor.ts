@@ -41,6 +41,7 @@ import { extractAbortReason } from "./shared/abort.js";
 import { applyEdit } from "./shared/filesystem/edit-engine.js";
 import { sandboxPolicy } from "./shared/filesystem/path-policy.js";
 import { MAX_FILE_SIZE_BYTES } from "./shared/filesystem/size-guard.js";
+import { resolveShellTimeoutSec } from "./shared/shell-timeout.js";
 import { ToolApprovalHandler } from "./tool-approval-handler.js";
 import { resolveToolInvocationAlias } from "./tool-name-aliases.js";
 import { recordToolCompletion } from "./tool-profiler.js";
@@ -483,14 +484,11 @@ export function computePerToolTimeoutMs(
   input: Record<string, unknown>,
 ): number {
   if (name === "bash" || name === "host_bash") {
-    const { shellDefaultTimeoutSec, shellMaxTimeoutSec } = getConfig().timeouts;
-    const requestedSec =
+    const shellTimeoutSec = resolveShellTimeoutSec(
       typeof input.timeout_seconds === "number"
         ? input.timeout_seconds
-        : shellDefaultTimeoutSec;
-    const shellTimeoutSec = Math.max(
-      1,
-      Math.min(requestedSec, shellMaxTimeoutSec),
+        : undefined,
+      input.background === true,
     );
     return (shellTimeoutSec + 5) * 1000;
   }

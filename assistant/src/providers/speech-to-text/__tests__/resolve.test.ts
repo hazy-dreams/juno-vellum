@@ -1297,9 +1297,9 @@ describe("vellum managed resolution", () => {
     const capability = await resolveConversationStreamingSttCapability();
     expect(capability.status).toBe("missing-credentials");
     if (capability.status === "missing-credentials") {
-      // Connection-based gap copy: the fix is connecting the account,
-      // not entering an API key.
-      expect(capability.reason).toContain("platform connect");
+      // Connection-based gap copy: the fix is another provider, not an API
+      // key for this one.
+      expect(capability.reason).toContain("Set services.stt.provider");
       expect(capability.reason).not.toContain("API key");
     }
   });
@@ -1831,7 +1831,9 @@ describe("deepgram-flux batch resolution", () => {
 
 describe("sttCredentialGapReason", () => {
   test("vellum gets connection copy; API-key providers keep key copy", () => {
-    expect(sttCredentialGapReason("vellum")).toContain("platform connect");
+    expect(sttCredentialGapReason("vellum")).toContain(
+      "Set services.stt.provider",
+    );
     expect(sttCredentialGapReason("vellum")).not.toContain("API key");
     expect(sttCredentialGapReason("deepgram")).toContain("API key");
   });

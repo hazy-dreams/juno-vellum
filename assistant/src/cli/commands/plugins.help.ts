@@ -208,7 +208,7 @@ git commit SHA and GitHub remote, and submits the entry to the Vellum
 platform API. The platform creates a pull request against
 vellum-ai/vellum-assistant adding the plugin to the marketplace catalog.
 
-Requires a connected Vellum platform account (run \`assistant platform connect\`).
+Requires a connected Vellum platform account.
 Use --print to validate and print the entry without submitting.
 
 Examples:

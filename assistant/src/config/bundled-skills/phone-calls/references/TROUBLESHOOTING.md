@@ -10,13 +10,13 @@ Run `assistant config set calls.enabled true`.
 
 ## "No public base URL configured"
 
-First check whether this is a managed/platform assistant:
+First check whether the gateway has a Velay tunnel:
 
 ```bash
-assistant platform status --json
+assistant gateway status --json
 ```
 
-If it reports an available platform assistant, do not install or start ngrok for Twilio. The gateway should use Velay; run `assistant gateway status --json` and confirm it reports a `tunnel` URL (a `{ "tunnel": "..." }` object, not `{}`) after registration. If this is a local/self-hosted assistant without Velay, run the **public-ingress** skill to set up ngrok or another custom tunnel and configure `ingress.publicBaseUrl`.
+If it reports a `tunnel` URL (a `{ "tunnel": "..." }` object, not `{}`), do not install or start ngrok for Twilio. Otherwise, run the **public-ingress** skill to set up ngrok or another custom tunnel and configure `ingress.publicBaseUrl`.
 
 ## Call fails immediately after initiating
 

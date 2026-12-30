@@ -32,7 +32,7 @@ export async function requirePlatformConnection(
     writeOutput(cmd, {
       ok: false,
       error:
-        "Not connected to Vellum platform. Run `vellum platform connect` to connect first.",
+        "Not connected to Vellum platform. Choose a provider or mode that uses your own credentials instead.",
     });
     process.exitCode = 1;
     return false;

@@ -309,7 +309,9 @@ describe("resolveLiveVoiceCredentialReadiness — managed (vellum) TTS", () => {
           'TTS provider "vellum" needs a Vellum platform connection for managed speech',
       },
     ]);
-    expect(readiness.userMessage).toContain("assistant platform connect");
+    expect(readiness.userMessage).toContain(
+      "set services.tts.provider to another provider",
+    );
     expect(readiness.userMessage).not.toContain("API key");
   });
 });

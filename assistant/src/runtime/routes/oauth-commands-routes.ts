@@ -97,11 +97,14 @@ function isManagedMode(provider: string): boolean {
   }
 }
 
+const OWN_OAUTH_APP_HINT =
+  "Run `assistant oauth mode <provider> --set your-own` to use your own OAuth app instead.";
+
 async function requirePlatformClient(): Promise<VellumPlatformClient> {
   const client = await VellumPlatformClient.create();
   if (!client) {
     throw new BadRequestError(
-      "Not connected to Vellum platform. Run `vellum platform connect` to connect first.",
+      `Not connected to Vellum platform. ${OWN_OAUTH_APP_HINT}`,
     );
   }
   if (!client.platformAssistantId) {
@@ -126,7 +129,7 @@ async function fetchActiveConnections(
   if (!response.ok) {
     const hint =
       response.status === 401 || response.status === 403
-        ? `. Your platform session may have expired. Run \`vellum platform connect\` to reconnect.`
+        ? `. Your platform session may have expired. ${OWN_OAUTH_APP_HINT}`
         : "";
     throw new InternalError(`Platform returned HTTP ${response.status}${hint}`);
   }
@@ -522,7 +525,7 @@ async function handleModeSet({ body = {} }: RouteHandlerArgs) {
     const client = await VellumPlatformClient.create();
     if (!client) {
       throw new BadRequestError(
-        "Not connected to Vellum platform. Run `vellum platform connect` to connect first.",
+        `Not connected to Vellum platform. ${OWN_OAUTH_APP_HINT}`,
       );
     }
   }
@@ -1104,7 +1107,7 @@ async function handleManagedConnect({ body = {} }: RouteHandlerArgs) {
     const baseMsg = `Platform returned HTTP ${response.status}${errorText ? `: ${errorText}` : ""}`;
     if (response.status === 401 || response.status === 403) {
       throw new InternalError(
-        `${baseMsg}. Your platform session may have expired. Run \`vellum platform connect\` to reconnect.`,
+        `${baseMsg}. Your platform session may have expired. ${OWN_OAUTH_APP_HINT}`,
       );
     }
     throw new InternalError(baseMsg);

@@ -587,7 +587,7 @@ export async function runPublish(
   const platformDeps = await resolvePlatformDeps();
   if (!platformDeps) {
     const msg =
-      "Not connected to Vellum platform. Run `assistant platform connect` to connect, or use --print to generate the entry without submitting.";
+      "Not connected to Vellum platform. Use --print to generate the entry without submitting.";
     if (opts.json) {
       process.stdout.write(
         JSON.stringify({

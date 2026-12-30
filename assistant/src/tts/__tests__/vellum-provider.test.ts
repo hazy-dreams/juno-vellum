@@ -131,7 +131,7 @@ describe("vellum TTS adapter", () => {
     );
   });
 
-  test("unavailable platform throws a connect-your-account message", async () => {
+  test("unavailable platform points at another provider", async () => {
     mockSynthesizeResult = {
       ok: false,
       kind: "unavailable",
@@ -139,7 +139,7 @@ describe("vellum TTS adapter", () => {
     };
     const provider = createVellumProvider();
     await expect(provider.synthesize(request())).rejects.toThrow(
-      /platform connect/,
+      /Set services\.tts\.provider/,
     );
   });
 });
@@ -212,13 +212,13 @@ describe("vellum TTS streaming", () => {
     ).rejects.toThrow("mapped:insufficient_balance");
   });
 
-  test("no relay connection throws a connect-your-account message", async () => {
+  test("no relay connection points at another provider", async () => {
     mockRelayConnection = null;
     const provider = createVellumProvider();
 
     await expect(
       provider.synthesizeStream!(request({ outputFormat: "pcm" }), () => {}),
-    ).rejects.toThrow(/platform connect/);
+    ).rejects.toThrow(/Set services\.tts\.provider/);
   });
 
   test("streaming capability is advertised", () => {
@@ -246,7 +246,7 @@ describe("vellum TTS definition", () => {
       {
         credentialStoreKey: "credential/vellum/assistant_api_key",
         displayName: "Vellum account connection",
-        setCommand: "assistant platform connect",
+        setCommand: "assistant config set services.tts.provider <provider>",
       },
     ]);
   });

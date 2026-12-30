@@ -53,9 +53,8 @@ assistants (IS_PLATFORM=true), registers a callback route with the platform
 gateway and returns the stable external URL. Otherwise it reads
 ingress.publicBaseUrl from config and appends the webhook path. That URL is
 either your own tunnel or the Velay tunnel URL the gateway publishes. If no
-ingress is configured and the assistant is connected to the platform
-(via 'assistant platform connect'), it registers a callback route with the
-platform gateway instead of failing.
+ingress is configured and the assistant is connected to the platform, it
+registers a callback route with the platform gateway instead of failing.
 
 Arguments:
   type   The webhook type to register. The path is derived automatically:
@@ -84,8 +83,7 @@ Examples:
       description: "List registered webhook callback routes",
       helpText: `
 Lists all webhook callback routes registered with the platform for this
-assistant. Only available when platform credentials are configured (either
-via IS_PLATFORM or 'assistant platform connect').
+assistant. Only available when platform credentials are configured.
 
 Self-hosted assistants without platform credentials do not have a persistent
 webhook registry — use 'assistant webhooks register <type>' to resolve URLs

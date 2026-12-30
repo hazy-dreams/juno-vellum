@@ -204,7 +204,7 @@ describe("tryTranscribeAudioAttachments", () => {
     const audio = makeAudioAttachment("a1");
     mockAttachments = [audio];
     const managedMessage =
-      "Managed speech needs a working Vellum platform connection — reconnect with 'assistant platform connect'.";
+      "Managed speech needs a working Vellum platform connection. Switch to another speech provider to continue.";
     mockTranscriber = {
       providerId: "vellum",
       boundaryId: "daemon-batch",

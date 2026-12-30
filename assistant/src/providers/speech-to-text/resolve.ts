@@ -783,7 +783,7 @@ async function createStreamingTranscriber(
  */
 export function sttCredentialGapReason(credentialProviderName: string): string {
   if (credentialProviderName === "vellum") {
-    return "No Vellum platform connection for managed speech — run 'assistant platform connect'";
+    return "No Vellum platform connection for managed speech. Set services.stt.provider to another provider.";
   }
   return `No API key configured for credential provider "${credentialProviderName}"`;
 }

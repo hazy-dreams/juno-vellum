@@ -107,6 +107,7 @@ Checked means built and released. The designs are in the linked issues, and the 
 - [ ] **[Main chat](https://github.com/hazy-dreams/juno-vellum/issues/40):** shared by the app and iMessage, and hands work off by default
 - [ ] **[Projects](https://github.com/hazy-dreams/juno-vellum/issues/39):** one lasting chat each, with its own instructions, files and memory
 - [ ] **[Agents that message each other](https://github.com/hazy-dreams/juno-vellum/issues/48):** notes between main and projects, and an org chart of who does what
+- [ ] **[Jobs that report to main](https://github.com/hazy-dreams/juno-vellum/issues/66):** each scheduled job leaves a notification in the app, tells the assistant, or both
 - [ ] **An inbox for background work:** jobs and alerts go to the assistant, which decides what reaches you
 - [ ] **[One owner per chat](https://github.com/hazy-dreams/juno-vellum/issues/43):** guests get a separate chat. Comes before any channel that lets other people in
 - [ ] **[Apps box and pinned sections](https://github.com/hazy-dreams/juno-vellum/issues/37):** every app one tap away in the sidebar

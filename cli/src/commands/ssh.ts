@@ -2,9 +2,7 @@ import { spawn } from "child_process";
 
 import { extractHostFromUrl, resolveAssistant } from "../lib/assistant-config";
 import { dockerResourceNames } from "../lib/docker";
-import { getPlatformUrl, readPlatformToken } from "../lib/platform-client";
 import { sshAppleContainer } from "../lib/ssh-apple-container";
-import { interactiveSession } from "../lib/terminal-session";
 
 const SSH_OPTS = [
   "-o",
@@ -96,20 +94,6 @@ export async function ssh(): Promise<void> {
       ["compute", "ssh", sshTarget, `--project=${project}`, `--zone=${zone}`],
       { stdio: "inherit", windowsHide: true },
     );
-  } else if (cloud === "vellum") {
-    const token = readPlatformToken();
-    if (!token) {
-      console.error(
-        "Not logged in. Run `vellum login` first to authenticate with the platform.",
-      );
-      process.exit(1);
-    }
-    await interactiveSession({
-      assistantId: entry.assistantId,
-      token,
-      platformUrl: getPlatformUrl(),
-    });
-    return;
   } else if (cloud === "custom") {
     const host = extractHostFromUrl(entry.runtimeUrl);
     const sshUser = entry.sshUser ?? "root";

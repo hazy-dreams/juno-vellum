@@ -4,13 +4,7 @@ import { resolveAssistant } from "../lib/assistant-config";
 import { dockerResourceNames } from "../lib/docker";
 import type { ServiceName } from "../lib/docker";
 import { execAppleContainer } from "../lib/exec-apple-container";
-import { getPlatformUrl, readPlatformToken } from "../lib/platform-client";
 import { sshAppleContainer } from "../lib/ssh-apple-container";
-import {
-  interactiveSession,
-  nonInteractiveExec,
-  shellEscapeArgs,
-} from "../lib/terminal-session";
 
 const SERVICE_ALIASES: Record<string, ServiceName> = {
   assistant: "assistant",
@@ -80,12 +74,6 @@ export async function exec(): Promise<void> {
     console.log(
       "  -it                 Interactive mode with TTY (like docker exec -it)",
     );
-    console.log(
-      "  --timeout <secs>    Timeout in seconds (default: 30, 0 = no timeout)",
-    );
-    console.log(
-      "  --verbose           Show debug output (SSE events, sentinel parsing)",
-    );
     console.log("");
     console.log("Services:");
     console.log("  assistant (or vellum-assistant)");
@@ -118,23 +106,12 @@ export async function exec(): Promise<void> {
   let nameArg: string | undefined;
   let serviceRaw = "assistant";
   let interactive = false;
-  let verbose = false;
-  let timeoutMs = 30_000;
 
   for (let i = 0; i < preArgs.length; i++) {
     if (preArgs[i] === "--service" && preArgs[i + 1]) {
       serviceRaw = preArgs[++i];
     } else if (preArgs[i] === "-it" || preArgs[i] === "-ti") {
       interactive = true;
-    } else if (preArgs[i] === "--timeout" && preArgs[i + 1]) {
-      const secs = Number(preArgs[++i]);
-      if (!Number.isFinite(secs) || secs < 0) {
-        console.error("Error: --timeout must be a non-negative number.");
-        process.exit(1);
-      }
-      timeoutMs = secs === 0 ? 0 : secs * 1000;
-    } else if (preArgs[i] === "--verbose") {
-      verbose = true;
     } else if (!preArgs[i].startsWith("-")) {
       nameArg = preArgs[i];
     }
@@ -203,42 +180,6 @@ export async function exec(): Promise<void> {
         }
       });
       child.on("error", reject);
-    });
-    return;
-  }
-
-  if (cloud === "vellum") {
-    const token = readPlatformToken();
-    if (!token) {
-      console.error(
-        "Not logged in. Run `vellum login` first to authenticate with the platform.",
-      );
-      process.exit(1);
-    }
-
-    const assistant = {
-      assistantId: entry.assistantId,
-      token,
-      platformUrl: getPlatformUrl(),
-    };
-
-    const serviceParam = service === "assistant" ? undefined : service;
-
-    if (interactive) {
-      // Interactive mode: shell-escape argv and delegate to full terminal
-      await interactiveSession(
-        assistant,
-        shellEscapeArgs(command),
-        serviceParam,
-      );
-      return;
-    }
-
-    // Non-interactive: sentinel-based output capture with exit code
-    await nonInteractiveExec(assistant, command, {
-      verbose,
-      timeoutMs,
-      service: serviceParam,
     });
     return;
   }

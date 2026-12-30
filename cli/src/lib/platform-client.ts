@@ -153,10 +153,7 @@ export function invalidateOrgIdCache(
  *
  * Auth errors (401 / 403) from the org-ID fetch are wrapped in a
  * user-friendly Error message before re-throwing, so callers can surface
- * a useful message without doing their own classification. Callers that
- * handle the throw (e.g. `syncCloudAssistants`) stay silent on stderr;
- * callers that let it bubble get a single clean line from the top-level
- * runner.
+ * a useful message without doing their own classification.
  */
 export async function authHeaders(
   token: string,
@@ -188,7 +185,9 @@ export async function authHeaders(
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.includes("401") || msg.includes("403")) {
-      throw new Error("Authentication failed. Run 'vellum login' to refresh.");
+      throw new Error(
+        "Authentication failed. The saved platform token is invalid or expired.",
+      );
     }
     throw new Error(`Failed to fetch organization: ${msg}`);
   }
@@ -562,8 +561,7 @@ export async function hatchAssistant(
       detail?: string;
     };
     throw new Error(
-      detail.detail ??
-        "Invalid or expired token. Run `vellum login` to re-authenticate.",
+      detail.detail ?? "The saved platform token is invalid or expired.",
     );
   }
 
@@ -621,109 +619,6 @@ export async function checkExistingPlatformAssistant(
     return active ?? null;
   } finally {
     clearTimeout(timeoutId);
-  }
-}
-
-/**
- * Fetch all active assistants for the authenticated user from the platform.
- * Returns an empty array on failure (non-fatal).
- */
-export async function fetchPlatformAssistants(
-  token: string,
-  platformUrl?: string,
-): Promise<HatchedAssistant[]> {
-  const resolvedUrl = platformUrl || getPlatformUrl();
-  const url = `${resolvedUrl}/v1/assistants/`;
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(
-    () => controller.abort(),
-    PLATFORM_FETCH_TIMEOUT_MS,
-  );
-
-  try {
-    const response = await loopbackSafeFetch(url, {
-      signal: controller.signal,
-      headers: await authHeaders(token, platformUrl),
-    });
-
-    if (!response.ok) return [];
-
-    const body = (await response.json()) as {
-      results?: HatchedAssistant[];
-    };
-
-    return (body.results ?? []).filter((a) => a.status === "active");
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
-
-export interface PlatformAssistantDetail {
-  currentReleaseVersion: string | null;
-  releaseChannel: "stable" | "preview";
-}
-
-/**
- * Fetch a single assistant's upgrade-relevant fields from
- * `GET /v1/assistants/{id}/`. Returns null on any failure (best-effort
- * pre-flight / polling helper — never throws).
- */
-export async function fetchAssistantDetail(
-  token: string,
-  assistantId: string,
-  platformUrl?: string,
-): Promise<PlatformAssistantDetail | null> {
-  const resolvedUrl = platformUrl || getPlatformUrl();
-  const url = `${resolvedUrl}/v1/assistants/${encodeURIComponent(assistantId)}/`;
-
-  try {
-    const response = await loopbackSafeFetch(url, {
-      signal: AbortSignal.timeout(PLATFORM_FETCH_TIMEOUT_MS),
-      headers: await authHeaders(token, platformUrl),
-    });
-
-    if (!response.ok) return null;
-
-    const body = (await response.json()) as {
-      current_release_version?: string | null;
-      release_channel?: string;
-    };
-    return {
-      currentReleaseVersion: body.current_release_version ?? null,
-      releaseChannel: body.release_channel === "preview" ? "preview" : "stable",
-    };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Check whether the platform reports an upgrade in progress for the
- * assistant via `GET /v1/assistants/{id}/upgrade-status/`. Returns null
- * when the endpoint is unavailable (404 on older platforms, network
- * error) so callers can skip the check. Never throws.
- */
-export async function fetchUpgradeInProgress(
-  token: string,
-  assistantId: string,
-  platformUrl?: string,
-): Promise<boolean | null> {
-  const resolvedUrl = platformUrl || getPlatformUrl();
-  const url = `${resolvedUrl}/v1/assistants/${encodeURIComponent(assistantId)}/upgrade-status/`;
-
-  try {
-    const response = await loopbackSafeFetch(url, {
-      signal: AbortSignal.timeout(PLATFORM_FETCH_TIMEOUT_MS),
-      headers: await authHeaders(token, platformUrl),
-    });
-
-    if (!response.ok) return null;
-
-    const body = (await response.json()) as { in_progress?: boolean };
-    return typeof body.in_progress === "boolean" ? body.in_progress : null;
-  } catch {
-    return null;
   }
 }
 
@@ -820,74 +715,6 @@ export async function fetchCurrentUser(
     return body.data.user;
   } finally {
     clearTimeout(timeoutId);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Rollback
-// ---------------------------------------------------------------------------
-
-export async function rollbackPlatformAssistant(
-  token: string,
-  assistantId: string,
-  version?: string,
-  platformUrl?: string,
-): Promise<{ detail: string; version: string | null }> {
-  const resolvedUrl = platformUrl || getPlatformUrl();
-  const response = await loopbackSafeFetch(
-    `${resolvedUrl}/v1/assistants/${encodeURIComponent(assistantId)}/rollback/`,
-    {
-      method: "POST",
-      headers: await authHeaders(token, platformUrl),
-      body: JSON.stringify(version ? { version } : {}),
-    },
-  );
-
-  const body = (await response.json().catch(() => ({}))) as {
-    detail?: string;
-    version?: string | null;
-  };
-
-  if (response.status === 200) {
-    return { detail: body.detail ?? "", version: body.version ?? null };
-  }
-
-  if (response.status === 400) {
-    throw new Error(body.detail ?? "Rollback failed: bad request");
-  }
-
-  if (response.status === 404) {
-    throw new Error(body.detail ?? "Rollback target not found");
-  }
-
-  if (response.status === 502) {
-    throw new Error(body.detail ?? "Rollback failed: transport error");
-  }
-
-  throw new Error(`Rollback failed: ${response.status} ${response.statusText}`);
-}
-
-// ---------------------------------------------------------------------------
-// Signed-URL upload flow
-// ---------------------------------------------------------------------------
-
-export async function platformUploadToSignedUrl(
-  uploadUrl: string,
-  bundleData: Uint8Array<ArrayBuffer>,
-): Promise<void> {
-  const response = await loopbackSafeFetch(uploadUrl, {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/octet-stream",
-    },
-    body: new Blob([bundleData]),
-    signal: AbortSignal.timeout(600_000),
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      `Upload to signed URL failed: ${response.status} ${response.statusText}`,
-    );
   }
 }
 

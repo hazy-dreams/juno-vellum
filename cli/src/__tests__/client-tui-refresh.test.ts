@@ -1,7 +1,7 @@
 /**
  * Tests for resolveFreshBearerToken: the `vellum client` TUI proactively
- * refreshes a stale STORED guardian token at startup, while leaving platform
- * session auth, ephemeral --token overrides, and still-fresh tokens untouched.
+ * refreshes a stale STORED guardian token at startup, while leaving ephemeral
+ * --token overrides and still-fresh tokens untouched.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -103,12 +103,7 @@ describe("resolveFreshBearerToken", () => {
     seed({ accessToken: "old-acc", refreshToken: "ref", refreshAfter: past() });
     const refresh = stubRefresh(true);
 
-    const token = await resolveFreshBearerToken(
-      RUNTIME,
-      "px",
-      "old-acc",
-      "paired",
-    );
+    const token = await resolveFreshBearerToken(RUNTIME, "px", "old-acc");
 
     expect(token).toBe("new-acc");
     expect(refresh.hit()).toBe(true);
@@ -125,7 +120,6 @@ describe("resolveFreshBearerToken", () => {
       "http://attacker.example:7830",
       "px",
       "old-acc",
-      "paired",
     );
 
     expect(token).toBe("old-acc"); // unchanged
@@ -140,12 +134,7 @@ describe("resolveFreshBearerToken", () => {
     });
     const refresh = stubRefresh(true);
 
-    const token = await resolveFreshBearerToken(
-      RUNTIME,
-      "px",
-      "old-acc",
-      "paired",
-    );
+    const token = await resolveFreshBearerToken(RUNTIME, "px", "old-acc");
 
     expect(token).toBe("old-acc");
     expect(refresh.hit()).toBe(false);
@@ -156,29 +145,9 @@ describe("resolveFreshBearerToken", () => {
     const refresh = stubRefresh(true);
 
     // bearerToken differs from the stored accessToken => ephemeral override.
-    const token = await resolveFreshBearerToken(
-      RUNTIME,
-      "px",
-      "ephemeral-tok",
-      "paired",
-    );
+    const token = await resolveFreshBearerToken(RUNTIME, "px", "ephemeral-tok");
 
     expect(token).toBe("ephemeral-tok");
-    expect(refresh.hit()).toBe(false);
-  });
-
-  test("never refreshes on the platform session-auth path", async () => {
-    seed({ accessToken: "old-acc", refreshToken: "ref", refreshAfter: past() });
-    const refresh = stubRefresh(true);
-
-    const token = await resolveFreshBearerToken(
-      RUNTIME,
-      "px",
-      "old-acc",
-      "vellum",
-    );
-
-    expect(token).toBe("old-acc");
     expect(refresh.hit()).toBe(false);
   });
 
@@ -187,12 +156,7 @@ describe("resolveFreshBearerToken", () => {
     seed({ accessToken: "old-acc", refreshToken: "ref", refreshAfter: past() });
     stubRefresh(false); // refresh endpoint returns non-ok
 
-    const token = await resolveFreshBearerToken(
-      RUNTIME,
-      "px",
-      "old-acc",
-      "paired",
-    );
+    const token = await resolveFreshBearerToken(RUNTIME, "px", "old-acc");
 
     expect(token).toBe("old-acc");
   });
@@ -201,12 +165,7 @@ describe("resolveFreshBearerToken", () => {
     seed({ accessToken: "old-acc", refreshToken: "", refreshAfter: past() });
     const refresh = stubRefresh(true);
 
-    const token = await resolveFreshBearerToken(
-      RUNTIME,
-      "px",
-      "old-acc",
-      "paired",
-    );
+    const token = await resolveFreshBearerToken(RUNTIME, "px", "old-acc");
 
     expect(token).toBe("old-acc");
     expect(refresh.hit()).toBe(false);

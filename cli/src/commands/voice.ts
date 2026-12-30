@@ -53,10 +53,6 @@ DESCRIPTION:
     Ctrl+C interrupts the assistant mid-reply. Ctrl+D, or Ctrl+C when nothing
     is being spoken, ends the session.
 
-    Works with local, self-hosted, and Vellum cloud assistants. A cloud
-    assistant needs a platform login ('vellum login'); the session is
-    authorized per-connection from it.
-
 EXAMPLES:
     vellum voice
     vellum voice my-assistant --say "i just got back to my desk"
@@ -109,7 +105,6 @@ export async function voice(): Promise<void> {
   const client = new CliLiveVoiceClient({
     url: connection.url,
     token: connection.token,
-    tokenTransport: connection.tokenTransport,
     ...(conversationId ? { conversationId } : {}),
   });
 
@@ -133,7 +128,7 @@ export interface SessionDeps {
    * this cannot be approximated by piping a line into the interactive prompt:
    * stdin reaches EOF the instant the line is read, readline closes, and the
    * session is torn down while the turn is still in flight. That race is
-   * winnable on a fast local assistant and reliably lost over velay.
+   * winnable on a fast local assistant and reliably lost over a tunnel.
    */
   sayText?: string;
 }

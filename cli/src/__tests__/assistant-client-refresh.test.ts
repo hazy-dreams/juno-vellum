@@ -2,7 +2,7 @@
  * Tests for AssistantClient's reactive 401 -> refresh -> retry: a paired/local
  * guardian access token that 401s is refreshed once via the stored refresh
  * credential and the request retried. Self-gating (no refresh token => no
- * retry) and never applied to the platform session-auth path.
+ * retry).
  */
 import {
   afterAll,
@@ -146,27 +146,6 @@ describe("AssistantClient 401 -> refresh -> retry", () => {
 
     expect(res.status).toBe(401);
     expect(assistantAttempts).toBe(1); // no retry
-    expect(calls.filter((c) => isRefresh(c.url))).toHaveLength(0);
-  });
-
-  test("never refreshes on the platform session-auth path", async () => {
-    seedPaired("refresh-tok"); // entry must exist; session auth ignores it
-    let assistantAttempts = 0;
-    const calls = stubFetch((url) => {
-      if (isRefresh(url)) return refreshResponse();
-      assistantAttempts++;
-      return new Response("", { status: 401 });
-    });
-
-    const client = new AssistantClient({
-      assistantId: "px",
-      sessionToken: "sess-tok",
-      orgId: "org-1",
-    });
-    const res = await client.get("/messages/");
-
-    expect(res.status).toBe(401);
-    expect(assistantAttempts).toBe(1);
     expect(calls.filter((c) => isRefresh(c.url))).toHaveLength(0);
   });
 

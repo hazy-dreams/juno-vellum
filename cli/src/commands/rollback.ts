@@ -16,10 +16,6 @@ import {
 import type { ServiceName } from "../lib/docker";
 import { emitCliError, categorizeUpgradeError } from "../lib/cli-error.js";
 import {
-  readPlatformToken,
-  rollbackPlatformAssistant,
-} from "../lib/platform-client.js";
-import {
   broadcastUpgradeEvent,
   buildCompleteEvent,
   buildProgressEvent,
@@ -52,7 +48,7 @@ function parseArgs(): { name: string | null; version: string | null } {
       console.log("Usage: vellum rollback [<name>] [--version <version>]");
       console.log("");
       console.log(
-        "Roll back a local, Docker or managed assistant to a previous version.",
+        "Roll back a local or Docker assistant to a previous version.",
       );
       console.log("");
       console.log("Arguments:");
@@ -136,86 +132,6 @@ function resolveTargetAssistant(nameArg: string | null): AssistantEntry {
   process.exit(1);
 }
 
-async function rollbackPlatformViaEndpoint(
-  entry: AssistantEntry,
-  version?: string,
-): Promise<void> {
-  // Step 1 — Authenticate
-  const token = readPlatformToken();
-  if (!token) {
-    const msg =
-      "Error: Not logged in. Run `vellum login --token <token>` first.";
-    console.error(msg);
-    emitCliError("AUTH_FAILED", msg);
-    process.exit(1);
-  }
-
-  // Fetch current version from health endpoint (best-effort)
-  const currentVersion = await fetchCurrentVersion(entry.runtimeUrl);
-
-  // Step 3 — Call rollback endpoint
-  if (version) {
-    console.log(`Rolling back to ${version}...`);
-  } else {
-    console.log("Rolling back to previous version...");
-  }
-
-  let result: { detail: string; version: string | null };
-  try {
-    result = await rollbackPlatformAssistant(
-      token,
-      entry.assistantId,
-      version,
-      entry.runtimeUrl,
-    );
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-
-    // Map specific server error messages to actionable CLI output
-    if (detail.includes("No previous version")) {
-      console.error(
-        "No previous version available. A successful upgrade must have been performed first.",
-      );
-    } else if (detail.includes("not older")) {
-      console.error(
-        `Target version is not older than the current version. Use 'vellum upgrade --version' instead.`,
-      );
-    } else if (detail.includes("not found")) {
-      console.error(
-        version
-          ? `Version ${version} not found.`
-          : `Rollback target not found.`,
-      );
-    } else if (
-      err instanceof TypeError ||
-      detail.includes("fetch failed") ||
-      detail.includes("ECONNREFUSED")
-    ) {
-      console.error(
-        `Connection error: ${detail}\nIs the platform reachable? Try 'vellum wake' if the assistant is asleep.`,
-      );
-    } else {
-      console.error(`Error: ${detail}`);
-    }
-
-    emitCliError("PLATFORM_API_ERROR", "Platform rollback failed", detail);
-    await broadcastUpgradeEvent(
-      entry.runtimeUrl,
-      entry.assistantId,
-      buildCompleteEvent(currentVersion ?? version ?? "unknown", false),
-    );
-    process.exit(1);
-  }
-
-  const rolledBackVersion = result.version ?? version ?? "unknown";
-
-  // Step 4 — Print success
-  console.log(`Rolled back to version ${rolledBackVersion}.`);
-  if (!version) {
-    console.log("Tip: Run 'vellum rollback' again to undo.");
-  }
-}
-
 export async function rollback(): Promise<void> {
   const { name, version } = parseArgs();
   const entry = resolveTargetAssistant(name);
@@ -228,12 +144,6 @@ export async function rollback(): Promise<void> {
     process.exit(1);
   }
 
-  // ---------- Managed (Vellum platform) rollback ----------
-  if (cloud === "vellum") {
-    await rollbackPlatformViaEndpoint(entry, version ?? undefined);
-    return;
-  }
-
   if (cloud === "local") {
     await rollbackLocal(entry, version);
     return;
@@ -241,8 +151,7 @@ export async function rollback(): Promise<void> {
 
   // ---------- Unsupported topologies ----------
   if (cloud !== "docker") {
-    const msg =
-      "Rollback is only supported for local, Docker and managed assistants.";
+    const msg = "Rollback is only supported for local and Docker assistants.";
     console.error(msg);
     emitCliError("UNSUPPORTED_TOPOLOGY", msg);
     process.exit(1);

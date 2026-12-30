@@ -1113,8 +1113,7 @@ interface ChatAppProps {
   assistantId: string;
   assistantName?: string;
   species: Species;
-  /** Pre-built auth headers (e.g. { Authorization: "Bearer ..." } for local,
-   *  { "X-Session-Token": "...", "Vellum-Organization-Id": "..." } for platform). */
+  /** Pre-built auth headers, e.g. { Authorization: "Bearer ..." }. */
   auth?: Record<string, string>;
   onExit: () => void;
   handleRef: (handle: ChatAppHandle) => void;

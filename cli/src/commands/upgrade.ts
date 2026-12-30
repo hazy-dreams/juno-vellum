@@ -25,21 +25,8 @@ import {
 } from "../lib/docker";
 import {
   fetchLatestStableVersion,
-  fetchReleases,
   resolveImageRefsDetailed,
 } from "../lib/platform-releases";
-import {
-  authHeaders,
-  fetchAssistantDetail,
-  fetchUpgradeInProgress,
-  getPlatformUrl,
-  readPlatformToken,
-} from "../lib/platform-client";
-import { checkManagedHealth } from "../lib/health-check.js";
-import {
-  evaluateUpgradePoll,
-  resolveUpgradeTarget,
-} from "../lib/upgrade-preflight.js";
 import {
   createBackup,
   pruneOldBackups,
@@ -149,16 +136,13 @@ function parseArgs(): UpgradeArgs {
         "  --version <version>  Target release tag, e.g. v1.2.3 (default: local = latest release, others = CLI version)",
       );
       console.log(
-        "  --latest             Docker/platform: upgrade to the latest stable release, updating the CLI first if needed",
+        "  --latest             Docker: upgrade to the latest stable release, updating the CLI first if needed",
       );
       console.log(
         "  --prepare            Run pre-upgrade steps only (backup, notify) without swapping versions",
       );
       console.log(
         "  --finalize           Run post-upgrade steps only (broadcast complete, workspace commit)",
-      );
-      console.log(
-        "  --no-wait            Platform assistants only: return after the upgrade request is accepted instead of waiting for completion",
       );
       console.log(
         "  --force              Local/Docker assistants only: reinstall even when already on the target version",
@@ -1150,288 +1134,6 @@ async function revertFailedLocalUpgrade(
   );
 }
 
-interface UpgradeApiResponse {
-  detail: string;
-  version: string | null;
-}
-
-const PLATFORM_POLL_INTERVAL_MS = 3_000;
-const PLATFORM_POLL_HEARTBEAT_MS = 30_000;
-const PLATFORM_HEALTH_CONFIRM_TIMEOUT_MS = 120_000;
-const PLATFORM_HEALTH_CONFIRM_INTERVAL_MS = 5_000;
-
-const UPGRADE_IN_PROGRESS_MSG =
-  "An upgrade is already in progress for this assistant. Check `vellum ps`.";
-
-function platformUpgradeTimeoutMs(): number {
-  const override = process.env.VELLUM_PLATFORM_UPGRADE_TIMEOUT_MS;
-  if (override) {
-    const parsed = parseInt(override, 10);
-    if (!isNaN(parsed) && parsed > 0) return parsed;
-  }
-  return 600_000;
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
-}
-
-/**
- * Poll the platform until the upgrade completes, then confirm health.
- * Mirrors the web UI's Software Updates flow (poll the DB-backed
- * `current_release_version` rather than the gateway, which bounces while
- * the service group restarts).
- */
-async function waitForPlatformUpgrade(
-  entry: AssistantEntry,
-  token: string,
-  pollTarget: string | null,
-  initialVersion: string | null,
-): Promise<void> {
-  const timeoutMs = platformUpgradeTimeoutMs();
-  const start = Date.now();
-  let sawInProgress = false;
-  let lastHeartbeat = start;
-  let observedVersion: string | null = initialVersion;
-
-  console.log(
-    pollTarget
-      ? `⏳ Waiting for the upgrade to ${pollTarget} to complete...`
-      : "⏳ Waiting for the upgrade to complete...",
-  );
-
-  while (Date.now() - start < timeoutMs) {
-    await sleep(PLATFORM_POLL_INTERVAL_MS);
-
-    // The in-progress lock is only needed when we don't know the target
-    // version (server resolved "latest" without reporting it).
-    const [detail, inProgress] = await Promise.all([
-      fetchAssistantDetail(token, entry.assistantId, entry.runtimeUrl),
-      pollTarget
-        ? Promise.resolve(null)
-        : fetchUpgradeInProgress(token, entry.assistantId, entry.runtimeUrl),
-    ]);
-    if (detail) observedVersion = detail.currentReleaseVersion;
-    if (inProgress === true) sawInProgress = true;
-
-    const verdict = evaluateUpgradePoll({
-      targetVersion: pollTarget,
-      initialVersion,
-      observedVersion,
-      inProgress,
-      sawInProgress,
-    });
-
-    if (verdict === "complete") {
-      const finalVersion = observedVersion ?? pollTarget ?? "unknown";
-      const healthDeadline = Date.now() + PLATFORM_HEALTH_CONFIRM_TIMEOUT_MS;
-      while (Date.now() < healthDeadline) {
-        const health = await checkManagedHealth(
-          entry.runtimeUrl || getPlatformUrl(),
-          entry.assistantId,
-        );
-        if (health.status === "healthy") {
-          console.log(`✅ Upgraded to ${finalVersion} — assistant is healthy.`);
-          return;
-        }
-        await sleep(PLATFORM_HEALTH_CONFIRM_INTERVAL_MS);
-      }
-      console.warn(
-        `⚠️  Upgraded to ${finalVersion}, but the health check did not confirm. Check \`vellum ps\`.`,
-      );
-      return;
-    }
-
-    if (Date.now() - lastHeartbeat >= PLATFORM_POLL_HEARTBEAT_MS) {
-      const elapsedSec = Math.round((Date.now() - start) / 1000);
-      console.log(`   Still upgrading... (${elapsedSec}s elapsed)`);
-      lastHeartbeat = Date.now();
-    }
-  }
-
-  const timeoutMin = Math.round(timeoutMs / 60_000);
-  console.warn(
-    `⚠️  Upgrade request was accepted but completion was not confirmed within ${timeoutMin} minutes. The platform may still be working — check \`vellum ps\` or the web settings page.`,
-  );
-}
-
-async function upgradePlatform(
-  entry: AssistantEntry,
-  version: string | null,
-  wait: boolean,
-): Promise<void> {
-  console.log(
-    `🔄 Upgrading platform-hosted assistant '${entry.assistantId}'...\n`,
-  );
-
-  const token = readPlatformToken();
-  if (!token) {
-    const msg =
-      "Error: Not logged in. Run `vellum login --token <token>` first.";
-    console.error(msg);
-    emitCliError("AUTH_FAILED", msg);
-    process.exit(1);
-  }
-
-  // Pre-flight (all best-effort except an explicit version that the
-  // platform doesn't know about): resolve the target, detect no-ops and
-  // downgrades before POSTing, and bail if an upgrade is already running.
-  const [assistantDetail, health] = await Promise.all([
-    fetchAssistantDetail(token, entry.assistantId, entry.runtimeUrl),
-    checkManagedHealth(entry.runtimeUrl || getPlatformUrl(), entry.assistantId),
-  ]);
-  // Health probe first, DB-backed field as the sleeping-assistant fallback.
-  const currentVersion =
-    health.version ?? assistantDetail?.currentReleaseVersion ?? undefined;
-
-  const releaseChannel = assistantDetail?.releaseChannel ?? "stable";
-  // Target the same platform as the detail/health/POST calls — the entry's
-  // platform may differ from the active lockfile default.
-  const releases = await fetchReleases({
-    channel: releaseChannel,
-    platformUrl: entry.runtimeUrl,
-  });
-
-  const resolution = resolveUpgradeTarget({
-    explicitVersion: version,
-    releases,
-    currentVersion,
-  });
-
-  if (resolution.kind === "version-not-found") {
-    const msg = `Version ${version} not found in platform releases (channel: ${releaseChannel}).`;
-    console.error(msg);
-    emitCliError("MISSING_VERSION", msg);
-    process.exit(1);
-  }
-
-  if (resolution.isNoOp && resolution.target) {
-    console.log(`✅ Already on ${resolution.target}. Nothing to do.`);
-    return;
-  }
-
-  if (resolution.isDowngrade && resolution.target && currentVersion) {
-    const msg = `Cannot upgrade to an older version (${resolution.target} < ${currentVersion}). Use \`vellum rollback --version ${resolution.target}\` instead.`;
-    console.error(msg);
-    emitCliError("VERSION_DIRECTION", msg);
-    process.exit(1);
-  }
-
-  if (resolution.kind === "no-releases") {
-    console.warn(
-      "⚠️  Platform releases unavailable — requesting latest from server.",
-    );
-  }
-
-  const inProgress = await fetchUpgradeInProgress(
-    token,
-    entry.assistantId,
-    entry.runtimeUrl,
-  );
-  if (inProgress === true) {
-    console.error(UPGRADE_IN_PROGRESS_MSG);
-    emitCliError("PLATFORM_API_ERROR", UPGRADE_IN_PROGRESS_MSG);
-    process.exit(1);
-  }
-
-  if (currentVersion && resolution.target) {
-    console.log(`   ${currentVersion} → ${resolution.target}\n`);
-  }
-
-  const headers = await authHeaders(token, entry.runtimeUrl);
-
-  const url = `${entry.runtimeUrl || getPlatformUrl()}/v1/assistants/${encodeURIComponent(entry.assistantId)}/upgrade/`;
-  const body: { version?: string } = {};
-  if (version) {
-    body.version = version;
-  }
-
-  const response = await loopbackSafeFetch(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-  });
-
-  if (response.status === 401 || response.status === 403) {
-    const text = await response.text();
-    console.error(
-      `Authentication failed (${response.status}). Run 'vellum login' to refresh.`,
-    );
-    emitCliError("AUTH_FAILED", "Authentication failed", text);
-    try {
-      await broadcastUpgradeEvent(
-        entry.runtimeUrl,
-        entry.assistantId,
-        buildCompleteEvent("unknown", false),
-      );
-    } catch {
-      // Best-effort — broadcast may fail if the assistant is unreachable
-    }
-    process.exit(1);
-  }
-
-  if (response.status === 409) {
-    const text = await response.text();
-    console.error(UPGRADE_IN_PROGRESS_MSG);
-    emitCliError("PLATFORM_API_ERROR", UPGRADE_IN_PROGRESS_MSG, text);
-    process.exit(1);
-  }
-
-  if (!response.ok) {
-    const text = await response.text();
-    console.error(
-      `Error: Platform upgrade failed (${response.status}): ${text}`,
-    );
-    emitCliError(
-      "PLATFORM_API_ERROR",
-      `Platform upgrade failed (${response.status})`,
-      text,
-    );
-    try {
-      await broadcastUpgradeEvent(
-        entry.runtimeUrl,
-        entry.assistantId,
-        buildCompleteEvent("unknown", false),
-      );
-    } catch {
-      // Best-effort — broadcast may fail if the assistant is unreachable
-    }
-    process.exit(1);
-  }
-
-  const result = (await response.json()) as UpgradeApiResponse;
-
-  // The server resolves "latest" itself; a no-op response means nothing was
-  // actually kicked off, so don't poll for a completion that will never come.
-  if (result.detail?.includes("Already on the latest")) {
-    console.warn(`⚠️  ${result.detail}`);
-    return;
-  }
-
-  // NOTE: We intentionally do NOT broadcast a "complete" event here.
-  // The platform API returning 200 only means "upgrade request accepted" —
-  // the service group has not yet restarted with the new version.  The
-  // completion signal will come from the client's health-check
-  // version-change detection (DaemonConnection.swift) once the new
-  // version actually appears after the platform restarts the service group.
-
-  console.log(`✅ ${result.detail}`);
-  if (result.version) {
-    console.log(`   Version: ${result.version}`);
-  }
-
-  if (!wait) {
-    return;
-  }
-
-  await waitForPlatformUpgrade(
-    entry,
-    token,
-    result.version ?? resolution.target,
-    currentVersion ?? null,
-  );
-}
-
 /**
  * Pre-upgrade steps for the macOS app upgrade lifecycle.
  * Runs the pre-update orchestration without actually swapping containers:
@@ -1664,17 +1366,12 @@ export async function upgrade(): Promise<void> {
       await upgradeLocal(entry, effectiveVersion, force, dryRun);
       return;
     }
-
-    if (cloud === "vellum") {
-      await upgradePlatform(entry, effectiveVersion, !noWait);
-      return;
-    }
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     console.error(`\n❌ Upgrade failed: ${detail}`);
     // Best-effort: notify connected clients that the upgrade failed.
-    // A `starting` event may have been sent inside upgradeDocker/upgradePlatform
-    // before the error was thrown, so we must close with `complete`.
+    // A `starting` event may have been sent inside upgradeDocker before
+    // the error was thrown, so we must close with `complete`.
     await broadcastUpgradeEvent(
       entry.runtimeUrl,
       entry.assistantId,
@@ -1684,7 +1381,7 @@ export async function upgrade(): Promise<void> {
     process.exit(1);
   }
 
-  const msg = `Error: Upgrade is not supported for '${cloud}' assistants. Only 'local', 'docker', and 'vellum' assistants can be upgraded via the CLI.`;
+  const msg = `Error: Upgrade is not supported for '${cloud}' assistants. Only 'local' and 'docker' assistants can be upgraded via the CLI.`;
   console.error(msg);
   emitCliError("UNSUPPORTED_TOPOLOGY", msg);
   process.exit(1);

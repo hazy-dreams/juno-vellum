@@ -4,7 +4,7 @@
  * Forget a pairing imported from another machine via `vellum connect import`:
  * remove its lockfile entry and stored guardian token from THIS machine. Only
  * paired assistants (`cloud: "paired"`) can be unpaired — `vellum retire` owns
- * local and managed assistants.
+ * the others.
  *
  * This is client-side only: it forgets the connection here but does not revoke
  * the device on the host. (Host-side revocation is `vellum devices`.)
@@ -37,7 +37,7 @@ OPTIONS:
 
 Removes the local connection (lockfile entry + stored token). Only paired
 assistants (imported via 'vellum connect import') can be unpaired; use
-'vellum retire' for local or managed assistants.
+'vellum retire' for local assistants.
 
 EXAMPLES:
     vellum unpair paired-desk
@@ -71,7 +71,7 @@ export async function unpair(): Promise<void> {
 
   if (entry.cloud !== "paired") {
     console.error(
-      `Error: '${name}' is not a paired assistant. Use \`vellum retire\` to remove a local or managed assistant.`,
+      `Error: '${name}' is not a paired assistant. Use \`vellum retire\` to remove a local assistant.`,
     );
     process.exit(1);
   }

@@ -911,7 +911,13 @@ describe("channel-delivery-store", () => {
         chat = "chat-1",
         startsTurn = true,
         sentAt,
-      }: { chat?: string; startsTurn?: boolean; sentAt?: string } = {},
+        replyTo,
+      }: {
+        chat?: string;
+        startsTurn?: boolean;
+        sentAt?: string;
+        replyTo?: { text?: string };
+      } = {},
     ) => {
       tick();
       const event = recordInbound("imessage", chat, id, {
@@ -920,7 +926,7 @@ describe("channel-delivery-store", () => {
       if (startsTurn) {
         storePayload(event.eventId, {
           content: id,
-          sourceMetadata: { sentAt },
+          sourceMetadata: { sentAt, replyTo },
         });
       }
       return event;
@@ -951,7 +957,7 @@ describe("channel-delivery-store", () => {
       expect(findMessageToQuote(a.eventId, ["a-ack"])).toBeUndefined();
     });
 
-    test("quotes once per pile-up, for the overtaken turn and the waiting one", () => {
+    test("keeps quoting once texts pile up, for the overtaken turn and the waiting one", () => {
       const a = text("a");
       insertMessage("a-ack", a.conversationId);
       insertMessage("a-result", a.conversationId);
@@ -962,12 +968,26 @@ describe("channel-delivery-store", () => {
       const b = text("b");
       expect(findMessageToQuote(a.eventId, turnA)).toBe("a");
       post("a-result", "a-2", a.conversationId);
-      expect(findMessageToQuote(a.eventId, turnA)).toBeUndefined();
+      expect(findMessageToQuote(a.eventId, turnA)).toBe("a");
 
       expect(findMessageToQuote(b.eventId, ["b-reply"])).toBe("b");
       post("b-reply", "b-1", a.conversationId);
-      expect(findMessageToQuote(b.eventId, ["b-reply"])).toBeUndefined();
+      expect(findMessageToQuote(b.eventId, ["b-reply"])).toBe("b");
 
+      const c = text("c");
+      expect(findMessageToQuote(c.eventId, [])).toBeUndefined();
+    });
+
+    test("quotes a text that was itself a reply, in every message of the answer", () => {
+      const a = text("a", { replyTo: { text: "dinner at 7?" } });
+      insertMessage("a-reply", a.conversationId);
+      expect(findMessageToQuote(a.eventId, ["a-reply"])).toBe("a");
+      post("a-reply", "a-1", a.conversationId);
+      expect(findMessageToQuote(a.eventId, ["a-reply"])).toBe("a");
+
+      // The channel says it was a reply but could not read what to.
+      const b = text("b", { replyTo: {} });
+      expect(findMessageToQuote(b.eventId, [])).toBe("b");
       const c = text("c");
       expect(findMessageToQuote(c.eventId, [])).toBeUndefined();
     });
@@ -981,8 +1001,6 @@ describe("channel-delivery-store", () => {
 
       const b = text("b", { sentAt: beforePost });
       expect(findMessageToQuote(b.eventId, ["b-reply"])).toBe("b");
-      post("b-reply", "b-1", a.conversationId);
-      expect(findMessageToQuote(b.eventId, ["b-reply"])).toBeUndefined();
     });
 
     test("finds the newest text by send time when texts arrive out of order", () => {

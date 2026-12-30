@@ -40,7 +40,7 @@ export const imessageTransport: ChannelTransport = {
   },
   segmentReply: splitIntoTexts,
   sendsEachMessageAsWritten: true,
-  threadsLateReplies: true,
+  threadsReplies: true,
 
   // Linq holds the indicator for about 90 seconds, but each sent bubble clears
   // it, so it is re-asserted often enough to come back soon after one.
@@ -120,7 +120,13 @@ export const imessageTransport: ChannelTransport = {
         )
       : undefined;
     const fileIds = attachments?.length
-      ? await sendFiles(chatId, attachments, key, address.guardianHandle)
+      ? await sendFiles(
+          chatId,
+          attachments,
+          key,
+          address.guardianHandle,
+          replyToMessageId,
+        )
       : [];
     if (!textId && fileIds.length === 0) {
       throw new ChannelDeliveryError(502, "Every iMessage attachment failed");
@@ -143,6 +149,7 @@ async function sendFiles(
   attachments: RuntimeAttachmentMetadata[],
   key: string,
   guardianHandle: string,
+  replyToMessageId?: string,
 ): Promise<string[]> {
   const sent: string[] = [];
   const failed: string[] = [];
@@ -160,6 +167,7 @@ async function sendFiles(
           { filename, mimeType, bytes: new Uint8Array(bytes) },
           `${key}:${id}`,
           guardianHandle,
+          replyToMessageId,
         ),
       );
     } catch (err) {
@@ -174,6 +182,7 @@ async function sendFiles(
         `\u26a0\ufe0f ${t(MESSAGE_KEYS.CHANNEL_FILES_UNDELIVERED)} ${failed.join(", ")}`,
         `${key}:failed`,
         guardianHandle,
+        replyToMessageId,
       );
     } catch (err) {
       log.error({ err }, "Failed to send the attachment failure notice");

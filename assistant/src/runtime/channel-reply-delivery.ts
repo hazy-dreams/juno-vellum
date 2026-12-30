@@ -179,6 +179,11 @@ export async function deliverRenderedReplyViaCallback(
       ? { idempotencyKey: `reply:${replyId}:${segment}` }
       : {};
 
+  const quote = () => {
+    const replyToMessageId = messageToQuote?.();
+    return replyToMessageId ? { replyToMessageId } : {};
+  };
+
   // Attachments a channel posts as their own messages are reported too, so a
   // reaction to one resolves to this reply.
   const reportPosts = async (
@@ -205,6 +210,7 @@ export async function deliverRenderedReplyViaCallback(
         {
           chatId,
           ...keyFor(0),
+          ...quote(),
           attachments: replyAttachments,
           assistantId,
           audience,
@@ -224,6 +230,7 @@ export async function deliverRenderedReplyViaCallback(
           // The key this segment's text carried, so its files keep one
           // identity however the delivery was split.
           ...keyFor(deliverableSegments.length - 1),
+          ...quote(),
           attachments: replyAttachments,
           assistantId,
           audience,
@@ -280,12 +287,11 @@ export async function deliverRenderedReplyViaCallback(
         }
       }
     } else {
-      const replyToMessageId = messageToQuote?.();
       result = await deliverChannelReply(callbackUrl, {
         chatId,
         text: segmentText,
         ...keyFor(i),
-        ...(replyToMessageId ? { replyToMessageId } : {}),
+        ...quote(),
         renderRichly: true,
         attachments: segmentAttachments,
         assistantId,
@@ -581,7 +587,7 @@ async function deliverPersistedAssistantMessageViaCallback(
     await callerOnMessageTs?.(ts);
   };
 
-  const inboundEventId = transport?.threadsLateReplies
+  const inboundEventId = transport?.threadsReplies
     ? options?.inboundEventId
     : undefined;
   const turnMessageIds = [msg.id, ...turn.map((row) => row.id)];

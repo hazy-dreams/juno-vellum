@@ -50,7 +50,8 @@ sparse vectors. It lives in
 the v2 injection engine is a second (transitional) consumer.
 
 Consolidation ends every open item in `threads.md` with an ask-by date, and the
-default `HEARTBEAT.md` asks the user about one item past its date.
+default `HEARTBEAT.md` checks the ones whose date has come, then asks the user
+about one that is still open.
 
 Substrate activation is a single predicate, `usesConceptPageMemory()` in
 `src/config/memory-v3-gate.ts`: memory on AND (`memory.v3.live` OR

@@ -76,7 +76,7 @@ It also sets the version. The shipped packages' `package.json` files hold the re
 
 ## Testing
 
-**GitHub runs all the tests for the parts a PR touches.** While you work, run only the tests for what you changed.
+**GitHub runs all the tests for the parts a PR touches, except in the gateway, where it runs only the ones the PR can affect** (`gateway/scripts/affected-tests.ts` picks them, and the Test step lists what ran, what was skipped and why). `cd gateway && bun run test` still runs them all. While you work, run only the tests for what you changed.
 
 **If an assistant lives on this machine, tests refuse to run here. Use the [test box](scripts/testbox/README.md)**, a sealed Linux VM (Lima) that can't see the assistant's files, processes or ports. `scripts/testbox/testbox setup` installs it once, then:
 

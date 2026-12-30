@@ -42,7 +42,7 @@ vellum sleep   # stop but do not remove an existing assistant
 
 ### Running Tests
 
-GitHub runs all the tests for the parts a PR touches. While you work, run only the tests for what you changed.
+GitHub runs all the tests for the parts a PR touches, except in the gateway, where it runs only the ones the PR can affect. While you work, run only the tests for what you changed.
 
 Tests refuse to run on a machine where an assistant lives, because a bad one could delete its files or stop it. Run them in the test box:
 

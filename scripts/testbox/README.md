@@ -10,7 +10,7 @@ So tests refuse to run on a machine where an assistant lives. `guard.ts` is the 
 
 ## When to use it
 
-GitHub runs all the tests for the parts a PR touches, so the box is for what GitHub can't do quickly or at all:
+GitHub runs all the tests for the parts a PR touches (in the gateway, only the ones the PR can affect), so the box is for what GitHub can't do quickly or at all:
 
 - the few test files for what you're changing
 - reproducing a failure from GitHub, which takes a minute here instead of ten
@@ -26,7 +26,7 @@ scripts/testbox/testbox run < some-script.sh                       # runs any sc
 scripts/testbox/testbox stop                                       # turns it off now
 ```
 
-- `test` uses the Bun version in `.tool-versions` and installs dependencies first. With no files it runs the package's whole `test` script.
+- `test` uses the Bun version in `.tool-versions` and installs dependencies first. With no files it runs the package's whole `test` script, which is how to run every gateway test.
 - `run` sends the script in through stdin, so your Mac never runs a line of it. **Put the whole script in the box, cleanup included.** A sealed test with an unsealed cleanup script isn't sealed.
 - Each checkout gets its own copy, named after its folder. After `push` it's in `~/<folder name>` in the box.
 

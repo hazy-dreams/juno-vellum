@@ -20,7 +20,7 @@ Upstream Vellum merges and every change since are in Git history and the pull re
 
 ## Checking the source
 
-Use a separate checkout, never a running runtime tree. GitHub runs all the tests for the parts a PR touches. On the machine that runs the assistant, run any test you need while working in the [test box](scripts/testbox/README.md); the test commands below are for inside it or for another machine. Tool versions are pinned in `.tool-versions`, `.nvmrc`, the package manifests and `bun.lock`; put the pinned `bun` and `bunx` on PATH.
+Use a separate checkout, never a running runtime tree. GitHub runs all the tests for the parts a PR touches, except in the gateway, where it runs only the ones the PR can affect. On the machine that runs the assistant, run any test you need while working in the [test box](scripts/testbox/README.md); the test commands below are for inside it or for another machine. Tool versions are pinned in `.tool-versions`, `.nvmrc`, the package manifests and `bun.lock`; put the pinned `bun` and `bunx` on PATH.
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts

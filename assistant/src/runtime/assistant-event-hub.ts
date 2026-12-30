@@ -59,6 +59,7 @@ import { buildAssistantEvent } from "./assistant-event.js";
 import type { AssistantEventPublishOptions } from "./assistant-event-publish-options.js";
 import { matchesTargeting } from "./assistant-event-targeting.js";
 import { stampAndBuffer } from "./assistant-stream-state.js";
+import { enqueueEventPublish } from "./event-publish-queue.js";
 import { isMainDaemonProcess } from "./process-role.js";
 
 const log = getLogger("assistant-event-hub");
@@ -660,12 +661,6 @@ export const assistantEventHub = new AssistantEventHub({ maxSubscribers: 100 });
 
 // ── Convenience: AssistantEvent → AssistantEventEnvelope publish ───────────────────────
 
-/**
- * Promise chain that serializes publishes so subscribers always observe
- * events in send order.
- */
-let _hubChain = Promise.resolve();
-
 /** Targeting a caller of {@link broadcastMessage} may request. */
 export type BroadcastMessageOptions = Pick<
   AssistantEventPublishOptions,
@@ -733,11 +728,9 @@ export function broadcastMessage(
         }
       : undefined;
   stampAndBuffer(event, { targeting: publishOptions });
-  _hubChain = _hubChain
-    .then(() => assistantEventHub.publish(event, publishOptions))
-    .catch((err: unknown) => {
-      log.warn({ err }, "assistant-events hub subscriber threw during publish");
-    });
+  void enqueueEventPublish(() =>
+    assistantEventHub.publish(event, publishOptions),
+  );
 }
 
 /**

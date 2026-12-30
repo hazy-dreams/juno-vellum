@@ -8,6 +8,7 @@ import { resolveConversationTitle } from "../../i18n/index.js";
 import { getAvatarImagePath } from "../../util/platform.js";
 import { broadcastMessage } from "../assistant-event-hub.js";
 import { isStreamSeqStampingDisabled } from "../assistant-stream-state.js";
+import { enqueueEventPublish } from "../event-publish-queue.js";
 import { publishSyncInvalidation } from "./sync-publisher.js";
 import {
   notifyDaemonActivationProgressChanged,
@@ -214,10 +215,15 @@ export function publishConversationMessagesChanged(
   // subscribers and the seq counter is inert, so a local publish reaches no
   // client and records no honest anchor. Hand off to the daemon — the seq
   // authority clients subscribe to — which records the anchor at its own seq
-  // and republishes the invalidation. A background worker turn has no
-  // originating client, so no `originClientId` is forwarded.
+  // and republishes the invalidation. The hand-off waits its turn behind the
+  // events already streamed: the daemon anchors at the last event it received,
+  // so one still on its way would sit above the anchor and be drawn twice. A
+  // background worker turn has no originating client, so no `originClientId`
+  // is forwarded.
   if (isStreamSeqStampingDisabled()) {
-    void notifyDaemonConversationPersisted(conversationId);
+    void enqueueEventPublish(() =>
+      notifyDaemonConversationPersisted(conversationId),
+    );
     return;
   }
   void publishSyncInvalidation(

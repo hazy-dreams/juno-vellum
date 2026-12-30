@@ -24907,35 +24907,6 @@ paths:
                   - conflicts
                   - manifest
                 additionalProperties: false
-  /v1/migrations/validate:
-    post:
-      operationId: migrations_validate_post
-      summary: Validate a .vbundle archive
-      description: Upload a .vbundle archive for validation. Accepts raw binary or multipart form data.
-      tags:
-        - migrations
-      responses:
-        "200":
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  is_valid:
-                    type: boolean
-                  errors:
-                    type: array
-                    items: {}
-                  manifest:
-                    type: object
-                    properties: {}
-                    additionalProperties: {}
-                required:
-                  - is_valid
-                  - errors
-                  - manifest
-                additionalProperties: false
   /v1/model:
     get:
       operationId: model_get

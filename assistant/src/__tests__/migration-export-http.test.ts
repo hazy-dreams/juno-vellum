@@ -40,10 +40,7 @@ mock.module("../config/env.js", () => ({
 
 import { defaultV1Options } from "../runtime/migrations/__tests__/v1-test-helpers.js";
 import { validateVBundle } from "../runtime/migrations/vbundle-validator.js";
-import {
-  handleMigrationExport,
-  handleMigrationValidate,
-} from "../runtime/routes/migration-routes.js";
+import { handleMigrationExport } from "../runtime/routes/migration-routes.js";
 import { callHandler } from "./helpers/call-route-handler.js";
 const TEST_CONFIG = { provider: "anthropic", model: "test-model" };
 
@@ -535,15 +532,6 @@ describe("route policy registration", () => {
     expect(policy?.allowedPrincipalTypes).toContain("svc_gateway");
     expect(policy?.allowedPrincipalTypes).toContain("local");
   });
-
-  test("migrations/validate policy is still registered", async () => {
-    const { ROUTES } = await import("../runtime/routes/index.js");
-    const policy =
-      ROUTES.find((r) => r.endpoint === "migrations/validate")?.policy ?? null;
-
-    expect(policy).not.toBeNull();
-    expect(policy?.requiredScopes).toContain("settings.read");
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -565,22 +553,6 @@ describe("auth policy shape", () => {
     );
     expect(policy!.allowedPrincipalTypes).toHaveLength(4);
   });
-
-  test("export policy differs from validate policy on scopes (validate is read-only)", async () => {
-    const { ROUTES } = await import("../runtime/routes/index.js");
-    const exportPolicy =
-      ROUTES.find((r) => r.endpoint === "migrations/export")?.policy ?? null;
-    const validatePolicy =
-      ROUTES.find((r) => r.endpoint === "migrations/validate")?.policy ?? null;
-
-    // validate is read-only so requires settings.read; export requires settings.write
-    expect(exportPolicy!.requiredScopes).toEqual(["settings.write"]);
-    expect(validatePolicy!.requiredScopes).toEqual(["settings.read"]);
-    // Both share the same principal types
-    expect(exportPolicy!.allowedPrincipalTypes).toEqual(
-      validatePolicy!.allowedPrincipalTypes,
-    );
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -588,15 +560,6 @@ describe("auth policy shape", () => {
 // ---------------------------------------------------------------------------
 
 describe("integration: existing routes unaffected", () => {
-  test("validate endpoint still works correctly", async () => {
-    // Just confirm that importing both handlers works without conflicts
-    const validateHandler = handleMigrationValidate;
-    const exportHandler = handleMigrationExport;
-
-    expect(typeof validateHandler).toBe("function");
-    expect(typeof exportHandler).toBe("function");
-  });
-
   test("GET /v1/health still works (not intercepted by migration routes)", async () => {
     const { handleDetailedHealth } =
       await import("../runtime/routes/identity-routes.js");

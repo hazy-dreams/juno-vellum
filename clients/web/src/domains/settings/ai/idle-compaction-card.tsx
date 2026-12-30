@@ -79,7 +79,7 @@ export function IdleCompactionCard() {
               setPercent(typeof next === "number" ? next : next[0])
             }
             min={30}
-            max={90}
+            max={80}
             step={5}
             showValue
             formatValue={(value) => `${value}%`}

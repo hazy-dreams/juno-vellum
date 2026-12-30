@@ -178,8 +178,8 @@ finished, and quote only the newest `compaction.quotedMessages` user messages
 Idle compaction (`daemon/idle-compaction.ts`) runs the same `/compact` on a
 long-lived conversation (today the iMessage ones) that has gone quiet and fills
 at least `compaction.idle.threshold` of its profile's context window: 65% by
-default, 30% to 90% in Models & Services. Claude compacts by itself somewhere
-above 80%, so near the top of that range idle compaction rarely gets a turn.
+default, 30% to 80% in Models & Services. Claude compacts by itself somewhere
+above 80%, so a higher setting would rarely get a turn.
 `compaction.idle.enabled`, a switch in the same place, turns it off.
 
 Claude keeps a conversation cached for about an hour after a request, but only

@@ -11,10 +11,10 @@ const IdleCompactionConfigSchema = z
     threshold: z
       .number({ error: "compaction.idle.threshold must be a number" })
       .min(0.3, "compaction.idle.threshold must be at least 0.3")
-      .max(0.9, "compaction.idle.threshold must be at most 0.9")
+      .max(0.8, "compaction.idle.threshold must be at most 0.8")
       .default(0.65)
       .describe(
-        "Fraction of the context window a quiet conversation has to fill before it is compacted. Near the top of the range, a conversation usually compacts by itself first.",
+        "Fraction of the context window a quiet conversation has to fill before it is compacted.",
       ),
   })
   .describe("Compaction of long-lived conversations during quiet stretches");

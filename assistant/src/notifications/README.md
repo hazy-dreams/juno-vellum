@@ -88,6 +88,10 @@ guardian alone does not make a shared preview private. A declared but malformed
 completion ownership payload is excluded too. Ordinary activity notifications
 and skill-update receipts retain their existing feed behavior.
 
+Chat replies (`chat.assistant_reply`) don't mirror into the feed or the bell
+either. They only fire for an unread chat, which the sidebar already marks with
+a dot. Their banners and pushes are unaffected.
+
 `notifications.allAlertsEnabled` defaults to false. Setting it true makes every
 vellum local intent non-silent regardless of urgency, completion status, or
 From me promotion, so proactive sends and scheduled output banner too. Explicit

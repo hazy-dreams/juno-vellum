@@ -23,6 +23,7 @@ import {
   isAbortLikeError,
   throwIfCancelled,
 } from "../../../../tools/shared/abort.js";
+import { sandboxReadPolicy } from "../../../../tools/shared/filesystem/path-policy.js";
 import type {
   ToolContext,
   ToolExecutionResult,
@@ -40,13 +41,22 @@ import {
 } from "./shared.js";
 
 /** Read attachment files from disk into in-memory parts for outbound sending. */
-async function readAttachments(paths: string[]): Promise<OutboundAttachment[]> {
+async function readAttachments(
+  paths: string[],
+  workingDir: string,
+): Promise<OutboundAttachment[]> {
   return Promise.all(
-    paths.map(async (filePath) => ({
-      filename: basename(filePath),
-      mimeType: guessMimeType(filePath),
-      data: await readFile(filePath),
-    })),
+    paths.map(async (filePath) => {
+      const pathCheck = sandboxReadPolicy(filePath, workingDir);
+      if (!pathCheck.ok) {
+        throw new Error(pathCheck.error);
+      }
+      return {
+        filename: basename(filePath),
+        mimeType: guessMimeType(filePath),
+        data: await readFile(pathCheck.resolved),
+      };
+    }),
   );
 }
 
@@ -207,7 +217,10 @@ export async function run(
 
         // With attachments: build multipart MIME for threaded reply
         if (attachmentPaths?.length) {
-          const attachments = await readAttachments(attachmentPaths);
+          const attachments = await readAttachments(
+            attachmentPaths,
+            context.workingDir,
+          );
 
           const raw = buildMultipartMime({
             to: toList.join(", "),
@@ -257,7 +270,10 @@ export async function run(
 
       // With attachments: build multipart MIME and use createDraftRaw
       if (attachmentPaths?.length) {
-        const attachments = await readAttachments(attachmentPaths);
+        const attachments = await readAttachments(
+          attachmentPaths,
+          context.workingDir,
+        );
 
         const raw = buildMultipartMime({
           to: conversationId,
@@ -307,7 +323,7 @@ export async function run(
       }
 
       const attachments = attachmentPaths?.length
-        ? await readAttachments(attachmentPaths)
+        ? await readAttachments(attachmentPaths, context.workingDir)
         : undefined;
       const graphAttachments = attachments?.length
         ? toOutlookFileAttachments(attachments)
@@ -366,7 +382,7 @@ export async function run(
       );
     }
     const attachments = attachmentPaths?.length
-      ? await readAttachments(attachmentPaths)
+      ? await readAttachments(attachmentPaths, context.workingDir)
       : undefined;
     throwIfCancelled(context);
     const result = await provider.sendMessage(conn, conversationId, text, {

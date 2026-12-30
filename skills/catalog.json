@@ -751,7 +751,7 @@
         }
       },
       "compatibility": "Designed for Vellum personal assistants",
-      "updatedAt": "2026-09-17T13:40:51.000Z"
+      "updatedAt": "2026-12-29T18:10:35.000Z"
     },
     {
       "id": "public-ingress",
@@ -1087,7 +1087,7 @@
         }
       },
       "compatibility": "Designed for Vellum personal assistants",
-      "updatedAt": "2026-09-10T21:49:56.000Z"
+      "updatedAt": "2026-12-30T16:50:27.000Z"
     },
     {
       "id": "vellum-conversation-management",
@@ -1138,7 +1138,7 @@
         }
       },
       "compatibility": "Designed for Vellum personal assistants",
-      "updatedAt": "2026-12-29T01:17:22.000Z"
+      "updatedAt": "2026-12-29T02:07:10.000Z"
     },
     {
       "id": "vellum-memory-v2-migration",
@@ -1203,20 +1203,19 @@
     {
       "id": "vellum-self-knowledge",
       "name": "vellum-self-knowledge",
-      "description": "Answer questions about Vellum, its config, billing, and hosting from live sources of truth",
+      "description": "Answer questions about this assistant and the Vellum app it runs on, including what's new in the latest update",
       "metadata": {
         "emoji": "🪞",
         "vellum": {
           "category": "system",
           "display-name": "Vellum Self-Knowledge",
           "activation-hints": [
-            "what model it runs on",
-            "how Vellum works or its architecture",
-            "its current config or settings",
-            "what it can do or which skills/tools exist",
-            "whether a service is connected, and in which sense",
-            "its credits, plan allowance, spend, or daily limit",
-            "how to self-host or use your own model API key"
+            "what's new in the latest update, or how to install it",
+            "what model or version it runs on",
+            "how it works, its memory, where data is stored",
+            "its settings, skills or tools",
+            "whether a service is connected",
+            "what it costs, tokens used, Claude or ChatGPT subscriptions"
           ],
           "avoid-when": [
             "changing configuration"
@@ -1224,7 +1223,7 @@
         }
       },
       "compatibility": "Designed for Vellum personal assistants",
-      "updatedAt": "2026-09-12T11:45:18.000Z"
+      "updatedAt": "2026-12-30T17:35:00.000Z"
     },
     {
       "id": "vellum-skills-catalog",

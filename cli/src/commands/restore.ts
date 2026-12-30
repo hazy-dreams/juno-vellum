@@ -14,6 +14,7 @@ import {
   loadGuardianToken,
   leaseGuardianToken,
 } from "../lib/guardian-token.js";
+import { assertOutsideShellGuard } from "../lib/shell-guard.js";
 import { performDockerRollback } from "../lib/upgrade-lifecycle.js";
 import { loopbackSafeFetch } from "../lib/loopback-fetch.js";
 
@@ -174,6 +175,7 @@ export async function restore(): Promise<void> {
     printUsage();
     process.exit(0);
   }
+  assertOutsideShellGuard();
 
   // --version requires --from
   if (version && !fromPath) {

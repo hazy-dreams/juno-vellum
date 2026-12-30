@@ -8,7 +8,7 @@ import { installLocalRuntime } from "../lib/local-runtime-releases.js";
 import { stopProcess } from "../lib/process.js";
 
 const REFUSAL =
-  "The assistant's shell can't start, stop, upgrade or back up an assistant";
+  "The assistant's shell can't start, stop, upgrade, back up or restore an assistant";
 
 beforeEach(() => {
   process.env.VELLUM_SHELL_GUARD = "1";

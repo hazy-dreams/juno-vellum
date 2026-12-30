@@ -582,6 +582,18 @@ describe("sandboxReadPolicy", () => {
     }
   });
 
+  test("denies a backup outside the boundary", () => {
+    const boundary = makeTempDir();
+    const backup = join(makeTempDir(), "nightly.vbundle");
+    writeFileSync(backup, "logins");
+    process.env.IS_CONTAINERIZED = "true";
+
+    expect(sandboxReadPolicy(backup, boundary)).toMatchObject({
+      ok: false,
+      reason: "denied",
+    });
+  });
+
   test("denies a denylisted basename outside the boundary", () => {
     const boundary = makeTempDir();
     const outside = makeTempDir();

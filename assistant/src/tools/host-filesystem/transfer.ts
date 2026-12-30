@@ -8,7 +8,10 @@ import { RiskLevel } from "../../permissions/types.js";
 import { assistantEventHub } from "../../runtime/assistant-event-hub.js";
 import { formatDesktopAppRequired } from "../capability-offer.js";
 import { declareDaemonActivityField } from "../schema-transforms.js";
-import { sandboxPolicy } from "../shared/filesystem/path-policy.js";
+import {
+  isDeniedBasename,
+  sandboxPolicy,
+} from "../shared/filesystem/path-policy.js";
 import type {
   ToolContext,
   ToolDefinition,
@@ -164,6 +167,12 @@ export const hostFileTransferTool = {
     if (direction === "to_sandbox" && !isAbsolute(sourcePath)) {
       return {
         content: `Error: source_path must be absolute for host file access: ${sourcePath}`,
+        isError: true,
+      };
+    }
+    if (direction === "to_sandbox" && isDeniedBasename(sourcePath)) {
+      return {
+        content: `Error: Access to "${sourcePath}" is denied`,
         isError: true,
       };
     }

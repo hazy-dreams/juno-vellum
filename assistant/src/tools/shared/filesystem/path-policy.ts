@@ -9,6 +9,8 @@ import {
   resolve,
 } from "node:path";
 
+import { isBackupFile } from "@vellumai/environments/backups-dir";
+
 import { getIsContainerized } from "../../../config/env-registry.js";
 import { resolveTrailingLinkTarget } from "../../../util/fs-symlinks.js";
 import { getDotEnvPath } from "../../../util/platform.js";
@@ -32,7 +34,7 @@ const DENIED_BASENAMES = new Set([".backup.key", "backup.key"]);
  * keeping the three in sync.
  */
 export function isDeniedBasename(path: string): boolean {
-  return DENIED_BASENAMES.has(basename(path));
+  return DENIED_BASENAMES.has(basename(path)) || isBackupFile(path);
 }
 
 /**

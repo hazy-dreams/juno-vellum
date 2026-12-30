@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseCliBackupFilename } from "../backups-dir.js";
+import { isBackupFile, parseCliBackupFilename } from "../backups-dir.js";
 
 const STAMP = "2026-09-15T14-27-28-123Z";
 const CREATED_AT = new Date("2026-09-15T14:27:28.123Z");
@@ -25,7 +25,10 @@ describe("parseCliBackupFilename", () => {
       expect(parseCliBackupFilename("alpha", name)).toBeNull();
     }
     expect(
-      parseCliBackupFilename("alpha-prod", `alpha-pre-upgrade-${STAMP}.vbundle`),
+      parseCliBackupFilename(
+        "alpha-prod",
+        `alpha-pre-upgrade-${STAMP}.vbundle`,
+      ),
     ).toBeNull();
   });
 
@@ -39,5 +42,24 @@ describe("parseCliBackupFilename", () => {
     ]) {
       expect(parseCliBackupFilename("alpha", name)).toBeNull();
     }
+  });
+});
+
+describe("isBackupFile", () => {
+  test.each([
+    "/backups/local/backup-20261230-010353-757.vbundle",
+    "/Volumes/Disk/backup.vbundle.enc",
+    "/backups/.backup.vbundle.tmp.123.ab12",
+    "C:\\Users\\me\\BACKUP.VBUNDLE",
+  ])("matches %s", (path) => {
+    expect(isBackupFile(path)).toBe(true);
+  });
+
+  test.each([
+    "/repo/src/vbundle-builder.ts",
+    "/notes/my-vbundle",
+    "/old.vbundle.d/notes.txt",
+  ])("doesn't match %s", (path) => {
+    expect(isBackupFile(path)).toBe(false);
   });
 });

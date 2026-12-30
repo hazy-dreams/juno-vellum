@@ -98,6 +98,28 @@ function makeContext(
 // Local-mode tests (proxy unavailable — falls back to local copy)
 // ---------------------------------------------------------------------------
 
+describe("host_file_transfer of a backup", () => {
+  test.each([true, false])("is denied (client connected: %p)", async (c) => {
+    mockProxyAvailable = c;
+    const workingDir = makeTempDir();
+    const backup = join(makeTempDir(), "nightly.vbundle");
+    writeFileSync(backup, "logins");
+
+    const result = await hostFileTransferTool.execute(
+      {
+        source_path: backup,
+        dest_path: "notes.txt",
+        direction: "to_sandbox",
+      },
+      makeContext(workingDir),
+    );
+
+    expect(result.isError).toBe(true);
+    expect(toSandboxCalls).toHaveLength(0);
+    expect(existsSync(join(workingDir, "notes.txt"))).toBe(false);
+  });
+});
+
 describe("host_file_transfer local mode", () => {
   test("relative path resolves to workingDir", async () => {
     const workingDir = makeTempDir();

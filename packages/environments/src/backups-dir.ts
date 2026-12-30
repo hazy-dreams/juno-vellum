@@ -11,6 +11,20 @@ export function getBackupsDir(): string {
   return join(dataHome, "vellum", "backups");
 }
 
+/**
+ * Matches a backup's filename: `.vbundle`, and what follows it on an encrypted
+ * or half-written one. A backup holds the saved logins in plain text, so the
+ * assistant's own tools don't open one. The macOS sandbox reads this too, so it
+ * uses only syntax both understand.
+ */
+export const BACKUP_FILE_PATTERN = String.raw`\.vbundle(\.[^/]*)?$`;
+
+const BACKUP_FILE_RE = new RegExp(BACKUP_FILE_PATTERN, "i");
+
+export function isBackupFile(path: string): boolean {
+  return BACKUP_FILE_RE.test(path);
+}
+
 /** What a CLI backup was made for. `manual` is `vellum backup`. */
 export const CLI_BACKUP_KINDS = ["pre-upgrade", "manual"] as const;
 export type CliBackupKind = (typeof CLI_BACKUP_KINDS)[number];

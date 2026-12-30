@@ -70,6 +70,19 @@ describe("HostFileProxy", () => {
     pendingInteractions.clear();
   });
 
+  test("never asks a client to open a backup", async () => {
+    setup();
+    mockHasClient = true;
+
+    const result = await proxy.request(
+      { operation: "read", path: "/backups/nightly.vbundle" },
+      "session-1",
+    );
+
+    expect(result.isError).toBe(true);
+    expect(sentMessages).toHaveLength(0);
+  });
+
   describe("request/resolve lifecycle (happy path)", () => {
     test("sends host_file_request and resolves with content", async () => {
       setup();

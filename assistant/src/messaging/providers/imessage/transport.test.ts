@@ -619,7 +619,11 @@ function fakeLinq(refused: string[] = []) {
 test("sends the text first, then each file as its own message", async () => {
   const { calls, sends } = fakeLinq();
   expect(
-    await deliverDirect(callback, { ...payload, attachments: [photo, report] }),
+    await deliverDirect(callback, {
+      ...payload,
+      replyToMessageId: "question-1",
+      attachments: [photo, report],
+    }),
   ).toEqual({
     ok: true,
     ts: "sent-text",
@@ -639,6 +643,12 @@ test("sends the text first, then each file as its own message", async () => {
       [{ type: "media", attachment_id: "linq-report.pdf" }],
       "reply:row-1:0:att-2",
     ],
+  ]);
+
+  expect(sends().map(({ reply_to }) => reply_to?.message_id)).toEqual([
+    "question-1",
+    "question-1",
+    "question-1",
   ]);
 
   const request = calls.find(({ url }) => url.endsWith("/attachments"))!;

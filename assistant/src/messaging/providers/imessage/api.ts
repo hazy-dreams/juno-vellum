@@ -96,8 +96,7 @@ async function requireGuardianBinding(
 
 /**
  * Send one text, formatted for iMessage. When Linq refuses the formatted
- * version, the same words go out as plain text: a style or a card it won't
- * take must never cost the message.
+ * version, the same words go out as plain text.
  */
 export async function sendLinqText(
   chatId: string,
@@ -110,34 +109,17 @@ export async function sendLinqText(
     throw new ChannelDeliveryError(400, "Unsupported iMessage text length");
   }
   const { part, effect } = formatForIMessage(text);
-  const plain: LinqMessageContent = { parts: [{ type: "text", value: text }] };
-  const formatted: LinqMessageContent = {
-    parts: [part],
-    ...(effect ? { effect } : {}),
-    ...(replyToMessageId ? { reply_to: { message_id: replyToMessageId } } : {}),
-  };
-  try {
-    return await sendLinqMessage(
-      chatId,
-      formatted,
-      idempotencyKey,
-      guardianHandle,
-    );
-  } catch (err) {
-    if (
-      !(err instanceof LinqRefusedError) ||
-      isDeepStrictEqual(formatted, plain)
-    ) {
-      throw err;
-    }
-    log.warn({ err }, "Linq refused a formatted text; sending it plain");
-    return sendLinqMessage(
-      chatId,
-      plain,
-      `${idempotencyKey}:plain`,
-      guardianHandle,
-    );
-  }
+  return sendLinqMessageOrPlain(
+    chatId,
+    {
+      parts: [part],
+      ...(effect ? { effect } : {}),
+      ...replyTo(replyToMessageId),
+    },
+    { parts: [{ type: "text", value: text }] },
+    idempotencyKey,
+    guardianHandle,
+  );
 }
 
 /** Upload a file to Linq and send it as its own message. */
@@ -146,15 +128,59 @@ export async function sendLinqFile(
   file: { filename: string; mimeType: string; bytes: Uint8Array<ArrayBuffer> },
   idempotencyKey: string,
   guardianHandle: string,
+  replyToMessageId?: string,
 ): Promise<string> {
   await requireGuardianBinding(chatId, guardianHandle);
   const attachmentId = await uploadLinqFile(file);
-  return sendLinqMessage(
+  const plain: LinqMessageContent = {
+    parts: [{ type: "media", attachment_id: attachmentId }],
+  };
+  return sendLinqMessageOrPlain(
     chatId,
-    { parts: [{ type: "media", attachment_id: attachmentId }] },
+    { ...plain, ...replyTo(replyToMessageId) },
+    plain,
     idempotencyKey,
     guardianHandle,
   );
+}
+
+function replyTo(messageId?: string): Pick<LinqMessageContent, "reply_to"> {
+  return messageId ? { reply_to: { message_id: messageId } } : {};
+}
+
+/**
+ * Send a message, or its plain version when Linq refuses the full one: a
+ * style, a card or a quote it won't take must never cost the message.
+ */
+async function sendLinqMessageOrPlain(
+  chatId: string,
+  content: LinqMessageContent,
+  plain: LinqMessageContent,
+  idempotencyKey: string,
+  guardianHandle: string,
+): Promise<string> {
+  try {
+    return await sendLinqMessage(
+      chatId,
+      content,
+      idempotencyKey,
+      guardianHandle,
+    );
+  } catch (err) {
+    if (
+      !(err instanceof LinqRefusedError) ||
+      isDeepStrictEqual(content, plain)
+    ) {
+      throw err;
+    }
+    log.warn({ err }, "Linq refused a message; sending it plain");
+    return sendLinqMessage(
+      chatId,
+      plain,
+      `${idempotencyKey}:plain`,
+      guardianHandle,
+    );
+  }
 }
 
 async function uploadLinqFile(file: {

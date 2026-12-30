@@ -81,7 +81,7 @@ mock.module("../messaging/providers/index.js", () => ({
       ? {
           segmentReply: splitIntoTexts,
           sendsEachMessageAsWritten: true,
-          threadsLateReplies: true,
+          threadsReplies: true,
         }
       : undefined,
   editChannelMessage: async (
@@ -2398,7 +2398,7 @@ describe("a turn on a channel that sends each message as written", () => {
     expect(quoted()).toEqual(["bubble-1"]);
   });
 
-  it("never asks on a channel that does not quote late replies", async () => {
+  it("never asks on a channel that does not thread replies", async () => {
     seedTurn();
     quoteQuestions.length = 0;
     await deliverReplyViaCallback(

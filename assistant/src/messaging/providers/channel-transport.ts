@@ -212,12 +212,12 @@ export interface ChannelTransport {
   readonly sendsEachMessageAsWritten?: boolean;
 
   /**
-   * Whether a message quotes the one it answers when something outside its
-   * turn is the last thing in the chat. Declared by a channel whose chat is one
-   * continuous thread, where a late answer otherwise reads as one to whatever
-   * came last.
+   * Whether a reply quotes the message it answers when that message was itself
+   * a reply, or when something else has landed in the chat since. Declared by a
+   * channel whose chat is one continuous thread, where a late answer otherwise
+   * reads as one to whatever came last.
    */
-  readonly threadsLateReplies?: boolean;
+  readonly threadsReplies?: boolean;
 
   /** Deliver a rendered reply (text / approval / attachments). */
   deliver(

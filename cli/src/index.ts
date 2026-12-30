@@ -32,15 +32,12 @@ import { ps } from "./commands/ps";
 import { recover } from "./commands/recover";
 import { restart } from "./commands/restart";
 import { restore } from "./commands/restore";
-import { roadmap } from "./commands/roadmap";
 import { retire } from "./commands/retire";
 import { rollback } from "./commands/rollback";
 import { setup } from "./commands/setup";
 import { sleep } from "./commands/sleep";
 import { ssh } from "./commands/ssh";
-import { debugBundle } from "./commands/debug-bundle";
 import { teleport } from "./commands/teleport";
-import { terminal } from "./commands/terminal";
 import { tunnel } from "./commands/tunnel";
 import { unpair } from "./commands/unpair";
 import { upgrade } from "./commands/upgrade";
@@ -53,7 +50,6 @@ import { resolveGuardianAccessToken } from "./lib/guardian-token";
 import { checkHealth } from "./lib/health-check";
 
 const commands = {
-  "debug-bundle": debugBundle,
   backup,
   clean,
   client,
@@ -76,13 +72,11 @@ const commands = {
   restart,
   restore,
   retire,
-  roadmap,
   rollback,
   setup,
   sleep,
   ssh,
   teleport,
-  terminal,
   tunnel,
   unpair,
   upgrade,
@@ -131,16 +125,11 @@ function printHelp(): void {
     "  restore  Restore data (and optionally version) from a .vbundle backup",
   );
   console.log("  retire   Delete an assistant instance");
-  console.log("  roadmap  Manage roadmap items");
   console.log("  rollback  Roll back an assistant to a previous version");
   console.log("  setup    Configure API keys interactively");
   console.log("  sleep    Stop the assistant process");
   console.log("  ssh      SSH into a remote assistant instance");
-  console.log(
-    "  debug-bundle  Send Vellum staff a debug bundle of a self-hosted assistant",
-  );
   console.log("  teleport Transfer assistant data between environments");
-  console.log("  terminal Open a terminal into a managed assistant container");
   console.log("  tunnel   Create a tunnel for a locally hosted assistant");
   console.log(
     "  unpair   Forget a paired assistant imported from another machine [beta]",

@@ -119,7 +119,6 @@ cd vellum-assistant
 vellum wake             # start assistant + gateway
 vellum ps               # check process status
 vellum sleep            # stop everything
-vellum terminal         # shell into a managed assistant container
 vellum doctor           # diagnose issues`}
             </pre>
           </section>

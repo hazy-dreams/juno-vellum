@@ -62,7 +62,7 @@ export function isInteractiveCliSession(command: string): boolean {
     /(?:^|[\\/])vellum(?:-cli)?(?:\.exe)?["']?(?:\s+--(?:no-color|plain))*/;
   const interactiveSubcommand = new RegExp(
     vellumToken.source +
-      String.raw`\s+(?:tunnel|events|logs|client|terminal|ssh|exec|message|workflows)\b`,
+      String.raw`\s+(?:tunnel|events|logs|client|ssh|exec|message|workflows)\b`,
   );
   const implicitTuiClient = new RegExp(vellumToken.source + String.raw`\s*$`);
   const foregroundWake = new RegExp(

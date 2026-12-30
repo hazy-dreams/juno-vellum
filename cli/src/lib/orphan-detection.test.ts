@@ -19,9 +19,9 @@ describe("isInteractiveCliSession", () => {
     ).toBe(true);
   });
 
-  test("matches interactive subcommands like logs and terminal", () => {
+  test("matches interactive subcommands like logs and exec", () => {
     expect(isInteractiveCliSession("vellum logs foo")).toBe(true);
-    expect(isInteractiveCliSession("vellum terminal")).toBe(true);
+    expect(isInteractiveCliSession("vellum exec -it -- /bin/bash")).toBe(true);
   });
 
   test("matches the other long-running interactive subcommands", () => {

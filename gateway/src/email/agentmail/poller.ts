@@ -21,6 +21,8 @@ export interface AgentMailPollerOptions {
     readonly lastReadAtMs: number;
     saveLastReadAt(ms: number): void;
   };
+  /** Mail to hand over even when the inbox listing leaves it out. */
+  readonly announced: ReadonlySet<string>;
   readonly onMessage: (messageId: string) => Promise<InboundOutcome>;
   readonly isStopped: () => boolean;
   readonly now?: () => number;
@@ -31,7 +33,7 @@ export class AgentMailPoller {
 
   /** One pass. `retry` means something was not delivered and needs another. */
   async poll(): Promise<InboundOutcome> {
-    const { client, store, onMessage, isStopped } = this.options;
+    const { client, store, announced, onMessage, isStopped } = this.options;
     const startedAt = (this.options.now ?? Date.now)();
     const after = new Date(store.lastReadAtMs - OVERLAP_MS).toISOString();
 
@@ -49,8 +51,10 @@ export class AgentMailPoller {
       pageToken = result.nextPageToken;
     } while (pageToken);
 
+    // Announced mail missing from the listing is dated before it.
+    const unlisted = [...announced].filter((id) => !ids.includes(id));
     let outcome: InboundOutcome = "handled";
-    for (const id of ids.reverse()) {
+    for (const id of [...unlisted, ...ids.reverse()]) {
       if (isStopped()) {
         return "retry";
       }

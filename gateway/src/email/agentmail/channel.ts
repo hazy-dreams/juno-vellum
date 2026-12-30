@@ -54,6 +54,11 @@ export class AgentMailChannel {
   private stopped = false;
   private lastReadAt: number | undefined;
   private lastReadFailed = false;
+  /**
+   * Announced mail not handled yet. The inbox read alone can miss it, because
+   * AgentMail lists by the sender's Date header.
+   */
+  private readonly announced = new Set<string>();
   /** AgentMail asked for no more requests before this time. */
   private rateLimitedUntilMs = 0;
 
@@ -75,10 +80,18 @@ export class AgentMailChannel {
       isStopped,
       ...(options.deliver ? { deliver: options.deliver } : {}),
     });
+    const receive = async (messageId: string): Promise<InboundOutcome> => {
+      const outcome = await ingress(messageId);
+      if (outcome === "handled") {
+        this.announced.delete(messageId);
+      }
+      return outcome;
+    };
     this.poller = new AgentMailPoller({
       client,
       store: state,
-      onMessage: ingress,
+      announced: this.announced,
+      onMessage: receive,
       isStopped,
     });
     this.listener = new AgentMailListener({
@@ -86,11 +99,12 @@ export class AgentMailChannel {
       inboxId,
       log,
       onMessage: (messageId) => {
+        this.announced.add(messageId);
         if (Date.now() < this.rateLimitedUntilMs) {
           this.scheduleRead(0);
           return;
         }
-        ingress(messageId)
+        receive(messageId)
           .catch((err): InboundOutcome => {
             this.noteRateLimit(err);
             log.error({ err, messageId }, "AgentMail message failed");

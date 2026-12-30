@@ -125,14 +125,18 @@ class FakeAgentMail {
       return found ? Response.json(found) : new Response("{}", { status: 404 });
     }
     this.reads++;
+    const after = searchParams.get("after") ?? "";
+    const listed = [...this.mail.values()].filter(
+      ({ timestamp }) => typeof timestamp !== "string" || timestamp > after,
+    );
     const start = Number(searchParams.get("page_token") ?? 0);
     const end = start + this.pageSize;
     return Response.json({
-      messages: [...this.mail.values()]
+      messages: listed
         .reverse()
         .slice(start, end)
         .map(({ message_id }) => ({ message_id })),
-      ...(end < this.mail.size ? { next_page_token: String(end) } : {}),
+      ...(end < listed.length ? { next_page_token: String(end) } : {}),
     });
   };
 
@@ -462,10 +466,11 @@ describe("AgentMail channel", () => {
     expect(delivered.map((p) => p.externalMessageId)).toEqual(ids);
   });
 
-  test("a rate limit on announced mail holds back the next one", async () => {
+  test("a rate limit delays announced mail without losing it, even mail too old to be listed", async () => {
     await connectLive();
-    provider.store("first");
-    provider.store("second");
+    const timestamp = new Date(Date.now() - 48 * 60 * 60_000).toISOString();
+    provider.store("first", { timestamp });
+    provider.store("second", { timestamp });
     provider.rateLimited = true;
     provider.announce("first");
     await until(() => provider.fetched.length > 0);

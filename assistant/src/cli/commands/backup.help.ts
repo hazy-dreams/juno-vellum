@@ -8,8 +8,8 @@ export const backupHelp: CliCommandHelp = {
   helpText: `
 Backups capture a snapshot of the assistant workspace (config, conversations,
 trust rules, hooks, the SQLite database) as a .vbundle file. Saved logins are
-included in plain text, so keep these files private. Restoring from the app does
-not bring the logins back. 'vellum restore' does.
+included in plain text, so keep these files private. Restoring a backup brings
+them back.
 
 The automated worker runs on a configurable interval and writes to a local pool under ~/.vellum/backups/local/, optionally
 mirroring each snapshot to one or more offsite destinations. macOS uses

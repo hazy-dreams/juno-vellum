@@ -64,7 +64,7 @@ export const DB_MIGRATION_READINESS_EXEMPT_OPERATIONS: ReadonlySet<string> =
 /**
  * The migration-repair surface: operations additionally allowed while DB
  * migrations are in the terminal FAILED state — and only then, never while
- * they are still running. Rolling back migrations and importing a backup are
+ * they are still running. Rolling back migrations and restoring a backup are
  * exactly the remedies for a failed migration (the upgrade CLI's
  * rollback/restore path), and a restart is what re-runs the migrations, so
  * gating them in that state would make recovery impossible. Contains both the HTTP endpoint form and the IPC operationId
@@ -80,6 +80,8 @@ export const DB_MIGRATION_FAILED_STATE_EXEMPT_OPERATIONS: ReadonlySet<string> =
     // The preflight is read-only analysis the restore path runs first.
     "migrations/import-preflight",
     "migrations_importpreflight_post",
+    "backups/restore",
+    "backups_restore",
     "lifecycle/restart",
     "restartAssistant",
   ]);

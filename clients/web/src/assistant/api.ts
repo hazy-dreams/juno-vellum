@@ -516,8 +516,18 @@ export async function createAssistantBackup(
   };
 }
 
+const RestoreFailedLoginsSchema = z.object({
+  credentialsImported: z.object({ failed: z.number().positive() }),
+});
+
 export type RestoreBackupResult =
-  | { ok: true; status: number; data: Record<string, unknown> }
+  | {
+      ok: true;
+      status: number;
+      data: Record<string, unknown>;
+      /** The data came back, but some saved logins could not be saved. */
+      someLoginsFailed: boolean;
+    }
   | { ok: false; status: number; error: Record<string, unknown> };
 
 export async function restoreAssistantBackup(
@@ -547,7 +557,12 @@ export async function restoreAssistantBackup(
         ? (data as Record<string, unknown>)
         : {};
 
-    return { ok: true, status: response.status, data: body };
+    return {
+      ok: true,
+      status: response.status,
+      data: body,
+      someLoginsFailed: RestoreFailedLoginsSchema.safeParse(body).success,
+    };
   }
 
   return {

@@ -133,11 +133,15 @@ export function AssistantBackups({
     try {
       const result = await restoreAssistantBackup(assistantId, backup);
       if (result.ok) {
-        toast.success(
-          isPlatformHosted
-            ? t("assistantBackups.restoreSuccessToast")
-            : t("assistantBackups.restoreSuccessRestartToast"),
-        );
+        if (result.someLoginsFailed) {
+          toast.warning(t("assistantBackups.restoreLoginsFailedToast"));
+        } else {
+          toast.success(
+            isPlatformHosted
+              ? t("assistantBackups.restoreSuccessToast")
+              : t("assistantBackups.restoreSuccessRestartToast"),
+          );
+        }
         setRefreshKey((k) => k + 1);
       } else {
         const detail =

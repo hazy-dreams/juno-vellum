@@ -3794,7 +3794,8 @@ paths:
         "Restores a snapshot into the workspace. Destructive: the underlying commit flow backs up existing files
         before overwriting. The daemon closes the live SQLite handle before writing and invalidates its config cache
         afterwards. Restart the assistant after restoring a backup from an older version, because its database is only
-        updated at startup. Credentials are NOT included, so users re-authenticate integrations after a restore."
+        updated at startup. The saved logins in the snapshot are restored too, and `credentialsImported` reports any
+        that could not be saved."
       tags:
         - backups
       requestBody:
@@ -3823,6 +3824,28 @@ paths:
                     additionalProperties: {}
                   restoredFiles:
                     type: number
+                  credentialsImported:
+                    type: object
+                    properties:
+                      total:
+                        type: number
+                      succeeded:
+                        type: number
+                      failed:
+                        type: number
+                      failedAccounts:
+                        type: array
+                        items:
+                          type: string
+                      skippedPlatform:
+                        type: number
+                    required:
+                      - total
+                      - succeeded
+                      - failed
+                      - failedAccounts
+                      - skippedPlatform
+                    additionalProperties: false
                 required:
                   - manifest
                   - restoredFiles

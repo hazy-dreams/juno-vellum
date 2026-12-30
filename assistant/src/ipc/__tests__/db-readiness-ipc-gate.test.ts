@@ -104,10 +104,12 @@ describe("AssistantIpcServer DB migration readiness gate", () => {
     setDbMigrating();
     expect(gate("admin_rollbackmigrations_post")?.statusCode).toBe(503);
     expect(gate("migrations_import_post")?.statusCode).toBe(503);
+    expect(gate("backups_restore")?.statusCode).toBe(503);
 
     setDbMigrationFailed(new Error("boom"));
     expect(gate("admin_rollbackmigrations_post")).toBeNull();
     expect(gate("migrations_import_post")).toBeNull();
+    expect(gate("backups_restore")).toBeNull();
     expect(gate("migrations_importpreflight_post")).toBeNull();
     // Everything else stays gated in the failed state.
     expect(gate("db_proxy")?.statusCode).toBe(503);

@@ -661,11 +661,11 @@ describe("handleBackupRestore", () => {
       }),
     );
 
-    const result = (await handleBackupRestore({
+    const result = await handleBackupRestore({
       body: { path: snapshotPath },
       pathParams: {},
       queryParams: {},
-    })) as Record<string, unknown>;
+    });
     expect("credentialsIncluded" in result).toBe(false);
     expect(result.manifest).toBeDefined();
     expect(result.restoredFiles).toBeDefined();

@@ -95,6 +95,7 @@
     "ready": "Ready",
     "restore": "Restore",
     "restoreFailedToast": "Failed to restore backup.",
+    "restoreLoginsFailedToast": "Backup restored, but some saved logins couldn't be brought back. Restart your assistant from the General tab, then add them again.",
     "restoreMessage": "Restore from backup \"{name}\"?\n\nThe assistant will be temporarily unavailable during the restore.",
     "restoreSuccessRestartToast": "Backup restored. Restart your assistant from the General tab to finish.",
     "restoreSuccessToast": "Backup restored successfully.",

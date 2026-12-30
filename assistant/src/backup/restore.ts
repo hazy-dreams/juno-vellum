@@ -9,14 +9,16 @@
  * `runtime/migrations/vbundle-streaming-importer.ts`, which validates the
  * bundle, stages it beside the live files, closes the live SQLite singleton and
  * swaps the workspace. It reads the snapshot as a stream, so a multi-gigabyte
- * backup never has to fit in memory.
- *
- * This path does not restore the saved logins a backup holds. `vellum restore`
- * does.
+ * backup never has to fit in memory. The saved logins in the backup go back into
+ * the credential store.
  */
 
 import { open, readFile } from "node:fs/promises";
 
+import {
+  type CredentialImportSummary,
+  importBundleCredentialsIntoCes,
+} from "../runtime/migrations/bundle-credential-import.js";
 import type { PathResolver } from "../runtime/migrations/vbundle-import-analyzer.js";
 import { formatRuntimeCompatibilityMessage } from "../runtime/migrations/vbundle-import-policy.js";
 import { streamCommitImport } from "../runtime/migrations/vbundle-streaming-importer.js";
@@ -35,6 +37,8 @@ interface RestoreOptions {
 export interface RestoreResult {
   manifest: ManifestType;
   restoredFiles: number;
+  /** Absent when the backup holds no saved logins. */
+  credentialsImported?: CredentialImportSummary;
 }
 
 export interface VerifyResult {
@@ -74,9 +78,14 @@ export async function restoreFromSnapshot(
 
   // A missing file fails here, before the import touches anything.
   const source = (await open(snapshotPath)).createReadStream();
-  const result = await streamCommitImport({ source, ...opts }).finally(() =>
-    source.destroy(),
-  );
+  let credentialsImported: CredentialImportSummary | undefined;
+  const result = await streamCommitImport({
+    source,
+    ...opts,
+    importCredentials: async (credentials) => {
+      credentialsImported = await importBundleCredentialsIntoCes(credentials);
+    },
+  }).finally(() => source.destroy());
 
   if (!result.ok) {
     switch (result.reason) {
@@ -101,6 +110,7 @@ export async function restoreFromSnapshot(
   return {
     manifest: result.report.manifest,
     restoredFiles: result.report.summary.total_files,
+    ...(credentialsImported ? { credentialsImported } : {}),
   };
 }
 

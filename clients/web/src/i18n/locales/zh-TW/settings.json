@@ -95,6 +95,7 @@
     "ready": "就緒",
     "restore": "還原",
     "restoreFailedToast": "還原備份失敗。",
+    "restoreLoginsFailedToast": "備份已還原，但部分已儲存的登入資訊無法還原。請在「一般」分頁中重新啟動您的助理，然後重新加入這些資訊。",
     "restoreMessage": "要從備份「{name}」還原嗎？\n\n還原期間，助理將暫時無法使用。",
     "restoreSuccessRestartToast": "備份已還原。請在「一般」分頁中重新啟動您的助理以完成操作。",
     "restoreSuccessToast": "備份已成功還原。",

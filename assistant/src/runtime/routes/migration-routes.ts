@@ -30,7 +30,6 @@ import { validateMigrationState } from "../../persistence/migrations/validate-mi
 import { migrationSteps } from "../../persistence/steps.js";
 import { credentialKey } from "../../security/credential-key.js";
 import {
-  bulkSetSecureKeysAsync,
   getSecureKeyAsync,
   getSecureKeyResultAsync,
   listSecureKeysAsync,
@@ -51,6 +50,10 @@ import { getTelemetryDbPath } from "../../util/telemetry-db-path.js";
 import { APP_VERSION } from "../../version.js";
 import { DAEMON_INTERNAL_ASSISTANT_ID } from "../assistant-scope.js";
 import { ACTOR_PRINCIPALS } from "../auth/route-policy.js";
+import {
+  type CredentialImportSummary,
+  importBundleCredentialsIntoCes,
+} from "../migrations/bundle-credential-import.js";
 import { getOriginMode } from "../migrations/origin-mode.js";
 import {
   resolveStagedImportPath,
@@ -92,17 +95,6 @@ import {
 } from "./errors.js";
 import type { RouteDefinition, RouteHandlerArgs } from "./types.js";
 import { RouteResponse } from "./types.js";
-
-/**
- * CES account prefix for platform-identity (`vellum:*`) credentials. Entries
- * with an account that starts with this string are filtered out of any
- * imported bundle so they don't overwrite the target's own Django-provisioned
- * platform identity (most notably `assistant_api_key`).
- *
- * Derived from `credentialKey("vellum", "")` so the prefix automatically
- * tracks the real CES account format — the literal string `"credential/vellum/"`.
- */
-const PLATFORM_CREDENTIAL_PREFIX = credentialKey("vellum", "");
 
 /**
  * Platform-identity fields that the managed runtime expects to see in CES.
@@ -621,10 +613,8 @@ export async function handleMigrationImport(
         validation.entries,
         validation.manifest!,
       );
-      credentialsImported = await importBundleCredentialsIntoCes(
-        bundleCredentials,
-        result.report,
-      );
+      credentialsImported =
+        await importBundleCredentialsIntoCes(bundleCredentials);
     }
 
     // Reconcile vellum:* metadata against CES so the gateway's
@@ -684,7 +674,6 @@ async function handleMigrationImportFromPath(
     getWorkspaceHooksDir(),
   );
   let credentialsImported: CredentialImportSummary | undefined;
-  const credentialImportWarningSink: CredentialWarningSink = { warnings: [] };
 
   try {
     const result = await streamCommitImport({
@@ -692,19 +681,13 @@ async function handleMigrationImportFromPath(
       pathResolver,
       workspaceDir: getWorkspaceDir(),
       importCredentials: async (bundleCredentials) => {
-        credentialsImported = await importBundleCredentialsIntoCes(
-          bundleCredentials,
-          credentialImportWarningSink,
-        );
+        credentialsImported =
+          await importBundleCredentialsIntoCes(bundleCredentials);
       },
     });
 
     if (!result.ok) {
       throwImportCommitFailure(result);
-    }
-
-    if (credentialImportWarningSink.warnings.length > 0) {
-      result.report.warnings.push(...credentialImportWarningSink.warnings);
     }
 
     await reconcileVellumMetadataFromCes(result.report);
@@ -806,99 +789,6 @@ async function handleMigrationPreflightFromPath(
   }
 }
 
-interface CredentialImportSummary {
-  total: number;
-  succeeded: number;
-  failed: number;
-  failedAccounts: string[];
-  skippedPlatform: number;
-}
-
-/**
- * Minimal surface the credential-import helper needs to stash warnings —
- * either a full `ImportCommitReport` (raw-bytes path, after commitImport
- * returns) or an ephemeral per-request collector (streaming path, where the
- * report doesn't exist yet when the callback fires).
- */
-interface CredentialWarningSink {
-  warnings: string[];
-}
-
-/**
- * Filter platform-identity (vellum:*) credentials out of the bundle, push
- * user credentials into CES via `bulkSetSecureKeysAsync`, and return a
- * structured summary. Never throws — CES failures become report warnings.
- */
-async function importBundleCredentialsIntoCes(
-  bundleCredentials: Array<{ account: string; value: string }>,
-  warningSink: CredentialWarningSink,
-): Promise<CredentialImportSummary | undefined> {
-  // Filter out platform-identity credentials (vellum:*) — these are
-  // environment-specific and must not overwrite the target's own identity.
-  const userCredentials = bundleCredentials.filter(
-    (c) => !c.account.startsWith(PLATFORM_CREDENTIAL_PREFIX),
-  );
-  const skippedPlatform = bundleCredentials.length - userCredentials.length;
-  if (skippedPlatform > 0) {
-    log.info(`Skipped ${skippedPlatform} platform credential(s) from import`);
-  }
-
-  if (userCredentials.length === 0) {
-    if (skippedPlatform > 0) {
-      // All credentials in the bundle were platform credentials — report
-      // the skip count even though nothing was sent to CES.
-      return {
-        total: 0,
-        succeeded: 0,
-        failed: 0,
-        failedAccounts: [],
-        skippedPlatform,
-      };
-    }
-    return undefined;
-  }
-
-  try {
-    const credResults = await bulkSetSecureKeysAsync(userCredentials);
-    const failedResults = credResults.filter((r) => !r.ok);
-    if (failedResults.length > 0) {
-      log.warn(
-        { failed: failedResults.map((f) => f.account) },
-        "Some credentials failed to import",
-      );
-    }
-    log.info(
-      { total: userCredentials.length, failed: failedResults.length },
-      "Credential import complete",
-    );
-    const succeeded = userCredentials.length - failedResults.length;
-    if (failedResults.length > 0) {
-      warningSink.warnings.push(
-        `Imported ${succeeded} credential(s), ${failedResults.length} failed`,
-      );
-    }
-    return {
-      total: userCredentials.length,
-      succeeded,
-      failed: failedResults.length,
-      failedAccounts: failedResults.map((f) => f.account),
-      skippedPlatform,
-    };
-  } catch (err) {
-    log.warn({ err }, "Credential import failed entirely");
-    warningSink.warnings.push(
-      `Credential import failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
-    return {
-      total: userCredentials.length,
-      succeeded: 0,
-      failed: userCredentials.length,
-      failedAccounts: userCredentials.map((c) => c.account),
-      skippedPlatform,
-    };
-  }
-}
-
 /**
  * Append a warning to `report` when the newly-imported database contains
  * migration checkpoints from a daemon version newer than this one. Silent
@@ -934,6 +824,11 @@ function importCommitSuccessResult(
   report: ImportCommitReport,
   credentialsImported: CredentialImportSummary | undefined,
 ): unknown {
+  if (credentialsImported?.failed) {
+    report.warnings.push(
+      `Imported ${credentialsImported.succeeded} credential(s), ${credentialsImported.failed} failed`,
+    );
+  }
   return {
     ...report,
     ...(credentialsImported ? { credentialsImported } : {}),

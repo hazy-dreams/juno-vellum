@@ -95,6 +95,7 @@
     "ready": "Lista",
     "restore": "Restaurar",
     "restoreFailedToast": "No se pudo restaurar la copia de seguridad.",
+    "restoreLoginsFailedToast": "Copia de seguridad restaurada, pero no se pudieron recuperar algunos inicios de sesión guardados. Reinicia tu asistente desde la pestaña General y vuelve a añadirlos.",
     "restoreMessage": "¿Restaurar desde la copia de seguridad \"{name}\"?\n\nEl asistente no estará disponible temporalmente durante la restauración.",
     "restoreSuccessRestartToast": "Copia de seguridad restaurada. Reinicia tu asistente desde la pestaña General para terminar.",
     "restoreSuccessToast": "Copia de seguridad restaurada correctamente.",

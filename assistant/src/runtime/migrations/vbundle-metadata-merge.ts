@@ -14,7 +14,8 @@
  *
  *   - Drop `service === "vellum"` entries the bundle tries to ship
  *     (defense-in-depth — they represent the source's identity, not the
- *     target's). This mirrors the CES-side filter in migration-routes.ts.
+ *     target's). This mirrors the CES-side filter in
+ *     bundle-credential-import.ts.
  *   - Preserve every `service === "vellum"` entry the target already has.
  *   - Import bundle entries for every other service normally (user OAuth,
  *     channel credentials).

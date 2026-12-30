@@ -20,6 +20,10 @@ import { defaultV1Options } from "../../runtime/migrations/__tests__/v1-test-hel
 import { buildVBundle } from "../../runtime/migrations/vbundle-builder.js";
 import { DefaultPathResolver } from "../../runtime/migrations/vbundle-import-analyzer.js";
 import type { ManifestType } from "../../runtime/migrations/vbundle-validator.js";
+import {
+  getSecureKeyAsync,
+  setSecureKeyAsync,
+} from "../../security/secure-keys.js";
 import { restoreFromSnapshot, verifySnapshot } from "../restore.js";
 
 // ---------------------------------------------------------------------------
@@ -170,7 +174,7 @@ describe("restoreFromSnapshot", () => {
     );
   });
 
-  test("credentials in a bundle are not written to the workspace", async () => {
+  test("saved logins go back into the credential store, not the workspace", async () => {
     const { archive } = buildVBundle({
       files: [
         { path: "data/db/assistant.db", data: new Uint8Array() },
@@ -180,7 +184,11 @@ describe("restoreFromSnapshot", () => {
         },
         {
           path: "credentials/openai_api_key",
-          data: new TextEncoder().encode("sk-test-1234"),
+          data: new TextEncoder().encode("from-backup"),
+        },
+        {
+          path: "credentials/credential/vellum/assistant_api_key",
+          data: new TextEncoder().encode("from-backup"),
         },
       ],
       ...defaultV1Options(),
@@ -189,8 +197,20 @@ describe("restoreFromSnapshot", () => {
     writeFileSync(path, archive);
     const workspace = makeWorkspace();
 
-    await restoreFromSnapshot(path, workspace);
+    await setSecureKeyAsync("openai_api_key", "changed-since");
+    await setSecureKeyAsync("credential/vellum/assistant_api_key", "own");
 
+    const result = await restoreFromSnapshot(path, workspace);
+
+    expect(await getSecureKeyAsync("openai_api_key")).toBe("from-backup");
+    expect(await getSecureKeyAsync("credential/vellum/assistant_api_key")).toBe(
+      "own",
+    );
+    expect(result.credentialsImported).toMatchObject({
+      succeeded: 1,
+      failed: 0,
+      skippedPlatform: 1,
+    });
     const names = readdirSync(workspace.workspaceDir, {
       recursive: true,
     }).map(String);

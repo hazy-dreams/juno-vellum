@@ -164,7 +164,11 @@ describe("host_bash background mode — proxy path", () => {
         mockProxyAvailable = true;
         const result = Promise.withResolvers<ToolExecutionResult>();
         mockProxyRequestImpl = () => result.promise;
-        const context = makeContext({ cronRunId });
+        const trustContext = {
+          sourceChannel: "vellum",
+          trustClass: "guardian",
+        } as const;
+        const context = makeContext({ cronRunId, trustContext });
 
         await hostShellTool.execute(
           { command: "echo bg-proxy", background: true },
@@ -195,6 +199,7 @@ describe("host_bash background mode — proxy path", () => {
           mockWakeAgentForOpportunity.mock.calls as unknown[][]
         )[0]![0] as WakeOptions;
         expect(wake.cronRunId).toBe(cronRunId ?? undefined);
+        expect(wake.trustContext).toEqual(trustContext);
         expect(wake.backgroundToolCompletion?.status).toBe(
           cancelled ? "cancelled" : outcome === "rejected" ? "failed" : outcome,
         );

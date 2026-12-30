@@ -167,6 +167,7 @@ export const hostShellTool = {
     context: ToolContext,
   ): Promise<ToolExecutionResult> {
     const cronRunId = context.cronRunId ?? undefined;
+    const { trustContext } = context;
     const parsed = hostShellInputSchema.safeParse(input);
     if (!parsed.success) {
       return invalidToolInputResult("host_bash", parsed.error);
@@ -320,6 +321,7 @@ export const hostShellTool = {
             void wakeAgentForOpportunity({
               conversationId: context.conversationId,
               cronRunId,
+              trustContext,
               hint: framing,
               source: "background-tool",
               persistTriggerAsEvent: true,
@@ -369,6 +371,7 @@ export const hostShellTool = {
             void wakeAgentForOpportunity({
               conversationId: context.conversationId,
               cronRunId,
+              trustContext,
               hint:
                 status === "cancelled"
                   ? `Background host command cancelled (id=${bgId}):`
@@ -543,6 +546,7 @@ export const hostShellTool = {
         void wakeAgentForOpportunity({
           conversationId: context.conversationId,
           cronRunId,
+          trustContext,
           hint: framing,
           source: "background-tool",
           persistTriggerAsEvent: true,
@@ -595,6 +599,7 @@ export const hostShellTool = {
         void wakeAgentForOpportunity({
           conversationId: context.conversationId,
           cronRunId,
+          trustContext,
           hint:
             status === "cancelled"
               ? `Background host command cancelled (id=${bgId}):`

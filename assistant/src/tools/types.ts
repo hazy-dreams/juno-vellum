@@ -14,6 +14,7 @@ import {
 } from "../channels/types.js";
 import type { LLMCallSite } from "../config/schemas/llm.js";
 import { SEND_USER_MESSAGE_TOOL_NAME } from "../config/send-user-message-constants.js";
+import type { TrustContext } from "../daemon/trust-context-types.js";
 import type { SecretPromptResult } from "../permissions/secret-prompt-types.js";
 import type { ContentBlock } from "../providers/types.js";
 import type { TrustClass } from "../runtime/trust-class.js";
@@ -347,6 +348,11 @@ export interface ToolContext {
    * @legacy
    */
   trustClass: TrustClass;
+  /**
+   * Who the turn is running for. A tool that wakes the conversation later passes
+   * it on, because the conversation may have been unloaded by then.
+   */
+  trustContext?: TrustContext;
   /**
    * Channel through which the tool invocation originates (e.g. 'telegram', 'phone'). Used for scoped grant consumption.
    * @legacy

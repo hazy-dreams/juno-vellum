@@ -430,6 +430,7 @@ export function createToolExecutor(
       requestId: ctx.currentRequestId,
       taskRunId: ctx.taskRunId,
       trustClass: resolveTrustClass(turnTrust),
+      trustContext: ctx.getTurnOrRestingTrust(),
       executionChannel: turnTrust.sourceChannel,
       requestOrigin: ctx.currentTurnRequestOrigin,
       sourceActorPrincipalId: ctx.getTurnActorPrincipalId(),

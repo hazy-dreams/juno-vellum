@@ -80,6 +80,7 @@ export const shellTool = {
     context: ToolContext,
   ): Promise<ToolExecutionResult> {
     const cronRunId = context.cronRunId ?? undefined;
+    const { trustContext } = context;
     const parsed = shellInputSchema.safeParse(input);
     if (!parsed.success) {
       return invalidToolInputResult("bash", parsed.error);
@@ -367,6 +368,7 @@ export const shellTool = {
         void wakeAgentForOpportunity({
           conversationId: context.conversationId,
           cronRunId,
+          trustContext,
           hint: framing,
           source: "background-tool",
           persistTriggerAsEvent: true,
@@ -431,6 +433,7 @@ export const shellTool = {
         void wakeAgentForOpportunity({
           conversationId: context.conversationId,
           cronRunId,
+          trustContext,
           hint: framing,
           source: "background-tool",
           persistTriggerAsEvent: true,

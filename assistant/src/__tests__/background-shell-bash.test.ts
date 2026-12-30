@@ -77,6 +77,10 @@ const baseContext = {
   workingDir: process.env.VELLUM_WORKSPACE_DIR ?? "/tmp",
   conversationId: "conv-bg-test",
   trustClass: "guardian" as const,
+  trustContext: {
+    sourceChannel: "imessage" as const,
+    trustClass: "guardian" as const,
+  },
   onOutput: () => {},
 };
 
@@ -169,6 +173,7 @@ describe("bash tool background mode", () => {
     expect(wakeCall.source).toBe("background-tool");
     expect(wakeCall.hint).toContain("bg-test1234");
     expect(wakeCall.persistTriggerAsEvent).toBe(true);
+    expect(wakeCall.trustContext).toEqual(baseContext.trustContext);
     // Command stdout is fenced as untrusted output, not inlined in the hint.
     expect(wakeCall.untrustedOutput?.content).toContain("bg_output_12345");
     expect(wakeCall.untrustedOutput?.source).toBe("tool_result");
@@ -197,6 +202,7 @@ describe("bash tool background mode", () => {
     expect(wakeCall.hint).toContain("bg-test1234");
     // The command fails with exit code 1, so the hint should reflect failure
     expect(wakeCall.hint).toContain("exit=1");
+    expect(wakeCall.trustContext).toEqual(baseContext.trustContext);
     expect(wakeCall.backgroundToolCompletion?.id).toBe("bg-test1234");
     expect(wakeCall.backgroundToolCompletion?.status).toBe("failed");
     expect(wakeCall.backgroundToolCompletion?.exitCode).toBe(1);

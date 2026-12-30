@@ -11,8 +11,8 @@
  * swaps the workspace. It reads the snapshot as a stream, so a multi-gigabyte
  * backup never has to fit in memory.
  *
- * Credentials are intentionally excluded from backups — they live in the OS
- * keychain / CES and are not restored by this path.
+ * This path does not restore the saved logins a backup holds. `vellum restore`
+ * does.
  */
 
 import { open, readFile } from "node:fs/promises";

@@ -22,7 +22,10 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-import { lockBackup } from "@vellumai/environments/backup-lock";
+import {
+  BACKUP_FILE_MODE,
+  lockBackup,
+} from "@vellumai/environments/backup-lock";
 
 import { mintServiceToken } from "../auth/token-exchange.js";
 import { readConfigFileOrEmpty } from "../config-file-utils.js";
@@ -257,7 +260,9 @@ async function performBackup(
       throw new Error("Daemon export returned an empty response body");
     }
 
-    const writeStream = createWriteStream(tempPath);
+    const writeStream = createWriteStream(tempPath, {
+      mode: BACKUP_FILE_MODE,
+    });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Bun's ReadableStream type doesn't match Node's web ReadableStream
     const nodeReadable = Readable.fromWeb(readableBody as any);
     // Aborting the controller tears the body stream down; passing the signal

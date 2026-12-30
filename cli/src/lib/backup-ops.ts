@@ -7,7 +7,11 @@ import {
 } from "fs";
 import { dirname, join } from "path";
 
-import { deleteBackup, lockBackup } from "@vellumai/environments/backup-lock";
+import {
+  BACKUP_FILE_MODE,
+  deleteBackup,
+  lockBackup,
+} from "@vellumai/environments/backup-lock";
 import {
   type CliBackupKind,
   getBackupsDir,
@@ -110,7 +114,7 @@ export async function createBackup(
     );
 
     mkdirSync(dirname(outputPath), { recursive: true });
-    writeFileSync(outputPath, data);
+    writeFileSync(outputPath, data, { mode: BACKUP_FILE_MODE });
     lockBackup(outputPath);
 
     return outputPath;

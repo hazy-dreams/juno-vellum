@@ -1,8 +1,18 @@
 import { randomUUID } from "crypto";
-import { copyFileSync, existsSync, mkdirSync, statSync, unlinkSync } from "fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  statSync,
+  unlinkSync,
+} from "fs";
 import { join } from "path";
 
-import { unlockBackup } from "@vellumai/environments/backup-lock";
+import {
+  BACKUP_FILE_MODE,
+  unlockBackup,
+} from "@vellumai/environments/backup-lock";
 
 import type { AssistantEntry } from "./assistant-config.js";
 import { dockerResourceNames } from "./docker.js";
@@ -67,6 +77,7 @@ export async function stageBundleForRestore(
     const dest = join(stagingDir, filename);
     copyFileSync(hostBundlePath, dest);
     unlockBackup(dest);
+    chmodSync(dest, BACKUP_FILE_MODE);
     return {
       relativePath,
       cleanup: async () => {

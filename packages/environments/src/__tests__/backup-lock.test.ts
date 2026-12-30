@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdtempSync,
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -36,6 +39,18 @@ test("deleteBackup removes a backup whether or not it is locked", () => {
   expect(existsSync(file)).toBe(false);
   expect(() => deleteBackup(file)).toThrow(/ENOENT/);
 });
+
+test.if(process.platform !== "win32")(
+  "lockBackup leaves a backup readable only by its owner, even an older locked one",
+  () => {
+    chmodSync(file, 0o644);
+    if (process.platform === "darwin") {
+      spawnSync("/usr/bin/chflags", ["uchg", file]);
+    }
+    lockBackup(file);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  },
+);
 
 describe.if(process.platform === "darwin")("macOS lock", () => {
   test("blocks deleting, moving and overwriting, but not reading", () => {

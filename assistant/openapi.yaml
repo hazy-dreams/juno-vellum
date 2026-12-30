@@ -14574,6 +14574,8 @@ paths:
                         type: boolean
                       idleCompaction:
                         type: boolean
+                      idleCompactionThreshold:
+                        type: boolean
                     required:
                       - memoryOptOut
                       - appPins
@@ -14821,6 +14823,8 @@ paths:
                       chatgptModelDiscovery:
                         type: boolean
                       idleCompaction:
+                        type: boolean
+                      idleCompactionThreshold:
                         type: boolean
                     required:
                       - memoryOptOut
@@ -40293,6 +40297,8 @@ components:
           properties:
             enabled:
               type: boolean
+            threshold:
+              type: number
           additionalProperties: {}
       additionalProperties: {}
     ServiceMode:

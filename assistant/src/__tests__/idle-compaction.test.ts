@@ -58,12 +58,13 @@ mock.module("../daemon/conversation-store.js", () => ({
 }));
 
 const { getConfig } = await import("../config/loader.js");
-const { runIdleCompaction, CHECK_INTERVAL_MS, QUIET_MS, MIN_FILL } =
+const { runIdleCompaction, CHECK_INTERVAL_MS, QUIET_MS } =
   await import("../daemon/idle-compaction.js");
 const { CLAUDE_CACHE_MS } =
   await import("../agent/claude-sdk/session-prefix.js");
 
 const NOW = 1_800_000_000_000;
+const MIN_FILL = 0.65;
 
 function add(id: string, quietFor: number, fill: number, extra?: Partial<Row>) {
   rows.push({
@@ -110,6 +111,18 @@ describe("runIdleCompaction", () => {
     }
     expect(c.compactCalls).toBe(0);
     expect(await runIdleCompaction(NOW)).toEqual(["off"]);
+  });
+
+  test("waits for the conversation to fill as far as the setting says", async () => {
+    const { idle } = getConfig().compaction;
+    try {
+      idle.threshold = 0.4;
+      add("below", QUIET_MS, 0.39);
+      add("at", QUIET_MS, 0.4);
+      expect(await runIdleCompaction(NOW)).toEqual(["at"]);
+    } finally {
+      idle.threshold = MIN_FILL;
+    }
   });
 
   test("leaves a conversation that was active recently", async () => {

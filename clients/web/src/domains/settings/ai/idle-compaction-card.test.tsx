@@ -8,9 +8,9 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
-let isSupported = true;
+let capabilities: string[] = [];
 mock.module("@/hooks/use-assistant-capability", () => ({
-  useAssistantCapability: () => isSupported,
+  useAssistantCapability: (name: string) => capabilities.includes(name),
 }));
 
 mock.module("@/assistant/use-active-assistant-id", () => ({
@@ -38,7 +38,7 @@ function renderCard() {
 }
 
 beforeEach(() => {
-  isSupported = true;
+  capabilities = ["idleCompaction", "idleCompactionThreshold"];
   configPatch.mockClear();
 });
 afterEach(cleanup);
@@ -61,8 +61,35 @@ describe("IdleCompactionCard", () => {
     });
   });
 
+  test("changes how full the chat has to be only once Save is clicked", async () => {
+    renderCard();
+    const slider = await screen.findByRole("slider");
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(slider.getAttribute("aria-valuenow")).toBe("65");
+    expect(save.hasAttribute("disabled")).toBe(true);
+
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    expect(slider.getAttribute("aria-valuenow")).toBe("60");
+    expect(configPatch).not.toHaveBeenCalled();
+
+    fireEvent.click(save);
+    await waitFor(() => expect(save.hasAttribute("disabled")).toBe(true));
+    expect(slider.getAttribute("aria-valuenow")).toBe("60");
+    expect(configPatch.mock.calls[0]![0]).toMatchObject({
+      body: { compaction: { idle: { threshold: 0.6 } } },
+    });
+  });
+
+  test("leaves the slider out on an assistant that would ignore it", async () => {
+    capabilities = ["idleCompaction"];
+    renderCard();
+    const toggle = screen.getByRole("switch");
+    await waitFor(() => expect(toggle.hasAttribute("disabled")).toBe(false));
+    expect(screen.queryByRole("slider")).toBeNull();
+  });
+
   test("is hidden on an assistant that would ignore it", () => {
-    isSupported = false;
+    capabilities = [];
     renderCard();
     expect(screen.queryByRole("switch")).toBeNull();
   });

@@ -1,8 +1,9 @@
 /**
- * Compacts a quiet long-lived conversation that is close to its auto-compaction
- * point, so the next message doesn't stall on compaction mid-chat. Claude can
- * reread a conversation from its cache for an hour after the last reply, so the
- * wait is short enough to compact before that runs out.
+ * Compacts a quiet long-lived conversation that has filled its context window
+ * past `compaction.idle.threshold`, so the next message doesn't stall on
+ * compaction mid-chat. Claude can reread a conversation from its cache for an
+ * hour after the last reply, so the wait is short enough to compact before that
+ * runs out.
  */
 import { getConfig } from "../config/loader.js";
 import { listConversations } from "../persistence/conversation-queries.js";
@@ -13,8 +14,6 @@ const log = getLogger("idle-compaction");
 
 export const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 export const QUIET_MS = 50 * 60 * 1000;
-/** Low enough to run before the conversation compacts by itself on any model. */
-export const MIN_FILL = 0.65;
 
 /** The conversations that are never finished, so another message will come. */
 const listLongLivedConversations = () =>
@@ -28,7 +27,8 @@ let running = false;
 
 export async function runIdleCompaction(now = Date.now()): Promise<string[]> {
   const compacted: string[] = [];
-  if (!getConfig().compaction.idle.enabled) {
+  const { enabled, threshold } = getConfig().compaction.idle;
+  if (!enabled) {
     return compacted;
   }
   for (const row of listLongLivedConversations()) {
@@ -47,7 +47,7 @@ export async function runIdleCompaction(now = Date.now()): Promise<string[]> {
     if (!conversation || conversation.hasInFlightWork()) {
       continue;
     }
-    if (conversation.contextFill() < MIN_FILL) {
+    if (conversation.contextFill() < threshold) {
       settledAt.set(row.id, lastMessageAt);
       continue;
     }

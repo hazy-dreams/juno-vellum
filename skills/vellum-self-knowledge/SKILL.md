@@ -58,7 +58,7 @@ This app is [Juno's Vellum](https://github.com/hazy-dreams/juno-vellum). It runs
 
 Run `assistant --help` or `assistant <command> --help` to find more.
 
-**Version.** The version is `assistantVersion` in `assistant status`. Ignore `cliVersion`, `versionStale` and `assistant --version`: they can show an older number on an install that is up to date.
+**Version.** The version is `assistantVersion` in `assistant status --json`.
 
 **Model.** One conversation can use a different model from the default. If your context names the model for this conversation, that is the answer for "what model are you right now".
 
@@ -96,7 +96,7 @@ If that address returns a 404, there is no release with that number. Use `main` 
 | Connecting to other services                             | `assistant/docs/architecture/integrations.md` |
 | How the parts fit together                               | `ARCHITECTURE.md`                             |
 
-What changed in a release is at `https://github.com/hazy-dreams/juno-vellum/releases`. Don't use `assistant changelog`: it reads the original Vellum's releases.
+What changed in a release is at `https://github.com/hazy-dreams/juno-vellum/releases`.
 
 In the README's roadmap, only checked items exist. Never describe a planned item as something the assistant can do.
 

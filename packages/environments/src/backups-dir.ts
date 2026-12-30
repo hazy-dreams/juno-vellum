@@ -12,6 +12,39 @@ export function getBackupsDir(): string {
 }
 
 /**
+ * The id of the assistant that a local assistant's processes make backups for.
+ * The `vellum` CLI sets it when it starts them. It is unset in a container,
+ * where the backup folder belongs to one assistant already.
+ */
+export const BACKUP_OWNER_ENV = "VELLUM_BACKUP_OWNER";
+
+/**
+ * Where this assistant keeps its own automatic backups inside `dir`, a folder
+ * that every assistant on the machine may share. The folder's name says whose
+ * backups they are, and keeps each assistant's retention to its own files.
+ */
+export function getOwnBackupsDir(dir: string): string {
+  const owner = process.env[BACKUP_OWNER_ENV]?.trim();
+  return owner ? join(dir, owner) : dir;
+}
+
+/**
+ * This assistant's automatic backups in `dir`, newest first. Includes the ones
+ * directly in `dir`, which don't say whose they are, so nobody prunes them.
+ */
+export async function listOwnBackups<T extends { createdAt: Date }>(
+  dir: string,
+  listDir: (dir: string) => Promise<T[]>,
+): Promise<T[]> {
+  const pools = await Promise.all(
+    [...new Set([getOwnBackupsDir(dir), dir])].map((pool) => listDir(pool)),
+  );
+  return pools
+    .flat()
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+}
+
+/**
  * Matches a backup's filename: `.vbundle`, and what follows it on an encrypted
  * or half-written one. The macOS sandbox reads this too, so it uses only syntax
  * both understand, which leaves out a case-insensitive flag.

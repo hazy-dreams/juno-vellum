@@ -15,6 +15,8 @@
 import { proxyForwardToResponse } from "@vellumai/assistant-client";
 import {
   getBackupsDir,
+  getOwnBackupsDir,
+  listOwnBackups,
   parseCliBackupFilename,
 } from "@vellumai/environments/backups-dir";
 
@@ -123,24 +125,24 @@ export function createListBackupsHandler(_deps: BackupRouteDeps) {
     try {
       const { localDir, offsiteDestinations } = readBackupDestinations();
 
-      const localSnapshots = await listSnapshotsInDir(localDir);
+      const localSnapshots = await listOwnBackups(localDir, listSnapshotsInDir);
       const offsitePools: Array<{
         destination: BackupDestination;
         snapshots: SnapshotEntry[];
       }> = [];
 
       for (const dest of offsiteDestinations) {
-        const snapshots = await listSnapshotsInDir(dest.path);
+        const snapshots = await listOwnBackups(dest.path, listSnapshotsInDir);
         offsitePools.push({ destination: dest, snapshots });
       }
 
       return Response.json({
         local: {
-          directory: localDir,
+          directory: getOwnBackupsDir(localDir),
           snapshots: localSnapshots.map(snapshotToJson),
         },
         offsite: offsitePools.map((pool) => ({
-          directory: pool.destination.path,
+          directory: getOwnBackupsDir(pool.destination.path),
           encrypted: pool.destination.encrypt,
           snapshots: pool.snapshots.map(snapshotToJson),
         })),

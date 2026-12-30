@@ -53,7 +53,7 @@ In containerized deployments the backup root is controlled by `VELLUM_BACKUP_DIR
 
 ## "Operation not permitted" when deleting a backup
 
-On macOS every backup is locked as soon as it is made (the Finder's "Locked" checkbox, or `chflags uchg`), so nothing can delete, move or overwrite one by accident. Old backups are still pruned automatically. To remove one by hand, unlock it first:
+On macOS every backup is locked as soon as it is made (the Finder's "Locked" checkbox, or `chflags uchg`), so nothing can delete, move or overwrite one by accident. Each assistant's old backups are still pruned automatically, in the folder named after it. A backup directly in `~/.vellum/backups/local` doesn't say whose it is, so it stays until you delete it. To remove one by hand, unlock it first:
 
 ```bash
 chflags nouchg <path-to-backup>

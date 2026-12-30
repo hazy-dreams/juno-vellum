@@ -379,6 +379,7 @@ describe("vellum wake", () => {
       },
     );
     expect(startGatewayMock).toHaveBeenCalledWith(false, localEntry.resources, {
+      assistantId: "local-assistant",
       signingKey: "cd".repeat(32),
       bootstrapSecret: "existing-bootstrap",
     });
@@ -463,7 +464,11 @@ describe("vellum wake", () => {
       expect(startGatewayMock).toHaveBeenCalledWith(
         false,
         localEntry.resources,
-        { signingKey: replacement, bootstrapSecret: "existing-bootstrap" },
+        {
+          assistantId: "local-assistant",
+          signingKey: replacement,
+          bootstrapSecret: "existing-bootstrap",
+        },
       );
       expect(resetGuardianBootstrapMock).toHaveBeenCalledTimes(1);
       expect(leaseGuardianTokenMock).toHaveBeenCalledTimes(1);
@@ -642,6 +647,7 @@ describe("vellum wake", () => {
       false,
       expect.objectContaining({ instanceDir: tempDir }),
       {
+        assistantId: "local-assistant",
         signingKey: "ab".repeat(32),
         bootstrapSecret: "generated-bootstrap-secret",
       },

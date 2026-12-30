@@ -328,6 +328,7 @@ export async function wake(): Promise<void> {
         return false;
       }
       await startGateway(restartWithWatch, resources, {
+        assistantId: entry.assistantId,
         signingKey,
         bootstrapSecret,
       });
@@ -366,7 +367,11 @@ export async function wake(): Promise<void> {
         }
       }
     } else {
-      await startGateway(watch, resources, { signingKey, bootstrapSecret });
+      await startGateway(watch, resources, {
+        assistantId: entry.assistantId,
+        signingKey,
+        bootstrapSecret,
+      });
       gatewayStarted = true;
     }
   }

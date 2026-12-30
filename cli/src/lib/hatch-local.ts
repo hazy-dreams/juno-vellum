@@ -269,6 +269,7 @@ export async function hatchLocal(
 
         reporter.progress(4, 6, "Starting gateway...");
         runtimeUrl = await startGateway(watch, resources, {
+          assistantId: instanceName,
           signingKey,
           bootstrapSecret,
           envOverrides: flagEnvVars,

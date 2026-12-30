@@ -135,7 +135,11 @@ export async function recover(): Promise<void> {
       assistantId: entry.assistantId,
       signingKey,
     }),
-    startGateway(false, entry.resources, { signingKey, bootstrapSecret }),
+    startGateway(false, entry.resources, {
+      assistantId: entry.assistantId,
+      signingKey,
+      bootstrapSecret,
+    }),
   ]);
 
   unlinkSync(archivePath);

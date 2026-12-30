@@ -21,6 +21,7 @@ import {
   findAssistantCommand,
   isRepoCheckoutPath,
 } from "@vellumai/environments";
+import { BACKUP_OWNER_ENV } from "@vellumai/environments/backups-dir";
 import {
   isNamedPipePath,
   removeIpcEndpointFile,
@@ -500,8 +501,11 @@ export function generateLocalSigningKey(): string {
 }
 
 type DaemonStartOptions = {
-  /** Lets the assistant restart or upgrade itself through this CLI. */
-  assistantId?: string;
+  /**
+   * Whose backups these are. Also lets the assistant restart or upgrade itself
+   * through this CLI.
+   */
+  assistantId: string;
   foreground?: boolean;
   defaultWorkspaceConfigPath?: string;
   requireReady?: boolean;
@@ -569,7 +573,19 @@ function applyDaemonEnvOverrides(
   env.CES_BOOTSTRAP_SOCKET_DIR = bootstrapDir;
   mkdirSync(bootstrapDir, { recursive: true });
   applyIpcSocketDirOverride(env);
+  applyBackupOwnerEnv(env, options?.assistantId);
   applyLifecycleCliEnv(env, options?.assistantId);
+}
+
+/** Replaces the owner this CLI inherited when an assistant started it. */
+function applyBackupOwnerEnv(
+  env: Record<string, string | undefined>,
+  assistantId: string | undefined,
+): void {
+  delete env[BACKUP_OWNER_ENV];
+  if (assistantId) {
+    env[BACKUP_OWNER_ENV] = assistantId;
+  }
 }
 
 /**
@@ -1777,6 +1793,7 @@ export async function startGateway(
   watch: boolean = false,
   resources?: LocalInstanceResources,
   options?: {
+    assistantId: string;
     signingKey?: string;
     bootstrapSecret?: string;
     envOverrides?: Record<string, string>;
@@ -1851,6 +1868,7 @@ export async function startGateway(
   };
 
   applyIpcSocketDirOverride(gatewayEnv);
+  applyBackupOwnerEnv(gatewayEnv, options?.assistantId);
 
   let gateway;
 

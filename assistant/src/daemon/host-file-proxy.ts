@@ -7,9 +7,8 @@ import {
 } from "../runtime/assistant-event-hub.js";
 import {
   enforceSameActorOrErrorResult,
-  pickMostRecentSameUserClient,
+  resolveUntargetedHostClient,
   snapshotHostProxyActorPrincipalId,
-  unavailableSameUserClientError,
 } from "../runtime/auth/same-actor.js";
 import * as pendingInteractions from "../runtime/pending-interactions.js";
 import { readAudioBase64 } from "../tools/shared/filesystem/audio-read.js";
@@ -102,17 +101,15 @@ export class HostFileProxy {
         });
       }
     } else {
-      resolvedTargetClientId = pickMostRecentSameUserClient({
+      const resolved = resolveUntargetedHostClient({
         hub: assistantEventHub,
         capability: "host_file",
         sourceActorPrincipalId,
       });
-      if (
-        resolvedTargetClientId === undefined &&
-        sourceActorPrincipalId !== undefined
-      ) {
-        return Promise.resolve(unavailableSameUserClientError("host_file"));
+      if ("error" in resolved) {
+        return Promise.resolve(resolved.error);
       }
+      resolvedTargetClientId = resolved.clientId;
     }
 
     // Same-user check: targeted host_file requests must be bound to the same

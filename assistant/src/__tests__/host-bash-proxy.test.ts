@@ -669,31 +669,20 @@ describe("HostBashProxy", () => {
       expect(sentMessages).toHaveLength(0);
     });
 
-    test("selects the most recently active same-user client when several are connected", async () => {
+    test("asks for a target when several same-user clients are connected", async () => {
       setup();
       setupMultipleClients(["client-1", "client-2", "client-3"]);
 
-      const resultPromise = proxy.request(
+      const result = await proxy.request(
         { command: "echo hello" },
         "session-1",
         undefined,
         "user-A",
       );
 
-      const sent = sentMessages[0] as Record<string, unknown>;
-      expect(sent.targetClientId).toBe("client-1");
-      const options = sentMessageOptions[0] as
-        | Record<string, unknown>
-        | undefined;
-      expect(options?.targetClientId).toBe("client-1");
-
-      proxy.resolveResult(sent.requestId as string, {
-        stdout: "hello\n",
-        stderr: "",
-        exitCode: 0,
-        timedOut: false,
-      });
-      expect((await resultPromise).isError).toBe(false);
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain("target_client_id");
+      expect(sentMessages).toHaveLength(0);
     });
 
     test("falls through to broadcast when zero capable clients (existing timeout path)", async () => {

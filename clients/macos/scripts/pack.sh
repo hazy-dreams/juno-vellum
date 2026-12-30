@@ -9,7 +9,7 @@ case "${1:-}" in
     echo "Usage: VELLUM_PRIVATE_CLI_ENTRY=/absolute/runtime/cli/src/index.ts bun run pack"
     echo "   or: VELLUM_PRIVATE_CLI_ENTRY=bundled bun run pack   (ships this repo's CLI in the app)"
     echo "Builds into dist-private. Requires installed locked dependencies; never launches or publishes."
-    echo "Optional: VELLUM_APP_VERSION=1.2.3 sets the app version; VELLUM_UPDATE_FEED_URL=https://.../ turns on self-update from that feed."
+    echo "Optional: VELLUM_UPDATE_FEED_URL=https://.../ turns on self-update from that feed."
     echo "Release files come from scripts/release-artifacts.ts afterwards."
     exit 0 ;;
 esac
@@ -19,11 +19,6 @@ case "${VELLUM_PRIVATE_CLI_ENTRY:-}" in
   /*) [ -f "$VELLUM_PRIVATE_CLI_ENTRY" ] || { echo "ERROR: private CLI entry is missing" >&2; exit 1; } ;;
   *) echo "ERROR: VELLUM_PRIVATE_CLI_ENTRY must be an existing absolute CLI entry or bundled" >&2; exit 1 ;;
 esac
-VERSION_ARGS=()
-if [ -n "${VELLUM_APP_VERSION:-}" ]; then
-  [[ "$VELLUM_APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "ERROR: VELLUM_APP_VERSION must look like 1.2.3" >&2; exit 1; }
-  VERSION_ARGS=("-c.extraMetadata.version=$VELLUM_APP_VERSION")
-fi
 export VELLUM_ENVIRONMENT="${VELLUM_ENVIRONMENT:-production}"
 export ELECTRON_TARGET_ARCH="${ELECTRON_TARGET_ARCH:-arm64}"
 case "$ELECTRON_TARGET_ARCH" in
@@ -48,4 +43,4 @@ if [ "$VELLUM_PRIVATE_CLI_ENTRY" = bundled ]; then
 fi
 bun run build:web
 bun run build
-electron-builder --config electron-builder.config.cjs --dir --publish never ${VERSION_ARGS[@]+"${VERSION_ARGS[@]}"}
+electron-builder --config electron-builder.config.cjs --dir --publish never

@@ -42,10 +42,7 @@ export interface PluginManifest {
   /** Unique plugin identifier (kebab-case). Duplicate names fail registration. */
   name: string;
   /**
-   * Plugin version (semver). Informational. Host-compat negotiation lives
-   * in the plugin's `package.json` `peerDependencies["@vellumai/plugin-api"]`
-   * range — checked by the external-plugin loader against the assistant's
-   * own version at load time.
+   * Plugin version (semver). Informational.
    */
   version: string;
   /**

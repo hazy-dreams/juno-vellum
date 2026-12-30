@@ -70,6 +70,8 @@ Nothing in this repo builds or uploads iOS releases.
 
 This fork's releases are built and signed on the owner's Mac by `clients/macos/scripts/release.ts`. Run it with `--publish` only when the owner asks for a release: publishing updates every installed app.
 
+It also sets the version. The shipped packages' `package.json` files hold the release number, `--publish` commits the next one to `main`, and code reads it from there. Don't bump it in a PR.
+
 **Never publish a release automatically.** An explicit request from the owner in the current conversation counts as confirmation; otherwise ask and wait. Never publish as a side effect of other work (merging PRs, completing a plan, scheduled or autonomous agent runs), and standing authorizations (e.g. auto-merge) do not extend to releases.
 
 ## Testing

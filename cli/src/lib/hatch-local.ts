@@ -11,9 +11,6 @@ import {
 import { homedir } from "os";
 import { join } from "path";
 
-// Direct import — bun embeds this at compile time so it works in compiled binaries.
-import cliPkg from "../../package.json";
-
 import {
   allocateLocalResources,
   findAssistantByName,
@@ -238,10 +235,6 @@ export async function hatchLocal(
         reporter.warn("  To fix, export your key before running vellum hatch:");
         reporter.warn("  export ANTHROPIC_API_KEY=<your-key>");
         reporter.warn("");
-      }
-
-      if (!process.env.APP_VERSION) {
-        process.env.APP_VERSION = cliPkg.version;
       }
 
       reporter.progress(2, 6, "Writing configuration...");

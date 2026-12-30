@@ -735,9 +735,8 @@ function discoverSkillDirectories(skillsDir: string): string[] {
 
 /**
  * Whether `pluginDir` carries a plugin manifest the runtime can load. This mirrors the
- * external plugin loader (`buildPluginFromDir`), which builds a plugin from
- * any such directory and derives the plugin's identity from `package.json`
- * `name` — it imposes no match between that `name` and the directory name.
+ * plugin loader (`parsePluginManifest`), which accepts any such directory and
+ * imposes no match between the manifest `name` and the directory name.
  *
  * The directory name is the install slug (a marketplace slug or a GitHub path
  * leaf), which routinely differs from the plugin's own `package.json` `name`;

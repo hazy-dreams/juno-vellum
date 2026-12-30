@@ -7,7 +7,7 @@
     },
     "assistant": {
       "name": "@vellumai/assistant",
-      "version": "0.12.7",
+      "version": "1.0.22",
       "bin": {
         "assistant": "./src/index.ts",
       },
@@ -101,7 +101,7 @@
     },
     "cli": {
       "name": "@vellumai/cli",
-      "version": "0.12.7",
+      "version": "1.0.22",
       "bin": {
         "vellum": "./src/index.ts",
       },
@@ -194,7 +194,7 @@
     },
     "clients/macos": {
       "name": "@vellumai/macos",
-      "version": "1.0.0",
+      "version": "1.0.22",
       "dependencies": {
         "@sentry/electron": "7.13.0",
         "@vellumai/electron-desktop": "workspace:*",
@@ -225,7 +225,7 @@
     },
     "clients/web": {
       "name": "@vellumai/web",
-      "version": "0.12.7",
+      "version": "1.0.22",
       "dependencies": {
         "@capacitor-community/camera-preview": "8.0.1",
         "@capacitor/android": "8.4.3",
@@ -374,7 +374,7 @@
     },
     "credential-executor": {
       "name": "@vellumai/credential-executor",
-      "version": "0.12.7",
+      "version": "1.0.22",
       "bin": {
         "credential-executor": "./src/main.ts",
         "ces": "./src/cli.ts",
@@ -397,7 +397,7 @@
     },
     "gateway": {
       "name": "@vellumai/vellum-gateway",
-      "version": "0.12.7",
+      "version": "1.0.22",
       "bin": {
         "gateway": "./src/cli/index.ts",
       },

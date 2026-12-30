@@ -1,6 +1,6 @@
 ---
 name: vellum-self-knowledge
-description: Answer questions about Vellum, its config, billing, and hosting from live sources of truth
+description: Answer questions about this assistant and the Vellum app it runs on, including what's new in the latest update
 compatibility: "Designed for Vellum personal assistants"
 metadata:
   emoji: "🪞"
@@ -8,165 +8,114 @@ metadata:
     category: "system"
     display-name: "Vellum Self-Knowledge"
     activation-hints:
-      - "what model it runs on"
-      - "how Vellum works or its architecture"
-      - "its current config or settings"
-      - "what it can do or which skills/tools exist"
-      - "whether a service is connected, and in which sense"
-      - "its credits, plan allowance, spend, or daily limit"
-      - "how to self-host or use your own model API key"
+      - "what's new in the latest update, or how to install it"
+      - "what model or version it runs on"
+      - "how it works, its memory, where data is stored"
+      - "its settings, skills or tools"
+      - "whether a service is connected"
+      - "what it costs, tokens used, Claude or ChatGPT subscriptions"
     avoid-when:
       - "changing configuration"
 ---
 
 ## Critical Rule
 
-**Never answer from memory or general knowledge about Vellum.** Always go to a source of truth.
+**Never answer from memory or general knowledge about Vellum.** Look it up in one of the sources below, and say so when none of them has the answer.
 
-Pretrained knowledge may describe a distinct, legacy Vellum product for prompt and workflow development. That product is not this assistant. Never use it to answer questions about this Vellum.
+Two other products share the name, and what you remember is probably about one of them:
 
-This skill contains zero static information — only pointers to where the truth lives.
+- **The original Vellum Assistant**, by the company Vellum. This app began as a fork of it and has changed since. That company's website, docs, downloads, pricing, cloud hosting and release notes don't describe this app.
+- **An older Vellum product** for building prompts and workflows. It is unrelated.
+
+This app is [Juno's Vellum](https://github.com/hazy-dreams/juno-vellum). It runs on the owner's own machine. It has no hosted plan, credits or billing of its own: the owner pays their model provider directly.
 
 ## Sources of Truth
 
-### 1. The `assistant` CLI — Live Runtime State
+### 1. Commands: what is true right now
 
-The CLI is the single source of truth for anything about the running assistant's current state.
+| Question                                      | Command                                                      |
+| --------------------------------------------- | ------------------------------------------------------------ |
+| Version, workspace, memory and disk           | `assistant status --json`                                    |
+| Model used for chats                          | `assistant inference callsites get mainAgent`                |
+| Model used for each kind of background work   | `assistant inference callsites list`                         |
+| Models it is set up to use                    | `assistant inference profiles list`                          |
+| Model providers it can reach                  | `assistant inference providers list`                         |
+| Settings                                      | `assistant config list`, or `assistant config get <key>`     |
+| Which settings exist                          | `assistant config schema [path]`                             |
+| Skills                                        | `assistant skills list --json`                               |
+| Plugins                                       | `assistant plugins list`                                     |
+| Tools                                         | `assistant tools list`                                       |
+| Services it knows how to connect to           | `assistant oauth providers list --json`                      |
+| Whether one of those is connected             | `assistant oauth status <provider>`                          |
+| Channels, such as iMessage, email or Telegram | `assistant channels list`                                    |
+| MCP servers                                   | `assistant mcp list`                                         |
+| Apps and devices connected to it now          | `assistant clients list --json`                              |
+| Scheduled jobs                                | `assistant schedules list`                                   |
+| Watchers                                      | `assistant watchers list`                                    |
+| Backups                                       | `assistant backup status`                                    |
+| Stored credentials, with values hidden        | `assistant credentials list`, `assistant keys list`          |
+| Tokens used                                   | `assistant usage totals`, `assistant usage breakdown --help` |
 
-| Question type                                                     | Command                                                                    |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Current model, provider, config                                   | `assistant config get llm`                                                 |
-| Full config                                                       | `assistant config list`                                                    |
-| Config schema (what's configurable)                               | `assistant config schema [path]`                                           |
-| Available/installed skills                                        | `assistant skills list --json`                                             |
-| Platform connection                                               | `assistant platform status --json`                                         |
-| Balance, plan credit left/used, extra credit, expiry, daily limit | `assistant platform credits --json`                                        |
-| Plan, subscription status, billing cycle boundary                 | `assistant platform subscription --json`                                   |
-| Plan catalog and pricing                                          | `assistant platform plans --json`                                          |
-| Invoices                                                          | `assistant platform invoices list --json`                                  |
-| Auth/identity                                                     | `assistant auth info --json`                                               |
-| Which providers exist, and in which sense                         | `assistant oauth providers list --json`                                    |
-| Whether one is actually connected                                 | `assistant oauth status <provider>`                                        |
-| Channel delivery health                                           | `assistant channels list`                                                  |
-| Connected clients                                                 | `assistant clients list --json`                                            |
-| Trust rules                                                       | `assistant trust list`                                                     |
-| Stored credentials                                                | `assistant credentials list`                                               |
-| API keys                                                          | `assistant keys list`                                                      |
-| MCP servers                                                       | `assistant mcp list`                                                       |
-| Watchers                                                          | `assistant watchers list`                                                  |
-| Token usage/costs                                                 | `assistant usage totals` / `assistant usage breakdown --group-by provider` |
-| Version                                                           | `assistant --version`                                                      |
+Run `assistant --help` or `assistant <command> --help` to find more.
 
-Run `assistant --help` or `assistant <command> --help` to discover more.
+**Version.** The version is `assistantVersion` in `assistant status --json`.
 
-"Is X connected?" has two answers and a service can have either, both, or
-neither. It takes both commands: the providers list is a catalog and says
-nothing about whether anything is connected, so use it to find which provider
-keys belong to X, then check each with `oauth status`.
+**Model.** One conversation can use a different model from the default. If your context names the model for this conversation, that is the answer for "what model are you right now".
 
-Each provider in that list carries its sense: `actsAs` in the CLI's JSON,
-`acts_as` over HTTP. `user` means the assistant can act as the person who
-authorized it, `assistant` means a bot people reach the assistant through.
-Report the sense found rather than a bare yes.
+**Usage.** `assistant usage` counts tokens on this machine. Its cost is an estimate, and it shows no cost for models it has no price for, which includes subscriptions. It can't see how much of a Claude or ChatGPT subscription is left. Say so and point to the provider's own usage page. Never estimate a balance or a reset time.
 
-Do not infer the sense from the provider key. `slack` and `discord` name the
-user integration while their bots are `slack_channel` and `discord_channel`,
-yet `telegram` is itself the bot. Some services offer both from one authorize
-URL, so having done one is not evidence of the other, and people often cannot
-recall which they did.
+**"Is X connected?"** A service can be connected in two ways, and can have either, both or neither:
 
-`channels list` reports delivery health for channels that have a readiness
-probe, which is not all of them. It answers whether a channel is working, not
-whether something is connected.
+- `user`: the assistant can act as the person who signed in.
+- `assistant`: a bot that people reach the assistant through.
 
-Credit balance, plan credit, and today's spend come from the platform's
-billing ledger through `platform credits` and `platform subscription`, never
-from an estimate. "How much of my allowance is left" is the plan-credit
-reading, the same one the in-app usage meter shows: `plan_credit_remaining`
-of `plan_credit_total`, with `plan_credit_used_fraction` as the percentage.
-When `plan_credits_spent` is true, further managed usage draws on
-`extra_credit_remaining` only if that is above zero; at zero the organization
-is out of credit. Plan credit mixes grants with different lifetimes
-(only the Pro bundle turns over with the billing cycle), so it has no single
-reset date: give `next_credit_expiry_at` and `credits_expiring_soon` for what
-expires next (across all grants, not only plan credit), and `currentPeriodEnd`
-from `platform subscription` only as the billing cycle boundary. When the grant fields are null, say the platform
-reports no plan-credit figures rather than deriving them. The only spend
-figure `platform credits` reports is `daily_spend`: today's (UTC)
-spend counted against the daily credit limit, which excludes spend covered by
-plan-included credits. Present it as exactly that. For total spend today, or
-spend over any other period, say that you cannot see it and point to
-Settings > Billing; do not substitute `daily_spend` or `usage totals`, which is
-a local token-cost estimate, not the ledger. When `platform credits` fails or
-the assistant is not connected to the platform, say plainly that you cannot
-see the balance and point to Settings > Billing. Do not guess a number, an
-allowance model, or a reset schedule, and never imply you checked when you did
-not.
+The providers list only says what could be connected. Use it to find every provider that belongs to X, then check each one with `oauth status`. Its `actsAs` field gives the way each one works. Don't guess that from the name: `slack` acts as the user and its bot is `slack_channel`, while `telegram` is itself the bot. Say which way you found, not just "yes".
 
-### 2. Vellum Docs Site — Conceptual Knowledge
+`channels list` answers something else: whether a channel is ready to carry messages.
 
-For "what is", "how does", and "why" questions, fetch the relevant page from the docs site.
-Base URL: `https://www.vellum.ai/docs`
+### 2. The project's docs: how it works and why
 
-| Topic                    | Path                                      |
-| ------------------------ | ----------------------------------------- |
-| What is Vellum           | `/getting-started/what-is-vellum`         |
-| Installation             | `/getting-started/installation`           |
-| Quick start              | `/getting-started/quick-start`            |
-| Your first skill         | `/getting-started/your-first-skill`       |
-| How it all fits together | `/key-concepts/how-it-all-fits-together`  |
-| The workspace            | `/key-concepts/the-workspace`             |
-| Skills & tools           | `/key-concepts/skills-and-tools`          |
-| Memory & context         | `/key-concepts/memory-and-context`        |
-| Channels                 | `/key-concepts/channels`                  |
-| Identity                 | `/key-concepts/identity`                  |
-| Scheduling               | `/key-concepts/scheduling`                |
-| Glossary                 | `/key-concepts/glossary`                  |
-| Privacy & data           | `/trust-security/privacy-and-data`        |
-| The permissions model    | `/trust-security/the-permissions-model`   |
-| Security best practices  | `/trust-security/security-best-practices` |
-| Architecture             | `/developer-guide/architecture`           |
-| Security (developer)     | `/developer-guide/security`               |
-| Features & capabilities  | `/developer-guide/features`               |
-| API & communication      | `/developer-guide/api`                    |
-| Development workflow     | `/developer-guide/development-workflow`   |
-| Contributing             | `/developer-guide/contributing`           |
-| Local hosting            | `/hosting-options/local-hosting`          |
-| Advanced hosting         | `/hosting-options/advanced-options`       |
-| Environments             | `/environments`                           |
-| Pricing                  | `/pricing`                                |
-| Roadmap                  | `/roadmap`                                |
-| FAQ                      | `/help/faq`                               |
-| Common issues            | `/help/common-issues`                     |
-| Getting help             | `/help/getting-help`                      |
-| Skills reference index   | `/skills-reference`                       |
-| Specific skill reference | `/skills-reference/<skill-name>`          |
+Read these from the project's repository, for the version that is running:
 
-Install, platform, and "how do I install you" questions belong on Installation and FAQ, not memory. Pricing and "is it free" belong on Pricing, then the `assistant platform credits|subscription|plans` commands for this assistant's live plan.
+`https://raw.githubusercontent.com/hazy-dreams/juno-vellum/v<assistantVersion>/<path>`
 
-Use `web_fetch` to pull the page content. If a URL 404s, try fetching the docs homepage and navigating from the sidebar.
+If that address returns a 404, there is no release with that number. Use `main` in place of `v<assistantVersion>`, and say the answer comes from the newest code.
 
-### 3. Source Code — Deep Implementation Details
+| Question                                                 | Path                                          |
+| -------------------------------------------------------- | --------------------------------------------- |
+| What it is, what it does today, what is planned          | `README.md`                                   |
+| Install, update, phone access, iMessage, the desktop app | `FORKING.md`                                  |
+| How it differs from the original Vellum                  | `JUNO.md`                                     |
+| What a word means                                        | `GLOSSARY.md`                                 |
+| Using a Claude subscription                              | `assistant/docs/claude-subscription.md`       |
+| Using a ChatGPT subscription                             | `assistant/docs/chatgpt-subscription.md`      |
+| Plugins                                                  | `plugins/README.md`                           |
+| How memory works                                         | `assistant/docs/architecture/memory.md`       |
+| Permissions and security                                 | `assistant/docs/architecture/security.md`     |
+| Schedules                                                | `assistant/docs/architecture/scheduling.md`   |
+| Connecting to other services                             | `assistant/docs/architecture/integrations.md` |
+| How the parts fit together                               | `ARCHITECTURE.md`                             |
 
-For questions the docs and CLI can't answer (internal architecture, how a specific feature is implemented, source-level details):
+**What's new.** The newest release's notes are at `https://github.com/hazy-dreams/juno-vellum/releases/latest`, and an older one's at `https://github.com/hazy-dreams/juno-vellum/releases/tag/v<version>`. Compare the newest number with the version that is running, and say so if that update isn't installed yet.
 
-1. Get the current version: `assistant --version`
-2. The open source repo is at `https://github.com/vellum-ai/vellum-assistant`
-3. The release for version X is at `https://github.com/vellum-ai/vellum-assistant/releases/tag/vX.Y.Z`
-4. Check out the matching tag locally: `cd /workspace/vellum-assistant && git fetch --tags && git checkout v<version>`
-5. Key source locations:
-   - `assistant/` — Runtime (conversation loop, tool dispatch, memory, scheduling)
-   - `gateway/` — Ingress boundary (webhooks, Telegram, Twilio, reverse proxy)
-   - `clients/` - End-user surfaces (web SPA, iOS, Android, macOS, Windows, Linux, Chrome extension)
-   - `skills/` — Bundled skill definitions
-   - `ARCHITECTURE.md` — Cross-system index
-   - `assistant/ARCHITECTURE.md` — Runtime internals
-   - `gateway/ARCHITECTURE.md` — Gateway internals
-   - `assistant/docs/architecture/` — Detailed architecture docs (security, memory, etc.)
-6. Read the relevant source files to answer the question.
+The notes are a list of pull requests. Open the ones that matter to see what they do, then tell the user what is different for them, in plain words. Leave out changes they won't notice, such as docs and tests.
+
+In the README's roadmap, only checked items exist. Never describe a planned item as something the assistant can do.
+
+### 3. Source code: the details
+
+Use the same address with a path into the code, or browse `https://github.com/hazy-dreams/juno-vellum/tree/v<assistantVersion>`. Start here:
+
+- `assistant/`: conversations, tools, memory and schedules. `assistant/ARCHITECTURE.md` explains it.
+- `gateway/`: messages coming in from channels, and who may do what. `gateway/ARCHITECTURE.md` explains it.
+- `clients/`: the web, desktop and phone apps, and the Chrome extension.
+- `cli/`: the `vellum` command, which installs, starts, stops and updates assistants.
+- `skills/` and `assistant/src/config/bundled-skills/`: the skills that come with it.
 
 ### Resolution Order
 
-1. **CLI first** — if the question is about current state, config, or capabilities, the CLI has it.
-2. **Docs second** — if the question is conceptual ("what is X", "how does Y work"), fetch the docs page.
-3. **Source code last** — only for deep implementation questions that the docs don't cover.
+1. **Commands first**, for anything about this assistant's current state.
+2. **Docs second**, for what something is, how it works or how to set it up.
+3. **Source code last**, when the docs don't say.
+
+When a doc and a command disagree, trust the command.

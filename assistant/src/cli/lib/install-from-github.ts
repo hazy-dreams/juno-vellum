@@ -528,9 +528,8 @@ export async function installPlugin(
   // Stage *outside* the served `plugins/` directory. The daemon watches that
   // directory and its startup loader enumerates it, so a staging dir living
   // inside it is observed mid-install — before the adapter overlay runs, an
-  // external clone still carries its upstream `package.json` (wrong name, no
-  // plugin-api peer dep), which the loader rejects with spurious name-mismatch
-  // and missing-peer-dependency warnings. Staging in a sibling directory keeps
+  // external clone still carries its upstream files and could be activated
+  // half-built. Staging in a sibling directory keeps
   // the half-built tree invisible until the final swap. The root is on the
   // same filesystem as the target, so that swap stays an atomic rename.
   // `process.pid` keeps concurrent installs of the same plugin from clobbering
@@ -1061,7 +1060,7 @@ async function applyAdapterStub(
 ): Promise<boolean> {
   // Capture the cloned upstream manifest before the stub overlay replaces it,
   // so the installed plugin can preserve it verbatim except for the two fields
-  // the Vellum loader requires (name + plugin-api peer dep).
+  // we set (name + plugin-api peer dep).
   const upstreamPkg = readPackageJson(join(stagingDir, "package.json"));
 
   const stubFileCount = await copyDir(
@@ -1125,9 +1124,9 @@ function readPackageJson(path: string): PackageManifest | null {
  * That stub is install-time machinery, not the plugin's manifest, so once the
  * adapter has run we rebuild the manifest from the upstream `package.json`
  * captured before the overlay — preserving its `version`, `description`,
- * `license`, and every other field — and mutate only what the Vellum loader
- * requires: `name` must equal the install directory, and `@vellumai/plugin-api`
- * must be declared as a peer dependency. The spent `postinstall` script is
+ * `license`, and every other field, and set only two: `name` becomes the
+ * install directory, and `@vellumai/plugin-api` is declared as a peer
+ * dependency if it isn't already. The spent `postinstall` script is
  * dropped so the installed plugin carries no install-time machinery.
  *
  * When the upstream repo shipped no `package.json`, the overlaid stub is the
@@ -1174,9 +1173,8 @@ function normalizeInstalledManifest(
 
 /**
  * Write a minimal Vellum-compatible `package.json` into a staged plugin that
- * shipped no manifest of its own. The Vellum external plugin loader
- * (`buildPluginFromDir`) hard-requires a `package.json` validated against
- * `PluginPackageJsonSchema` and silently skips the plugin when it's missing.
+ * shipped no manifest of its own. The plugin loader skips a directory that has
+ * neither a `package.json` nor a `plugin.json`.
  *
  * Used by both the GitHub clone path and the platform tarball path. The
  * synthesized manifest carries the install name and the default

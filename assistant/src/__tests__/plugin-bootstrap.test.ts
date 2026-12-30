@@ -116,17 +116,6 @@ describe("plugin bootstrap", () => {
     expect(ctx.assistantVersion).toBe(APP_VERSION);
   });
 
-  test("version mismatch: external plugin loader rejects when peerDependency unsatisfied", async () => {
-    // Host-compat negotiation lives in the external-plugin loader against
-    // `peerDependencies["@vellumai/plugin-api"]`. The registry no longer
-    // re-validates a manifest-level `requires` block — the loader is the
-    // single authoritative point. End-to-end coverage of the loader path
-    // lives in `external-plugin-loader.test.ts`; this test asserts the
-    // bootstrap doesn't gain its own validation surface.
-    const plugin = buildPlugin("compat-claim-checked-upstream");
-    expect(() => registerPlugin(plugin)).not.toThrow();
-  });
-
   test("plugin init throw: bootstrap contains the failure and does not throw", async () => {
     // GIVEN a plugin whose init throws
     registerPlugin(

@@ -80,6 +80,8 @@ class FakeAgentMail {
   fetched: string[] = [];
   pageSize = 100;
   rateLimited = false;
+  /** Resolves when a new connection may be confirmed. */
+  confirmAfter: Promise<void> = Promise.resolve();
   private readonly server = Bun.serve({
     port: 0,
     fetch: (request, server) =>
@@ -87,8 +89,9 @@ class FakeAgentMail {
     websocket: {
       open: (socket) => void this.sockets.add(socket),
       close: (socket) => void this.sockets.delete(socket),
-      message: (socket, data) => {
+      message: async (socket, data) => {
         this.subscriptions.push(JSON.parse(String(data)));
+        await this.confirmAfter;
         socket.send(JSON.stringify({ type: "subscribed", inbox_ids: [INBOX] }));
       },
     },
@@ -122,14 +125,18 @@ class FakeAgentMail {
       return found ? Response.json(found) : new Response("{}", { status: 404 });
     }
     this.reads++;
+    const after = searchParams.get("after") ?? "";
+    const listed = [...this.mail.values()].filter(
+      ({ timestamp }) => typeof timestamp !== "string" || timestamp > after,
+    );
     const start = Number(searchParams.get("page_token") ?? 0);
     const end = start + this.pageSize;
     return Response.json({
-      messages: [...this.mail.values()]
+      messages: listed
         .reverse()
         .slice(start, end)
         .map(({ message_id }) => ({ message_id })),
-      ...(end < this.mail.size ? { next_page_token: String(end) } : {}),
+      ...(end < listed.length ? { next_page_token: String(end) } : {}),
     });
   };
 
@@ -436,7 +443,7 @@ describe("AgentMail channel", () => {
     expect(delivered.map((p) => p.externalMessageId)).toEqual(ids);
   });
 
-  test("a rate limit stops the read until AgentMail allows more", async () => {
+  test("a rate limit stops every request until AgentMail allows more", async () => {
     await connectLive();
     channel.stop();
     const ids = ["first", "second", "third"];
@@ -444,15 +451,39 @@ describe("AgentMail channel", () => {
       provider.store(id);
     }
     provider.rateLimited = true;
+    const confirm = Promise.withResolvers<void>();
+    provider.confirmAfter = confirm.promise;
 
     connect();
     await until(() => provider.fetched.length > 0);
+    confirm.resolve();
+    provider.announce("second");
     await Bun.sleep(50);
     expect(provider.fetched).toEqual(["first"]);
 
     provider.rateLimited = false;
     await until(() => delivered.length === ids.length);
     expect(delivered.map((p) => p.externalMessageId)).toEqual(ids);
+  });
+
+  test("a rate limit delays announced mail without losing it, even mail too old to be listed", async () => {
+    await connectLive();
+    const timestamp = new Date(Date.now() - 48 * 60 * 60_000).toISOString();
+    provider.store("first", { timestamp });
+    provider.store("second", { timestamp });
+    provider.rateLimited = true;
+    provider.announce("first");
+    await until(() => provider.fetched.length > 0);
+    provider.announce("second");
+    await Bun.sleep(50);
+    expect(provider.fetched).toEqual(["first"]);
+
+    provider.rateLimited = false;
+    await until(() => delivered.length === 2);
+    expect(delivered.map((p) => p.externalMessageId)).toEqual([
+      "first",
+      "second",
+    ]);
   });
 
   test("a reply arrives without its quoted history, a forward with it", async () => {

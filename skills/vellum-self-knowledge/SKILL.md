@@ -58,8 +58,6 @@ This app is [Juno's Vellum](https://github.com/hazy-dreams/juno-vellum). It runs
 
 Run `assistant --help` or `assistant <command> --help` to find more.
 
-`assistant platform`, `assistant auth`, `assistant domain` and `assistant roadmap` talk to the original Vellum's servers. Don't use them to answer questions.
-
 **Version.** The version is `assistantVersion` in `assistant status`. Ignore `cliVersion`, `versionStale` and `assistant --version`: they can show an older number on an install that is up to date.
 
 **Model.** One conversation can use a different model from the default. If your context names the model for this conversation, that is the answer for "what model are you right now".

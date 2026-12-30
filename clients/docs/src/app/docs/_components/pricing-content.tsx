@@ -807,7 +807,8 @@ export function PricingContent() {
               <li>
                 <strong>Heartbeats.</strong> A moment after your main chat goes
                 quiet when your assistant decides whether there is anything
-                worth bringing up. It uses the same model as that chat.
+                worth bringing up. If you stay away, there is one a day for up
+                to a week. It uses the same model as that chat.
               </li>
               <li>
                 <strong>Filing agent.</strong> Filing notes, decisions, and

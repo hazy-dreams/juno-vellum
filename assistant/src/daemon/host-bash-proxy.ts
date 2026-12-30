@@ -2,8 +2,7 @@ import { getConfig } from "../config/loader.js";
 import { assistantEventHub } from "../runtime/assistant-event-hub.js";
 import {
   enforceSameActorOrErrorResult,
-  pickMostRecentSameUserClient,
-  unavailableSameUserClientError,
+  resolveUntargetedHostClient,
 } from "../runtime/auth/same-actor.js";
 import * as pendingInteractions from "../runtime/pending-interactions.js";
 import { formatShellOutput } from "../tools/shared/shell-output.js";
@@ -93,17 +92,15 @@ export class HostBashProxy extends HostProxyBase<
       }
       resolvedTargetClientId = input.targetClientId;
     } else {
-      resolvedTargetClientId = pickMostRecentSameUserClient({
+      const resolved = resolveUntargetedHostClient({
         hub: assistantEventHub,
         capability: "host_bash",
         sourceActorPrincipalId,
       });
-      if (
-        resolvedTargetClientId === undefined &&
-        sourceActorPrincipalId !== undefined
-      ) {
-        return unavailableSameUserClientError("host_bash");
+      if ("error" in resolved) {
+        return resolved.error;
       }
+      resolvedTargetClientId = resolved.clientId;
     }
 
     // Targeted requests must be bound to the same authenticated user as the

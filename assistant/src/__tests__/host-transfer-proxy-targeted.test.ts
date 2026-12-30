@@ -893,6 +893,45 @@ describe("HostTransferProxy — targetClientId", () => {
       await resultPromise;
     });
 
+    test("asks for a target when several same-user clients are connected", async () => {
+      setup();
+      mockCapableClients = ["client-1", "client-2"].map((clientId) => ({
+        clientId,
+        capabilities: ["host_file"],
+        actorPrincipalId: TEST_PRINCIPAL,
+      }));
+      const srcPath = `/tmp/htp-auto-several-${Date.now()}.txt`;
+      await globalThis.Bun.write(srcPath, "data");
+
+      const results = [
+        await proxy.requestToHost(
+          {
+            sourcePath: srcPath,
+            destPath: "/host/dest.txt",
+            overwrite: false,
+            conversationId: "conv-several",
+          },
+          undefined,
+          TEST_PRINCIPAL,
+        ),
+        await proxy.requestToSandbox(
+          {
+            sourcePath: "/host/source.txt",
+            destPath: "/sandbox/dest.txt",
+            conversationId: "conv-several",
+          },
+          undefined,
+          TEST_PRINCIPAL,
+        ),
+      ];
+
+      for (const result of results) {
+        expect(result.isError).toBe(true);
+        expect(result.content).toContain("target_client_id");
+      }
+      expect(sentMessages).toHaveLength(0);
+    });
+
     test("requestToSandbox: rejects when no client matches the source user", async () => {
       setup();
       const a: MockClient = {

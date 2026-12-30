@@ -11,9 +11,8 @@ import {
 } from "../runtime/assistant-event-hub.js";
 import {
   enforceSameActorOrErrorResult,
-  pickMostRecentSameUserClient,
+  resolveUntargetedHostClient,
   snapshotHostProxyActorPrincipalId,
-  unavailableSameUserClientError,
 } from "../runtime/auth/same-actor.js";
 import * as pendingInteractions from "../runtime/pending-interactions.js";
 import type { ToolExecutionResult } from "../tools/types.js";
@@ -162,17 +161,15 @@ export class HostTransferProxy {
         });
       }
     } else {
-      resolvedTargetClientId = pickMostRecentSameUserClient({
+      const resolved = resolveUntargetedHostClient({
         hub: assistantEventHub,
         capability: "host_file",
         sourceActorPrincipalId,
       });
-      if (
-        resolvedTargetClientId === undefined &&
-        sourceActorPrincipalId !== undefined
-      ) {
-        return Promise.resolve(unavailableSameUserClientError("host_file"));
+      if ("error" in resolved) {
+        return Promise.resolve(resolved.error);
       }
+      resolvedTargetClientId = resolved.clientId;
     }
 
     if (resolvedTargetClientId != null) {
@@ -362,17 +359,15 @@ export class HostTransferProxy {
         });
       }
     } else {
-      resolvedTargetClientId = pickMostRecentSameUserClient({
+      const resolved = resolveUntargetedHostClient({
         hub: assistantEventHub,
         capability: "host_file",
         sourceActorPrincipalId,
       });
-      if (
-        resolvedTargetClientId === undefined &&
-        sourceActorPrincipalId !== undefined
-      ) {
-        return Promise.resolve(unavailableSameUserClientError("host_file"));
+      if ("error" in resolved) {
+        return Promise.resolve(resolved.error);
       }
+      resolvedTargetClientId = resolved.clientId;
     }
 
     if (resolvedTargetClientId != null) {

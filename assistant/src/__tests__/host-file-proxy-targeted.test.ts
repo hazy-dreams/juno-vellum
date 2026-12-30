@@ -274,11 +274,11 @@ describe("HostFileProxy — targetClientId (Phase 2)", () => {
     });
   });
 
-  test("selects the most recently active same-user client when several are connected", async () => {
+  test("asks for a target when several same-user clients are connected", async () => {
     setup();
     setupMultipleClients(["client-1", "client-2"]);
 
-    const resultPromise = proxy.request(
+    const result = await proxy.request(
       { operation: "read", path: "/tmp/file.txt" },
       "session-1",
       undefined,
@@ -286,15 +286,9 @@ describe("HostFileProxy — targetClientId (Phase 2)", () => {
       TEST_PRINCIPAL,
     );
 
-    const sent = sentMessages[0] as Record<string, unknown>;
-    expect(sent.targetClientId).toBe("client-1");
-    const options = sentMessageOptions[0] as
-      | Record<string, unknown>
-      | undefined;
-    expect(options?.targetClientId).toBe("client-1");
-
-    proxy.resolve(sent.requestId as string, { content: "ok", isError: false });
-    expect((await resultPromise).isError).toBe(false);
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain("target_client_id");
+    expect(sentMessages).toHaveLength(0);
   });
 
   // ── targetClientId in cancel (abort signal) ──────────────────────────

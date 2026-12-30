@@ -19,12 +19,37 @@ export const CONFIG_ARCHIVE_PATHS: ReadonlySet<string> = new Set([
 export const CREDENTIAL_METADATA_ARCHIVE_PATH =
   "workspace/data/credentials/metadata.json";
 
+/**
+ * Workspace paths that describe the machine and the processes running on it.
+ * They belong to the assistant that wrote them: a copy holding another
+ * assistant's process IDs would stop that assistant when it restarts.
+ */
+export const MACHINE_STATE_PATHS: readonly string[] = [
+  "vellum.pid",
+  "embed-worker.pid",
+  "memory-worker.pid",
+  "schedule-worker.pid",
+  "daemon-startup.lock",
+  "procs",
+  "data/ingress",
+  "data/monitoring",
+];
+
 export const WORKSPACE_PRESERVE_PATHS: readonly string[] = [
   "embedding-models",
   "deprecated",
   "data/db",
   "data/qdrant",
+  ...MACHINE_STATE_PATHS,
 ];
+
+/** Whether `relPath` is one of `paths` or inside one of them. */
+export function isAtOrUnder(
+  relPath: string,
+  paths: readonly string[],
+): boolean {
+  return paths.some((p) => relPath === p || relPath.startsWith(p + "/"));
+}
 
 export function isWorkspaceNamespacedArchivePath(archivePath: string): boolean {
   return archivePath.startsWith("workspace/");
@@ -53,8 +78,13 @@ export const RETIRED_ARCHIVE_PATHS: ReadonlySet<string> = new Set([
   "workspace/UPDATES.md",
 ]);
 
-export function isRetiredArchivePath(archivePath: string): boolean {
-  return RETIRED_ARCHIVE_PATHS.has(archivePath);
+/** Expected entries that are skipped on import without a conflict or warning. */
+export function isIgnoredArchivePath(archivePath: string): boolean {
+  return (
+    RETIRED_ARCHIVE_PATHS.has(archivePath) ||
+    (isWorkspaceNamespacedArchivePath(archivePath) &&
+      isAtOrUnder(archivePath.slice("workspace/".length), MACHINE_STATE_PATHS))
+  );
 }
 
 export function isConfigArchivePath(archivePath: string): boolean {

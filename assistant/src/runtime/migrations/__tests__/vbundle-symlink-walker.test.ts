@@ -87,17 +87,17 @@ interface WalkerAdapter {
   walk: (
     dir: string,
     prefix: string,
-    skipDirs: string[],
+    skipPaths: string[],
   ) => NormalizedWalkResult;
 }
 
 const walkers: WalkerAdapter[] = [
   {
     name: "walkDirectory",
-    walk: (dir, prefix, skipDirs) => {
+    walk: (dir, prefix, skipPaths) => {
       const result = walkDirectory(dir, prefix, {
         includeBinary: true,
-        skipDirs,
+        skipPaths,
       });
       return {
         fileArchivePaths: result.files
@@ -112,10 +112,10 @@ const walkers: WalkerAdapter[] = [
   },
   {
     name: "walkDirectoryForMetadata",
-    walk: (dir, prefix, skipDirs) => {
+    walk: (dir, prefix, skipPaths) => {
       const result = walkDirectoryForMetadata(dir, prefix, {
         includeBinary: true,
-        skipDirs,
+        skipPaths,
       });
       return {
         fileArchivePaths: result.files.map((f) => f.archivePath),

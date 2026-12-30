@@ -416,4 +416,42 @@ describe("vbundle import parity (buffer vs streaming)", () => {
     expect(bufferMap.has("marker.txt")).toBe(true);
     expect(streamMap.has("marker.txt")).toBe(true);
   });
+
+  test("F: another assistant's process state is ignored and the live one survives", async () => {
+    const machineState = [
+      "vellum.pid",
+      "schedule-worker.pid",
+      "procs/routes/routes.pid",
+      "data/ingress/nginx.pid",
+      "data/monitoring/monitoring.pid",
+    ];
+    const live = machineState.map((relPath) => ({ relPath, content: "1111" }));
+    seedLiveWorkspace(bufferWs, live);
+    seedLiveWorkspace(streamWs, live);
+
+    const encode = (text: string) => new TextEncoder().encode(text);
+    const { archive } = buildVBundle({
+      files: [
+        { path: "workspace/data/db/assistant.db", data: new Uint8Array() },
+        { path: "workspace/embed-worker.pid", data: encode("2222") },
+        { path: "workspace/notes/vellum.pid", data: encode("a user's file") },
+        ...machineState.map((relPath) => ({
+          path: `workspace/${relPath}`,
+          data: encode("2222"),
+        })),
+      ],
+      ...defaultV1Options(),
+    });
+
+    runBufferImport(bufferWs, archive);
+    await runStreamImport(streamWs, archive);
+
+    for (const workspace of [bufferWs, streamWs]) {
+      for (const relPath of machineState) {
+        expect(readFileSync(join(workspace, relPath), "utf-8")).toBe("1111");
+      }
+      expect(existsSync(join(workspace, "embed-worker.pid"))).toBe(false);
+      expect(existsSync(join(workspace, "notes/vellum.pid"))).toBe(true);
+    }
+  });
 });

@@ -12,6 +12,7 @@ describe("sanitizeConfigForTransfer", () => {
         webhook: { path: "/hook" },
       },
       daemon: { port: 3000, logLevel: "debug" },
+      logFile: { dir: "/source/data/logs", retentionDays: 7 },
       skills: {
         load: {
           extraDirs: ["/custom/skills"],
@@ -34,6 +35,7 @@ describe("sanitizeConfigForTransfer", () => {
     expect(result.ingress.enabled).toBeUndefined();
     expect(result.ingress.publicBaseUrlManagedBy).toBeUndefined();
     expect(result.daemon).toBeUndefined();
+    expect(result.logFile).toEqual({ retentionDays: 7 });
     expect(result.skills.load.extraDirs).toEqual([]);
     expect(result.hostBrowser).toEqual({
       cdpInspect: { enabled: false, host: "127.0.0.1" },

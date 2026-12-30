@@ -19,7 +19,7 @@ import { join, resolve } from "node:path";
 
 import { resolveGuardianPersonaPath } from "../../prompts/persona-resolver.js";
 import { getLogger } from "../../util/logger.js";
-import { isRetiredArchivePath } from "./vbundle-import-policy.js";
+import { isIgnoredArchivePath } from "./vbundle-import-policy.js";
 import type { ManifestType } from "./vbundle-validator.js";
 
 const log = getLogger("vbundle-import-analyzer");
@@ -119,11 +119,11 @@ export class DefaultPathResolver implements PathResolver {
       return null;
     }
 
-    // Retired-feature files (both legacy and workspace-format spellings)
-    // must never resolve to a disk target — resolving would write them
-    // back into the workspace on import. The analyzer and both importers
-    // turn the resulting null into a silent non-blocking skip.
-    if (isRetiredArchivePath(archivePath)) {
+    // Retired-feature files and another machine's process state must never
+    // resolve to a disk target: resolving would write them into the workspace
+    // on import. The analyzer and both importers turn the resulting null into
+    // a silent non-blocking skip.
+    if (isIgnoredArchivePath(archivePath)) {
       return null;
     }
 
@@ -294,10 +294,9 @@ export function analyzeImport(
         continue;
       }
 
-      // Retired-feature file from a legacy bundle: nothing consumes it
-      // anymore, so drop it silently instead of blocking the restore with
-      // an UNKNOWN_ARCHIVE_PATH conflict.
-      if (isRetiredArchivePath(fileEntry.path)) {
+      // Expected in older bundles and never restored, so drop it silently
+      // instead of blocking the restore with an UNKNOWN_ARCHIVE_PATH conflict.
+      if (isIgnoredArchivePath(fileEntry.path)) {
         log.info(
           { path: fileEntry.path },
           "Archive path is not workspace data — will be skipped on import",

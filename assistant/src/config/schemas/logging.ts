@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { getLogsDir } from "../../util/platform.js";
+
 export const AuditLogConfigSchema = z
   .object({
     retentionDays: z
@@ -15,7 +17,7 @@ export const LogFileConfigSchema = z
   .object({
     dir: z
       .string({ error: "logFile.dir must be a string" })
-      .optional()
+      .default(() => getLogsDir())
       .describe("Directory path for log file storage"),
     retentionDays: z
       .number({ error: "logFile.retentionDays must be a number" })

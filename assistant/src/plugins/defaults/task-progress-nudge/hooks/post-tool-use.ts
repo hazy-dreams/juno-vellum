@@ -3,11 +3,11 @@
  * tool-call rounds without the model having shown a `task_progress` card,
  * surface a soft notice via `additionalContext` reminding it to show progress.
  *
- * Motivation: the system prompt and the `ui_show` tool description both ask
- * the model to show a `task_progress` card on long multi-step turns, but
- * weaker models (e.g. MiniMax M3) disregard the static instruction and run
- * 30+ tool calls with no user-visible progress. A reminder injected mid-turn,
- * right after a tool result, is far more salient than static prompt text.
+ * Motivation: the `ui_show` tool description asks the model to show a
+ * `task_progress` card on long multi-step turns, but weaker models (e.g.
+ * MiniMax M3) disregard the static instruction and run 30+ tool calls with no
+ * user-visible progress. A reminder injected mid-turn, right after a tool
+ * result, is far more salient than static prompt text.
  *
  * The nudge is strictly best-effort:
  * - It fires at most once per turn (no nagging).

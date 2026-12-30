@@ -274,6 +274,7 @@ export const uiShowTool = {
   name: "ui_show",
   description:
     'Surface structured data or UI in the conversation. For long-form writing use the document skill. For interactive apps, dashboards, games, calculators, or durable tools, call `skill_load` with `skill: "app-builder"` and use the app-builder workflow; do not use `dynamic_page` as a substitute for a persistent app. App-like `dynamic_page` calls are rejected.\n\n' +
+    "When a turn will take more than a few seconds, show a task_progress card early and advance it as you go. Coarse steps are fine, and you can change them later. Skip it when the turn is quick or nearly done.\n\n" +
     UI_SHOW_TYPE_DOCS,
   category: "ui-surface",
   defaultRiskLevel: RiskLevel.Low,

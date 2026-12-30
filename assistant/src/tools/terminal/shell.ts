@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process";
 
 import type { BackgroundToolCompletedEvent } from "../../api/events/background-tool-completed.js";
-import { getConfig } from "../../config/loader.js";
 import { RiskLevel } from "../../permissions/types.js";
 import { applyActivePluginName } from "../../plugins/active-plugin-env.js";
 import { wakeAgentForOpportunity } from "../../runtime/agent-wake.js";
@@ -36,6 +35,7 @@ import {
   attachBoundedStdio,
   MAX_OUTPUT_LENGTH,
 } from "../shared/shell-output.js";
+import { resolveShellTimeoutSec } from "../shared/shell-timeout.js";
 import {
   invalidToolInputResult,
   toToolInputSchema,
@@ -101,8 +101,6 @@ export const shellTool = {
         isError: true,
       };
     }
-
-    const config = getConfig();
 
     const networkMode: "off" | "proxied" = parsed.data.network_mode ?? "off";
 
@@ -199,9 +197,10 @@ export const shellTool = {
       credentialIds.push(...rawCredentialRefs);
     }
 
-    const { shellDefaultTimeoutSec, shellMaxTimeoutSec } = config.timeouts;
-    const requestedSec = parsed.data.timeout_seconds ?? shellDefaultTimeoutSec;
-    const timeoutSec = Math.max(1, Math.min(requestedSec, shellMaxTimeoutSec));
+    const timeoutSec = resolveShellTimeoutSec(
+      parsed.data.timeout_seconds,
+      background,
+    );
     const timeoutMs = timeoutSec * 1000;
 
     log.info(

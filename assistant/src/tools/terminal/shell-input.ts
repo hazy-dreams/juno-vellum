@@ -27,7 +27,7 @@ export const shellInputSchema = z.looseObject({
   timeout_seconds: z
     .number()
     .describe(
-      "Optional timeout in seconds. Defaults to the configured default (120s). Cannot exceed the configured maximum.",
+      "Optional timeout in seconds. A command still running at its timeout is killed. Defaults to the configured default (120), or to the configured maximum (600) with `background: true`.",
     )
     .optional()
     .catch(undefined),

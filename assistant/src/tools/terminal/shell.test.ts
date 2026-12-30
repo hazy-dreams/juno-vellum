@@ -157,6 +157,33 @@ describe("background bash lifecycle events", () => {
     expect(completed[0]?.output).not.toContain("cancelled");
   });
 
+  test("without a timeout, only a foreground command gets the short default", async () => {
+    setConfig("timeouts", {
+      shellDefaultTimeoutSec: 1,
+      shellMaxTimeoutSec: 60,
+    });
+    try {
+      const command = "sleep 2; echo finished";
+      const [foreground] = await Promise.all([
+        shellTool.execute({ command, activity: "test" }, makeContext()),
+        startBackground(command),
+      ]);
+      expect(foreground.isError).toBe(true);
+      expect(foreground.content).not.toContain("finished");
+
+      await waitFor(() => completedEvents().length > 0);
+      expect(completedEvents()[0]).toMatchObject({
+        status: "completed",
+        exitCode: 0,
+      });
+    } finally {
+      setConfig("timeouts", {
+        shellDefaultTimeoutSec: 30,
+        shellMaxTimeoutSec: 60,
+      });
+    }
+  });
+
   test("cancelled background command broadcasts completed with status cancelled", async () => {
     const id = await startBackground("sleep 30");
 

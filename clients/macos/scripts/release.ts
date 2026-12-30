@@ -4,8 +4,10 @@
  *   bun scripts/release.ts             # build and sign into dist-release
  *   bun scripts/release.ts --publish   # then make it the latest GitHub release
  *
- * The version is the latest release's with the patch number bumped, and the
- * repository is the `origin` remote. Signs with the identity from
+ * The version is the latest release's with the patch number bumped. Publishing
+ * commits it to the default branch, so the released source, every package it
+ * ships and the app all carry the same number. The repository is the `origin`
+ * remote. Signs with the identity from
  * create-signing-identity.sh. Builds in a temporary checkout, because native
  * binaries embed the path they were compiled in. `--publish` needs GH_TOKEN, or a proxy that
  * authenticates GitHub requests.
@@ -18,13 +20,30 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 
 import { z } from "zod";
 
+/** The packages a release ships. */
+const VERSIONED_PACKAGES = [
+  "assistant",
+  "cli",
+  "clients/macos",
+  "clients/web",
+  "credential-executor",
+  "gateway",
+];
+
 const CommitSchema = z.object({ sha: z.string() });
+const GitCommitSchema = z.object({ tree: z.object({ sha: z.string() }) });
+const UserSchema = z.object({
+  id: z.number(),
+  login: z.string(),
+  name: z.string().nullable(),
+});
 const RepoSchema = z.object({ default_branch: z.string() });
 const ReleaseSchema = z.object({
   tag_name: z.string(),
@@ -54,6 +73,43 @@ export function nextVersion(latestTag: string | undefined): string {
   return `${parts[1]}.${parts[2]}.${Number(parts[3]) + 1}`;
 }
 
+/**
+ * The files that record the release number, with `version` in them. Leaves out
+ * files that already say so.
+ */
+export function filesForVersion(
+  version: string,
+  read: (file: string) => string,
+): Map<string, string> {
+  const changed = new Map<string, string>();
+  const set = (file: string, ...fields: RegExp[]) => {
+    const before = read(file);
+    let after = before;
+    for (const field of fields) {
+      if (!field.test(after)) {
+        throw new Error(`no version matching ${field} in ${file}`);
+      }
+      after = after.replace(field, (_, prefix: string) => prefix + version);
+    }
+    if (after !== before) {
+      changed.set(file, after);
+    }
+  };
+  for (const dir of VERSIONED_PACKAGES) {
+    set(`${dir}/package.json`, /^(  "version": ")[^"]+/m);
+  }
+  set(
+    "bun.lock",
+    ...VERSIONED_PACKAGES.map(
+      (dir) =>
+        new RegExp(`(^    "${dir}": \\{\n.*\n      "version": ")[^"]+`, "m"),
+    ),
+  );
+  set("assistant/openapi.yaml", /^(  version: ).+/m);
+  set("gateway/openapi.json", /^(    "version": ")[^"]+/m);
+  return changed;
+}
+
 async function github(url: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/vnd.github+json");
@@ -78,12 +134,68 @@ async function read<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
   return parsed.data;
 }
 
+/** Commits the version on top of `head`. GitHub refuses if the branch has moved on. */
+async function commitVersion(options: {
+  api: string;
+  branch: string;
+  head: string;
+  version: string;
+  versionFiles: Map<string, string>;
+}): Promise<string> {
+  const { api, head } = options;
+  if (options.versionFiles.size === 0) {
+    return head;
+  }
+  const send = (path: string, method: string, body: unknown) =>
+    github(`${api}/git/${path}`, { method, body: JSON.stringify(body) });
+  const user = await read(await github(new URL("/user", api).href), UserSchema);
+  const base = await read(
+    await github(`${api}/git/commits/${head}`),
+    GitCommitSchema,
+  );
+  const tree = await read(
+    await send("trees", "POST", {
+      base_tree: base.tree.sha,
+      tree: [...options.versionFiles].map(([path, content]) => ({
+        path,
+        content,
+        mode: "100644",
+        type: "blob",
+      })),
+    }),
+    CommitSchema,
+  );
+  const commit = await read(
+    await send("commits", "POST", {
+      message: `Release ${options.version}`,
+      tree: tree.sha,
+      parents: [head],
+      // Without an author GitHub uses the account's email, which may be private.
+      author: {
+        name: user.name ?? user.login,
+        email: `${user.id}+${user.login}@users.noreply.github.com`,
+      },
+    }),
+    CommitSchema,
+  );
+  await read(
+    await send(`refs/heads/${options.branch}`, "PATCH", {
+      sha: commit.sha,
+      force: false,
+    }),
+    z.object({ ref: z.string() }),
+  );
+  return commit.sha;
+}
+
 /** Publishes only once every file is attached: installed apps read the latest release. */
 export async function publishRelease(options: {
   api: string;
   feedUrl: string;
   version: string;
+  branch: string;
   head: string;
+  versionFiles: Map<string, string>;
   dir: string;
 }): Promise<string> {
   const files = readdirSync(options.dir);
@@ -91,12 +203,13 @@ export async function publishRelease(options: {
   if (files.length !== 2 || !manifest) {
     throw new Error(`expected a zip and a manifest in ${options.dir}`);
   }
+  const target = await commitVersion(options);
   const draft = await read(
     await github(`${options.api}/releases`, {
       method: "POST",
       body: JSON.stringify({
         tag_name: `v${options.version}`,
-        target_commitish: options.head,
+        target_commitish: target,
         name: `Vellum ${options.version}`,
         generate_release_notes: true,
         draft: true,
@@ -189,14 +302,21 @@ async function main(): Promise<void> {
     console.log(`${latest} is already this commit; nothing to release.`);
     return;
   }
+  const branch = (await read(await github(api), RepoSchema)).default_branch;
   if (publish) {
-    const branch = (await read(await github(api), RepoSchema)).default_branch;
     if ((await commitOf(branch)) !== head) {
       throw new Error(`check out the current ${branch} of ${repo} to publish`);
     }
   }
 
   const version = nextVersion(latest);
+  const versionFiles = filesForVersion(version, (file) =>
+    execFileSync("git", ["show", `${head}:${file}`], {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }),
+  );
   const feedUrl = `https://github.com/${repo}/releases/latest/download/`;
   const { identity, keychain } = unlockSigningIdentity();
   console.log(`Building ${version} from ${head} (latest: ${latest ?? "none"})`);
@@ -208,7 +328,6 @@ async function main(): Promise<void> {
         ...process.env,
         VELLUM_ENVIRONMENT: "production",
         VELLUM_PRIVATE_CLI_ENTRY: "bundled",
-        VELLUM_APP_VERSION: version,
         VELLUM_UPDATE_FEED_URL: feedUrl,
         VELLUM_MAC_SIGNING_IDENTITY: identity,
         VELLUM_MAC_SIGNING_KEYCHAIN: keychain,
@@ -220,6 +339,9 @@ async function main(): Promise<void> {
   );
   git("worktree", "add", "--detach", checkout, head);
   try {
+    for (const [file, content] of versionFiles) {
+      writeFileSync(path.join(checkout, file), content);
+    }
     const packages = ["macos", "web", "cli", "assistant"];
     bun(
       checkout,
@@ -240,7 +362,15 @@ async function main(): Promise<void> {
     console.log(`Built ${version} in ${dir}; not published.`);
     return;
   }
-  const url = await publishRelease({ api, feedUrl, version, head, dir });
+  const url = await publishRelease({
+    api,
+    feedUrl,
+    version,
+    branch,
+    head,
+    versionFiles,
+    dir,
+  });
   console.log(`Published ${url}`);
 }
 

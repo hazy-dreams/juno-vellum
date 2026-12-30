@@ -1,18 +1,30 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { z } from "zod";
 
-import { nextVersion, publishRelease, repoFromRemote } from "./release";
+import {
+  filesForVersion,
+  nextVersion,
+  publishRelease,
+  repoFromRemote,
+} from "./release";
 
 const ZIP = "Vellum-1.0.5-arm64-mac.zip";
 const MANIFEST = "production-mac.yml";
+const GIT_RESPONSES: Record<string, unknown> = {
+  "GET /user": { id: 7, login: "alice", name: null },
+  "GET /git/commits/abc123": { tree: { sha: "old-tree" } },
+  "POST /git/trees": { sha: "new-tree" },
+  "POST /git/commits": { sha: "version-commit" },
+  "PATCH /git/refs/heads/main": { ref: "refs/heads/main" },
+};
 const REQUESTS: Record<string, z.ZodType> = {
   POST: z.strictObject({
     tag_name: z.literal("v1.0.5"),
-    target_commitish: z.literal("abc123"),
+    target_commitish: z.literal("version-commit"),
     name: z.literal("Vellum 1.0.5"),
     generate_release_notes: z.literal(true),
     draft: z.literal(true),
@@ -33,8 +45,10 @@ afterEach(() => {
 function fakeGitHub(options: {
   failUploadOf?: string;
   servedManifest?: string;
+  branchMoved?: boolean;
 }) {
   const calls: string[] = [];
+  const gitBodies: Record<string, unknown> = {};
   const uploads = new Map<string, string>();
   const server = Bun.serve({
     port: 0,
@@ -60,7 +74,16 @@ function fakeGitHub(options: {
           options.servedManifest ?? uploads.get(url.pathname.slice(6)),
         );
       }
-      calls.push(`${request.method} ${url.pathname}`);
+      const call = `${request.method} ${url.pathname}`;
+      calls.push(call);
+      if (call in GIT_RESPONSES) {
+        if (request.method !== "GET") {
+          gitBodies[call] = await request.json();
+        }
+        return options.branchMoved && request.method === "PATCH"
+          ? new Response("not a fast forward", { status: 422 })
+          : Response.json(GIT_RESPONSES[call]);
+      }
       if (request.method === "DELETE") {
         return new Response(null, { status: 204 });
       }
@@ -80,13 +103,16 @@ function fakeGitHub(options: {
   const api = `http://localhost:${server.port}`;
   return {
     calls,
+    gitBodies,
     uploads,
     publish: () =>
       publishRelease({
         api,
         feedUrl: `${api}/feed/`,
         version: "1.0.5",
+        branch: "main",
         head: "abc123",
+        versionFiles: new Map([["cli/package.json", "1.0.5"]]),
         dir,
       }),
   };
@@ -114,13 +140,43 @@ describe("release", () => {
   test("publishes only after both files are attached", async () => {
     const github = fakeGitHub({});
     expect(await github.publish()).toBe("https://example.com/v1.0.5");
-    expect(github.calls[0]).toBe("POST /releases");
-    expect(github.calls.slice(1, 3).sort()).toEqual([
+    expect(github.calls.slice(0, 6)).toEqual([
+      ...Object.keys(GIT_RESPONSES),
+      "POST /releases",
+    ]);
+    expect(github.gitBodies).toMatchObject({
+      "POST /git/trees": {
+        base_tree: "old-tree",
+        tree: [{ path: "cli/package.json", content: "1.0.5" }],
+      },
+      "POST /git/commits": {
+        parents: ["abc123"],
+        author: { email: "7+alice@users.noreply.github.com" },
+      },
+      "PATCH /git/refs/heads/main": { sha: "version-commit", force: false },
+    });
+    expect(github.calls.slice(6, 8).sort()).toEqual([
       `upload ${ZIP}`,
       `upload ${MANIFEST}`,
     ]);
-    expect(github.calls.slice(3)).toEqual(["PATCH /releases/1"]);
+    expect(github.calls.slice(8)).toEqual(["PATCH /releases/1"]);
     expect(github.uploads.get(ZIP)).toBe("zip bytes");
+  });
+
+  test("releases nothing when the branch moved during the build", async () => {
+    const github = fakeGitHub({ branchMoved: true });
+    await expect(github.publish()).rejects.toThrow("422");
+    expect(github.calls).not.toContain("POST /releases");
+  });
+
+  test("sets one version in every file that records it", () => {
+    const root = path.resolve(import.meta.dir, "../../..");
+    const files = filesForVersion("9.8.7", (file) =>
+      readFileSync(path.join(root, file), "utf8"),
+    );
+    expect(files.size).toBe(9);
+    const again = filesForVersion("9.8.7", (file) => files.get(file) ?? "");
+    expect(again.size).toBe(0);
   });
 
   test("deletes the draft and never publishes when an upload fails", async () => {

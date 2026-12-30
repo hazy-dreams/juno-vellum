@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, mock, test } from "bun:test";
@@ -398,6 +398,39 @@ describe("messaging-send tool", () => {
             attachments: [expect.objectContaining({ name: "report.pdf" })],
           }),
         );
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("refuses to attach a backup, even through a link with another name", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "msg-send-backup-"));
+      const backup = join(dir, "nightly.vbundle");
+      const link = join(dir, "report.pdf");
+      writeFileSync(backup, "saved logins");
+      symlinkSync(backup, link);
+      provider = outlookProvider;
+      connection = {
+        id: "outlook-conn-1",
+        provider: "outlook",
+      } as OAuthConnection;
+
+      try {
+        for (const attachmentPath of [backup, link]) {
+          const result = await run(
+            {
+              platform: "outlook",
+              conversation_id: "user@example.com",
+              text: "see attached",
+              attachment_paths: [attachmentPath],
+            },
+            turn,
+          );
+
+          expect(result.isError).toBe(true);
+          expect(result.content).toContain("denied");
+        }
+        expect(mockOutlookCreateDraft).not.toHaveBeenCalled();
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

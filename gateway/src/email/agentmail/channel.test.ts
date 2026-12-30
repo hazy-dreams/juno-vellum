@@ -80,6 +80,8 @@ class FakeAgentMail {
   fetched: string[] = [];
   pageSize = 100;
   rateLimited = false;
+  /** Resolves when a new connection may be confirmed. */
+  confirmAfter: Promise<void> = Promise.resolve();
   private readonly server = Bun.serve({
     port: 0,
     fetch: (request, server) =>
@@ -87,8 +89,9 @@ class FakeAgentMail {
     websocket: {
       open: (socket) => void this.sockets.add(socket),
       close: (socket) => void this.sockets.delete(socket),
-      message: (socket, data) => {
+      message: async (socket, data) => {
         this.subscriptions.push(JSON.parse(String(data)));
+        await this.confirmAfter;
         socket.send(JSON.stringify({ type: "subscribed", inbox_ids: [INBOX] }));
       },
     },
@@ -436,7 +439,7 @@ describe("AgentMail channel", () => {
     expect(delivered.map((p) => p.externalMessageId)).toEqual(ids);
   });
 
-  test("a rate limit stops the read until AgentMail allows more", async () => {
+  test("a rate limit stops every request until AgentMail allows more", async () => {
     await connectLive();
     channel.stop();
     const ids = ["first", "second", "third"];
@@ -444,15 +447,38 @@ describe("AgentMail channel", () => {
       provider.store(id);
     }
     provider.rateLimited = true;
+    const confirm = Promise.withResolvers<void>();
+    provider.confirmAfter = confirm.promise;
 
     connect();
     await until(() => provider.fetched.length > 0);
+    confirm.resolve();
+    provider.announce("second");
     await Bun.sleep(50);
     expect(provider.fetched).toEqual(["first"]);
 
     provider.rateLimited = false;
     await until(() => delivered.length === ids.length);
     expect(delivered.map((p) => p.externalMessageId)).toEqual(ids);
+  });
+
+  test("a rate limit on announced mail holds back the next one", async () => {
+    await connectLive();
+    provider.store("first");
+    provider.store("second");
+    provider.rateLimited = true;
+    provider.announce("first");
+    await until(() => provider.fetched.length > 0);
+    provider.announce("second");
+    await Bun.sleep(50);
+    expect(provider.fetched).toEqual(["first"]);
+
+    provider.rateLimited = false;
+    await until(() => delivered.length === 2);
+    expect(delivered.map((p) => p.externalMessageId)).toEqual([
+      "first",
+      "second",
+    ]);
   });
 
   test("a reply arrives without its quoted history, a forward with it", async () => {

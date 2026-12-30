@@ -54,6 +54,8 @@ export class AgentMailChannel {
   private stopped = false;
   private lastReadAt: number | undefined;
   private lastReadFailed = false;
+  /** AgentMail asked for no more requests before this time. */
+  private rateLimitedUntilMs = 0;
 
   constructor(options: AgentMailChannelOptions) {
     const { config, log, apiKey, inboxId, address } = options;
@@ -84,8 +86,13 @@ export class AgentMailChannel {
       inboxId,
       log,
       onMessage: (messageId) => {
+        if (Date.now() < this.rateLimitedUntilMs) {
+          this.scheduleRead(0);
+          return;
+        }
         ingress(messageId)
           .catch((err): InboundOutcome => {
+            this.noteRateLimit(err);
             log.error({ err, messageId }, "AgentMail message failed");
             return "retry";
           })
@@ -125,7 +132,20 @@ export class AgentMailChannel {
     };
   }
 
-  /** (Re)arm the read. One asked for mid-read runs when that read ends. */
+  /** Whether `err` is a rate limit. If so, no read starts until it lifts. */
+  private noteRateLimit(err: unknown): boolean {
+    if (!(err instanceof AgentMailApiError) || !err.isRateLimit) {
+      return false;
+    }
+    this.rateLimitedUntilMs =
+      Date.now() + computeRetryDelayMs(1, READ_CATCHING_UP_MS, err.retryAfter);
+    return true;
+  }
+
+  /**
+   * (Re)arm the read, no sooner than a rate limit allows. One asked for
+   * mid-read runs when that read ends.
+   */
   private scheduleRead(delayMs: number): void {
     if (this.stopped) {
       return;
@@ -135,17 +155,20 @@ export class AgentMailChannel {
       return;
     }
     this.cancelRead?.();
-    this.cancelRead = defaultSchedule(() => {
-      this.cancelRead = null;
-      void this.read();
-    }, delayMs);
+    this.cancelRead = defaultSchedule(
+      () => {
+        this.cancelRead = null;
+        void this.read();
+      },
+      Math.max(delayMs, this.rateLimitedUntilMs - Date.now()),
+    );
   }
 
   private async read(): Promise<void> {
     this.reading = true;
     this.readAgain = false;
     let outcome: InboundOutcome = "retry";
-    let retryAfterMs: number | undefined;
+    let rateLimited = false;
     try {
       outcome = await this.poller.poll();
       this.lastReadAt = Date.now();
@@ -160,24 +183,19 @@ export class AgentMailChannel {
       } else {
         this.log.warn({ err }, "AgentMail inbox read failed");
       }
-      if (err instanceof AgentMailApiError && err.isRateLimit) {
-        retryAfterMs = computeRetryDelayMs(
-          1,
-          READ_CATCHING_UP_MS,
-          err.retryAfter,
-        );
-      }
+      rateLimited = this.noteRateLimit(err);
     } finally {
       this.reading = false;
     }
     const settled = outcome === "handled" && this.listener.connected;
     this.scheduleRead(
-      retryAfterMs ??
-        (this.readAgain
+      rateLimited
+        ? 0
+        : this.readAgain
           ? READ_AFTER_RETRY_MS
           : settled
             ? READ_LIVE_MS
-            : READ_CATCHING_UP_MS),
+            : READ_CATCHING_UP_MS,
     );
   }
 }

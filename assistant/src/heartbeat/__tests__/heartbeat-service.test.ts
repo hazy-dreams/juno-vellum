@@ -293,6 +293,12 @@ describe("while the user stays away", () => {
     expect(days).toEqual([1, 2, 3, 4, 5, 6]);
     expect(await getNextHeartbeatAt()).toBeNull();
   });
+
+  test("one missed on the last day doesn't run after the week is over", async () => {
+    await lastHeardFrom(at(0, 13));
+    expect(await runAt(at(7, 13, 1))).toBe(false);
+    expect(await runAt(at(7, 13))).toBe(true);
+  });
 });
 
 describe("a heartbeat", () => {

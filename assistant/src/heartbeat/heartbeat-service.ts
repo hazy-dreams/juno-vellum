@@ -129,11 +129,12 @@ async function findNextHeartbeat(now: number): Promise<NextHeartbeat | null> {
     return { conversationId, userMessageId: userMessage.id, dueAt: quietAt };
   }
   const lastRunAt = getLastHeartbeatRunAt();
-  if (!lastRunAt) {
+  const dailyUntil = userMessage.createdAt + DAILY_LIMIT_MS;
+  if (!lastRunAt || now > dailyUntil) {
     return null;
   }
   const dueAt = Math.max(quietAt, dailyHeartbeatDueAt(lastRunAt, now));
-  return dueAt <= userMessage.createdAt + DAILY_LIMIT_MS
+  return dueAt <= dailyUntil
     ? { conversationId, userMessageId: null, dueAt }
     : null;
 }

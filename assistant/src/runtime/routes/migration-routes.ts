@@ -8,10 +8,8 @@
  *
  * Accepts raw binary body (Content-Type: application/octet-stream),
  * multipart form data with a "file" field, or a JSON body of shape
- * `{ "url": "<signed-gcs-url>" }` (import only) or `{ "path": "<staged>" }`
- * (import and import-preflight). The path form streams a file the CLI
- * staged under `${workspace}/.restore-staging/`. The URL form fetches the
- * bundle from GCS and streams it through `streamCommitImport`.
+ * `{ "path": "<staged>" }` (import and import-preflight). The path form
+ * streams a file the CLI staged under `${workspace}/.restore-staging/`.
  * Returns structured validation results with is_valid flag and detailed
  * error descriptions.
  */
@@ -19,16 +17,14 @@
 import { createReadStream, existsSync } from "node:fs";
 import { hostname } from "node:os";
 import { basename, join } from "node:path";
-import { PassThrough, Readable } from "node:stream";
+import { Readable } from "node:stream";
 
-import { GatewayDebugExportIpcResponseSchema } from "@vellumai/gateway-client/gateway-ipc-contracts";
 import { z } from "zod";
 
 import { invalidateConfigCache } from "../../config/loader.js";
 import { resolvePlatformAssistantId } from "../../config/platform-identity.js";
 import { trackDaemonActivity } from "../../daemon/activity-trail.js";
 import { getAssistantName } from "../../daemon/identity-helpers.js";
-import { ipcCallPersistent } from "../../ipc/gateway-client.js";
 import { runAsyncSqlite } from "../../persistence/db-async-query.js";
 import { getDb, resetDb } from "../../persistence/db-connection.js";
 import { validateMigrationState } from "../../persistence/migrations/validate-migration-state.js";
@@ -56,14 +52,6 @@ import { getTelemetryDbPath } from "../../util/telemetry-db-path.js";
 import { APP_VERSION } from "../../version.js";
 import { DAEMON_INTERNAL_ASSISTANT_ID } from "../assistant-scope.js";
 import { ACTOR_PRINCIPALS } from "../auth/route-policy.js";
-import {
-  validateGcsSignedUrl,
-  type ValidateGcsSignedUrlOptions,
-} from "../migrations/gcs-signed-url.js";
-import {
-  JobAlreadyInProgressError,
-  migrationJobs,
-} from "../migrations/job-registry.js";
 import { getOriginMode } from "../migrations/origin-mode.js";
 import {
   resolveStagedImportPath,
@@ -83,7 +71,6 @@ import {
 import {
   evaluateRuntimeCompatibility,
   formatRuntimeCompatibilityMessage,
-  type RuntimeCompatibility,
 } from "../migrations/vbundle-import-policy.js";
 import {
   commitImport,
@@ -99,10 +86,8 @@ import {
 import { parseVBundleStream } from "../migrations/vbundle-tar-stream.js";
 import { validateVBundle } from "../migrations/vbundle-validator.js";
 import {
-  BadGatewayError,
   BadRequestError,
   InternalError,
-  NotFoundError,
   RouteError,
   UnprocessableEntityError,
 } from "./errors.js";
@@ -125,12 +110,10 @@ const PLATFORM_CREDENTIAL_PREFIX = credentialKey("vellum", "");
  * On a managed assistant the platform provisions these after hatch (most via
  * `POST /v1/secrets`), including `platform_organization_id` and
  * `platform_user_id`, which it resolves from the hatching user and
- * organization. A signed-in client may additionally (re)assert some of them
- * on teleport / local→managed transfer. Either set of writes can race with
- * the import — the CES write survives (separate volume), but the metadata
- * upsert may be clobbered by the in-place clear / atomic swap. After every
- * import we reconcile metadata.json against CES so any field CES already holds
- * a value for gets a matching metadata entry.
+ * organization. Those writes can race with the import: the CES write survives
+ * (separate volume), but the metadata upsert may be clobbered by the in-place
+ * clear / atomic swap. After every import we reconcile metadata.json against
+ * CES so any field CES already holds a value for gets a matching metadata entry.
  */
 const VELLUM_PLATFORM_IDENTITY_FIELDS = [
   "platform_base_url",
@@ -215,8 +198,7 @@ async function snapshotDbsForExport(dir: string): Promise<Map<string, string>> {
 /**
  * Fields the export pipeline must populate on the v1 manifest.
  *
- * Centralized so both the synchronous-bytes and async-to-gcs handlers
- * compute the same values (and a future caller doesn't accidentally drift).
+ * Kept apart from the handler so the values are computed in one place.
  */
 interface ExportManifestInputs {
   assistant: VBundleAssistantInfo;
@@ -243,7 +225,7 @@ async function resolveAssistantId(): Promise<string> {
 /**
  * Decide the truthful `secrets_redacted` flag for an export.
  *
- * The export entry points pass every collected credential through to the
+ * The export handler passes every collected credential through to the
  * builder unfiltered, so the bundle is NOT redacted whenever any
  * credentials made it in. Only flip to true when the credential list is
  * empty AND every credential read succeeded — i.e. there genuinely are
@@ -259,11 +241,10 @@ async function resolveAssistantId(): Promise<string> {
  *     reflect "we couldn't read them" rather than "no secrets exist".
  *     Claiming a clean redaction in that case would be a lie.
  *
- * Managed-mode exports never reach this with credentials: both export
- * handlers skip credential collection entirely when `origin.mode` is
+ * Managed-mode exports never reach this with credentials: the export
+ * handler skips credential collection entirely when `origin.mode` is
  * "managed" (the validator's cross-field refine rejects a managed bundle
- * with `secrets_redacted: false`, and teleport clients re-provision
- * platform identity after a platform→local import).
+ * with `secrets_redacted: false`).
  */
 export function computeSecretsRedacted(
   credentialCount: number,
@@ -371,8 +352,7 @@ export async function handleMigrationExport(
 
     // Managed deployments never ship credentials in bundles — the manifest
     // schema forbids it (`secrets_redacted` must be true when `origin.mode`
-    // is "managed"), and teleport clients re-provision platform identity
-    // after a platform→local import. Redact instead of emitting a bundle
+    // is "managed"). Redact instead of emitting a bundle
     // the importer is guaranteed to reject.
     let credentials: Array<{ account: string; value: string }> = [];
     let secretsRedacted = true;
@@ -450,356 +430,6 @@ export async function handleMigrationExport(
       err instanceof Error ? err.message : "Unexpected export error",
     );
   }
-}
-
-// ---------------------------------------------------------------------------
-// POST /v1/migrations/export-to-gcs — async export streamed to a signed URL
-// ---------------------------------------------------------------------------
-
-/** 60 minutes — matches the URL-body import fetch deadline. */
-const EXPORT_TO_GCS_PUT_TIMEOUT_MS = 60 * 60 * 1000;
-
-const MigrationExportToGcsBody = z.object({
-  upload_url: z.string().url(),
-  description: z.string().optional(),
-  /**
-   * `debug`: a bundle for Vellum staff to inspect. Adds the gateway's
-   * database and recent logs under `gateway/`. `migration` is the default.
-   */
-  profile: z.enum(["migration", "debug"]).default("migration"),
-});
-
-/** Archive path of the gateway's contribution to a debug bundle. */
-export const GATEWAY_DEBUG_EXPORT_PATH = "gateway/export.tar.gz";
-
-/**
- * Ask the gateway for its debug archive over the local socket. The daemon
- * cannot read the gateway's files itself: in local mode they sit in the
- * protected directory beside the encryption keys, and in Docker on a volume
- * the daemon does not mount.
- */
-async function collectGatewayDebugExport(): Promise<{
-  archivePath: string;
-  data: Uint8Array;
-}> {
-  const raw = await ipcCallPersistent(
-    "gateway_debug_export",
-    {},
-    GATEWAY_DEBUG_EXPORT_TIMEOUT_MS,
-  );
-  const parsed = GatewayDebugExportIpcResponseSchema.parse(raw);
-  return {
-    archivePath: GATEWAY_DEBUG_EXPORT_PATH,
-    data: new Uint8Array(Buffer.from(parsed.archive_base64, "base64")),
-  };
-}
-
-const GATEWAY_DEBUG_EXPORT_TIMEOUT_MS = 120_000;
-
-/**
- * Collected credentials plus warning markers if the credential store was
- * unreachable. The caller surfaces the warning in logs; production callers
- * fail closed on errors (a thrown exception → 500) to avoid shipping a
- * bundle with partial credentials. An unreachable store is NOT an error —
- * `handleMigrationExport` treats that case as "export without credentials".
- *
- * - `unreachable`: the top-level `listSecureKeysAsync()` call failed.
- * - `perAccountUnreachable`: the LIST succeeded but one or more individual
- *   `getSecureKeyResultAsync(account)` calls returned `unreachable: true`.
- *   Those accounts were silently skipped from `credentials`, so the count
- *   here understates reality. The flag is what tells `computeSecretsRedacted`
- *   it cannot claim a clean redaction.
- */
-interface CollectedCredentials {
-  credentials: Array<{ account: string; value: string }>;
-  unreachable: boolean;
-  perAccountUnreachable: boolean;
-}
-
-/**
- * Mirror of the credential-collection block inside `handleMigrationExport`.
- * Factored out so the new async export-to-gcs handler can share the exact
- * same behavior. Throws if the credential store raises an unexpected error —
- * the caller translates that into a 500 (fail closed on credential errors).
- */
-async function collectExportCredentials(): Promise<CollectedCredentials> {
-  const credentialList = await listSecureKeysAsync();
-  if (credentialList.unreachable) {
-    log.warn(
-      "Credential store is unreachable — export will not include credentials",
-    );
-    return {
-      credentials: [],
-      unreachable: true,
-      perAccountUnreachable: false,
-    };
-  }
-  const credentials: Array<{ account: string; value: string }> = [];
-  let perAccountUnreachable = false;
-  for (const account of credentialList.accounts) {
-    const result = await getSecureKeyResultAsync(account);
-    if (result.unreachable) {
-      perAccountUnreachable = true;
-      log.warn(
-        { account },
-        "Credential store unreachable when reading credential — skipping",
-      );
-    } else if (result.value != null) {
-      credentials.push({ account, value: result.value });
-    }
-  }
-  return { credentials, unreachable: false, perAccountUnreachable };
-}
-
-/**
- * POST /v1/migrations/export-to-gcs
- *
- * Starts an async export job that streams a freshly-built .vbundle archive
- * to a GCS signed PUT URL. Returns `202 Accepted` with a `job_id` the caller
- * can poll via the job-status endpoint; the bundle upload runs in the
- * background via `migrationJobs`.
- *
- * Request body (JSON):
- *   { upload_url: string, description?: string }
- *
- * Responses:
- *   202: { job_id, status: "pending", type: "export" }
- *   400: { error: { code: "invalid_upload_url", reason } } — URL failed
- *        `validateGcsSignedUrl` (scheme/host/signature/traversal).
- *   409: { error: { code: "export_in_progress", job_id } } — another export
- *        job is already pending or running.
- *   500: Standard error envelope for credential-collection failures or
- *        other unexpected errors before the job is enqueued.
- *
- * Terminal job state (surfaced via the job-status endpoint once poll lands):
- *   result: { size, sha256, schemaVersion, credentialsIncluded }
- *   error.code = "upload_failed" with `upstreamStatus` on non-2xx PUT
- *   error.code = "fetch_failed" on transport errors from the PUT itself.
- *
- * Auth: settings.write scope (matches `migrations/export`).
- */
-export async function handleMigrationExportToGcs({ body }: RouteHandlerArgs) {
-  // ── 1. Parse JSON body ────────────────────────────────────────────────
-  const parsed = MigrationExportToGcsBody.safeParse(body);
-  if (!parsed.success) {
-    throw new BadRequestError(
-      "Request body must be { upload_url: string, description?: string, profile?: 'migration' | 'debug' } with a valid URL",
-    );
-  }
-  const isDebugProfile = parsed.data.profile === "debug";
-
-  // ── 2. Validate the upload URL. Never log `parsed.data.upload_url`.
-  const validated = validateGcsSignedUrl(
-    parsed.data.upload_url,
-    exportValidatorOptions(),
-  );
-  if (!validated.ok) {
-    log.warn(
-      { reason: validated.reason },
-      "Rejected migration export-to-gcs upload URL",
-    );
-    throw new RouteError(
-      `Invalid upload URL: ${validated.reason}`,
-      "invalid_upload_url",
-      400,
-    );
-  }
-
-  log.info(
-    { host: validated.host, path: validated.path },
-    "migration export to GCS starting",
-  );
-
-  const uploadUrl = parsed.data.upload_url;
-
-  // Compute the v1 manifest inputs once outside the async job runner so we
-  // surface failures (e.g. credential-store probe) as a synchronous 500
-  // before the caller starts polling.
-  let manifestInputs: ExportManifestInputs;
-  try {
-    manifestInputs = await buildExportManifestInputs();
-  } catch (err) {
-    log.error({ err }, "Failed to assemble export manifest inputs");
-    throw new InternalError(
-      err instanceof Error
-        ? err.message
-        : "Failed to assemble export manifest inputs",
-    );
-  }
-
-  // ── 3. Collect credentials up front. Fail closed → 500. Managed
-  // deployments never ship credentials in bundles — the manifest schema
-  // forbids it (`secrets_redacted` must be true when `origin.mode` is
-  // "managed"), and teleport clients re-provision platform identity after
-  // a platform→local import — so redact instead of emitting a bundle the
-  // importer is guaranteed to reject.
-  //
-  // A debug bundle goes to Vellum staff, so it never carries credentials
-  // either, whatever the deployment mode.
-  let collected: CollectedCredentials;
-  if (manifestInputs.origin.mode === "managed" || isDebugProfile) {
-    collected = {
-      credentials: [],
-      unreachable: false,
-      perAccountUnreachable: false,
-    };
-  } else {
-    try {
-      collected = await collectExportCredentials();
-    } catch (err) {
-      log.error({ err }, "Failed to collect credentials for export-to-gcs");
-      throw new InternalError(
-        err instanceof Error ? err.message : "Failed to collect credentials",
-      );
-    }
-  }
-
-  const secretsRedacted = computeSecretsRedacted(
-    collected.credentials.length,
-    collected.unreachable,
-    collected.perAccountUnreachable,
-  );
-
-  if (isDebugProfile) {
-    manifestInputs = {
-      ...manifestInputs,
-      exportOptions: { ...manifestInputs.exportOptions, include_gateway: true },
-    };
-  }
-
-  // ── 4. Enqueue the job. The runner captures the collected credentials.
-  let job;
-  try {
-    job = migrationJobs.startJob("export", async () => {
-      let cleanup: (() => Promise<void>) | undefined;
-      try {
-        // The gateway snapshot can take a while on a large database, so it
-        // runs inside the job (after the export slot is held) rather than
-        // before the 202. A debug bundle without the gateway's data is not
-        // what staff asked for, so a failure fails the job and nothing is
-        // uploaded.
-        let extraFiles: Array<{ archivePath: string; data: Uint8Array }> = [];
-        if (isDebugProfile) {
-          try {
-            extraFiles = [await collectGatewayDebugExport()];
-          } catch (err) {
-            log.error({ err }, "Failed to collect the gateway's debug export");
-            const wrapped = new Error(
-              "The gateway did not provide its debug export; the bundle was not sent.",
-            );
-            (wrapped as { code?: string }).code = "gateway_debug_export_failed";
-            throw wrapped;
-          }
-        }
-
-        const result = await streamExportVBundle({
-          workspaceDir: getWorkspaceDir(),
-          ...manifestInputs,
-          secretsRedacted,
-          credentials: collected.credentials,
-          extraFiles,
-          snapshotDatabases: snapshotDbsForExport,
-        });
-
-        cleanup = result.cleanup;
-        const { tempPath, size, manifest } = result;
-
-        // Stream the temp file to GCS via PUT. Using Node's ReadableStream
-        // bridge keeps peak memory bounded — we do NOT load the archive
-        // into memory.
-        const fileStream = createReadStream(tempPath);
-        const webBody = Readable.toWeb(
-          fileStream,
-        ) as unknown as ReadableStream<Uint8Array>;
-
-        let response: Response;
-        try {
-          response = await fetch(uploadUrl, {
-            method: "PUT",
-            body: webBody,
-            // `duplex: "half"` is required when sending a streaming body
-            // via fetch in Node/Bun — without it the platform rejects the
-            // request as "duplex option is required when body is a
-            // ReadableStream".
-            duplex: "half",
-            // `validateGcsSignedUrl` only vets the initial URL. If the
-            // upstream responds with a 3xx, default fetch would follow
-            // the redirect and PUT bytes to an attacker-controlled host.
-            // Refuse redirects so the signed URL's origin is the only
-            // destination for the export archive.
-            redirect: "error",
-            headers: {
-              "Content-Type": "application/octet-stream",
-              "Content-Length": String(size),
-            },
-            signal: AbortSignal.timeout(EXPORT_TO_GCS_PUT_TIMEOUT_MS),
-          } as RequestInit & { duplex: "half" });
-        } catch (err) {
-          // Transport-level fetch failures (DNS, reset, abort) — tag them
-          // with the fetch-body marker so the registry maps them to
-          // `error.code = "fetch_failed"` and logs stay consistent with
-          // the import URL path.
-          const wrapped = err instanceof Error ? err : new Error(String(err));
-          tagFetchBodyError(wrapped as NodeJS.ErrnoException);
-          (wrapped as { code?: string }).code = "fetch_failed";
-          throw wrapped;
-        }
-
-        if (!response.ok) {
-          // Drain so the socket is released promptly. Ignore drain errors.
-          try {
-            await response.body?.cancel();
-          } catch {
-            /* best-effort */
-          }
-          const uploadErr = new Error(
-            `Upload to GCS failed with status ${response.status}`,
-          );
-          (uploadErr as { code?: string }).code = "upload_failed";
-          (uploadErr as { upstreamStatus?: number }).upstreamStatus =
-            response.status;
-          throw uploadErr;
-        }
-
-        return {
-          size,
-          sha256: manifest.checksum,
-          schemaVersion: manifest.schema_version,
-          credentialsIncluded: collected.credentials.length,
-        };
-      } finally {
-        // Mirror the raw-bytes export cleanup pattern: the stream's
-        // `close` listener is the happy-path cleanup in that handler, but
-        // here we keep everything in the async block, so a finally is the
-        // right place to evict the temp file regardless of outcome.
-        if (cleanup) {
-          try {
-            await cleanup();
-          } catch (err) {
-            log.warn({ err }, "Failed to clean up export-to-gcs temp file");
-          }
-        }
-      }
-    });
-  } catch (err) {
-    if (err instanceof JobAlreadyInProgressError) {
-      throw new RouteError(
-        `Export already in progress: ${err.existingJobId}`,
-        "export_in_progress",
-        409,
-      );
-    }
-    log.error({ err }, "Unexpected error while enqueueing export-to-gcs job");
-    throw new InternalError(
-      err instanceof Error ? err.message : "Unexpected export-to-gcs error",
-    );
-  }
-
-  return {
-    job_id: job.id,
-    status: "pending" as const,
-    type: "export" as const,
-  };
 }
 
 /**
@@ -935,13 +565,10 @@ export async function handleMigrationImportPreflight({
  * The bundle can be supplied as:
  * - Raw binary body with Content-Type: application/octet-stream
  * - Multipart form data with a "file" field
- * - JSON body `{ "url": "<signed-gcs-url>" }` (Content-Type:
- *   application/json). The daemon fetches and streams the archive
- *   through `streamCommitImport`, so peak memory stays bounded by a
- *   single tar entry rather than bundle size.
  * - JSON body `{ "path": "<staged>" }` pointing at a `.vbundle` the
  *   caller placed under `${workspace}/.restore-staging/`. The daemon
- *   streams that file through `streamCommitImport`.
+ *   streams that file through `streamCommitImport`, so peak memory stays
+ *   bounded by a single tar entry rather than bundle size.
  *
  * Returns:
  *   200: {
@@ -952,10 +579,8 @@ export async function handleMigrationImportPreflight({
  *     warnings: [...]
  *   }
  *   200: { success: false, reason: "validation_failed", errors: [...] }
- *   400: Standard error envelope for missing/empty body or malformed URL
+ *   400: Standard error envelope for missing/empty body or invalid staged path
  *   500: Standard error envelope for unexpected failures
- *   502: { success: false, reason: "fetch_failed", upstream_status?: number }
- *        (URL path only — upstream GCS fetch failed)
  *
  * Auth: Requires settings.write scope. Allowed for actor, svc_gateway, svc_daemon, local.
  */
@@ -963,10 +588,10 @@ export async function handleMigrationImport(
   args: RouteHandlerArgs,
 ): Promise<unknown> {
   const { body, rawBody, headers } = args;
-  // JSON body is either a signed URL fetch or a staged local-file stream.
+  // A JSON body names a staged local file to stream.
   const contentType = headers?.["content-type"] ?? "";
   if (contentType.includes("application/json")) {
-    return handleMigrationImportFromJson(body);
+    return handleMigrationImportFromPath(body);
   }
 
   const fileData = await extractFileData(rawBody, headers);
@@ -1067,613 +692,7 @@ export async function handleMigrationImport(
   }
 }
 
-// ---------------------------------------------------------------------------
-// GCS URL import pipeline — shared by the URL-body branch of
-// POST /v1/migrations/import and POST /v1/migrations/import-from-gcs.
-// ---------------------------------------------------------------------------
-
-/** 60 minutes — matches the gateway's upstream fetch deadline. */
-const URL_FETCH_TIMEOUT_MS = 60 * 60 * 1000;
-
-const MigrationImportUrlBody = z.object({ url: z.string().min(1) });
-
 const MigrationImportPathBody = z.object({ path: z.string().min(1) });
-
-const MigrationImportFromGcsBody = z.object({ bundle_url: z.string().url() });
-
-/**
- * Marker attached to errors that originate from the upstream HTTP body
- * stream (peer reset, abort mid-stream, DNS/transport failure after
- * headers were received). The handler's catch/result-mapping path looks
- * for this tag to return 502 `fetch_failed` instead of 500
- * `extraction_failed` for truncated bodies, matching the OpenAPI
- * contract.
- */
-const kFetchBodyError = Symbol.for("vellum.migrationImport.fetchBodyError");
-
-/**
- * Sidecar flag on the wrapper PassThrough indicating that its upstream
- * was torn down by a tagged fetch-body error. Checked after
- * streamCommitImport returns — the importer preserves the error message
- * in `result.reason = "extraction_failed"` but strips the tag.
- */
-const kFetchBodyTornDown = Symbol.for(
-  "vellum.migrationImport.fetchBodyTornDown",
-);
-
-function tagFetchBodyError(err: NodeJS.ErrnoException): void {
-  (err as unknown as Record<symbol, boolean>)[kFetchBodyError] = true;
-}
-
-function isFetchBodyError(err: unknown): boolean {
-  if (!err || typeof err !== "object") {
-    return false;
-  }
-  return (err as unknown as Record<symbol, boolean>)[kFetchBodyError] === true;
-}
-
-function wasFetchBodyTornDown(stream: PassThrough): boolean {
-  return (
-    (stream as unknown as Record<symbol, boolean>)[kFetchBodyTornDown] === true
-  );
-}
-
-/**
- * Test seam shared by the import AND export URL handlers. Defaults to
- * `undefined`, which keeps the validator strict (GCS host, HTTPS only, no
- * explicit port) — the only production configuration on a normal managed
- * deployment. Tests override it via `_setUrlImportValidatorOptionsForTests`
- * (e.g. to point the validator at a local HTTP server fixture).
- *
- * NOTE: this is intentionally NOT initialized from the environment. The
- * `VELLUM_MIGRATION_IMPORT_ALLOWED_HOSTS` env var is import-scoped and is
- * applied only by `resolveImportValidatorOptions` — never on the export
- * upload path, so a relaxed import allowlist can't widen where the
- * assistant is willing to PUT a bundle (SSRF). Widening the export path is
- * its own explicit operator opt-in via the separate
- * `VELLUM_MIGRATION_EXPORT_ALLOWED_HOSTS` env var (local/minikube only,
- * where the platform serves plain-http SigV4 URLs from SeaweedFS) — see
- * `exportValidatorOptions`.
- */
-let urlValidatorOptions: ValidateGcsSignedUrlOptions | undefined;
-
-/**
- * Parse the comma-separated `VELLUM_MIGRATION_IMPORT_ALLOWED_HOSTS` env value
- * into `ValidateGcsSignedUrlOptions`. Returns `undefined` when the value is
- * absent or contains no non-empty host entries, so the validator falls back
- * to its strict production default.
- *
- * Exported for unit testing of the env-parsing behavior.
- */
-export function parseMigrationImportAllowedHostsEnv(
-  raw: string | undefined,
-): ValidateGcsSignedUrlOptions | undefined {
-  if (!raw) {
-    return undefined;
-  }
-  const allowedHosts = raw
-    .split(",")
-    .map((host) => host.trim())
-    .filter((host) => host.length > 0);
-  return allowedHosts.length > 0 ? { allowedHosts } : undefined;
-}
-
-/**
- * Resolve the validator options for the IMPORT URL handlers only.
- *
- * Precedence: an explicit test override (when set) wins; otherwise the
- * env-derived import allowlist from `VELLUM_MIGRATION_IMPORT_ALLOWED_HOSTS`.
- * The platform injects that env var only where the bundle is served over
- * plain http from a non-GCS host — e.g. local/minikube, where the signed
- * bundle URL points at `http://host.docker.internal/...`. Supplying a
- * non-default allowlist intentionally relaxes the validator's scheme check
- * to also accept `http:` (and skips the explicit-port check) for those
- * explicitly-allowlisted hosts only; every other host still requires https.
- *
- * The export path deliberately does NOT call this — see `urlValidatorOptions`.
- *
- * Exported for unit testing.
- */
-export function resolveImportValidatorOptions(
-  testOverride: ValidateGcsSignedUrlOptions | undefined,
-  rawEnv: string | undefined,
-): ValidateGcsSignedUrlOptions | undefined {
-  return testOverride ?? parseMigrationImportAllowedHostsEnv(rawEnv);
-}
-
-/**
- * Effective validator options for the IMPORT URL handlers, combining the
- * test seam with the import-only env allowlist.
- */
-function importValidatorOptions(): ValidateGcsSignedUrlOptions | undefined {
-  return resolveImportValidatorOptions(
-    urlValidatorOptions,
-    process.env.VELLUM_MIGRATION_IMPORT_ALLOWED_HOSTS,
-  );
-}
-
-/**
- * Effective validator options for the EXPORT (upload URL) handler,
- * combining the test seam with the export-only env allowlist from
- * `VELLUM_MIGRATION_EXPORT_ALLOWED_HOSTS`.
- *
- * Deliberately a separate env var from the import allowlist: the export
- * path controls where the assistant will PUT a full workspace bundle, so
- * widening it must be its own operator decision, never a side effect of
- * relaxing imports. The platform injects it only where the signed upload
- * URL is served over plain http from a non-GCS host (local/minikube
- * SeaweedFS); it is unset in staging/prod, keeping the strict GCS-only
- * default there.
- */
-function exportValidatorOptions(): ValidateGcsSignedUrlOptions | undefined {
-  return resolveImportValidatorOptions(
-    urlValidatorOptions,
-    process.env.VELLUM_MIGRATION_EXPORT_ALLOWED_HOSTS,
-  );
-}
-
-/**
- * Test-only: override the allowed-host list used by the URL-body import
- * handler. Call with `undefined` (or no arguments) to reset to production
- * defaults. This is intentionally not exported from the module's public
- * surface — tests import it directly from this file.
- */
-export function _setUrlImportValidatorOptionsForTests(
-  options: ValidateGcsSignedUrlOptions | undefined,
-): void {
-  urlValidatorOptions = options;
-}
-
-/**
- * Successful outcome of `runGcsImport`. Mirrors the wire shape produced by
- * `importCommitSuccessResponse` (report fields spread at the top level, with
- * an optional `credentialsImported` summary alongside) so the same value can
- * be serialized directly as a Response body OR stashed as an async-job
- * `result` — both the sync endpoint and the async job-status endpoint then
- * hand the CLI a single, identical `ImportResponse`-compatible shape.
- */
-export interface ImportSummary extends ImportCommitReport {
-  credentialsImported?: CredentialImportSummary;
-}
-
-/**
- * Structured error thrown by `runGcsImport`. Carries the information needed
- * to reconstruct the URL-body handler's legacy Response shapes and for the
- * async-job registry to map to `error.code`/`upstreamStatus`.
- */
-interface GcsImportErrorInit {
-  code:
-    | "invalid_url"
-    | "fetch_failed"
-    | "validation_failed"
-    | "extraction_failed"
-    | "version_incompatible"
-    | "write_failed";
-  message: string;
-  upstreamStatus?: number;
-  reason?: string;
-  errors?: Array<{ code: string; message: string; path?: string }>;
-  partial_report?: ImportCommitReport;
-  /** Populated for `version_incompatible` — mirrors the platform's PR #5470
-   *  response shape so the URL-body endpoint can return the same body. */
-  bundle_compat?: RuntimeCompatibility;
-  /** Populated for `version_incompatible`. */
-  runtime_version?: string;
-}
-
-class GcsImportError extends Error {
-  public readonly code: GcsImportErrorInit["code"];
-  public readonly upstreamStatus?: number;
-  public readonly reason?: string;
-  public readonly errors?: GcsImportErrorInit["errors"];
-  public readonly partial_report?: ImportCommitReport;
-  public readonly bundle_compat?: RuntimeCompatibility;
-  public readonly runtime_version?: string;
-
-  constructor(init: GcsImportErrorInit) {
-    super(init.message);
-    this.name = "GcsImportError";
-    this.code = init.code;
-    if (init.upstreamStatus !== undefined) {
-      this.upstreamStatus = init.upstreamStatus;
-    }
-    if (init.reason !== undefined) {
-      this.reason = init.reason;
-    }
-    if (init.errors !== undefined) {
-      this.errors = init.errors;
-    }
-    if (init.partial_report !== undefined) {
-      this.partial_report = init.partial_report;
-    }
-    if (init.bundle_compat !== undefined) {
-      this.bundle_compat = init.bundle_compat;
-    }
-    if (init.runtime_version !== undefined) {
-      this.runtime_version = init.runtime_version;
-    }
-  }
-}
-
-/**
- * Fetch a .vbundle from a signed GCS URL and commit it via the streaming
- * importer. On success, returns an `ImportSummary` the caller can serialize
- * into a Response or stash as an async-job `result`. On failure, throws a
- * `GcsImportError`:
- *
- *   - `invalid_url`        → URL failed `validateGcsSignedUrl` (pre-fetch).
- *   - `fetch_failed`       → upstream fetch error, non-2xx response, missing
- *                            body, OR a mid-stream body teardown tagged via
- *                            `kFetchBodyError`. `upstreamStatus` is populated
- *                            for non-2xx responses.
- *   - `validation_failed`  → the bundle failed schema/structural validation
- *                            inside `streamCommitImport`; `errors` carries
- *                            the per-issue list.
- *   - `extraction_failed`  → bundle extraction threw (malformed archive, hash
- *                            mismatch, etc.) that was NOT an upstream tear-
- *                            down. `reason` carries the importer's string.
- *   - `write_failed`       → post-extraction disk write error; `partial_report`
- *                            is attached when the importer produced one.
- *
- * The signed URL is never echoed into errors or logs — only the extracted
- * `host`/`path` are.
- */
-async function runGcsImport(
-  url: string,
-  _correlationId?: string,
-): Promise<ImportSummary> {
-  // ── 1. Validate the URL (defense-in-depth; never log the raw URL).
-  const validated = validateGcsSignedUrl(url, importValidatorOptions());
-  if (!validated.ok) {
-    log.warn({ reason: validated.reason }, "Rejected migration import URL");
-    throw new GcsImportError({
-      code: "invalid_url",
-      message: `Invalid URL: ${validated.reason}`,
-      reason: validated.reason,
-    });
-  }
-
-  log.info(
-    { host: validated.host, path: validated.path },
-    "migration import from URL",
-  );
-
-  const startedAt = Date.now();
-
-  // ── 2. Fetch the URL ──────────────────────────────────────────────────
-  let upstream: Response;
-  try {
-    upstream = await fetch(url, {
-      signal: AbortSignal.timeout(URL_FETCH_TIMEOUT_MS),
-      // SSRF guard: `validateGcsSignedUrl` only vetted the initial URL.
-      // Default fetch behavior follows 3xx responses, which would let a
-      // validated `storage.googleapis.com` URL redirect to an arbitrary
-      // host and bypass the allowlist. Reject redirects so we only ever
-      // read bytes from the URL the caller handed us.
-      redirect: "error",
-    });
-  } catch (err) {
-    log.error(
-      {
-        host: validated.host,
-        path: validated.path,
-        err: err instanceof Error ? err.message : String(err),
-      },
-      "Failed to fetch migration import URL",
-    );
-    throw new GcsImportError({
-      code: "fetch_failed",
-      message: err instanceof Error ? err.message : String(err),
-    });
-  }
-
-  if (!upstream.ok) {
-    log.error(
-      {
-        host: validated.host,
-        path: validated.path,
-        upstream_status: upstream.status,
-      },
-      "Migration import URL fetch returned non-2xx",
-    );
-    // Drain the body so the underlying socket can be released promptly.
-    try {
-      await upstream.body?.cancel();
-    } catch {
-      /* best effort */
-    }
-    throw new GcsImportError({
-      code: "fetch_failed",
-      message: `Upstream fetch returned ${upstream.status}`,
-      upstreamStatus: upstream.status,
-    });
-  }
-
-  if (!upstream.body) {
-    log.error(
-      { host: validated.host, path: validated.path },
-      "Migration import URL fetch returned no body",
-    );
-    throw new GcsImportError({
-      code: "fetch_failed",
-      message: "Upstream fetch returned no body",
-    });
-  }
-
-  // ── 3. Stream the response through the importer ──────────────────────
-  // Convert the WHATWG ReadableStream from fetch() into a Node Readable so
-  // the tar-stream / gunzip / hash-verifier pipeline inside
-  // streamCommitImport can consume it via `.pipe()`.
-  const upstreamNodeStream = Readable.fromWeb(
-    upstream.body as unknown as import("node:stream/web").ReadableStream<Uint8Array>,
-  );
-
-  // Wrap the upstream stream in a PassThrough that tags any error bubbling
-  // from the upstream HTTP body (peer reset, abort mid-stream, etc.) with a
-  // known symbol. When that tagged error surfaces out of
-  // streamCommitImport's gunzip/tar pipeline, we can distinguish it from a
-  // legitimate bundle-format failure and map it to `fetch_failed` instead
-  // of `extraction_failed` — matching the OpenAPI contract for the URL
-  // body shape. We also propagate errors from the wrapper back to the
-  // upstream stream so its underlying connection is torn down cleanly.
-  //
-  // Bun's `Readable.fromWeb(fetchBody)` does NOT emit `'error'` when the
-  // TCP socket is torn down mid-response — it just emits `'close'` with
-  // no final `'end'`. We therefore track BOTH signals:
-  //   • explicit `'error'`   → tag the error, destroy the wrapper.
-  //   • premature `'close'`  → synthesize an error, tag it, destroy the
-  //     wrapper. "Premature" = close fired without end first.
-  const taggedSource = new PassThrough();
-  let upstreamEnded = false;
-  // True once the importer (or any local consumer) initiates a teardown of
-  // `taggedSource`. The subsequent `close` on `upstreamNodeStream` is then a
-  // cascaded effect of our own teardown, NOT a real upstream failure — so
-  // we must NOT tag it as a fetch-body error, or local validation /
-  // extraction errors would be masked as fetch_failed.
-  let localTeardownInitiated = false;
-  upstreamNodeStream.on("end", () => {
-    upstreamEnded = true;
-  });
-  upstreamNodeStream.on("error", (err: NodeJS.ErrnoException) => {
-    tagFetchBodyError(err);
-    (taggedSource as unknown as Record<symbol, boolean>)[kFetchBodyTornDown] =
-      true;
-    taggedSource.destroy(err);
-  });
-  upstreamNodeStream.on("close", () => {
-    if (upstreamEnded) {
-      return;
-    }
-    // A local teardown path closed us; don't treat this as an upstream
-    // failure. The real error (validation / extraction / hash mismatch) is
-    // already propagating through `streamCommitImport`'s result.
-    if (localTeardownInitiated) {
-      return;
-    }
-    const err = new Error(
-      "Upstream body stream closed before end",
-    ) as NodeJS.ErrnoException;
-    err.code = "ERR_UPSTREAM_BODY_CLOSED";
-    tagFetchBodyError(err);
-    (taggedSource as unknown as Record<symbol, boolean>)[kFetchBodyTornDown] =
-      true;
-    taggedSource.destroy(err);
-  });
-  upstreamNodeStream.pipe(taggedSource);
-  // Absorb stream errors on `taggedSource`. `streamCommitImport` does
-  // several `await`s (workspace recovery, temp-dir mkdir) before
-  // `parseVBundleStream(source)` attaches its own `source.on('error')`
-  // listener. If the upstream socket is destroyed during that window,
-  // the `upstreamNodeStream.on('close')` handler above calls
-  // `taggedSource.destroy(err)` with no listener attached yet and the
-  // error surfaces as unhandled. We don't need to act on it here — the
-  // `kFetchBodyTornDown` flag has already been latched on the stream,
-  // and the post-import branch below (`wasFetchBodyTornDown(taggedSource)`)
-  // maps the failure to `fetch_failed`. Register this absorber
-  // unconditionally so there is always at least one `'error'` listener
-  // on the wrapper for the lifetime of the stream.
-  taggedSource.on("error", () => {});
-  // Propagate wrapper teardown back to the upstream fetch body. When the
-  // streaming importer hits a validation/extraction error, it destroys
-  // `source` (which is `taggedSource`). Without this listener the
-  // `Readable.fromWeb(fetchBody)` stream would stay alive and continue
-  // buffering the remote response in the background until GC or the
-  // 60-minute timeout — a socket/bandwidth leak for any non-upstream error
-  // (malformed bundle, hash mismatch, size cap, etc.). We set
-  // `localTeardownInitiated` BEFORE destroying upstream so the resulting
-  // cascaded `close` on `upstreamNodeStream` isn't misclassified as a real
-  // upstream failure (which would return fetch_failed and mask the actual
-  // validation error).
-  taggedSource.on("close", () => {
-    if (!upstreamNodeStream.destroyed) {
-      localTeardownInitiated = true;
-      upstreamNodeStream.destroy();
-    }
-  });
-
-  const pathResolver = new DefaultPathResolver(
-    getWorkspaceDir(),
-    getWorkspaceHooksDir(),
-  );
-
-  // streamCommitImport does its own resetDb() internally before the atomic
-  // swap, so we don't need to call it here.
-  let result: ImportCommitResult;
-  // Track credential-import outcome for inclusion in the success response.
-  // The streaming importer invokes our callback only after the atomic swap,
-  // so filling this in here is safe.
-  let credentialsImported: CredentialImportSummary | undefined;
-  // Per-invocation warning collector — scoped to this request so concurrent
-  // URL imports can't trample each other's warnings.
-  const credentialImportWarningSink: CredentialWarningSink = { warnings: [] };
-
-  try {
-    result = await streamCommitImport({
-      source: taggedSource,
-      pathResolver,
-      workspaceDir: getWorkspaceDir(),
-      importCredentials: async (bundleCredentials) => {
-        // We can't mutate `result.report.warnings` in place here — the
-        // streaming importer hasn't returned its report yet. Accumulate
-        // into a sidecar and merge into the final report below.
-        credentialsImported = await importBundleCredentialsIntoCes(
-          bundleCredentials,
-          credentialImportWarningSink,
-        );
-      },
-    });
-  } catch (err) {
-    if (isFetchBodyError(err)) {
-      log.error(
-        {
-          host: validated.host,
-          path: validated.path,
-          err: err instanceof Error ? err.message : String(err),
-        },
-        "Upstream body stream failed mid-import",
-      );
-      throw new GcsImportError({
-        code: "fetch_failed",
-        message: err instanceof Error ? err.message : String(err),
-      });
-    }
-    log.error(
-      {
-        host: validated.host,
-        path: validated.path,
-        err: err instanceof Error ? err.message : String(err),
-      },
-      "streamCommitImport threw during URL-body import",
-    );
-    throw new GcsImportError({
-      code: "extraction_failed",
-      message: err instanceof Error ? err.message : "Unexpected import error",
-    });
-  }
-
-  if (!result.ok) {
-    // streamCommitImport swallows the raw cause and maps any
-    // non-validation throw to `extraction_failed`. If the cause was an
-    // upstream body failure that we tagged at the source, surface the
-    // tag through the result (the importer preserves the message) by
-    // detecting the latched flag on the wrapper stream.
-    if (wasFetchBodyTornDown(taggedSource)) {
-      log.error(
-        {
-          host: validated.host,
-          path: validated.path,
-          reason: result.reason,
-        },
-        "Upstream body stream failed mid-import (detected via result)",
-      );
-      throw new GcsImportError({
-        code: "fetch_failed",
-        message: "Upstream body stream failed mid-import",
-      });
-    }
-    log.warn(
-      {
-        host: validated.host,
-        path: validated.path,
-        reason: result.reason,
-      },
-      "streamCommitImport returned failure during URL-body import",
-    );
-    if (result.reason === "validation_failed") {
-      throw new GcsImportError({
-        code: "validation_failed",
-        message: "Bundle validation failed",
-        reason: result.reason,
-        errors: result.errors,
-      });
-    }
-    if (result.reason === "extraction_failed") {
-      throw new GcsImportError({
-        code: "extraction_failed",
-        message: result.message,
-        reason: result.reason,
-      });
-    }
-    if (result.reason === "version_incompatible") {
-      // Returned by commitImport / streamCommitImport when the runtime falls
-      // outside the bundle's compat range. The platform-side gate is the
-      // primary check; this catches legacy bundles whose ExportJob row
-      // predates PR #5470 (compat columns NULL → platform gate skipped).
-      throw new GcsImportError({
-        code: "version_incompatible",
-        message: formatRuntimeCompatibilityMessage(
-          result.bundle_compat,
-          result.runtime_version,
-        ),
-        reason: result.reason,
-        bundle_compat: result.bundle_compat,
-        runtime_version: result.runtime_version,
-      });
-    }
-    // write_failed
-    throw new GcsImportError({
-      code: "write_failed",
-      message: result.message,
-      reason: result.reason,
-      partial_report: result.partial_report,
-    });
-  }
-
-  // Merge any warnings accumulated by the credential-import callback into
-  // the final report.
-  if (credentialImportWarningSink.warnings.length > 0) {
-    result.report.warnings.push(...credentialImportWarningSink.warnings);
-  }
-
-  // Reconcile vellum:* metadata against CES so the gateway's
-  // readServiceCredentials can still find platform identity values even
-  // if Django's post-hatch provisioning raced with the streaming import
-  // (its metadata upsert may have landed in the backup-dir copy that the
-  // swap pushed aside, while its CES write survived on the separate
-  // volume).
-  await reconcileVellumMetadataFromCes(result.report);
-
-  // streamCommitImport already invalidated config + trust caches inside its
-  // post-swap cleanup. We only need to check whether the newly-imported DB
-  // carries migration checkpoints from a newer daemon version.
-  appendNewerMigrationWarningsIfAny(result.report);
-
-  const elapsedMs = Date.now() - startedAt;
-  log.info(
-    {
-      host: validated.host,
-      path: validated.path,
-      files_written: result.report.summary.files_created,
-      bytes_written: result.report.files.reduce((n, f) => n + f.size, 0),
-      elapsed_ms: elapsedMs,
-    },
-    "Migration import from URL complete",
-  );
-
-  return credentialsImported
-    ? { ...result.report, credentialsImported }
-    : { ...result.report };
-}
-
-/**
- * Dispatch a JSON import body to the URL-fetch or staged-path streamer.
- * The body must include exactly one of `url` or `path`.
- */
-async function handleMigrationImportFromJson(
-  body: Record<string, unknown> | undefined,
-): Promise<unknown> {
-  const hasUrl = typeof body?.url === "string";
-  const hasPath = typeof body?.path === "string";
-  if (hasUrl && hasPath) {
-    throw new BadRequestError(
-      "Request body must include exactly one of url or path",
-    );
-  }
-  if (hasPath) {
-    return handleMigrationImportFromPath(body);
-  }
-  return handleMigrationImportFromUrl(body);
-}
 
 async function handleMigrationImportFromPath(
   body: Record<string, unknown> | undefined,
@@ -1822,261 +841,6 @@ async function handleMigrationPreflightFromPath(
     source.destroy();
   }
 }
-
-/**
- * Handle a JSON `{ "url": "..." }` body on POST /v1/migrations/import.
- *
- * Thin wrapper around `runGcsImport` that preserves the legacy synchronous
- * Response shapes. `handleMigrationImportFromGcs` below uses the same helper
- * asynchronously via the migration-job registry.
- */
-async function handleMigrationImportFromUrl(
-  body: Record<string, unknown> | undefined,
-): Promise<unknown> {
-  const parsed = MigrationImportUrlBody.safeParse(body);
-  if (!parsed.success) {
-    throw new BadRequestError(
-      "Request body must be { url: string } with a non-empty url",
-    );
-  }
-
-  try {
-    const summary = await runGcsImport(parsed.data.url);
-    const { credentialsImported, ...report } = summary;
-    return importCommitSuccessResult(report, credentialsImported);
-  } catch (err) {
-    throwGcsImportError(err);
-  }
-}
-
-/**
- * Map a `runGcsImport` error (or any other thrown value) to a thrown
- * RouteError subclass or a plain-object error body. Always throws —
- * callers should invoke this in a catch block.
- */
-function throwGcsImportError(err: unknown): never {
-  if (err instanceof GcsImportError) {
-    if (err.code === "invalid_url") {
-      throw new BadRequestError(err.message);
-    }
-    if (err.code === "fetch_failed") {
-      throw new BadGatewayError(
-        err.upstreamStatus
-          ? `Upstream fetch returned ${err.upstreamStatus}`
-          : err.message,
-      );
-    }
-    if (err.code === "validation_failed") {
-      // Validation failure is not an HTTP error — return structured body
-      // with 200 (same as raw-bytes validate path).
-      throw new BadRequestError(
-        JSON.stringify({
-          success: false,
-          reason: "validation_failed",
-          errors: err.errors ?? [],
-        }),
-      );
-    }
-    if (err.code === "version_incompatible") {
-      // 422 (not 500) — the bundle is structurally valid but cannot be
-      // imported on this runtime. Body mirrors the platform's PR #5470
-      // response shape.
-      throw new UnprocessableEntityError(err.message, {
-        reason: "version_incompatible" as const,
-        ...(err.bundle_compat !== undefined && {
-          bundle_compat: err.bundle_compat,
-        }),
-        ...(err.runtime_version !== undefined && {
-          runtime_version: err.runtime_version,
-        }),
-      });
-    }
-    if (err.code === "extraction_failed") {
-      throw new InternalError(err.message);
-    }
-    // write_failed
-    throw new InternalError(err.message);
-  }
-
-  log.error({ err }, "Unexpected error from runGcsImport");
-  throw new InternalError(
-    err instanceof Error ? err.message : "Unexpected import error",
-  );
-}
-
-/**
- * POST /v1/migrations/import-from-gcs
- *
- * Kick off an async bundle import from a signed GCS URL. Returns 202 with a
- * `job_id` the caller can poll via `GET /v1/migrations/jobs/:job_id`
- * (PR 4). 409 if another import is already pending or running.
- *
- * Auth: Requires settings.write scope. Allowed for actor, svc_gateway, svc_daemon, local.
- */
-export async function handleMigrationImportFromGcs({ body }: RouteHandlerArgs) {
-  const parsed = MigrationImportFromGcsBody.safeParse(body);
-  if (!parsed.success) {
-    throw new BadRequestError(
-      "Request body must be { bundle_url: string } with a valid URL",
-    );
-  }
-
-  const { bundle_url } = parsed.data;
-
-  // Synchronously validate the GCS URL before consuming the single
-  // in-flight import slot.
-  const validated = validateGcsSignedUrl(bundle_url, importValidatorOptions());
-  if (!validated.ok) {
-    log.warn(
-      { reason: validated.reason },
-      "Rejected migration import-from-gcs bundle URL",
-    );
-    throw new RouteError(
-      `Invalid bundle URL: ${validated.reason}`,
-      "invalid_bundle_url",
-      400,
-    );
-  }
-
-  try {
-    const job = migrationJobs.startJob("import", async (jobRecord) =>
-      trackDaemonActivity({ kind: "vbundle_import" }, () =>
-        runGcsImport(bundle_url, jobRecord.id),
-      ),
-    );
-    return {
-      job_id: job.id,
-      status: "pending" as const,
-      type: "import" as const,
-    };
-  } catch (err) {
-    if (err instanceof JobAlreadyInProgressError) {
-      throw new RouteError(
-        `Import already in progress: ${err.existingJobId}`,
-        "import_in_progress",
-        409,
-      );
-    }
-    log.error({ err }, "Unexpected error scheduling import-from-gcs job");
-    throw new InternalError(
-      err instanceof Error ? err.message : "Unexpected import error",
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Shared helpers for raw-bytes and URL paths
-// ---------------------------------------------------------------------------
-// Preflight-from-GCS: dry-run analysis using a signed GCS download URL
-// ---------------------------------------------------------------------------
-
-/**
- * POST /v1/migrations/preflight-from-gcs
- *
- * Dry-run import analysis using a signed GCS download URL.  Fetches the
- * bundle from GCS, validates it, and returns the same preflight report as
- * /v1/migrations/import-preflight — without writing anything to disk.
- *
- * This allows the CLI to run `vellum teleport --dry-run` against local and
- * docker targets (which do not have a direct-upload preflight path like the
- * platform does) by reusing the same GCS-mediated bundle it would use for
- * a real import.
- *
- * Auth: Requires settings.write scope.
- */
-export async function handleMigrationPreflightFromGcs({
-  body,
-}: RouteHandlerArgs) {
-  const parsed = z.object({ bundle_url: z.string().url() }).safeParse(body);
-  if (!parsed.success) {
-    throw new BadRequestError(
-      "Request body must be { bundle_url: string } with a valid URL",
-    );
-  }
-
-  const { bundle_url } = parsed.data;
-  const validated = validateGcsSignedUrl(bundle_url, importValidatorOptions());
-  if (!validated.ok) {
-    log.warn(
-      { reason: validated.reason },
-      "Rejected preflight-from-gcs bundle URL",
-    );
-    throw new RouteError(
-      `Invalid bundle URL: ${validated.reason}`,
-      "invalid_bundle_url",
-      400,
-    );
-  }
-
-  let upstream: Response;
-  try {
-    upstream = await fetch(bundle_url, {
-      signal: AbortSignal.timeout(URL_FETCH_TIMEOUT_MS),
-      // Reject redirects: the URL was already validated against the GCS
-      // allowlist and we must not follow it to an arbitrary host.
-      redirect: "error",
-    });
-  } catch (err) {
-    log.error(
-      {
-        host: validated.host,
-        path: validated.path,
-        err: err instanceof Error ? err.message : String(err),
-      },
-      "Failed to fetch preflight-from-gcs bundle URL",
-    );
-    throw new InternalError(
-      `Failed to fetch bundle: ${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
-
-  if (!upstream.ok) {
-    log.error(
-      {
-        host: validated.host,
-        path: validated.path,
-        upstream_status: upstream.status,
-      },
-      "preflight-from-gcs bundle URL returned non-2xx",
-    );
-    throw new InternalError(
-      `Bundle URL returned ${upstream.status} — the signed URL may have expired.`,
-    );
-  }
-
-  const bytes = new Uint8Array(await upstream.arrayBuffer());
-  const validationResult = validateVBundle(bytes, {
-    enforceStreamingLimits: true,
-  });
-
-  if (!validationResult.is_valid || !validationResult.manifest) {
-    return {
-      can_import: false,
-      validation: {
-        is_valid: false as const,
-        errors: validationResult.errors,
-      },
-    };
-  }
-
-  const pathResolver = new DefaultPathResolver(
-    getWorkspaceDir(),
-    getWorkspaceHooksDir(),
-  );
-
-  try {
-    return analyzeImport({ manifest: validationResult.manifest, pathResolver });
-  } catch (err) {
-    log.error({ err }, "Unexpected error during preflight-from-gcs analysis");
-    throw new InternalError(
-      err instanceof Error
-        ? err.message
-        : "Unexpected preflight-from-gcs error",
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
 
 interface CredentialImportSummary {
   total: number;
@@ -2263,71 +1027,6 @@ function throwImportCommitFailure(
 }
 
 // ---------------------------------------------------------------------------
-// GET /v1/migrations/jobs/:job_id
-// ---------------------------------------------------------------------------
-
-/**
- * GET /v1/migrations/jobs/:job_id
- *
- * Returns the current status of a migration job tracked by
- * `MigrationJobRegistry`. The response shape is a discriminated union on
- * `status`:
- *
- *   - `{ job_id, type, status: "processing" }`
- *     Covers both the internal `pending` and `running` states — collapsed
- *     into a single wire value to match the platform's transport shape used
- *     by `ExportStatusProcessingSerializer` / `ImportStatusProcessingSerializer`.
- *   - `{ job_id, type, status: "complete", result }`
- *   - `{ job_id, type, status: "failed", error, error_code, upstream_status? }`
- *
- * 404 `{ error: { code: "job_not_found" } }` when no job matches the id.
- */
-export async function handleMigrationJobStatus({
-  pathParams,
-}: RouteHandlerArgs) {
-  const jobId = pathParams?.job_id;
-  if (!jobId) {
-    throw new BadRequestError("Missing job_id path parameter");
-  }
-
-  const job = migrationJobs.getJob(jobId);
-  if (job === null) {
-    throw new NotFoundError("Job not found");
-  }
-
-  if (job.status === "complete") {
-    return {
-      job_id: job.id,
-      type: job.type,
-      status: "complete",
-      result: job.result,
-    };
-  }
-
-  if (job.status === "failed") {
-    const error = job.error;
-    const result: Record<string, unknown> = {
-      job_id: job.id,
-      type: job.type,
-      status: "failed",
-      error: error?.message ?? "unknown",
-      error_code: error?.code ?? "unknown",
-    };
-    if (error?.upstreamStatus !== undefined) {
-      result.upstream_status = error.upstreamStatus;
-    }
-    return result;
-  }
-
-  // pending or running — collapse to the platform's "processing" wire value.
-  return {
-    job_id: job.id,
-    type: job.type,
-    status: "processing",
-  };
-}
-
-// ---------------------------------------------------------------------------
 // Route definitions
 // ---------------------------------------------------------------------------
 
@@ -2408,16 +1107,9 @@ export const ROUTES: RouteDefinition[] = [
     },
     summary: "Import a .vbundle archive",
     description:
-      "Commit a .vbundle archive import to disk — destructive. Accepts the bundle as raw bytes (application/octet-stream), multipart/form-data, a JSON body with `{ url }` carrying a signed URL the daemon fetches, or a JSON body with `{ path }` pointing at a file staged under the workspace `.restore-staging` directory.",
+      "Commit a .vbundle archive import to disk — destructive. Accepts the bundle as raw bytes (application/octet-stream), multipart/form-data, or a JSON body with `{ path }` pointing at a file staged under the workspace `.restore-staging` directory.",
     tags: ["migrations"],
     requestBody: z.object({
-      url: z
-        .string()
-        .url()
-        .optional()
-        .describe(
-          "A signed GCS URL pointing to the .vbundle archive (JSON body path only).",
-        ),
       path: z
         .string()
         .min(1)
@@ -2426,11 +1118,6 @@ export const ROUTES: RouteDefinition[] = [
           "Workspace-relative or absolute path to a staged .vbundle under .restore-staging (JSON body path only).",
         ),
     }),
-    additionalResponses: {
-      "502": {
-        description: "Upstream fetch failed (URL body only).",
-      },
-    },
     responseBody: z.object({
       success: z.boolean(),
       summary: z.object({}).passthrough(),
@@ -2442,139 +1129,5 @@ export const ROUTES: RouteDefinition[] = [
       trackDaemonActivity({ kind: "vbundle_import" }, () =>
         handleMigrationImport(args),
       ),
-  },
-  {
-    operationId: "migrations_exporttogcs_post",
-    endpoint: "migrations/export-to-gcs",
-    method: "POST",
-    policy: {
-      requiredScopes: ["settings.write"],
-      allowedPrincipalTypes: ACTOR_PRINCIPALS,
-    },
-    summary: "Start an async export streamed to a GCS signed URL",
-    description:
-      "Kick off a background export job that PUTs a freshly-built .vbundle archive to the supplied GCS signed URL. Returns 202 with a job_id the caller can poll via the job-status endpoint. Fails fast with 409 if another export job is already pending or running.",
-    tags: ["migrations"],
-    requestBody: z.object({
-      upload_url: z
-        .string()
-        .url()
-        .describe("Signed GCS PUT URL that receives the exported bundle."),
-      description: z
-        .string()
-        .optional()
-        .describe("Human-readable export description."),
-      profile: z
-        .enum(["migration", "debug"])
-        .optional()
-        .describe(
-          "Export profile. 'migration' (default) builds a teleport bundle. 'debug' builds a bundle for Vellum staff to open on a debug clone: no credentials, plus the gateway's database and logs under gateway/.",
-        ),
-    }),
-    responseStatus: "202",
-    responseBody: z.object({
-      job_id: z.string(),
-      status: z.literal("pending"),
-      type: z.literal("export"),
-    }),
-    handler: handleMigrationExportToGcs,
-  },
-  {
-    operationId: "migrations_importfromgcs_post",
-    endpoint: "migrations/import-from-gcs",
-    method: "POST",
-    policy: {
-      requiredScopes: ["settings.write"],
-      allowedPrincipalTypes: ACTOR_PRINCIPALS,
-    },
-    summary: "Start an async .vbundle import from a signed GCS URL",
-    description:
-      "Schedule a background import job that fetches the bundle at `bundle_url` and streams it through the importer. Returns 202 with a `job_id`; poll `GET /v1/migrations/jobs/{job_id}` for status. 409 if another import is already in flight.",
-    tags: ["migrations"],
-    requestBody: z.object({
-      bundle_url: z.string().url(),
-    }),
-    responseStatus: "202",
-    responseBody: z.object({
-      job_id: z.string(),
-      status: z.literal("pending"),
-      type: z.literal("import"),
-    }),
-    additionalResponses: {
-      "409": {
-        description: "Another import job is already pending or running.",
-      },
-    },
-    handler: handleMigrationImportFromGcs,
-  },
-  {
-    operationId: "migrations_preflightfromgcs_post",
-    endpoint: "migrations/preflight-from-gcs",
-    method: "POST",
-    policy: {
-      requiredScopes: ["settings.write"],
-      allowedPrincipalTypes: ACTOR_PRINCIPALS,
-    },
-    summary: "Dry-run import analysis from a signed GCS URL",
-    description:
-      "Fetch a .vbundle archive from a signed GCS download URL and return a preflight report — what would change if the bundle were imported — without writing anything to disk. Enables `vellum teleport --dry-run` against local and docker targets.",
-    tags: ["migrations"],
-    requestBody: z.object({
-      bundle_url: z
-        .string()
-        .url()
-        .describe("Signed GCS GET URL for the bundle."),
-    }),
-    responseBody: z.object({
-      can_import: z.boolean(),
-      summary: z.object({}).passthrough().optional(),
-      files: z.array(z.unknown()).optional(),
-      conflicts: z.array(z.unknown()).optional(),
-      validation: z.object({}).passthrough().optional(),
-    }),
-    handler: handleMigrationPreflightFromGcs,
-  },
-  {
-    operationId: "migrations_jobs_by_job_id_get",
-    endpoint: "migrations/jobs/:job_id",
-    method: "GET",
-    policy: {
-      requiredScopes: ["settings.read"],
-      allowedPrincipalTypes: ACTOR_PRINCIPALS,
-    },
-    summary: "Get migration job status",
-    description:
-      "Return the current status of an async migration job (export or import). The response discriminates on `status`: `processing` (pending or running), `complete` (with `result`), or `failed` (with `error`, `error_code`, optional `upstream_status`).",
-    tags: ["migrations"],
-    pathParams: [
-      { name: "job_id", description: "The migration job ID to query." },
-    ],
-    responseBody: z.discriminatedUnion("status", [
-      z.object({
-        job_id: z.string(),
-        type: z.enum(["export", "import"]),
-        status: z.literal("processing"),
-      }),
-      z.object({
-        job_id: z.string(),
-        type: z.enum(["export", "import"]),
-        status: z.literal("complete"),
-        result: z.unknown(),
-      }),
-      z.object({
-        job_id: z.string(),
-        type: z.enum(["export", "import"]),
-        status: z.literal("failed"),
-        error: z.string(),
-        error_code: z.string(),
-        upstream_status: z.number().int().optional(),
-      }),
-    ]),
-    additionalResponses: {
-      "404": {
-        description: "No job matches the given id.",
-      },
-    },
-    handler: handleMigrationJobStatus,
   },
 ];

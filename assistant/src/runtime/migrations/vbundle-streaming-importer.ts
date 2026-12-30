@@ -80,10 +80,10 @@ const log = getLogger("vbundle-streaming-importer");
 // Resource ceilings
 //
 // These cap the streaming importer's exposure to attacker-controlled bundle
-// inputs (e.g. a signed-URL migration from an untrusted source). Both caps
-// are exposed as optional `opts.maxBundleBytes` / `opts.maxBundleEntries`
-// parameters so tests can exercise the abort path with small fixtures —
-// production callers should omit the opts and rely on the defaults.
+// inputs (e.g. a bundle from an untrusted source). Both caps are exposed as
+// optional `opts.maxBundleBytes` / `opts.maxBundleEntries` parameters so tests
+// can exercise the abort path with small fixtures. Production callers should
+// omit the opts and rely on the defaults.
 // ---------------------------------------------------------------------------
 
 /**
@@ -256,7 +256,7 @@ async function runStreamCommitImport(
   // every rename in swapWorkspaceContents would cross filesystems and
   // require a full cp+rm of the entire workspace. That defeats the
   // zero-disk fast path and risks ENOSPC on the overlay for large
-  // teleports. Dot-prefixed names keep them out of the way of normal
+  // imports. Dot-prefixed names keep them out of the way of normal
   // content; phase 1 of swapWorkspaceContents filters them out by exact
   // basename so user entries that happen to start with these prefixes
   // are still swept through the swap.
@@ -714,10 +714,7 @@ async function runStreamCommitImport(
         // Retired-feature paths (see `policy.RETIRED_ARCHIVE_PATHS`) are
         // expected in legacy bundles and skip silently so the import report
         // matches preflight; anything else unresolvable earns a warning.
-        if (
-          !policy.isRetiredArchivePath(archivePath) &&
-          !policy.isGatewayArchivePath(archivePath)
-        ) {
+        if (!policy.isRetiredArchivePath(archivePath)) {
           warnings.push(
             `Skipped "${archivePath}": no known disk target for this archive path`,
           );

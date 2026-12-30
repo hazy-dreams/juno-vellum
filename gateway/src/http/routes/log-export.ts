@@ -239,7 +239,7 @@ function processResult(
 // Gateway log collection
 // ---------------------------------------------------------------------------
 
-export async function collectGatewayLogs(
+async function collectGatewayLogs(
   config: GatewayConfig,
   stagingDir: string,
   startTime?: number,

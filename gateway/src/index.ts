@@ -131,11 +131,8 @@ import { createRuntimeHealthProxyHandler } from "./http/routes/runtime-health-pr
 import { createUpgradeBroadcastProxyHandler } from "./http/routes/upgrade-broadcast-proxy.js";
 import {
   createMigrationExportProxyHandler,
-  createMigrationExportToGcsProxyHandler,
-  createMigrationImportFromGcsProxyHandler,
   createMigrationImportProxyHandler,
   createMigrationImportStatusProxyHandler,
-  createMigrationJobStatusProxyHandler,
 } from "./http/routes/migration-proxy.js";
 import { createMigrationRollbackProxyHandler } from "./http/routes/migration-rollback-proxy.js";
 import {
@@ -258,7 +255,6 @@ import { admissionPolicyRoutes } from "./ipc/admission-policy-handlers.js";
 import { channelPermissionRoutes } from "./ipc/channel-permission-handlers.js";
 import { trustVerdictRoutes } from "./ipc/trust-verdict-handlers.js";
 import { guardianDeliveryRoutes } from "./ipc/guardian-delivery-handlers.js";
-import { createDebugExportRoutes } from "./ipc/debug-export-handlers.js";
 import { createLogTailRoutes } from "./ipc/log-tail-handlers.js";
 import { createChannelSocketHealthRoutes } from "./ipc/channel-socket-health-handlers.js";
 import { createCredentialRequestIpcRoutes } from "./ipc/credential-request-handlers.js";
@@ -674,11 +670,6 @@ async function main() {
   const migrationImportProxy = createMigrationImportProxyHandler(config);
   const migrationImportStatusProxy =
     createMigrationImportStatusProxyHandler(config);
-  const migrationExportToGcsProxy =
-    createMigrationExportToGcsProxyHandler(config);
-  const migrationImportFromGcsProxy =
-    createMigrationImportFromGcsProxyHandler(config);
-  const migrationJobStatusProxy = createMigrationJobStatusProxyHandler(config);
   const migrationRollbackProxy = createMigrationRollbackProxyHandler(config);
   const workspaceCommitProxy = createWorkspaceCommitProxyHandler(config);
   const desktopSetupProxy = createDesktopSetupProxyHandler(config);
@@ -1334,8 +1325,8 @@ async function main() {
       handler: (req) => migrationImportProxy(req),
     },
     {
-      // Async-job status endpoint for URL-based imports. The gateway keeps
-      // an in-memory job map keyed by the jobId it handed back in the
+      // Async-job status endpoint for staged-path (JSON body) imports. The
+      // gateway keeps an in-memory job map keyed by the jobId it handed back in the
       // 202 response; this lets callers poll for progress without holding
       // an HTTP connection open for the full import duration.
       //
@@ -1356,33 +1347,6 @@ async function main() {
       scope: "settings.read",
       handler: (req, params) =>
         migrationImportStatusProxy(req, params[0] ?? ""),
-    },
-
-    // ── Teleport-GCS migration (unified daemon-async flow) ──
-    // Registered as explicit routes (not via the runtime-proxy catch-all)
-    // for dedicated auth and timeout handling. The daemon returns 202
-    // { job_id } on POST and cheap JSON on GET, so the gateway just
-    // transparently forwards without wrapping.
-    {
-      path: "/v1/migrations/export-to-gcs",
-      method: "POST",
-      auth: "edge-scoped",
-      scope: "settings.write",
-      handler: (req) => migrationExportToGcsProxy(req),
-    },
-    {
-      path: "/v1/migrations/import-from-gcs",
-      method: "POST",
-      auth: "edge-scoped",
-      scope: "settings.write",
-      handler: (req) => migrationImportFromGcsProxy(req),
-    },
-    {
-      path: /^\/v1\/migrations\/jobs\/([^/]+)\/?$/,
-      method: "GET",
-      auth: "edge-scoped",
-      scope: "settings.read",
-      handler: (req, params) => migrationJobStatusProxy(req, params[0] ?? ""),
     },
 
     // ── Workspace commit ──
@@ -3158,7 +3122,6 @@ async function main() {
     ...guardianDeliveryRoutes,
     ...riskClassificationRoutes,
     ...createLogTailRoutes(config),
-    ...createDebugExportRoutes(config),
     ...createChannelSocketHealthRoutes({
       slack: () => slackSocketClient,
       discord: () => discordGatewayClient,

@@ -24803,70 +24803,14 @@ paths:
       responses:
         "200":
           description: Successful response
-  /v1/migrations/export-to-gcs:
-    post:
-      operationId: migrations_exporttogcs_post
-      summary: Start an async export streamed to a GCS signed URL
-      description:
-        Kick off a background export job that PUTs a freshly-built .vbundle archive to the supplied GCS signed URL.
-        Returns 202 with a job_id the caller can poll via the job-status endpoint. Fails fast with 409 if another export
-        job is already pending or running.
-      tags:
-        - migrations
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                upload_url:
-                  type: string
-                  format: uri
-                  description: Signed GCS PUT URL that receives the exported bundle.
-                description:
-                  description: Human-readable export description.
-                  type: string
-                profile:
-                  description:
-                    "Export profile. 'migration' (default) builds a teleport bundle. 'debug' builds a bundle for Vellum staff
-                    to open on a debug clone: no credentials, plus the gateway's database and logs under gateway/."
-                  type: string
-                  enum:
-                    - migration
-                    - debug
-              required:
-                - upload_url
-      responses:
-        "202":
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  job_id:
-                    type: string
-                  status:
-                    type: string
-                    const: pending
-                  type:
-                    type: string
-                    const: export
-                required:
-                  - job_id
-                  - status
-                  - type
-                additionalProperties: false
   /v1/migrations/import:
     post:
       operationId: migrations_import_post
       summary: Import a .vbundle archive
       description:
         Commit a .vbundle archive import to disk — destructive. Accepts the bundle as raw bytes
-        (application/octet-stream), multipart/form-data, a JSON body with `{ url }` carrying a signed URL the daemon
-        fetches, or a JSON body with `{ path }` pointing at a file staged under the workspace `.restore-staging`
-        directory.
+        (application/octet-stream), multipart/form-data, or a JSON body with `{ path }` pointing at a file staged under
+        the workspace `.restore-staging` directory.
       tags:
         - migrations
       requestBody:
@@ -24876,10 +24820,6 @@ paths:
             schema:
               type: object
               properties:
-                url:
-                  description: A signed GCS URL pointing to the .vbundle archive (JSON body path only).
-                  type: string
-                  format: uri
                 path:
                   description: Workspace-relative or absolute path to a staged .vbundle under .restore-staging (JSON body path only).
                   type: string
@@ -24915,53 +24855,6 @@ paths:
                   - manifest
                   - warnings
                 additionalProperties: false
-        "502":
-          description: Upstream fetch failed (URL body only).
-  /v1/migrations/import-from-gcs:
-    post:
-      operationId: migrations_importfromgcs_post
-      summary: Start an async .vbundle import from a signed GCS URL
-      description:
-        Schedule a background import job that fetches the bundle at `bundle_url` and streams it through the
-        importer. Returns 202 with a `job_id`; poll `GET /v1/migrations/jobs/{job_id}` for status. 409 if another import
-        is already in flight.
-      tags:
-        - migrations
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                bundle_url:
-                  type: string
-                  format: uri
-              required:
-                - bundle_url
-      responses:
-        "202":
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  job_id:
-                    type: string
-                  status:
-                    type: string
-                    const: pending
-                  type:
-                    type: string
-                    const: import
-                required:
-                  - job_id
-                  - status
-                  - type
-                additionalProperties: false
-        "409":
-          description: Another import job is already pending or running.
   /v1/migrations/import-preflight:
     post:
       operationId: migrations_importpreflight_post
@@ -25013,145 +24906,6 @@ paths:
                   - files
                   - conflicts
                   - manifest
-                additionalProperties: false
-  /v1/migrations/jobs/{job_id}:
-    get:
-      operationId: migrations_jobs_by_job_id_get
-      summary: Get migration job status
-      description:
-        "Return the current status of an async migration job (export or import). The response discriminates on
-        `status`: `processing` (pending or running), `complete` (with `result`), or `failed` (with `error`,
-        `error_code`, optional `upstream_status`)."
-      tags:
-        - migrations
-      parameters:
-        - name: job_id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - type: object
-                    properties:
-                      job_id:
-                        type: string
-                      type:
-                        type: string
-                        enum:
-                          - export
-                          - import
-                      status:
-                        type: string
-                        const: processing
-                    required:
-                      - job_id
-                      - type
-                      - status
-                    additionalProperties: false
-                  - type: object
-                    properties:
-                      job_id:
-                        type: string
-                      type:
-                        type: string
-                        enum:
-                          - export
-                          - import
-                      status:
-                        type: string
-                        const: complete
-                      result: {}
-                    required:
-                      - job_id
-                      - type
-                      - status
-                      - result
-                    additionalProperties: false
-                  - type: object
-                    properties:
-                      job_id:
-                        type: string
-                      type:
-                        type: string
-                        enum:
-                          - export
-                          - import
-                      status:
-                        type: string
-                        const: failed
-                      error:
-                        type: string
-                      error_code:
-                        type: string
-                      upstream_status:
-                        type: integer
-                        minimum: -9007199254740991
-                        maximum: 9007199254740991
-                    required:
-                      - job_id
-                      - type
-                      - status
-                      - error
-                      - error_code
-                    additionalProperties: false
-                type: object
-        "404":
-          description: No job matches the given id.
-  /v1/migrations/preflight-from-gcs:
-    post:
-      operationId: migrations_preflightfromgcs_post
-      summary: Dry-run import analysis from a signed GCS URL
-      description:
-        Fetch a .vbundle archive from a signed GCS download URL and return a preflight report — what would change
-        if the bundle were imported — without writing anything to disk. Enables `vellum teleport --dry-run` against
-        local and docker targets.
-      tags:
-        - migrations
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                bundle_url:
-                  type: string
-                  format: uri
-                  description: Signed GCS GET URL for the bundle.
-              required:
-                - bundle_url
-      responses:
-        "200":
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  can_import:
-                    type: boolean
-                  summary:
-                    type: object
-                    properties: {}
-                    additionalProperties: {}
-                  files:
-                    type: array
-                    items: {}
-                  conflicts:
-                    type: array
-                    items: {}
-                  validation:
-                    type: object
-                    properties: {}
-                    additionalProperties: {}
-                required:
-                  - can_import
                 additionalProperties: false
   /v1/migrations/validate:
     post:

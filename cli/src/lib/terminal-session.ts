@@ -1,13 +1,7 @@
 /**
  * Shared terminal session primitives for managed (cloud-hosted) assistants.
- *
- * Extracted from commands/terminal.ts so that ssh.ts, exec.ts, and
- * terminal.ts can all use the same interactive session and assistant
- * resolver without cross-importing commands (per cli/CONTRIBUTING.md).
  */
 
-import { resolveAssistant } from "./assistant-config.js";
-import { getPlatformUrl, readPlatformToken } from "./platform-client.js";
 import {
   closeTerminalSession,
   createTerminalSession,
@@ -24,62 +18,6 @@ export interface ResolvedManagedAssistant {
   assistantId: string;
   token: string;
   platformUrl: string;
-}
-
-// ---------------------------------------------------------------------------
-// Resolver
-// ---------------------------------------------------------------------------
-
-/**
- * Resolve a managed (cloud-hosted) assistant from the lockfile. Exits with
- * an error if the assistant is not found, not managed, or the user isn't
- * logged in.
- */
-export function resolveManagedAssistant(
-  nameArg?: string,
-): ResolvedManagedAssistant {
-  const entry = resolveAssistant(nameArg);
-
-  if (!entry) {
-    if (nameArg) {
-      console.error(`No assistant instance found with name '${nameArg}'.`);
-    } else {
-      console.error("No assistant instance found. Run `vellum hatch` first.");
-    }
-    process.exit(1);
-  }
-
-  const cloud = entry.cloud;
-  if (cloud !== "vellum") {
-    if (cloud === "local") {
-      console.error(
-        "This assistant runs locally on your machine. You can access it directly.",
-      );
-    } else if (cloud === "docker") {
-      console.error(
-        `Use 'vellum exec -it -- /bin/bash' or 'vellum ssh' for ${cloud} instances.`,
-      );
-    } else {
-      console.error(
-        `'vellum terminal' is for managed (cloud-hosted) assistants. This assistant uses '${cloud}'.`,
-      );
-    }
-    process.exit(1);
-  }
-
-  const token = readPlatformToken();
-  if (!token) {
-    console.error(
-      "Not logged in. Run `vellum login` first to authenticate with the platform.",
-    );
-    process.exit(1);
-  }
-
-  return {
-    assistantId: entry.assistantId,
-    token,
-    platformUrl: getPlatformUrl(),
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -204,7 +142,7 @@ export async function interactiveSession(
     inputTimer = setTimeout(flushInput, INPUT_DEBOUNCE_MS);
   });
 
-  // --- Send initial command (for `attach` subcommand) ---
+  // --- Send initial command ---
   if (initialCommand) {
     // Brief delay to let the shell initialize
     await new Promise((resolve) => setTimeout(resolve, 300));

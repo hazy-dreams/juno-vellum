@@ -49,6 +49,9 @@ sparse vectors. It lives in
 `src/plugins/defaults/memory/substrate/`; it is memory-v3's foundation, and
 the v2 injection engine is a second (transitional) consumer.
 
+Consolidation ends every open item in `threads.md` with an ask-by date, and the
+default `HEARTBEAT.md` asks the user about one item past its date.
+
 Substrate activation is a single predicate, `usesConceptPageMemory()` in
 `src/config/memory-v3-gate.ts`: memory on AND (`memory.v3.live` OR
 `memory.v2.enabled`). Every substrate gate — the write path, consolidation

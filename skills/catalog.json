@@ -751,7 +751,7 @@
         }
       },
       "compatibility": "Designed for Vellum personal assistants",
-      "updatedAt": "2026-09-17T13:40:51.000Z"
+      "updatedAt": "2026-12-29T18:10:35.000Z"
     },
     {
       "id": "public-ingress",
@@ -772,7 +772,7 @@
         }
       },
       "compatibility": "Designed for Vellum personal assistants",
-      "updatedAt": "2026-12-24T23:10:44.000Z"
+      "updatedAt": "2026-12-30T17:22:45.000Z"
     },
     {
       "id": "resend-setup",
@@ -1019,7 +1019,7 @@
         }
       },
       "compatibility": "Designed for Vellum personal assistants",
-      "updatedAt": "2026-08-24T17:37:48.000Z"
+      "updatedAt": "2026-12-30T17:22:45.000Z"
     },
     {
       "id": "typescript-eval",
@@ -1138,7 +1138,7 @@
         }
       },
       "compatibility": "Designed for Vellum personal assistants",
-      "updatedAt": "2026-12-29T01:17:22.000Z"
+      "updatedAt": "2026-12-29T02:07:10.000Z"
     },
     {
       "id": "vellum-memory-v2-migration",

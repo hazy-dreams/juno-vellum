@@ -30,16 +30,6 @@ This skill installs ngrok, configures authentication, starts a tunnel, discovers
 
 On Windows, use the PowerShell blocks instead of the POSIX ones.
 
-## Step 0: Reject Managed Callback Environments
-
-Check whether managed platform callback routing is available:
-
-```bash
-assistant platform status --json
-```
-
-If the result shows `isPlatform: true` and `available: true`, stop here. Tell the user that this assistant should use the platform callback route flow instead of ngrok, and do not install or start ngrok.
-
 ## Step 1: Check Current Ingress Status
 
 First, check whether ingress is already configured:

@@ -311,11 +311,6 @@ async function resolveOwnedConversationMessageId(
   sourceConversationId: string | undefined,
   summary: string,
 ): Promise<string | undefined> {
-  // The completed reply is already the source conversation's canonical row.
-  // This signal's body is a compact push preview, not conversation content.
-  if (signal.sourceEventName === "chat.assistant_reply") {
-    return undefined;
-  }
   if (vellumDelivery?.conversationId) {
     return vellumDelivery.conversationId === sourceConversationId
       ? vellumDelivery.messageId
@@ -534,9 +529,7 @@ function deriveDetailPanelKind(
  * Other `assistant_tool` signals mirror because the documented
  * `notifications send` skill (and background-job failure emits) deliberately
  * does not require a background-typed conversation or the
- * `isAsyncBackground` hint. `chat.assistant_reply` also mirrors: it is the
- * durable in-app record for the push sent after a user leaves a chat, while
- * retaining the normal interactive conversation as its navigation target.
+ * `isAsyncBackground` hint.
  *
  * A delivery that materialized an assistant-initiated thread never mirrors.
  * Under the `assistant-initiated-threads` flag, `conversation-pairing.ts`

@@ -15,11 +15,12 @@ import type { NotificationSignal } from "./signal.js";
  * does not carry has the transcript as its only home and must.
  *
  * Recipient-owned completions never mirror: the feed has no recipient ACL.
+ * Chat replies don't either: the sidebar's unread dot already marks them.
  * Other `assistant_tool` signals mirror because the documented
  * `notifications send` skill (and background-job failure emits) deliberately
  * target the home feed, unless an exclusive channel allowlist leaves vellum
- * out; `chat.assistant_reply` follows the same rule. An async-background
- * hint or a background-typed source conversation mirrors as well.
+ * out. An async-background hint or a background-typed source conversation
+ * mirrors as well.
  */
 export function signalMirrorsToHomeFeed(
   signal: NotificationSignal,
@@ -28,10 +29,7 @@ export function signalMirrorsToHomeFeed(
   if (hasCompletionOwnership(signal)) {
     return false;
   }
-  if (
-    signal.sourceChannel === "assistant_tool" ||
-    signal.sourceEventName === "chat.assistant_reply"
-  ) {
+  if (signal.sourceChannel === "assistant_tool") {
     const allowlist = readChannelAllowlist(signal.contextPayload);
     if (!allowlist || allowlist.includes("vellum")) {
       return true;

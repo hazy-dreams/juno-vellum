@@ -556,9 +556,6 @@ function applyDaemonEnvOverrides(
     env.GATEWAY_PORT = String(resources.gatewayPort);
     env.QDRANT_HTTP_PORT = String(resources.qdrantPort);
     delete env.QDRANT_URL;
-    if (resources.runtimeVersion) {
-      env.APP_VERSION = stripVersionPrefix(resources.runtimeVersion);
-    }
   }
   if (options?.signingKey) {
     env.ACTOR_TOKEN_SIGNING_KEY = options.signingKey;
@@ -1609,7 +1606,6 @@ export async function startLocalDaemon(
       // config dir) to the same location as the CLI that spawned it.
       for (const key of [
         "ANTHROPIC_API_KEY",
-        "APP_VERSION",
         "GATEWAY_SECURITY_DIR",
         "CREDENTIAL_SECURITY_DIR",
         "VELLUM_ENVIRONMENT",
@@ -1817,9 +1813,6 @@ export async function startGateway(
     ...options?.envOverrides,
     RUNTIME_HTTP_PORT: String(effectiveDaemonPort),
     GATEWAY_PORT: String(effectiveGatewayPort),
-    ...(resources?.runtimeVersion
-      ? { APP_VERSION: stripVersionPrefix(resources.runtimeVersion) }
-      : {}),
     // Pass gateway operational settings via env vars so the CLI does not
     // need direct access to the workspace config file.
     RUNTIME_PROXY_REQUIRE_AUTH: "true",

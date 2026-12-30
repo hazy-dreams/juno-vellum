@@ -81,7 +81,6 @@ const readPackageVersion = async (packageDir: string): Promise<string> => {
 const appVersion = await readPackageVersion("clients/windows");
 const cliVersion = await readPackageVersion("cli");
 const assistantVersion = await readPackageVersion("assistant");
-const gatewayVersion = await readPackageVersion("gateway");
 const commitSha = resolveBuildCommitSha();
 const bunVersion = (
   await Bun.file(path.join(repoRoot, ".tool-versions")).text()
@@ -104,7 +103,6 @@ if (currentBun.status !== 0 || currentBun.stdout.trim() !== bunVersion) {
 rmSync(outputDir, { recursive: true, force: true });
 mkdirSync(outputDir, { recursive: true });
 const assistantDefines = {
-  "process.env.APP_VERSION": JSON.stringify(assistantVersion),
   "process.env.COMMIT_SHA": JSON.stringify(commitSha),
 };
 const assistantExternals = [
@@ -136,9 +134,6 @@ const targets: readonly RuntimeTarget[] = [
     name: "vellum-gateway.exe",
     entry: "gateway/src/index.ts",
     externals: ["drizzle-kit", "drizzle-kit/*"],
-    defines: {
-      "process.env.APP_VERSION": JSON.stringify(gatewayVersion),
-    },
     hideConsole: true,
   },
   {

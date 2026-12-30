@@ -124,13 +124,13 @@ A plain build never checks for updates. To ship updates to your own Macs, you ne
 
    It picks the next patch version after your latest release, checks out your commit in a temporary folder (so your home folder's path doesn't end up in the app), installs the locked dependencies, builds the app with your fork's latest release as its update feed, signs it with your identity, checks the result, and writes a zip plus `production-mac.yml` to `clients/macos/dist-release/`. It publishes nothing.
 
-3. **Publish** from the current default branch, with a GitHub token that can write to your fork in `GH_TOKEN`:
+3. **Publish** from the current default branch, with a GitHub token in `GH_TOKEN` that can write to your fork, including its default branch:
 
    ```sh
    bun clients/macos/scripts/release.ts --publish
    ```
 
-   This builds the same way, then publishes both files as your latest GitHub release, which is also the source `vellum upgrade` builds from. The release is public if your fork is, so check that the app from step 2 contains nothing private first.
+   This builds the same way, commits the new version number to the default branch, then publishes both files as your latest GitHub release, which is also the source `vellum upgrade` builds from. The release is public if your fork is, so check that the app from step 2 contains nothing private first.
 
 4. **Install the first update-capable version by hand** (unzip it into `/Applications`). From then on the app checks the feed at launch and periodically, downloads new versions in the background and installs them when you quit or pick restart in the update notice.
 

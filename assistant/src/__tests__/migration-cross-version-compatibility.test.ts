@@ -84,7 +84,6 @@ import {
   handleMigrationExport,
   handleMigrationImport,
   handleMigrationImportPreflight,
-  handleMigrationValidate,
 } from "../runtime/routes/migration-routes.js";
 import { callHandler } from "./helpers/call-route-handler.js";
 // ---------------------------------------------------------------------------
@@ -286,12 +285,6 @@ function createVBundleWithRawManifest(
 // ---------------------------------------------------------------------------
 // Response types
 // ---------------------------------------------------------------------------
-
-interface ValidationResponse {
-  is_valid: boolean;
-  errors: Array<{ code: string; message: string; path?: string }>;
-  manifest?: Record<string, unknown>;
-}
 
 interface ImportDryRunResponse {
   can_import: boolean;
@@ -639,18 +632,11 @@ describe("round-trip: export -> validate -> preflight -> import", () => {
     expect(archiveData.length).toBeGreaterThan(0);
 
     // Step 2: Validate the exported archive
-    const validateReq = new Request("http://localhost/v1/migrations/validate", {
-      method: "POST",
-      headers: { "Content-Type": "application/octet-stream" },
-      body: toArrayBuffer(archiveData),
-    });
-    const validateRes = await callHandler(handleMigrationValidate, validateReq);
-    const validateBody = (await validateRes.json()) as ValidationResponse;
+    const validation = validateVBundle(archiveData);
 
-    expect(validateRes.status).toBe(200);
-    expect(validateBody.is_valid).toBe(true);
-    expect(validateBody.errors).toHaveLength(0);
-    expect(validateBody.manifest).toBeDefined();
+    expect(validation.is_valid).toBe(true);
+    expect(validation.errors).toHaveLength(0);
+    expect(validation.manifest).toBeDefined();
 
     // Step 3: Import preflight (dry-run)
     const preflightReq = new Request(
@@ -694,11 +680,11 @@ describe("round-trip: export -> validate -> preflight -> import", () => {
     expect(importBody.manifest).toBeDefined();
 
     // Schema version should be consistent across all steps
-    expect(validateBody.manifest!.schema_version).toBe(
-      preflightBody.manifest!.schema_version,
+    expect(preflightBody.manifest!.schema_version).toBe(
+      validation.manifest!.schema_version,
     );
-    expect(validateBody.manifest!.schema_version).toBe(
-      importBody.manifest!.schema_version,
+    expect(importBody.manifest!.schema_version).toBe(
+      validation.manifest!.schema_version,
     );
   });
 
@@ -1647,13 +1633,7 @@ describe("HTTP endpoint error consistency", () => {
   test("validate and import agree on invalid bundle diagnosis", async () => {
     const invalidData = new Uint8Array([0xba, 0xad, 0xca, 0xfe]);
 
-    const validateReq = new Request("http://localhost/v1/migrations/validate", {
-      method: "POST",
-      headers: { "Content-Type": "application/octet-stream" },
-      body: toArrayBuffer(invalidData),
-    });
-    const validateRes = await callHandler(handleMigrationValidate, validateReq);
-    const validateBody = (await validateRes.json()) as ValidationResponse;
+    const validation = validateVBundle(invalidData);
 
     const importReq = new Request("http://localhost/v1/migrations/import", {
       method: "POST",
@@ -1664,21 +1644,15 @@ describe("HTTP endpoint error consistency", () => {
     const importBody = (await importRes.json()) as ImportCommitResponse;
 
     // Both should identify the same error type
-    expect(validateBody.is_valid).toBe(false);
+    expect(validation.is_valid).toBe(false);
     expect(importBody.success).toBe(false);
-    expect(validateBody.errors[0].code).toBe(importBody.errors![0].code);
+    expect(validation.errors[0].code).toBe(importBody.errors![0].code);
   });
 
   test("validate and preflight agree on invalid bundle diagnosis", async () => {
     const invalidData = new Uint8Array([0xba, 0xad, 0xca, 0xfe]);
 
-    const validateReq = new Request("http://localhost/v1/migrations/validate", {
-      method: "POST",
-      headers: { "Content-Type": "application/octet-stream" },
-      body: toArrayBuffer(invalidData),
-    });
-    const validateRes = await callHandler(handleMigrationValidate, validateReq);
-    const validateBody = (await validateRes.json()) as ValidationResponse;
+    const validation = validateVBundle(invalidData);
 
     const preflightReq = new Request(
       "http://localhost/v1/migrations/import-preflight",
@@ -1694,24 +1668,19 @@ describe("HTTP endpoint error consistency", () => {
     );
     const preflightBody = (await preflightRes.json()) as ImportDryRunResponse;
 
-    expect(validateBody.is_valid).toBe(false);
+    expect(validation.is_valid).toBe(false);
     expect(preflightBody.can_import).toBe(false);
-    expect(validateBody.errors[0].code).toBe(
+    expect(validation.errors[0].code).toBe(
       preflightBody.validation!.errors[0].code,
     );
   });
 
   test("all migration endpoints return 400 for empty body", async () => {
     const endpoints = [
-      "http://localhost/v1/migrations/validate",
       "http://localhost/v1/migrations/import-preflight",
       "http://localhost/v1/migrations/import",
     ];
-    const handlers = [
-      handleMigrationValidate,
-      handleMigrationImportPreflight,
-      handleMigrationImport,
-    ];
+    const handlers = [handleMigrationImportPreflight, handleMigrationImport];
 
     for (let i = 0; i < endpoints.length; i++) {
       const req = new Request(endpoints[i], {

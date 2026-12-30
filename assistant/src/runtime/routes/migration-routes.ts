@@ -1,7 +1,6 @@
 /**
  * Route handlers for migration endpoints.
  *
- * POST /v1/migrations/validate        — validate a .vbundle archive upload.
  * POST /v1/migrations/export          — generate and download a .vbundle archive.
  * POST /v1/migrations/import-preflight — dry-run import analysis of a .vbundle archive.
  * POST /v1/migrations/import          — commit a .vbundle archive import to disk.
@@ -286,41 +285,6 @@ async function buildExportManifestInputs(): Promise<ExportManifestInputs> {
       include_memory_vectors: false,
     },
   };
-}
-
-/**
- * POST /v1/migrations/validate
- *
- * Validates a .vbundle archive. The file can be sent as:
- * - Raw binary body with Content-Type: application/octet-stream
- * - Multipart form data with a "file" field
- *
- * Returns:
- *   200: { is_valid: true, manifest: { ... } }
- *   200: { is_valid: false, errors: [{ code, message, path? }] }
- *   400: Standard error envelope for missing/empty body
- *   422: Standard error envelope for completely unparseable input
- */
-export async function handleMigrationValidate({
-  rawBody,
-  headers,
-}: RouteHandlerArgs) {
-  const fileData = await extractFileData(rawBody, headers);
-
-  try {
-    const result = validateVBundle(fileData);
-
-    return {
-      is_valid: result.is_valid,
-      errors: result.errors,
-      ...(result.manifest ? { manifest: result.manifest } : {}),
-    };
-  } catch (err) {
-    log.error({ err }, "Unexpected error during vbundle validation");
-    throw new InternalError(
-      err instanceof Error ? err.message : "Unexpected validation error",
-    );
-  }
 }
 
 /**
@@ -1031,25 +995,6 @@ function throwImportCommitFailure(
 // ---------------------------------------------------------------------------
 
 export const ROUTES: RouteDefinition[] = [
-  {
-    operationId: "migrations_validate_post",
-    endpoint: "migrations/validate",
-    method: "POST",
-    policy: {
-      requiredScopes: ["settings.read"],
-      allowedPrincipalTypes: ACTOR_PRINCIPALS,
-    },
-    summary: "Validate a .vbundle archive",
-    description:
-      "Upload a .vbundle archive for validation. Accepts raw binary or multipart form data.",
-    tags: ["migrations"],
-    responseBody: z.object({
-      is_valid: z.boolean(),
-      errors: z.array(z.unknown()),
-      manifest: z.object({}).passthrough(),
-    }),
-    handler: handleMigrationValidate,
-  },
   {
     operationId: "migrations_export_post",
     endpoint: "migrations/export",

@@ -704,13 +704,11 @@ describe("route policy registration", () => {
     expect(policy?.allowedPrincipalTypes).toContain("local");
   });
 
-  test("import-preflight policy matches export but differs from validate on scopes", async () => {
+  test("import-preflight policy matches export", async () => {
     const { ROUTES } = await import("../runtime/routes/index.js");
     const preflightPolicy =
       ROUTES.find((r) => r.endpoint === "migrations/import-preflight")
         ?.policy ?? null;
-    const validatePolicy =
-      ROUTES.find((r) => r.endpoint === "migrations/validate")?.policy ?? null;
     const exportPolicy =
       ROUTES.find((r) => r.endpoint === "migrations/export")?.policy ?? null;
 
@@ -718,11 +716,9 @@ describe("route policy registration", () => {
     expect(preflightPolicy!.requiredScopes).toEqual(
       exportPolicy!.requiredScopes,
     );
-    // validate is read-only so requires settings.read
-    expect(validatePolicy!.requiredScopes).toEqual(["settings.read"]);
     // all share the same principal types
     expect(preflightPolicy!.allowedPrincipalTypes).toEqual(
-      validatePolicy!.allowedPrincipalTypes,
+      exportPolicy!.allowedPrincipalTypes,
     );
   });
 });
@@ -742,11 +738,10 @@ describe("integration: existing routes unaffected", () => {
     expect(body.status).toBe("healthy");
   });
 
-  test("validate and export handlers still importable", async () => {
-    const { handleMigrationValidate, handleMigrationExport } =
+  test("export handler still importable", async () => {
+    const { handleMigrationExport } =
       await import("../runtime/routes/migration-routes.js");
 
-    expect(typeof handleMigrationValidate).toBe("function");
     expect(typeof handleMigrationExport).toBe("function");
   });
 });

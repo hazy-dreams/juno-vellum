@@ -535,6 +535,9 @@ describe("createToolExecutor channel-permission coordinate threading", () => {
     )("file_read", { path: "/tmp/a" });
 
     expect(calls[0].context.requesterContactId).toBe("contact-abc");
+    expect(calls[0].context.trustContext?.requesterContactId).toBe(
+      "contact-abc",
+    );
   });
 });
 

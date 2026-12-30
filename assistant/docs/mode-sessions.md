@@ -180,7 +180,8 @@ The transcript shows a session in one of two ways, by mode:
   and the owner's messages stay outside, so a closed heading never hides the
   conversation or shrinks the page that history loading measures. A session
   over several replies gives each its own heading and time, and the newest
-  reply with steps carries the live or final state.
+  reply with steps carries the live or final state. Each heading stays as the
+  reader left it for the whole visit.
 - **Live vision and ambient** wrap contiguous whole messages, because the
   exchange itself is the session. The transcript keeps lightweight segment
   identities for their stable disclosure keys, not duplicate message bodies.

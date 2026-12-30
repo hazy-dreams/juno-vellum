@@ -57,6 +57,7 @@ import {
   MODE_PRESENTATION,
   sessionSpanSummary,
 } from "@/domains/chat/transcript/session-group-summary";
+import { SessionDisclosureContext } from "@/domains/chat/transcript/step-session-row";
 import {
   resolveStepSessions,
   type StepSessionsByKey,
@@ -826,7 +827,7 @@ export const Transcript = forwardRef<TranscriptHandle, TranscriptProps>(
         );
       });
 
-    return (
+    const transcript = (
       <div
         key={conversationId}
         ref={scrollRef}
@@ -949,6 +950,11 @@ export const Transcript = forwardRef<TranscriptHandle, TranscriptProps>(
           )}
         </div>
       </div>
+    );
+    return (
+      <SessionDisclosureContext.Provider value={disclosure}>
+        {transcript}
+      </SessionDisclosureContext.Provider>
     );
   },
 );

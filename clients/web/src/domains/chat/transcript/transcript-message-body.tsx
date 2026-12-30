@@ -67,7 +67,7 @@ import { hasRenderableAnswer } from "@/domains/chat/answered-question";
 import { AnsweredQuestionCard } from "@/domains/chat/components/answered-question-card";
 import { useCoarsePointerReveal } from "@/domains/chat/transcript/use-coarse-pointer-reveal";
 import { AssistantContentDisclosure } from "@/domains/chat/transcript/assistant-content-disclosure";
-import { ClockedSessionGroupRow } from "@/domains/chat/transcript/session-group-row";
+import { StepSessionRow } from "@/domains/chat/transcript/step-session-row";
 import {
   QuietTurnProgress,
   QuietTurnWorkSummary,
@@ -250,13 +250,6 @@ export function TranscriptMessageBody({
       setWatchedLive(true);
     }
   }, [isStreaming]);
-
-  // Until the reader chooses, a session's steps stand open on a row they watch
-  // or watched stream in, by the same rule.
-  const [sessionStepsChoice, setSessionStepsChoice] = useState<boolean | null>(
-    null,
-  );
-  const sessionStepsOpen = sessionStepsChoice ?? (isStreaming || watchedLive);
 
   // Visuals announced by a still-streaming `ui_show` (`ui_surface_pending`).
   // Each holds a shimmer at the end of the row's activity area until its
@@ -1494,14 +1487,10 @@ export function TranscriptMessageBody({
       assistantContent.push(
         stepSession ? (
           <div key="session-steps" className="w-full">
-            <ClockedSessionGroupRow
-              mode={stepSession.mode}
-              summary={stepSession.summary}
-              clockNow={stepSession.clockNow}
-              open={sessionStepsOpen}
-              onOpenChange={setSessionStepsChoice}
-              spaceBefore={false}
-              spaceAfter={false}
+            <StepSessionRow
+              messageId={message.id}
+              session={stepSession}
+              watchedLive={isStreaming || watchedLive}
             >
               {earnsDisclosure ? (
                 <div className="flex flex-col items-start gap-2">
@@ -1512,7 +1501,7 @@ export function TranscriptMessageBody({
                   ))}
                 </div>
               ) : null}
-            </ClockedSessionGroupRow>
+            </StepSessionRow>
           </div>
         ) : (
           <AssistantContentDisclosure

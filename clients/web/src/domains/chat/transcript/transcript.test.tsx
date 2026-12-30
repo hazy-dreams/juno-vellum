@@ -561,20 +561,24 @@ describe("Transcript", () => {
       );
     };
     const summary = activeDescriptor("session-1", "a1").summary;
-    const { getAllByRole, getByText, queryByText } = render(
+    const items = [
+      userMessage("u1", "Check the page"),
+      reply("a1", "Opening the page", "It looks right"),
+      sessionMessage(userMessage("u2", "And on a phone?"), "browser"),
+      reply("a2", "Resizing the page", "It fits"),
+    ];
+    const view = (shown: TranscriptItem[]) => (
       <Transcript
-        items={[
-          userMessage("u1", "Check the page"),
-          reply("a1", "Opening the page", "It looks right"),
-          sessionMessage(userMessage("u2", "And on a phone?"), "browser"),
-          reply("a2", "Resizing the page", "It fits"),
-        ]}
+        items={shown}
         conversationId="conv-1"
         modeSessionDescriptors={[{ summary: { ...summary, mode: "browser" } }]}
         sessionGroupsEnabled
         sessionClockNow={3_000}
         onSurfaceAction={noop}
-      />,
+      />
+    );
+    const { getAllByRole, getByText, queryByText, rerender } = render(
+      view(items),
     );
 
     for (const text of ["It looks right", "And on a phone?", "It fits"]) {
@@ -590,6 +594,11 @@ describe("Transcript", () => {
       getByText("Opening the page").closest("[data-session-mode]"),
     ).toBeTruthy();
     expect(queryByText("Resizing the page")).toBeNull();
+
+    // The next message moves the latest reply into history, still open.
+    fireEvent.click(headings[1]!);
+    rerender(view([...items, userMessage("u3", "Thanks")]));
+    expect(getByText("Resizing the page")).toBeTruthy();
   });
 
   test("opens a closed recorded group before a deep-link retry scrolls", () => {

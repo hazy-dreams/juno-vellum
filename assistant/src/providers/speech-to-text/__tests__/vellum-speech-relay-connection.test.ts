@@ -62,7 +62,7 @@ describe("mapVelayError", () => {
       mapVelayError({ code: "missing_platform_connection" }),
     ).toMatchObject({
       category: "auth",
-      message: expect.stringContaining("platform connect"),
+      message: expect.stringContaining("another speech provider"),
     });
     expect(mapVelayError({ code: "invalid_token" })).toMatchObject({
       category: "auth",

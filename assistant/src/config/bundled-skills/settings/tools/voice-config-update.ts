@@ -463,7 +463,7 @@ export async function run(
   if (wantsManagedSpeech && !(await managedSpeechAvailable())) {
     return {
       content:
-        "Error: managed speech requires a Vellum platform connection. Run 'assistant platform connect' first.",
+        "Error: managed speech requires a Vellum platform connection. Choose another provider and use your own API key.",
       isError: true,
     };
   }

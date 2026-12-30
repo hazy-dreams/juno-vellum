@@ -77,7 +77,7 @@ const TELEMETRY_PATH = "/v1/telemetry/ingest/";
  * events silently skipped at ingest validation (unknown/invalid type) into one
  * "did not land" number. `flushed: false` carries a kebab-case skip reason.
  */
-export type TelemetryFlushSummary =
+type TelemetryFlushSummary =
   | { flushed: true; sent: number; persisted: number; dropped: number }
   | { flushed: false; reason: string };
 
@@ -111,10 +111,6 @@ function parsePersistedCount(body: string, fallback: number): number {
 // ---------------------------------------------------------------------------
 
 let _instance: UsageTelemetryReporter | null = null;
-
-export function getUsageTelemetryReporter(): UsageTelemetryReporter | null {
-  return _instance;
-}
 
 function startReporterWithSources(
   sources: readonly TelemetryEventSource[],

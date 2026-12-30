@@ -144,7 +144,7 @@ async function resolveSttGap(
       },
       clause:
         entry.credentialProvider === "vellum"
-          ? `a Vellum platform connection for managed speech (run 'assistant platform connect')`
+          ? `a Vellum platform connection for managed speech (or set services.stt.provider to another provider)`
           : `an API key for the speech-to-text provider "${entry.id}"`,
     };
   }
@@ -209,7 +209,7 @@ async function resolveTtsGap(
           providerId: entry.id,
           reason: `TTS provider "${entry.id}" needs a Vellum platform connection for managed speech`,
         },
-        clause: `a Vellum platform connection for managed speech (run 'assistant platform connect')`,
+        clause: `a Vellum platform connection for managed speech (or set services.tts.provider to another provider)`,
       };
     }
     return null;

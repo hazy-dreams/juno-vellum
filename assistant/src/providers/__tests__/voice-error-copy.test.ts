@@ -53,7 +53,7 @@ describe("describeSttFailure", () => {
   describe("managed speech (userFacing marker)", () => {
     test("auth failure surfaces the reconnect remediation verbatim", () => {
       const message =
-        "Managed speech needs a working Vellum platform connection — reconnect with 'assistant platform connect'.";
+        "Managed speech needs a working Vellum platform connection. Switch to another speech provider to continue.";
       const copy = describeSttFailure(
         new SttError("auth", message, { userFacing: true }),
         "vellum",

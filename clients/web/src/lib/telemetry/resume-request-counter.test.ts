@@ -141,7 +141,7 @@ describe("installResumeRequestCounter", () => {
 
     noteDaemonApiRequest("https://api.test/v1/assistants/a1/conversations");
     noteDaemonApiRequest("https://api.test/v1/assistants/a1/telemetry/ingest");
-    noteDaemonApiRequest("https://api.test/v1/telemetry/flush");
+    noteDaemonApiRequest("https://api.test/v1/telemetry/lifecycle");
     nowMs = 10_000;
     fireTimers();
 

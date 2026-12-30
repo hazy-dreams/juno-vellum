@@ -76,7 +76,7 @@ function synthesisError(failure: ManagedSpeechFailure): Error {
   }
   if (failure.kind === "unavailable") {
     return new Error(
-      `Managed speech is unavailable: ${failure.message} Run 'assistant platform connect' to connect your Vellum account.`,
+      `Managed speech is unavailable: ${failure.message} Set services.tts.provider to another provider.`,
     );
   }
   return new Error(failure.message);
@@ -119,7 +119,7 @@ async function performStreamingSynthesis(
   const connection = await resolveSpeechRelayConnection();
   if (!connection) {
     throw new Error(
-      "Managed speech is unavailable: the assistant cannot reach its speech relay. Run 'assistant platform connect' to connect your Vellum account.",
+      "Managed speech is unavailable: the assistant cannot reach its speech relay. Set services.tts.provider to another provider.",
     );
   }
 
@@ -237,7 +237,7 @@ export const vellumTtsProviderDefinition: TtsProviderDefinition = {
     {
       credentialStoreKey: "credential/vellum/assistant_api_key",
       displayName: "Vellum account connection",
-      setCommand: "assistant platform connect",
+      setCommand: "assistant config set services.tts.provider <provider>",
     },
   ],
   adapter: createVellumProvider(),

@@ -5,11 +5,7 @@
  * carries the x-vellum-principal-type: svc_gateway header (injected by
  * the HTTP adapter from AuthContext).
  */
-import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
-
-mock.module("../config/env.js", () => ({
-  getAssistantDomain: () => "vellum.me",
-}));
+import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 
 import { initializeDb } from "../persistence/db-init.js";
 import {

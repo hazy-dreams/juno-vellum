@@ -1067,14 +1067,6 @@ describe("assistant subcommand classification", () => {
     expect(result.riskLevel).toBe("high");
   });
 
-  test("assistant domain register → medium", async () => {
-    const result = await classifier.classify({
-      command: "assistant domain register mybot",
-      toolName: "bash",
-    });
-    expect(result.riskLevel).toBe("medium");
-  });
-
   test("assistant inference session open balanced --ttl 30m → low", async () => {
     const result = await classifier.classify({
       command: "assistant inference session open balanced --ttl 30m",
@@ -1094,22 +1086,6 @@ describe("assistant subcommand classification", () => {
   test("assistant inference session list → low", async () => {
     const result = await classifier.classify({
       command: "assistant inference session list",
-      toolName: "bash",
-    });
-    expect(result.riskLevel).toBe("low");
-  });
-
-  test("assistant platform invoices list → low", async () => {
-    const result = await classifier.classify({
-      command: "assistant platform invoices list",
-      toolName: "bash",
-    });
-    expect(result.riskLevel).toBe("low");
-  });
-
-  test("assistant platform invoices get <id> → low", async () => {
-    const result = await classifier.classify({
-      command: "assistant platform invoices get inv_123",
       toolName: "bash",
     });
     expect(result.riskLevel).toBe("low");
@@ -1195,32 +1171,6 @@ describe("assistant subcommand classification", () => {
     });
     expect(result.riskLevel).toBe("low");
   });
-
-  // Roadmap writes are public and attributed to the assistant, so a real
-  // invocation of each must classify above the auto-approve floor.
-  const roadmapCases = [
-    { command: "assistant roadmap list --sort upvotes", risk: "low" },
-    { command: "assistant roadmap get dark-mode", risk: "low" },
-    {
-      command:
-        'assistant roadmap update dark-mode --description "Follow the OS setting"',
-      risk: "medium",
-    },
-    { command: "assistant roadmap upvote dark-mode", risk: "medium" },
-    { command: "assistant roadmap unvote dark-mode", risk: "medium" },
-    {
-      command: 'assistant roadmap create --title "Add dark mode"',
-      risk: "high",
-    },
-    { command: "assistant roadmap delete dark-mode", risk: "high" },
-  ] as const;
-
-  for (const { command, risk } of roadmapCases) {
-    test(`${command} → ${risk}`, async () => {
-      const result = await classifier.classify({ command, toolName: "bash" });
-      expect(result.riskLevel).toBe(risk);
-    });
-  }
 });
 
 describe("gateway contacts classification", () => {

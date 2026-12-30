@@ -144,12 +144,9 @@ const GLOBAL_STREAM_EVENT_TYPE_NAMES = [
   "client_settings_update",
   "config_changed",
   "sounds_config_updated",
-  // Integration/platform lifecycle broadcasts — OAuth-connect completion,
-  // platform login prompt, and platform disconnect notice — are app-wide and
-  // carry no `conversationId`, so gate them as global.
+  // OAuth-connect completion is app-wide and carries no `conversationId`, so
+  // gate it as global.
   "oauth_connect_result",
-  "show_platform_login",
-  "platform_disconnected",
   // Notification-created broadcasts and recording lifecycle instructions are not
   // tied to the active conversation stream (they carry no top-level
   // `conversationId`, or — for notification_conversation_created — announce a

@@ -8,7 +8,6 @@ import { APP_VERSION } from "../version.js";
 import { registerAppsCommand } from "./commands/apps.js";
 import { registerAttachmentCommand } from "./commands/attachment.js";
 import { registerAuditCommand } from "./commands/audit.js";
-import { registerAuthCommand } from "./commands/auth.js";
 import { registerAvatarCommand } from "./commands/avatar.js";
 import { registerBackupCommand } from "./commands/backup.js";
 import { registerBashCommand } from "./commands/bash.js";
@@ -24,7 +23,6 @@ import { registerConversationsCommand } from "./commands/conversations.js";
 import { registerCredentialsCommand } from "./commands/credentials.js";
 import { registerDbCommand } from "./commands/db/index.js";
 import { registerDefaultAction } from "./commands/default-action.js";
-import { registerDomainCommand } from "./commands/domain.js";
 import { registerEmailCommand } from "./commands/email.js";
 import { registerGatewayCommand } from "./commands/gateway.js";
 import { registerImageGenerationCommand } from "./commands/image-generation.js";
@@ -36,17 +34,14 @@ import { registerMonitoringCommand } from "./commands/monitoring.js";
 import { registerNotificationsCommand } from "./commands/notifications.js";
 import { registerOAuthCommand } from "./commands/oauth/index.js";
 import { registerPendingCommand } from "./commands/pending.js";
-import { registerPlatformCommand } from "./commands/platform/index.js";
 import { registerPluginsCommand } from "./commands/plugins.js";
 import { registerPsCommand } from "./commands/ps.js";
-import { registerRoadmapCommand } from "./commands/roadmap.js";
 import { registerRoutesCommand } from "./commands/routes.js";
 import { registerSchedulesCommand } from "./commands/schedules.js";
 import { registerSequenceCommand } from "./commands/sequence.js";
 import { registerSkillsCommand } from "./commands/skills.js";
 import { registerStatusCommand } from "./commands/status.js";
 import { registerSttCommand } from "./commands/stt.js";
-import { registerTelemetryCommand } from "./commands/telemetry.js";
 import { registerToolsCommand } from "./commands/tools.js";
 import { registerTrustCommand } from "./commands/trust.js";
 import { registerTtsCommand } from "./commands/tts.js";
@@ -97,7 +92,6 @@ export function buildCliProgramTree(): Command {
     "after",
     `
 Examples:
-  $ assistant auth info          Show platform identity and auth status
   $ assistant config list        List all configuration values
   $ assistant keys list          List stored API keys`,
   );
@@ -107,7 +101,6 @@ Examples:
   registerAppsCommand(program);
   registerAttachmentCommand(program);
   registerAuditCommand(program);
-  registerAuthCommand(program);
   registerAvatarCommand(program);
   registerBackupCommand(program);
   registerBashCommand(program);
@@ -122,7 +115,6 @@ Examples:
   registerConversationsCommand(program);
   registerCredentialsCommand(program);
   registerDbCommand(program);
-  registerDomainCommand(program);
   registerEmailCommand(program);
   registerGatewayCommand(program);
   registerImageGenerationCommand(program);
@@ -133,18 +125,15 @@ Examples:
   registerNotificationsCommand(program);
   registerOAuthCommand(program);
   registerPendingCommand(program);
-  registerPlatformCommand(program);
   registerPluginsCommand(program);
   registerMonitoringCommand(program);
   registerPsCommand(program);
-  registerRoadmapCommand(program);
   registerRoutesCommand(program);
   registerSchedulesCommand(program);
   registerSequenceCommand(program);
   registerStatusCommand(program);
   registerSkillsCommand(program);
   registerSttCommand(program);
-  registerTelemetryCommand(program);
   registerToolsCommand(program);
   registerTrustCommand(program);
   registerTtsCommand(program);

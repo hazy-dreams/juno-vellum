@@ -110,7 +110,7 @@ export function mapVelayError(error: VelayErrorInfo): {
       return {
         category: "auth",
         message:
-          "Managed speech needs a working Vellum platform connection — reconnect with 'assistant platform connect'.",
+          "Managed speech needs a working Vellum platform connection. Switch to another speech provider to continue.",
       };
     case "invalid_token":
       return {

@@ -557,7 +557,7 @@ describe("voice_config_update — stt_provider", () => {
     );
 
     expect(result.isError).toBe(true);
-    expect(result.content).toContain("assistant platform connect");
+    expect(result.content).toContain("Choose another provider");
     expect((readConfig().services as any)?.stt?.provider).toBeUndefined();
   });
 
@@ -925,7 +925,7 @@ describe("voice_config_update — catalog-driven provider validation", () => {
     );
 
     expect(result.isError).toBe(true);
-    expect(result.content).toContain("assistant platform connect");
+    expect(result.content).toContain("Choose another provider");
     expect((readConfig().services as any)?.tts?.provider).toBeUndefined();
   });
 

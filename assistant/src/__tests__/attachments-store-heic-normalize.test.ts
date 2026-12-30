@@ -11,10 +11,6 @@
 
 import { beforeAll, describe, expect, mock, test } from "bun:test";
 
-mock.module("../config/env.js", () => ({
-  getAssistantDomain: () => "vellum.me",
-}));
-
 const FAKE_JPEG = Buffer.from("fake-jpeg-master-bytes");
 const FAKE_JPEG_B64 = FAKE_JPEG.toString("base64");
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47]);

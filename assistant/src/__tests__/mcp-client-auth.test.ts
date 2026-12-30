@@ -15,7 +15,6 @@ mock.module("../config/env-registry.js", () => ({
   getDebugStdoutLogs: () => false,
   getIsContainerized: () => false,
   getIsPlatform: () => false,
-  isPlatformRemote: () => false,
   getWorkspaceDirOverride: () => process.env.VELLUM_WORKSPACE_DIR,
   getBackupDirOverride: () => undefined,
   getBackupKeyPathOverride: () => undefined,

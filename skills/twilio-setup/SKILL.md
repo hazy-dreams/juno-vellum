@@ -59,11 +59,10 @@ Mark setup as started before doing any read-only checks. This lets a managed gat
 
 ```bash
 assistant config set twilio.setupStarted true
-assistant platform status --json
 assistant gateway status --json
 ```
 
-If `assistant platform status --json` reports an available platform assistant but `assistant gateway status --json` returns `{}` (no `tunnel` URL yet), continue with setup and check status again before configuring webhooks. Do not treat this as an ngrok setup problem unless the assistant is local/self-hosted without Velay.
+If `assistant gateway status --json` returns `{}` (no `tunnel` URL yet), continue with setup and check status again before configuring webhooks.
 
 Refer to "Checking Current Configuration" above to see the current state of the user's Twilio setup. If Twilio appears to be fully configured, offer to show status or reconfigure. If they are asking about inbound access or an unexpected first greeting, go to "Channel Trust Floors" and the matching Troubleshooting section. Otherwise, continue to the missing steps below.
 
@@ -171,16 +170,15 @@ assistant config set twilio.phoneNumber "+14155551234"
 
 ### Verify Public Ingress is Set Up
 
-Twilio needs publicly reachable HTTP webhooks and, for live calls, a publicly reachable WebSocket path. First check managed/platform status:
+Twilio needs publicly reachable HTTP webhooks and, for live calls, a publicly reachable WebSocket path. First check whether the gateway has a Velay tunnel:
 
 ```bash
-assistant platform status --json
 assistant gateway status --json
 ```
 
-If `assistant platform status --json` reports an available platform assistant and `assistant gateway status --json` reports a `tunnel` URL (a `{ "tunnel": "..." }` object), do not load `public-ingress` or install ngrok. Use the managed Velay route for the WebSocket leg. If it returns `{}`, restart or re-hatch the assistant/gateway and check gateway logs for `Velay tunnel registered`; do not treat that as an ngrok setup problem.
+If it reports a `tunnel` URL (a `{ "tunnel": "..." }` object), do not load `public-ingress` or install ngrok. Use the managed Velay route for the WebSocket leg.
 
-For local/self-hosted assistants without Velay, load the `public-ingress` skill to determine whether `ingress.publicBaseUrl` is configured and walk the user through setting one up if not.
+If it returns `{}`, load the `public-ingress` skill to determine whether `ingress.publicBaseUrl` is configured and walk the user through setting one up if not.
 
 ### Configure Twilio Webhooks
 

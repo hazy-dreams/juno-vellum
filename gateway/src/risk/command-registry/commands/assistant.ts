@@ -9,7 +9,7 @@ import type {
 /**
  * Assistant CLI command paths derived from assistant/src/cli/commands.
  *
- * Includes feature-gated command groups (domain/email) so risk coverage
+ * Includes feature-gated command groups (email) so risk coverage
  * stays complete even when those commands are not currently registered by
  * buildCliProgram() in the local environment.
  */
@@ -22,8 +22,6 @@ const ASSISTANT_SUPPORTED_COMMAND_PATHS = [
   "attachment register",
   "attachment lookup",
   "audit",
-  "auth",
-  "auth info",
   "avatar",
   "avatar generate",
   "avatar set",
@@ -240,32 +238,11 @@ const ASSISTANT_SUPPORTED_COMMAND_PATHS = [
   "oauth disconnect",
   "oauth token",
   "oauth proxy-url",
-  "platform",
-  "platform connect",
-  "platform status",
-  "platform credits",
-  "platform subscription",
-  "platform plans",
-  "platform invoices",
-  "platform invoices list",
-  "platform invoices get",
-  "platform disconnect",
-  "platform callback-routes",
-  "platform callback-routes register",
-  "platform callback-routes list",
   "monitoring",
   "monitoring start",
   "monitoring stop",
   "monitoring status",
   "ps",
-  "roadmap",
-  "roadmap list",
-  "roadmap get",
-  "roadmap create",
-  "roadmap update",
-  "roadmap delete",
-  "roadmap upvote",
-  "roadmap unvote",
   "routes",
   "routes list",
   "routes inspect",
@@ -305,8 +282,6 @@ const ASSISTANT_SUPPORTED_COMMAND_PATHS = [
   "status",
   "stt",
   "stt transcribe",
-  "telemetry",
-  "telemetry flush",
   "tools",
   "tools list",
   "tools run",
@@ -334,9 +309,6 @@ const ASSISTANT_SUPPORTED_COMMAND_PATHS = [
   "webhooks register",
   "webhooks list",
   // Feature-gated command groups
-  "domain",
-  "domain register",
-  "domain status",
   "email",
   "email status",
   "email list",
@@ -513,38 +485,10 @@ const riskOverrides: AssistantRiskOverride[] = [
     reason:
       "Runs the database repair sequence. First step is a read-only integrity check; future steps will mutate the SQLite database to recover state.",
   },
-  { path: "domain register", risk: "medium" },
   // Goes only to the owner's verified address; the route refuses the rest.
   { path: "email reply", risk: "low" },
   { path: "email send", risk: "high" },
   { path: "image-generation generate", risk: "medium" },
-  {
-    path: "roadmap create",
-    risk: "high",
-    reason:
-      "Publishes an item on the public Vellum roadmap under the assistant's name and notifies Vellum staff",
-  },
-  {
-    path: "roadmap update",
-    risk: "medium",
-    reason: "Edits a publicly visible roadmap item",
-  },
-  {
-    path: "roadmap delete",
-    risk: "high",
-    reason: "Permanently removes a publicly visible roadmap item",
-  },
-  {
-    path: "roadmap upvote",
-    risk: "medium",
-    reason: "Casts a publicly visible vote attributed to the assistant",
-  },
-  {
-    path: "roadmap unvote",
-    risk: "medium",
-    reason:
-      "Withdraws a publicly visible vote, changing state the roadmap shows to everyone",
-  },
   { path: "inference send", risk: "medium" },
   {
     path: "inference models list",
@@ -871,9 +815,6 @@ const riskOverrides: AssistantRiskOverride[] = [
     reason:
       "Mints a scoped, expiring grant a third-party CLI presents to reach a provider API through the passthrough proxy",
   },
-  { path: "platform connect", risk: "low" },
-  { path: "platform disconnect", risk: "medium" },
-  { path: "platform callback-routes register", risk: "low" },
   {
     path: "schedules create",
     risk: "medium",

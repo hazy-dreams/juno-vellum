@@ -19,7 +19,6 @@ import type {
   TelemetryEvent,
 } from "../../telemetry/types.js";
 import { OUTBOX_TELEMETRY_EVENT_NAMES } from "../../telemetry/types.js";
-import { getUsageTelemetryReporter } from "../../telemetry/usage-telemetry-reporter.js";
 import { getLogger } from "../../util/logger.js";
 import { APP_VERSION } from "../../version.js";
 import { ACTOR_PRINCIPALS } from "../auth/route-policy.js";
@@ -98,14 +97,6 @@ function handleRecordLifecycleEvent({ body }: RouteHandlerArgs) {
   log.info({ eventName, eventId: event.id }, "Recorded lifecycle event");
 
   return { id: event.id, event_name: event.eventName };
-}
-
-async function handleTelemetryFlush() {
-  const reporter = getUsageTelemetryReporter();
-  if (!reporter) {
-    return { flushed: false, reason: "disabled" };
-  }
-  return reporter.flush();
 }
 
 /**
@@ -217,34 +208,6 @@ export const ROUTES: RouteDefinition[] = [
       }),
     ]),
     handler: handleRecordLifecycleEvent,
-  },
-  {
-    operationId: "telemetry_flush",
-    endpoint: "telemetry/flush",
-    method: "POST",
-    policy: {
-      requiredScopes: ["settings.write"],
-      allowedPrincipalTypes: ACTOR_PRINCIPALS,
-    },
-    summary: "Flush pending telemetry events",
-    description:
-      "Force-flush the telemetry events owned by the assistant process (turn events) to the platform. Other event types are flushed on their own cycle by the resource monitor process.",
-    tags: ["telemetry"],
-    responseBody: z.union([
-      z.object({
-        flushed: z.literal(true),
-        sent: z.number().describe("Events POSTed to the platform"),
-        persisted: z.number().describe("Events the platform confirmed written"),
-        dropped: z
-          .number()
-          .describe("Events that did not land (sent - persisted)"),
-      }),
-      z.object({
-        flushed: z.literal(false),
-        reason: z.string(),
-      }),
-    ]),
-    handler: handleTelemetryFlush,
   },
   {
     operationId: "telemetry_ingest",

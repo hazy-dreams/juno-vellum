@@ -6,8 +6,8 @@
  * (Telegram, Twilio, email, OAuth) are forwarded correctly.
  *
  * Platform-managed assistants pick up context from environment variables.
- * Self-hosted assistants use stored credentials (from `assistant platform
- * connect` or the ensure-registration bootstrap).
+ * Self-hosted assistants use stored credentials (from the ensure-registration
+ * bootstrap).
  *
  * The platform endpoint is:
  *   POST {VELLUM_PLATFORM_URL}/v1/internal/gateway/callback-routes/register/

@@ -14,7 +14,6 @@
 import { appsHelp } from "./commands/apps.help.js";
 import { attachmentHelp } from "./commands/attachment.help.js";
 import { auditHelp } from "./commands/audit.help.js";
-import { authHelp } from "./commands/auth.help.js";
 import { avatarHelp } from "./commands/avatar.help.js";
 import { backupHelp } from "./commands/backup.help.js";
 import { bashHelp } from "./commands/bash.help.js";
@@ -29,7 +28,6 @@ import { contactsHelp } from "./commands/contacts.help.js";
 import { conversationsHelp } from "./commands/conversations.help.js";
 import { credentialsHelp } from "./commands/credentials.help.js";
 import { dbHelp } from "./commands/db/index.help.js";
-import { domainHelp } from "./commands/domain.help.js";
 import { emailHelp } from "./commands/email.help.js";
 import { gatewayHelp } from "./commands/gateway.help.js";
 import { imageGenerationHelp } from "./commands/image-generation.help.js";
@@ -41,17 +39,14 @@ import { monitoringHelp } from "./commands/monitoring.help.js";
 import { notificationsHelp } from "./commands/notifications.help.js";
 import { oauthHelp } from "./commands/oauth/index.help.js";
 import { pendingHelp } from "./commands/pending.help.js";
-import { platformHelp } from "./commands/platform/index.help.js";
 import { pluginsHelp } from "./commands/plugins.help.js";
 import { psHelp } from "./commands/ps.help.js";
-import { roadmapHelp } from "./commands/roadmap.help.js";
 import { routesHelp } from "./commands/routes.help.js";
 import { schedulesHelp } from "./commands/schedules.help.js";
 import { sequenceHelp } from "./commands/sequence.help.js";
 import { skillsHelp } from "./commands/skills.help.js";
 import { statusHelp } from "./commands/status.help.js";
 import { sttHelp } from "./commands/stt.help.js";
-import { telemetryHelp } from "./commands/telemetry.help.js";
 import { toolsHelp } from "./commands/tools.help.js";
 import { trustHelp } from "./commands/trust.help.js";
 import { ttsHelp } from "./commands/tts.help.js";
@@ -66,7 +61,6 @@ export const CLI_COMMAND_HELP: readonly CliCommandHelp[] = [
   appsHelp,
   attachmentHelp,
   auditHelp,
-  authHelp,
   avatarHelp,
   backupHelp,
   bashHelp,
@@ -81,7 +75,6 @@ export const CLI_COMMAND_HELP: readonly CliCommandHelp[] = [
   conversationsHelp,
   credentialsHelp,
   dbHelp,
-  domainHelp,
   emailHelp,
   gatewayHelp,
   imageGenerationHelp,
@@ -93,18 +86,15 @@ export const CLI_COMMAND_HELP: readonly CliCommandHelp[] = [
   notificationsHelp,
   oauthHelp,
   pendingHelp,
-  platformHelp,
   pluginsHelp,
   monitoringHelp,
   psHelp,
-  roadmapHelp,
   routesHelp,
   schedulesHelp,
   sequenceHelp,
   skillsHelp,
   statusHelp,
   sttHelp,
-  telemetryHelp,
   toolsHelp,
   trustHelp,
   ttsHelp,

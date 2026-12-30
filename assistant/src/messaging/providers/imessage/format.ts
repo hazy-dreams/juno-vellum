@@ -3,9 +3,10 @@
  *
  * Linq delivers markdown literally, so bold, italic, strikethrough and
  * headings become style ranges over plain text. A text that is only a URL goes
- * as a link, which iMessage shows as a preview card. A text that is only a
- * celebratory emoji also plays the matching screen effect. Everything else,
- * including code and list markers, is sent as written.
+ * as a link, which iMessage shows as a preview card. iMessage can't hide a URL
+ * behind words, so a labeled link becomes its label, with the URL under that
+ * line. A text that is only a celebratory emoji also plays the matching screen
+ * effect. Everything else, including code and list markers, is sent as written.
  */
 
 import type { Nodes } from "mdast";
@@ -86,8 +87,51 @@ function loneMarkdownLink(text: string): string | undefined {
 }
 
 /**
- * Drop the markers of the styles iMessage can draw, keeping the rest of the
- * source exactly as written.
+ * Split a paragraph's only labeled link into the paragraph with just the label,
+ * then the URL, which makes a preview card as a text of its own.
+ */
+export function splitOutLink(paragraph: string): string[] {
+  const links = labeledLinks(parseMarkdown(paragraph), paragraph);
+  const [link] = links;
+  const url = link && previewableUrl(link.url);
+  if (links.length !== 1 || !url || loneMarkdownLink(paragraph)) {
+    return [paragraph];
+  }
+  const { span, inner } = link;
+  return [
+    paragraph.slice(0, span[0]) +
+      paragraph.slice(...inner) +
+      paragraph.slice(span[1]),
+    url,
+  ];
+}
+
+interface LabeledLink {
+  url: string;
+  span: Offsets;
+  inner: Offsets;
+}
+
+function labeledLinks(node: Nodes, source: string): LabeledLink[] {
+  const span = offsetsOf(node);
+  const inner = innerOffsets(node);
+  if (
+    node.type === "link" &&
+    span &&
+    inner &&
+    isLabeledLink(node, source, span) &&
+    source.slice(...inner) !== node.url
+  ) {
+    return [{ url: node.url, span, inner }];
+  }
+  return "children" in node
+    ? node.children.flatMap((child) => labeledLinks(child, source))
+    : [];
+}
+
+/**
+ * Drop the markers of the styles iMessage can draw and write each labeled
+ * link's URL under its line, keeping the rest of the source as written.
  */
 function applyMarkdown(source: string): {
   value: string;
@@ -95,10 +139,18 @@ function applyMarkdown(source: string): {
 } {
   let value = "";
   let cursor = 0;
+  let lineUrls = "";
   const decorations: TextDecoration[] = [];
 
   const copyTo = (offset: number) => {
-    value += source.slice(cursor, offset);
+    const text = source.slice(cursor, offset);
+    const lineEnd = text.indexOf("\n");
+    if (lineEnd === -1) {
+      value += text;
+    } else {
+      value += text.slice(0, lineEnd) + lineUrls + text.slice(lineEnd);
+      lineUrls = "";
+    }
     cursor = offset;
   };
 
@@ -122,7 +174,7 @@ function applyMarkdown(source: string): {
         node.type === "link" &&
         source.slice(inner[0], inner[1]) !== node.url
       ) {
-        value += ` (${node.url})`;
+        lineUrls += `\n${node.url}`;
       }
       cursor = span[1];
       return;
@@ -132,7 +184,7 @@ function applyMarkdown(source: string): {
 
   visit(parseMarkdown(source));
   copyTo(source.length);
-  return { value, decorations };
+  return { value: value + lineUrls, decorations };
 }
 
 type Offsets = readonly [number, number];

@@ -64,9 +64,24 @@ describe("splitIntoTexts", () => {
     ]);
   });
 
+  it("sends a paragraph's only labeled link as its label, then a card", () => {
+    const url = "https://a.example/x";
+    expect(splitIntoTexts(`it's **[here](${url})**.\n\nbye`)).toEqual([
+      "it's **here**.",
+      url,
+      "bye",
+    ]);
+    expect(splitIntoTexts(`[read this](${url})`)).toEqual([
+      `[read this](${url})`,
+    ]);
+  });
+
   it("leaves URLs inside a sentence, a list or code where they are", () => {
     const url = "https://a.example/x";
     for (const text of [
+      `[a](${url}) or [b](${url})`,
+      `- [docs](${url})`,
+      `\`[docs](${url})\``,
       `see ${url} ok`,
       `- docs\n  ${url}`,
       `docs:\n- here\n  ${url}`,

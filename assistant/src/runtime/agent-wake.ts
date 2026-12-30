@@ -141,9 +141,13 @@ import {
   runWakeSingleFlight,
   trackAgentWake,
 } from "./agent-wake-queue.js";
-import { getCurrentSeq } from "./assistant-stream-state.js";
+import {
+  getCurrentSeq,
+  isStreamSeqStampingDisabled,
+} from "./assistant-stream-state.js";
 import { createBoundChatDelivery } from "./bound-chat-delivery.js";
 import { hasDeliverableAssistantText } from "./no-response.js";
+import { publishConversationMessagesChanged } from "./sync/resource-sync-events.js";
 
 export { hasPendingAgentWake } from "./agent-wake-queue.js";
 
@@ -1553,9 +1557,14 @@ export async function wakeAgentForOpportunity(
       }
       persistedTailIndex += newMessages.length;
       // Without this, a client that loads the conversation replays the saved
-      // messages' events and draws them twice.
+      // messages' events and draws them twice. Only the daemon numbers events,
+      // so a wake running in a worker asks it to record the position.
       if (!tailPersistenceFailed) {
-        recordConversationPersistedSeq(conversationId, streamedSeq);
+        if (isStreamSeqStampingDisabled()) {
+          publishConversationMessagesChanged(conversationId);
+        } else {
+          recordConversationPersistedSeq(conversationId, streamedSeq);
+        }
       }
     };
 

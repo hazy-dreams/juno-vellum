@@ -303,6 +303,31 @@ describe("host-transfer-executor", () => {
       );
     });
 
+    test("never sends a backup, even through a link", async () => {
+      const backup = path.join(TEST_DIR, "nightly.vbundle");
+      const link = path.join(TEST_DIR, "latest-backup");
+      fs.writeFileSync(backup, "logins");
+      fs.symlinkSync(backup, link);
+
+      for (const sourcePath of [backup, link]) {
+        const cap = capturingPoster({ pushReturn: true });
+        hostTransferExecutor.handleRequest(
+          {
+            type: "host_transfer_request",
+            requestId: "r-backup",
+            direction: "to_sandbox",
+            transferId: "xfer-backup",
+            sourcePath,
+          },
+          cap.poster,
+        );
+        await flush();
+
+        expect(cap.transferResult()!.isError).toBe(true);
+        expect(cap.pushCalls).toHaveLength(0);
+      }
+    });
+
     test("reports error when push fails", async () => {
       const sourcePath = path.join(TEST_DIR, "push-fail.txt");
       fs.writeFileSync(sourcePath, "data");

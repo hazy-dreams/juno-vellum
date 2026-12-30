@@ -1,3 +1,4 @@
+import { isBackupOrKey } from "@vellumai/environments/backups-dir";
 import { v4 as uuid } from "uuid";
 
 import type { HostFileRequestEvent } from "../api/events/host-file.js";
@@ -13,7 +14,6 @@ import {
 import * as pendingInteractions from "../runtime/pending-interactions.js";
 import { readAudioBase64 } from "../tools/shared/filesystem/audio-read.js";
 import { readImageBase64 } from "../tools/shared/filesystem/image-read.js";
-import { isDeniedBasename } from "../tools/shared/filesystem/path-policy.js";
 import type { ToolExecutionResult } from "../tools/types.js";
 import { AssistantError, ErrorCode } from "../util/errors.js";
 import { getLogger } from "../util/logger.js";
@@ -80,7 +80,7 @@ export class HostFileProxy {
     if (signal?.aborted) {
       return Promise.resolve({ content: "Aborted", isError: true });
     }
-    if (isDeniedBasename(input.path)) {
+    if (isBackupOrKey(input.path)) {
       return Promise.resolve({
         content: `Error: Access to "${input.path}" is denied`,
         isError: true,

@@ -587,6 +587,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@vellumai/electron-utils": "workspace:*",
+        "@vellumai/environments": "workspace:*",
         "@vellumai/ipc-contract": "workspace:*",
         "@vellumai/local-mode": "workspace:*",
         "@vellumai/service-contracts": "workspace:*",

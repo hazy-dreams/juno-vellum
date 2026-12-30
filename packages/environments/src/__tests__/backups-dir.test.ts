@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { isBackupFile, parseCliBackupFilename } from "../backups-dir.js";
+import { isBackupOrKey, parseCliBackupFilename } from "../backups-dir.js";
 
 const STAMP = "2026-09-15T14-27-28-123Z";
 const CREATED_AT = new Date("2026-09-15T14:27:28.123Z");
@@ -45,14 +45,15 @@ describe("parseCliBackupFilename", () => {
   });
 });
 
-describe("isBackupFile", () => {
+describe("isBackupOrKey", () => {
   test.each([
     "/backups/local/backup-20261230-010353-757.vbundle",
     "/Volumes/Disk/backup.vbundle.enc",
     "/backups/.backup.vbundle.tmp.123.ab12",
     "C:\\Users\\me\\BACKUP.VBUNDLE",
+    "/workspace/.backup.key",
   ])("matches %s", (path) => {
-    expect(isBackupFile(path)).toBe(true);
+    expect(isBackupOrKey(path)).toBe(true);
   });
 
   test.each([
@@ -61,6 +62,6 @@ describe("isBackupFile", () => {
     "/old.vbundle.d/notes.txt",
     "C:\\old.vbundle.d\\notes.txt",
   ])("doesn't match %s", (path) => {
-    expect(isBackupFile(path)).toBe(false);
+    expect(isBackupOrKey(path)).toBe(false);
   });
 });

@@ -1,16 +1,14 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
 
+import { isBackupOrKey } from "@vellumai/environments/backups-dir";
 import { minimatch } from "minimatch";
 import { RE2JS } from "re2js";
 
 import { RiskLevel } from "../../permissions/types.js";
 import { safeStringSlice } from "../../util/unicode.js";
 import { declareDaemonActivityField } from "../schema-transforms.js";
-import {
-  isDeniedBasename,
-  sandboxPolicy,
-} from "../shared/filesystem/path-policy.js";
+import { sandboxPolicy } from "../shared/filesystem/path-policy.js";
 import type {
   ToolContext,
   ToolDefinition,
@@ -286,7 +284,7 @@ export const codeSearchTool = {
       // Never read files the assistant is forbidden from touching, even if a
       // broad pattern would otherwise match them. Reuses the same denylist as
       // file_read/file_write so the policies stay in sync.
-      if (isDeniedBasename(full)) {
+      if (isBackupOrKey(full)) {
         return;
       }
 

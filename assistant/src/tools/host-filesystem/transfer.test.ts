@@ -3,6 +3,7 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -99,15 +100,20 @@ function makeContext(
 // ---------------------------------------------------------------------------
 
 describe("host_file_transfer of a backup", () => {
-  test.each([true, false])("is denied (client connected: %p)", async (c) => {
-    mockProxyAvailable = c;
+  test.each([
+    [true, "nightly.vbundle"],
+    [false, "nightly.vbundle"],
+    [false, "latest-backup"],
+  ])("is denied (client connected: %p, %s)", async (connected, name) => {
+    mockProxyAvailable = connected;
     const workingDir = makeTempDir();
-    const backup = join(makeTempDir(), "nightly.vbundle");
-    writeFileSync(backup, "logins");
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "nightly.vbundle"), "logins");
+    symlinkSync("nightly.vbundle", join(dir, "latest-backup"));
 
     const result = await hostFileTransferTool.execute(
       {
-        source_path: backup,
+        source_path: join(dir, name),
         dest_path: "notes.txt",
         direction: "to_sandbox",
       },

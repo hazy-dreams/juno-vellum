@@ -707,6 +707,17 @@ describe("hostPolicy", () => {
     }
   });
 
+  test("denies a link to a backup", () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "nightly.vbundle"), "logins");
+    symlinkSync("nightly.vbundle", join(dir, "latest-backup"));
+
+    expect(hostPolicy(join(dir, "latest-backup"))).toMatchObject({
+      ok: false,
+      reason: "denied",
+    });
+  });
+
   test("accepts root path", () => {
     const result = hostPolicy("/");
     expect(result.ok).toBe(true);

@@ -39,6 +39,10 @@ import { createGzip, gzipSync } from "node:zlib";
 import { sanitizeConfigForTransfer } from "../../config/sanitize-for-transfer.js";
 import { trackDaemonActivity } from "../../daemon/activity-trail.js";
 import { getLogger } from "../../util/logger.js";
+import {
+  type BundleCredential,
+  bundleCredentialFiles,
+} from "./bundle-credentials.js";
 import type { VBundleOriginMode } from "./origin-mode.js";
 import {
   MANIFEST_MAX_BYTES,
@@ -703,8 +707,8 @@ export interface BuildExportVBundleOptions {
    * Binary files (SQLite DB, attachments) are included.
    */
   workspaceDir?: string;
-  /** Optional credential entries to include in the archive under credentials/ prefix. */
-  credentials?: Array<{ account: string; value: string }>;
+  /** Optional logins to include in the archive under credentials/ prefix. */
+  credentials?: BundleCredential[];
 }
 
 /**
@@ -765,10 +769,7 @@ export function buildExportVBundle(
 
   // Include credential entries if provided
   if (credentials?.length) {
-    for (const { account, value } of credentials) {
-      const data = new TextEncoder().encode(value);
-      files.push({ path: `credentials/${account}`, data });
-    }
+    files.push(...bundleCredentialFiles(credentials));
   }
 
   return buildVBundle({
@@ -1227,13 +1228,8 @@ async function streamExport(
   // Build in-memory entries for credentials (not disk-backed)
   const inMemoryEntries: InMemoryEntry[] = [];
   if (credentials?.length) {
-    for (const { account, value } of credentials) {
-      const data = new TextEncoder().encode(value);
-      inMemoryEntries.push({
-        archivePath: `credentials/${account}`,
-        data,
-        size: data.length,
-      });
+    for (const { path, data } of bundleCredentialFiles(credentials)) {
+      inMemoryEntries.push({ archivePath: path, data, size: data.length });
     }
   }
 

@@ -2,7 +2,9 @@
 
 import { credentialKey } from "../../security/credential-key.js";
 import { bulkSetSecureKeysAsync } from "../../security/secure-keys.js";
+import { importCredentialRecords } from "../../tools/credentials/metadata-store.js";
 import { getLogger } from "../../util/logger.js";
+import type { BundleCredential } from "./bundle-credentials.js";
 
 const log = getLogger("bundle-credential-import");
 
@@ -22,12 +24,14 @@ export interface CredentialImportSummary {
 }
 
 /**
- * Save a bundle's credentials, except platform-identity ones, and report how
- * many were saved. Never throws: the workspace is already replaced by now, so
- * the caller reports the failed accounts instead of failing the import.
+ * Save a bundle's credentials and their records, except platform-identity ones,
+ * and report how many were saved. A login whose record fails counts as failed,
+ * because tools can't use it without one. Never throws: the workspace is
+ * already replaced by now, so the caller reports the failed accounts instead of
+ * failing the import.
  */
 export async function importBundleCredentialsIntoCes(
-  bundleCredentials: Array<{ account: string; value: string }>,
+  bundleCredentials: BundleCredential[],
 ): Promise<CredentialImportSummary | undefined> {
   if (bundleCredentials.length === 0) {
     return undefined;
@@ -39,8 +43,18 @@ export async function importBundleCredentialsIntoCes(
   let failedAccounts: string[] = [];
   if (userCredentials.length > 0) {
     try {
-      const results = await bulkSetSecureKeysAsync(userCredentials);
-      failedAccounts = results.filter((r) => !r.ok).map((r) => r.account);
+      const values = await bulkSetSecureKeysAsync(
+        userCredentials.map(({ account, value }) => ({ account, value })),
+      );
+      const saved = new Set(values.filter((r) => r.ok).map((r) => r.account));
+      const records = await importCredentialRecords(
+        userCredentials.flatMap(({ account, record }) =>
+          record && saved.has(account) ? { account, record } : [],
+        ),
+      );
+      failedAccounts = [...values, ...records]
+        .filter((r) => !r.ok)
+        .map((r) => r.account);
     } catch (err) {
       log.warn({ err }, "Credential import failed entirely");
       failedAccounts = userCredentials.map((c) => c.account);

@@ -53,6 +53,10 @@ import { resetDb } from "../../persistence/db-connection.js";
 import { isGuardianPersonaCustomized } from "../../prompts/persona-resolver.js";
 import { getLogger } from "../../util/logger.js";
 import { APP_VERSION } from "../../version.js";
+import {
+  type BundleCredential,
+  readBundleCredentials,
+} from "./bundle-credentials.js";
 import type { PathResolver } from "./vbundle-import-analyzer.js";
 import * as policy from "./vbundle-import-policy.js";
 import type {
@@ -146,9 +150,7 @@ export interface StreamCommitArgs {
    * credentials discovered in the bundle are ignored — the caller
    * is responsible for wiring this.
    */
-  importCredentials?: (
-    credentials: Array<{ account: string; value: string }>,
-  ) => Promise<void>;
+  importCredentials?: (credentials: BundleCredential[]) => Promise<void>;
   /**
    * Test-only override for the bundle-size ceiling (bytes). Production
    * callers should omit this and rely on the 16 GiB default.
@@ -272,7 +274,7 @@ async function runStreamCommitImport(
   // Credential bodies are small (API keys / tokens) — safe to buffer in
   // memory. They intentionally never touch disk: DefaultPathResolver returns
   // null for `credentials/*`, and CES is the only consumer.
-  const bufferedCredentials: Array<{ account: string; value: string }> = [];
+  const credentialFiles = new Map<string, Uint8Array>();
   // Track whether the bundle contains at least one `workspace/*` entry that
   // resolves to a real disk path. The atomic swap path (which wipes anything
   // outside WORKSPACE_PRESERVE_PATHS) is only safe to take when this is
@@ -675,13 +677,7 @@ async function runStreamCommitImport(
           size: expectedEntry.size,
           archivePath,
         });
-        const account = archivePath.slice("credentials/".length);
-        if (account) {
-          bufferedCredentials.push({
-            account,
-            value: new TextDecoder().decode(buffered),
-          });
-        }
+        credentialFiles.set(archivePath, buffered);
         seen.add(archivePath);
         onProgress?.({
           archivePath,
@@ -969,6 +965,8 @@ async function runStreamCommitImport(
   // true. For legacy-only bundles we promote staged temp files into the
   // live workspace one by one with backup-before-overwrite semantics.
   // -------------------------------------------------------------------------
+
+  const bufferedCredentials = readBundleCredentials(credentialFiles);
 
   // Empty result: no writable entries, no staged legacy files. Skip both
   // commit paths — nothing can alter the live workspace. This matches

@@ -36,6 +36,7 @@ import {
 } from "../../security/secure-keys.js";
 import {
   getCredentialMetadata,
+  listCredentialRecordsLive,
   upsertCredentialMetadata,
 } from "../../tools/credentials/metadata-store.js";
 import { getLogger } from "../../util/logger.js";
@@ -54,6 +55,7 @@ import {
   type CredentialImportSummary,
   importBundleCredentialsIntoCes,
 } from "../migrations/bundle-credential-import.js";
+import type { BundleCredential } from "../migrations/bundle-credentials.js";
 import { getOriginMode } from "../migrations/origin-mode.js";
 import {
   resolveStagedImportPath,
@@ -310,7 +312,7 @@ export async function handleMigrationExport(
     // schema forbids it (`secrets_redacted` must be true when `origin.mode`
     // is "managed"). Redact instead of emitting a bundle
     // the importer is guaranteed to reject.
-    let credentials: Array<{ account: string; value: string }> = [];
+    let credentials: BundleCredential[] = [];
     let secretsRedacted = true;
     if (manifestInputs.origin.mode !== "managed") {
       // Read all stored credentials to include in the export bundle
@@ -325,6 +327,18 @@ export async function handleMigrationExport(
           "Credential store is unreachable — export will not include credentials",
         );
       } else {
+        const recordList = await listCredentialRecordsLive();
+        if (recordList.unreachable) {
+          log.warn(
+            "Login records are unreachable — export will carry logins without them",
+          );
+        }
+        const recordByAccount = new Map(
+          recordList.records.map((record) => [
+            credentialKey(record.service, record.field),
+            record,
+          ]),
+        );
         for (const account of credentialList.accounts) {
           const result = await getSecureKeyResultAsync(account);
           if (result.unreachable) {
@@ -334,7 +348,11 @@ export async function handleMigrationExport(
               "Credential store unreachable when reading credential — skipping",
             );
           } else if (result.value != null) {
-            credentials.push({ account, value: result.value });
+            credentials.push({
+              account,
+              value: result.value,
+              record: recordByAccount.get(account),
+            });
           }
         }
       }

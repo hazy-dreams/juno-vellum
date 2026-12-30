@@ -225,7 +225,11 @@ export function upsertCredentialMetadata(
   },
 ): CredentialMetadata {
   touchCesCache();
-  const record = getStore().upsert(service, field, policy) as CredentialMetadata;
+  const record = getStore().upsert(
+    service,
+    field,
+    policy,
+  ) as CredentialMetadata;
   void persistCredentialMetadata(record);
   return record;
 }
@@ -346,6 +350,32 @@ export async function listCredentialRecordsLive(): Promise<CredentialRecordListR
     };
   }
   return { records: [], unreachable: true };
+}
+
+/**
+ * Save records exactly as given, ids included, replacing any for the same
+ * account, and report which ones the credential store accepted.
+ */
+export async function importCredentialRecords(
+  entries: Array<{ account: string; record: CredentialRecord }>,
+): Promise<Array<{ account: string; ok: boolean }>> {
+  if (entries.length === 0) {
+    return [];
+  }
+  const backend = _recordBackend ?? resolveHttpRecordBackend();
+  if (!backend) {
+    return entries.map(({ account }) => ({ account, ok: false }));
+  }
+  const results = await backend.bulkSet(entries);
+  const saved = new Set(results.filter((r) => r.ok).map((r) => r.account));
+  const store = getStore();
+  store.useMemory([
+    ...store
+      .list()
+      .filter((r) => !saved.has(credentialKey(r.service, r.field))),
+    ...entries.filter((e) => saved.has(e.account)).map((e) => e.record),
+  ]);
+  return results;
 }
 
 /**

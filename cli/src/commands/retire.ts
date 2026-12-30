@@ -257,37 +257,6 @@ async function retireCustom(entry: AssistantEntry): Promise<void> {
   console.log(`\u2705 Custom instance retired.`);
 }
 
-async function retireVellum(
-  assistantId: string,
-  runtimeUrl?: string,
-): Promise<void> {
-  console.log("\u{1F5D1}\ufe0f  Retiring platform-hosted instance...\n");
-
-  const token = readPlatformRetireToken();
-  if (!token) {
-    console.error(
-      "Error: Not logged in. Run `vellum login --token <token>` first.",
-    );
-    process.exit(1);
-  }
-
-  try {
-    await deletePlatformAssistant(assistantId, {
-      token,
-      platformUrl: runtimeUrl,
-      label: "Platform retire",
-      successMessage: "\u2705 Platform-hosted instance retired.",
-      alreadyGoneMessage:
-        "\u2705 Platform-hosted instance already retired (404) \u2014 cleaning up local state.",
-    });
-  } catch (error) {
-    console.error(
-      `Error: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    process.exit(1);
-  }
-}
-
 function parseRetireArgs(args: string[]): RetireArgs {
   let source: string | undefined;
   for (let i = 0; i < args.length; i++) {
@@ -482,8 +451,6 @@ async function retireInner(): Promise<void> {
     await retireLocal(assistantId, entry);
   } else if (cloud === "custom") {
     await retireCustom(entry);
-  } else if (cloud === "vellum") {
-    await retireVellum(assistantId, entry.runtimeUrl);
   } else {
     console.error(`Error: Unknown cloud type '${cloud}'.`);
     process.exit(1);

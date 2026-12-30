@@ -3,12 +3,10 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 
 import {
-  findAssistantByName,
   formatAssistantLookupError,
   getActiveAssistant,
   lookupAssistantByIdentifier,
   resolveAssistant,
-  saveAssistantEntry,
   type AssistantEntry,
 } from "../lib/assistant-config";
 import {
@@ -64,8 +62,6 @@ import {
 import { parseAssistantTargetArg } from "../lib/assistant-target-args.js";
 import { parseFeatureFlagArgs, readAmbientFlagEnvVars } from "../lib/flag-args";
 import {
-  fetchOrganizationId,
-  fetchPlatformAssistants,
   getPlatformUrl,
   getWebUrl,
   readPlatformToken,
@@ -95,11 +91,8 @@ interface ParsedArgs {
   assistantId: string;
   assistantName?: string;
   species: Species;
-  /** "vellum" for platform-hosted assistants, undefined for local. */
   cloud?: string;
-  /** Platform session token (X-Session-Token), set when cloud === "vellum". */
-  platformToken?: string;
-  /** Guardian JWT (Authorization: Bearer), set for local assistants. */
+  /** Guardian JWT (Authorization: Bearer). */
   bearerToken?: string;
   /** Interface identifier sent as X-Vellum-Interface-Id on all requests. */
   interfaceId: SupportedInterface;
@@ -257,20 +250,12 @@ export function parseArgs(): ParsedArgs {
     }
   }
 
-  // Platform-hosted assistants (cloud "vellum") use a session token; every
-  // other topology — local, docker, and "paired" (a remote assistant paired
-  // from another machine) — uses a bearer guardian JWT. Both are skipped
-  // entirely when --token supplies the credential, so no saved creds are read.
-  const platformToken = bearerTokenOverride
-    ? undefined
-    : cloud === "vellum"
-      ? (readPlatformToken() ?? undefined)
-      : undefined;
-  const bearerToken = bearerTokenOverride
-    ? bearerTokenOverride
-    : cloud === "vellum"
-      ? undefined
-      : (loadGuardianToken(entry?.assistantId ?? "")?.accessToken ?? undefined);
+  // Skipped entirely when --token supplies the credential, so no saved creds
+  // are read.
+  const bearerToken =
+    bearerTokenOverride ??
+    loadGuardianToken(entry?.assistantId ?? "")?.accessToken ??
+    undefined;
 
   let interfaceId: SupportedInterface = CLI_INTERFACE_ID;
 
@@ -313,7 +298,6 @@ export function parseArgs(): ParsedArgs {
     assistantName,
     species,
     cloud,
-    platformToken,
     bearerToken,
     interfaceId,
     flagEnvVars,
@@ -373,39 +357,6 @@ ${ANSI.bold}EXAMPLES:${ANSI.reset}
 `);
 }
 
-async function maybeHydratePlatformAssistantName(
-  assistantId: string,
-  assistantName: string | undefined,
-  cloud: string | undefined,
-  platformToken: string | undefined,
-): Promise<string | undefined> {
-  if (cloud !== "vellum" || assistantName || !platformToken) {
-    return assistantName;
-  }
-
-  try {
-    const matchedAssistant = (
-      await fetchPlatformAssistants(platformToken)
-    ).find((assistant) => assistant.id === assistantId);
-    const hydratedName = matchedAssistant?.name.trim();
-    if (!hydratedName) {
-      return assistantName;
-    }
-
-    const entry = findAssistantByName(assistantId);
-    if (entry && entry.name !== hydratedName) {
-      saveAssistantEntry({
-        ...entry,
-        name: hydratedName,
-      });
-    }
-
-    return hydratedName;
-  } catch {
-    return assistantName;
-  }
-}
-
 const SPA_BASE = "/assistant/";
 
 /**
@@ -454,10 +405,10 @@ const GUARDIAN_TOKEN_PATTERN =
 const PLATFORM_SESSION_PATTERN =
   /^(?:\/assistant)?\/__local\/platform-session$/;
 
-// The loopback platform session token. Persisted via the same store the CLI
-// uses (so `vellum client` restarts and CLI logins stay in sync), cached here
-// to keep it off the per-request proxy path. Set only after the SPA validates
-// the loopback `state`, so an unsolicited /callback can't fixate a session.
+// The loopback platform session token. Persisted so it survives `vellum client`
+// restarts, cached here to keep it off the per-request proxy path. Set only
+// after the SPA validates the loopback `state`, so an unsolicited /callback
+// can't fixate a session.
 let platformSessionToken: string | null | undefined;
 function currentPlatformToken(): string | null {
   if (platformSessionToken === undefined) {
@@ -1545,21 +1496,19 @@ async function runViteDevServer(
 /**
  * Return a possibly-refreshed bearer token for the TUI's startup auth.
  *
- * Only a STORED guardian token is refreshable: platform session auth
- * (`cloud === "vellum"`) and ephemeral `--token` overrides (whose token won't
- * match the store) are left untouched, as is a token that's still fresh. When
- * the stored token has passed its `refreshAfter` (or expiry) and a refresh
- * token is available, refresh once via the concurrency-safe refreshGuardianToken
- * and use the rotated access token. Falls back to the existing token if refresh
- * isn't possible/fails — the session still starts (same as before).
+ * Only a STORED guardian token is refreshable: an ephemeral `--token` override
+ * (which won't match the store) is left untouched, as is a token that's still
+ * fresh. When the stored token has passed its `refreshAfter` (or expiry) and a
+ * refresh token is available, refresh once via the concurrency-safe
+ * refreshGuardianToken and use the rotated access token. Falls back to the
+ * existing token if refresh isn't possible/fails, so the session still starts.
  */
 export async function resolveFreshBearerToken(
   runtimeUrl: string,
   assistantId: string,
   bearerToken: string | undefined,
-  cloud: string | undefined,
 ): Promise<string | undefined> {
-  if (cloud === "vellum" || !bearerToken || !assistantId) return bearerToken;
+  if (!bearerToken || !assistantId) return bearerToken;
 
   const stored = loadGuardianToken(assistantId);
   // Refresh only the stored token (an ephemeral --token won't match), and only
@@ -1589,10 +1538,9 @@ export async function client(): Promise<void> {
   const {
     runtimeUrl,
     assistantId,
-    assistantName: parsedAssistantName,
+    assistantName,
     species,
     cloud,
-    platformToken,
     bearerToken,
     interfaceId,
     flagEnvVars,
@@ -1631,43 +1579,23 @@ export async function client(): Promise<void> {
     interfaceId,
   });
 
-  const assistantName = await maybeHydratePlatformAssistantName(
-    assistantId,
-    parsedAssistantName,
-    cloud,
-    platformToken,
-  );
-
   // Build pre-constructed request headers merged from auth + client registration.
   // Spreading into every fetch site ensures consistency across REST and SSE endpoints.
-  let auth: Record<string, string> | undefined;
-  if (cloud === "vellum" && platformToken) {
-    const orgId = await fetchOrganizationId(platformToken).catch((err) => {
-      tuiLog.warn("failed to fetch organization id", { err: String(err) });
-      return undefined;
-    });
-    auth = {
-      "X-Session-Token": platformToken,
-      ...(orgId ? { "Vellum-Organization-Id": orgId } : {}),
-      ...getClientRegistrationHeaders(interfaceId),
-    };
-  } else {
-    // Proactively refresh a stale STORED guardian token before opening the TUI,
-    // so launching after the access token expired renews transparently rather
-    // than erroring. (Mid-session expiry — the token dying while the TUI is
-    // already open — is a separate follow-up, since the TUI threads a static
-    // auth object through React.)
-    const token = await resolveFreshBearerToken(
-      runtimeUrl,
-      assistantId,
-      bearerToken,
-      cloud,
-    );
-    auth = {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...getClientRegistrationHeaders(interfaceId),
-    };
-  }
+  //
+  // Proactively refresh a stale STORED guardian token before opening the TUI,
+  // so launching after the access token expired renews transparently rather
+  // than erroring. (Mid-session expiry, the token dying while the TUI is
+  // already open, is not handled: the TUI threads a static auth object through
+  // React.)
+  const token = await resolveFreshBearerToken(
+    runtimeUrl,
+    assistantId,
+    bearerToken,
+  );
+  const auth: Record<string, string> = {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...getClientRegistrationHeaders(interfaceId),
+  };
 
   const { renderChatApp } = await import("../components/DefaultMainScreen");
 

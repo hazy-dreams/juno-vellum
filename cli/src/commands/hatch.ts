@@ -1,24 +1,11 @@
 // Direct import — bun embeds this at compile time so it works in compiled binaries.
 import cliPkg from "../../package.json";
 
-import {
-  saveAssistantEntry,
-  setActiveAssistant,
-} from "../lib/assistant-config";
-import {
-  SPECIES_CONFIG,
-  VALID_REMOTE_HOSTS,
-  VALID_SPECIES,
-} from "../lib/constants";
+import { VALID_REMOTE_HOSTS, VALID_SPECIES } from "../lib/constants";
 import type { RemoteHost, Species } from "../lib/constants";
 import { hatchDocker } from "../lib/docker";
 import { parseFeatureFlagArgs, readAmbientFlagEnvVars } from "../lib/flag-args";
 import { hatchLocal } from "../lib/hatch-local";
-import {
-  getPlatformUrl,
-  hatchAssistant,
-  readPlatformToken,
-} from "../lib/platform-client";
 import { validateAssistantName } from "../lib/retire-archive";
 
 const DEFAULT_SPECIES: Species = "vellum";
@@ -81,7 +68,7 @@ function parseArgs(): HatchArgs {
       console.log("  -d                        Run in detached mode");
       console.log("  --name <name>             Custom instance name");
       console.log(
-        "  --remote <host>           Remote host (local, docker, custom, vellum)",
+        "  --remote <host>           Remote host (local, docker, custom)",
       );
       console.log(
         "  --watch                   Run assistant and gateway in watch mode (hot reload on source changes)",
@@ -330,48 +317,6 @@ export async function hatch(): Promise<void> {
     return;
   }
 
-  if (remote === "vellum") {
-    await hatchVellumPlatform();
-    return;
-  }
-
   console.error(`Error: Remote host '${remote}' is not yet supported.`);
   process.exit(1);
-}
-
-async function hatchVellumPlatform(): Promise<void> {
-  const token = readPlatformToken();
-  if (!token) {
-    console.error("Not logged in. Run `vellum login --token <token>` first.");
-    process.exit(1);
-  }
-
-  const config = SPECIES_CONFIG.vellum;
-  console.log("");
-  for (const line of config.art) {
-    console.log(`   ${line}`);
-  }
-  console.log("");
-  console.log("   Hatching assistant on Vellum platform...");
-  console.log("");
-
-  const { assistant: result } = await hatchAssistant(token);
-
-  const platformUrl = getPlatformUrl();
-
-  saveAssistantEntry({
-    assistantId: result.id,
-    runtimeUrl: platformUrl,
-    cloud: "vellum",
-    species: "vellum",
-    hatchedAt: new Date().toISOString(),
-  });
-  setActiveAssistant(result.id);
-
-  console.log(`   ${config.hatchedEmoji}  Your assistant has hatched!`);
-  console.log("");
-  console.log(`   ID:     ${result.id}`);
-  console.log(`   Name:   ${result.name}`);
-  console.log(`   Status: ${result.status}`);
-  console.log("");
 }

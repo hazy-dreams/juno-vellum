@@ -17,13 +17,7 @@ import {
 import { parseAssistantTargetArg } from "../lib/assistant-target-args.js";
 import { resolveEnvironmentSource } from "../lib/environments/resolve";
 import { resolveGuardianAccessToken } from "../lib/guardian-token";
-import {
-  checkHealth,
-  checkManagedHealth,
-  fetchManagedPs,
-  type ManagedProcessEntry,
-} from "../lib/health-check";
-import { readPlatformToken } from "../lib/platform-client";
+import { checkHealth } from "../lib/health-check";
 import { dockerResourceNames } from "../lib/docker";
 import { existsSync } from "fs";
 import {
@@ -36,10 +30,6 @@ import { pgrepExact } from "../lib/pgrep";
 import { probePort } from "../lib/port-probe";
 import { withStatusEmoji } from "../lib/status-emoji";
 import { execOutput } from "../lib/step-runner";
-import {
-  syncCloudAssistants,
-  type SyncLogger,
-} from "../lib/sync-cloud-assistants";
 
 // ── Table formatting helpers ────────────────────────────────────
 
@@ -86,49 +76,6 @@ function printTable(
   for (const row of rows) {
     console.log(formatRow(row, colWidths));
   }
-}
-
-// ── Managed process tree rendering ──────────────────────────────
-
-const STATUS_LABELS: Record<ManagedProcessEntry["status"], string> = {
-  running: "running",
-  not_running: "not running",
-  unreachable: "unreachable",
-};
-
-function flattenProcessTree(
-  entries: ManagedProcessEntry[],
-  depth = 0,
-): TableRow[] {
-  const rows: TableRow[] = [];
-  for (const entry of entries) {
-    const children = entry.children ?? [];
-
-    rows.push({
-      name:
-        depth === 0 ? entry.name : `${"  ".repeat(depth - 1)}├─ ${entry.name}`,
-      status: withStatusEmoji(STATUS_LABELS[entry.status]),
-      info: entry.info ?? "",
-    });
-
-    for (let j = 0; j < children.length; j++) {
-      const child = children[j];
-      const isLast = j === children.length - 1;
-      const prefix = `${"  ".repeat(depth)}${isLast ? "└─" : "├─"} ${child.name}`;
-      rows.push({
-        name: prefix,
-        status: withStatusEmoji(STATUS_LABELS[child.status]),
-        info: child.info ?? "",
-      });
-
-      // Recurse into grandchildren
-      const grandchildren = child.children ?? [];
-      if (grandchildren.length > 0) {
-        rows.push(...flattenProcessTree(grandchildren, depth + 2));
-      }
-    }
-  }
-  return rows;
 }
 
 // ── Remote process listing via SSH ──────────────────────────────
@@ -388,28 +335,6 @@ async function showAssistantProcesses(entry: AssistantEntry): Promise<void> {
     return;
   }
 
-  if (cloud === "vellum") {
-    console.log(`  Platform ID: ${entry.assistantId}\n`);
-
-    const psData = await fetchManagedPs(entry.runtimeUrl, entry.assistantId);
-
-    if (!psData) {
-      const rows: TableRow[] = [
-        {
-          name: "assistant",
-          status: withStatusEmoji("unreachable"),
-          info: "could not reach platform API — run `vellum login`",
-        },
-      ];
-      printTable(rows);
-      return;
-    }
-
-    const rows = flattenProcessTree(psData.processes);
-    printTable(rows);
-    return;
-  }
-
   if (cloud === "apple-container") {
     const mgmtSocket = entry.mgmtSocket as string | undefined;
     const socketAlive = mgmtSocket ? existsSync(mgmtSocket) : false;
@@ -535,10 +460,6 @@ async function getAssistantListHealth(
       : { status: "unknown", detail: "no runtime URL" };
   }
 
-  if (entry.cloud === "vellum") {
-    return checkManagedHealth(entry.runtimeUrl, entry.assistantId);
-  }
-
   return checkGuardianHealth(entry, entry.localUrl ?? entry.runtimeUrl);
 }
 
@@ -562,7 +483,7 @@ function formatAssistantListRow(
   };
 }
 
-export async function listAllAssistants(verbose: boolean): Promise<void> {
+export async function listAllAssistants(): Promise<void> {
   const { name: envName, source: envSource } = resolveEnvironmentSource();
   const sourceLabels: Record<typeof envSource, string> = {
     flag: "--environment flag",
@@ -571,39 +492,6 @@ export async function listAllAssistants(verbose: boolean): Promise<void> {
     default: "default",
   };
   console.log(`Environment: ${envName} (${sourceLabels[envSource]})`);
-
-  const log: SyncLogger | undefined = verbose
-    ? (msg) => console.log(`  [verbose] ${msg}`)
-    : undefined;
-
-  // Decide platform login status FIRST, before touching the network. With no
-  // local token we never enter the platform fetch path — so unreachable-host
-  // errors from the org-ID/user lookups can't leak onto stderr ahead of the
-  // "Platform: not logged in" line.
-  const platformToken = readPlatformToken();
-  if (!platformToken) {
-    log?.("No platform token found — skipping cloud sync");
-    console.log("Platform: not logged in");
-  } else {
-    const syncResult = await syncCloudAssistants(platformToken, { log });
-    if (syncResult) {
-      const parts = [`Platform: logged in`];
-      if (syncResult.email) parts[0] += ` as ${syncResult.email}`;
-      if (syncResult.added > 0 || syncResult.removed > 0) {
-        const changes: string[] = [];
-        if (syncResult.added > 0) changes.push(`${syncResult.added} added`);
-        if (syncResult.removed > 0)
-          changes.push(`${syncResult.removed} removed`);
-        parts.push(`(${changes.join(", ")})`);
-      }
-      console.log(parts.join(" "));
-    } else {
-      // We had a token but the platform fetch failed (offline, expired, etc.).
-      // Treat it the same as "not logged in" from a UX perspective — the user
-      // can't reach cloud-managed assistants right now either way.
-      console.log("Platform: not logged in");
-    }
-  }
   console.log("");
 
   const assistants = loadAllAssistants();
@@ -650,7 +538,7 @@ export async function listAllAssistants(verbose: boolean): Promise<void> {
 export async function ps(): Promise<void> {
   const args = process.argv.slice(3);
   if (args.includes("--help") || args.includes("-h")) {
-    console.log("Usage: vellum ps [<name-or-id>] [--verbose]");
+    console.log("Usage: vellum ps [<name-or-id>]");
     console.log("");
     console.log(
       "List all assistants, or show processes for a specific assistant.",
@@ -660,19 +548,13 @@ export async function ps(): Promise<void> {
     console.log(
       "  <name-or-id> Show processes for the assistant display name or ID",
     );
-    console.log("");
-    console.log("Options:");
-    console.log(
-      "  --verbose    Show diagnostic logs (platform sync, auth issues)",
-    );
     process.exit(0);
   }
 
-  const verbose = args.includes("--verbose");
   const assistantIdentifier = parseAssistantTargetArg(args);
 
   if (!assistantIdentifier) {
-    await listAllAssistants(verbose);
+    await listAllAssistants();
     return;
   }
 

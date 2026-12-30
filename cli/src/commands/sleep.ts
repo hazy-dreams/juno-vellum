@@ -286,7 +286,6 @@ export async function runDrainPhase(
     baseUrl,
     entry.assistantId,
     stored,
-    entry.cloud,
   );
   if (!token) {
     console.log(

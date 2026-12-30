@@ -54,17 +54,16 @@ vellum hatch [species] [options]
 
 #### Options
 
-| Option              | Description                                                                                          |
-| ------------------- | ---------------------------------------------------------------------------------------------------- |
-| `-d`                | Detached mode. Start the instance in the background without watching startup progress.               |
-| `--name <name>`     | Use a specific instance name instead of an auto-generated one.                                       |
-| `--remote <target>` | Where to provision the instance. One of: `local`, `docker`, `vellum`, `custom`. Defaults to `local`. |
+| Option              | Description                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------ |
+| `-d`                | Detached mode. Start the instance in the background without watching startup progress.     |
+| `--name <name>`     | Use a specific instance name instead of an auto-generated one.                             |
+| `--remote <target>` | Where to provision the instance. One of: `local`, `docker`, `custom`. Defaults to `local`. |
 
 #### Remote Targets
 
 - **`local`** -- Starts the local assistant and local gateway. Gateway source resolution order is: repo source tree, then installed `@vellumai/vellum-gateway` package.
 - **`docker`** -- Starts the assistant, gateway, and credential service in Docker containers.
-- **`vellum`** -- Hatches an assistant on the Vellum platform.
 - **`custom`** -- Recognized but not yet implemented.
 
 #### Environment Variables

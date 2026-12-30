@@ -24,7 +24,6 @@ import { exec } from "./commands/exec";
 import { flags } from "./commands/flags";
 import { gateway } from "./commands/gateway";
 import { hatch } from "./commands/hatch";
-import { login, logout, whoami } from "./commands/login";
 import { logs } from "./commands/logs";
 import { message } from "./commands/message";
 import { pair } from "./commands/pair";
@@ -62,8 +61,6 @@ const commands = {
   flags,
   gateway,
   hatch,
-  login,
-  logout,
   logs,
   message,
   pair,
@@ -83,7 +80,6 @@ const commands = {
   use,
   voice,
   wake,
-  whoami,
   workflows,
 } as const;
 
@@ -110,8 +106,6 @@ function printHelp(): void {
   console.log("  gateway  Gateway management commands");
   console.log("  hatch    Create a new assistant instance");
   console.log("  logs     View logs from an assistant instance");
-  console.log("  login    Log in to the Vellum platform");
-  console.log("  logout   Log out of the Vellum platform");
   console.log("  message  Send a message to a running assistant");
   console.log(
     "  pair     Print a pairing link and QR code for another device [beta]",
@@ -138,7 +132,6 @@ function printHelp(): void {
   console.log("  use      Set the active assistant for commands");
   console.log("  voice    Type to an assistant and hear it answer out loud");
   console.log("  wake     Start the assistant and gateway");
-  console.log("  whoami   Show current logged-in user");
   console.log("  workflows Inspect and control workflow runs");
   console.log("");
   console.log("Options:");

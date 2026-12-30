@@ -287,10 +287,9 @@ export interface RuntimeIdentity {
 
 /**
  * Fetch the target runtime's APP_VERSION via `/v1/health`. Used by
- * `vellum teleport` and `vellum backup` to stamp the exported bundle's
- * `min_runtime_version` with the version of the runtime that actually
- * produced it — which can diverge from the orchestrating CLI's version when
- * the target was upgraded independently.
+ * `vellum teleport` to stamp the exported bundle's `min_runtime_version` with
+ * the version of the runtime that actually produced it, which can diverge from
+ * the orchestrating CLI's version when the target was upgraded independently.
  *
  * GETs `/v1/health` (not `/v1/identity`) so the call works on freshly-
  * hatched runtimes that haven't completed onboarding. The `/v1/identity`
@@ -306,7 +305,7 @@ export interface RuntimeIdentity {
  * the platform token.
  *
  * For the vellum target this is the FIRST network call in the
- * teleport/backup export flow, so a stale `Vellum-Organization-Id` cache
+ * teleport export flow, so a stale `Vellum-Organization-Id` cache
  * entry would surface as a hard abort before any retry-friendly call (like
  * `platformRequestSignedUrl`) gets a chance to recover. Mirror that helper's
  * one-shot 401-retry: invalidate the org-ID cache and retry once. Local /

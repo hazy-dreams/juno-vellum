@@ -16,12 +16,7 @@ export const DEFAULT_GATEWAY_PORT = 7830;
 export const DEFAULT_QDRANT_PORT = 6333;
 export const DEFAULT_CES_PORT = 8090;
 
-export const VALID_REMOTE_HOSTS = [
-  "local",
-  "docker",
-  "custom",
-  "vellum",
-] as const;
+export const VALID_REMOTE_HOSTS = ["local", "docker", "custom"] as const;
 export type RemoteHost = (typeof VALID_REMOTE_HOSTS)[number];
 export const VALID_SPECIES = ["openclaw", "vellum"] as const;
 export type Species = (typeof VALID_SPECIES)[number];

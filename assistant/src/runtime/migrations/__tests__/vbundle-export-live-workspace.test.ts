@@ -4,16 +4,18 @@
  */
 
 import {
+  appendFileSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  truncateSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
 // The config is sanitized after the workspace is listed and before any listed
@@ -26,6 +28,24 @@ mock.module("../../../config/sanitize-for-transfer.js", () => ({
   sanitizeConfigForTransfer: (json: string) => {
     onWorkspaceListed();
     return sanitizeConfigForTransfer(json);
+  },
+}));
+
+// Called after each chunk the export reads, so a test can change a file at the
+// moment the export is partway through it.
+let onChunkRead = (_path: string): void => {};
+const realFs = { ...(await import("node:fs/promises")) };
+mock.module("node:fs/promises", () => ({
+  ...realFs,
+  open: async (path: string, flags: string) => {
+    const handle = await realFs.open(path, flags);
+    const read = handle.read.bind(handle);
+    handle.read = (async (...args: Parameters<typeof read>) => {
+      const result = await read(...args);
+      onChunkRead(path);
+      return result;
+    }) as typeof handle.read;
+    return handle;
   },
 }));
 
@@ -44,6 +64,7 @@ beforeEach(() => {
 
 afterEach(() => {
   onWorkspaceListed = () => {};
+  onChunkRead = () => {};
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -78,34 +99,31 @@ describe("streamExportVBundle on a workspace in use", () => {
     expect(paths).not.toContain("workspace/pruned.txt");
   });
 
-  test("stays valid while files are rewritten, resized and deleted", async () => {
-    const filler = "x".repeat(256 * 1024);
-    for (let i = 0; i < 80; i++) {
-      writeFileSync(join(dir, `filler-${i}.txt`), filler);
-      writeFileSync(join(dir, `live-${i}.txt`), filler);
+  test("stays valid when files change while they are being read", async () => {
+    const changes = new Map<string, (path: string) => void>([
+      ["grown.txt", (path) => appendFileSync(path, "more")],
+      ["shortened.txt", (path) => truncateSync(path, 10)],
+      ["rewritten.txt", (path) => writeFileSync(path, "b".repeat(256 * 1024))],
+      ["deleted.txt", (path) => unlinkSync(path)],
+    ]);
+    const names = [...changes.keys()];
+    for (const name of names) {
+      writeFileSync(join(dir, name), "a".repeat(256 * 1024));
     }
-    let round = 0;
-    const churn = setInterval(() => {
-      round++;
-      for (let i = 0; i < 80; i++) {
-        const path = join(dir, `live-${i}.txt`);
-        if ((i + round) % 5 === 0) {
-          rmSync(path, { force: true });
-        } else {
-          writeFileSync(path, String(round % 10).repeat(1000 * (i + round)));
-        }
-      }
-    }, 10);
+    onChunkRead = (path) => {
+      const name = basename(path);
+      changes.get(name)?.(path);
+      changes.delete(name);
+    };
 
-    try {
-      const { paths, errors } = await exportAndValidate();
-      expect(round).toBeGreaterThan(1);
-      expect(errors).toEqual([]);
-      expect(paths).toContain("workspace/filler-79.txt");
-    } finally {
-      clearInterval(churn);
-    }
-  }, 30_000);
+    const { paths, errors } = await exportAndValidate();
+
+    expect(changes.size).toBe(0);
+    expect(errors).toEqual([]);
+    expect(paths).toEqual(
+      expect.arrayContaining(names.map((name) => `workspace/${name}`)),
+    );
+  });
 
   test("archives the database snapshots and removes its working files", async () => {
     const dbPath = join(dir, "data", "db", "assistant.db");

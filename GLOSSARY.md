@@ -82,10 +82,6 @@ A capability the assistant can learn and use. Skills are modular and can be adde
 
 The kind of assistant a guardian builds. The assistants in this repo are one species. OpenClaw and Hermes Agents are others. The species sets the assistant's underlying architecture, capabilities, and behavioral patterns. A guardian could in principle have assistants of multiple species.
 
-### Teleport
-
-Moving an assistant from one home to another. For example, from a laptop to a Mac mini, or from a Mac to a Docker container. The assistant's identity, memory, and relationships should survive the move intact.
-
 ### Trust Rules
 
 Policies governing what assistants can do autonomously without the guardian's consent. The guardian sets trust rules; the gateway enforces them. For example, the guardian can define a rule stating that interacting with files on their machine is "high risk" and therefore requires their explicit approval whereas interacting with files in the assistants' workspace is "low risk" and therefore can be performed autonomously. Assistants come with a broad set of default trust rules.

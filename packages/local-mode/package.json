@@ -6,8 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./contract": "./src/lockfile-contract.ts",
-    "./teleport-backup-policy": "./src/teleport-backup-policy.ts"
+    "./contract": "./src/lockfile-contract.ts"
   },
   "scripts": {
     "typecheck": "bunx tsc --noEmit",

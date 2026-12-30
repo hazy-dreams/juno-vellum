@@ -22,12 +22,6 @@ type Item = {
 
 const SHIPPING_SOON: Item[] = [
   {
-    emoji: "\u{1FA84}",
-    title: "Teleport",
-    description:
-      "Your assistant doesn't go dark when your laptop closes. Move seamlessly between local and cloud — same memory, same identity, same conversations.",
-  },
-  {
     emoji: "\u{1F310}",
     title: "Cross-channel context",
     description:

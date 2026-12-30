@@ -12,15 +12,11 @@ export function getBackupsDir(): string {
 }
 
 /** What a CLI backup was made for. `manual` is `vellum backup`. */
-export const CLI_BACKUP_KINDS = [
-  "pre-upgrade",
-  "pre-teleport",
-  "manual",
-] as const;
+export const CLI_BACKUP_KINDS = ["pre-upgrade", "manual"] as const;
 export type CliBackupKind = (typeof CLI_BACKUP_KINDS)[number];
 
 const CLI_BACKUP_SUFFIX_RE =
-  /^(?:-(pre-upgrade|pre-teleport))?-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.vbundle$/;
+  /^(?:-(pre-upgrade))?-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.vbundle$/;
 
 /**
  * Read the kind and creation time from a backup filename the CLI wrote for

@@ -44,6 +44,7 @@ import {
   bundleCredentialFiles,
 } from "./bundle-credentials.js";
 import type { VBundleOriginMode } from "./origin-mode.js";
+import { isAtOrUnder, MACHINE_STATE_PATHS } from "./vbundle-import-policy.js";
 import {
   MANIFEST_MAX_BYTES,
   MANIFEST_MAX_ENTRIES,
@@ -491,11 +492,20 @@ export function buildVBundle(options: BuildVBundleOptions): BuildVBundleResult {
 // Directory walker — recursively collects files for archive inclusion
 // ---------------------------------------------------------------------------
 
+/** Large or regenerable directories, and state that belongs to this machine. */
+const EXPORT_SKIP_PATHS: readonly string[] = [
+  "embedding-models",
+  "data/qdrant",
+  "signals",
+  "deprecated",
+  ...MACHINE_STATE_PATHS,
+];
+
 interface WalkDirectoryOptions {
   /** Include binary files (files containing null bytes). Default: false. */
   includeBinary?: boolean;
-  /** Directory names to skip (matched against relative path from walk root). */
-  skipDirs?: string[];
+  /** Files and directories to skip, relative to the walk root. */
+  skipPaths?: readonly string[];
   /** File names to skip (matched against the entry basename). */
   skipFiles?: string[];
 }
@@ -520,9 +530,9 @@ type SymlinkClassification =
 function classifySymlink(args: {
   fullPath: string;
   walkRoot: string;
-  skipDirs: readonly string[];
+  skipPaths: readonly string[];
 }): SymlinkClassification {
-  const { fullPath, walkRoot, skipDirs } = args;
+  const { fullPath, walkRoot, skipPaths } = args;
 
   let absoluteTarget: string;
   try {
@@ -555,12 +565,7 @@ function classifySymlink(args: {
   }
 
   const targetRelToWorkspace = relative(dirAbs, targetAbs);
-  if (
-    skipDirs.some(
-      (s) =>
-        targetRelToWorkspace === s || targetRelToWorkspace.startsWith(s + "/"),
-    )
-  ) {
+  if (isAtOrUnder(targetRelToWorkspace, skipPaths)) {
     return { kind: "drop", reason: "target inside skipDir" };
   }
 
@@ -604,7 +609,7 @@ export function walkDirectory(
   archivePrefix: string,
   options: WalkDirectoryOptions = {},
 ): { files: VBundleFileEntry[]; droppedSymlinks: string[] } {
-  const { includeBinary = false, skipDirs = [], skipFiles = [] } = options;
+  const { includeBinary = false, skipPaths = [], skipFiles = [] } = options;
   const entries: VBundleFileEntry[] = [];
   const droppedSymlinks: string[] = [];
 
@@ -618,7 +623,7 @@ export function walkDirectory(
         const classification = classifySymlink({
           fullPath,
           walkRoot: dir,
-          skipDirs,
+          skipPaths,
         });
         if (classification.kind === "class1") {
           entries.push({
@@ -632,12 +637,11 @@ export function walkDirectory(
         continue;
       }
 
+      if (isAtOrUnder(relative(dir, fullPath), skipPaths)) {
+        continue;
+      }
+
       if (stat.isDirectory()) {
-        // Check skip list against the relative path from the walk root
-        const relDir = relative(dir, fullPath);
-        if (skipDirs.some((s) => relDir === s || relDir.startsWith(s + "/"))) {
-          continue;
-        }
         walk(fullPath);
       } else if (stat.isFile()) {
         // Skip files by basename (e.g. backup key)
@@ -746,7 +750,7 @@ export function buildExportVBundle(
       "workspace",
       {
         includeBinary: true,
-        skipDirs: ["embedding-models", "data/qdrant", "signals", "deprecated"],
+        skipPaths: EXPORT_SKIP_PATHS,
         skipFiles: [".backup.key"],
       },
     );
@@ -794,7 +798,7 @@ function isNotFoundError(err: unknown): boolean {
  * Walk a directory tree and collect file paths without reading file contents
  * into memory. Entries that vanish during the walk are left out. Mirrors
  * `walkDirectory`'s filtering logic (SQLite auxiliary skip, binary detection,
- * skipDirs) and symlink classification — bundleable symlinks are emitted as `SymlinkMetadata`
+ * skipPaths) and symlink classification: bundleable symlinks are emitted as `SymlinkMetadata`
  * entries; non-bundleable symlinks are reported via `droppedSymlinks`.
  */
 export function walkDirectoryForMetadata(
@@ -806,7 +810,7 @@ export function walkDirectoryForMetadata(
   symlinks: SymlinkMetadata[];
   droppedSymlinks: string[];
 } {
-  const { includeBinary = false, skipDirs = [], skipFiles = [] } = options;
+  const { includeBinary = false, skipPaths = [], skipFiles = [] } = options;
   const entries: FileMetadata[] = [];
   const symlinks: SymlinkMetadata[] = [];
   const droppedSymlinks: string[] = [];
@@ -832,7 +836,7 @@ export function walkDirectoryForMetadata(
         const classification = classifySymlink({
           fullPath,
           walkRoot: dir,
-          skipDirs,
+          skipPaths,
         });
         if (classification.kind === "class1") {
           symlinks.push({
@@ -846,12 +850,11 @@ export function walkDirectoryForMetadata(
         continue;
       }
 
+      if (isAtOrUnder(relative(dir, fullPath), skipPaths)) {
+        continue;
+      }
+
       if (fileStat.isDirectory()) {
-        // Check skip list against the relative path from the walk root
-        const relDir = relative(dir, fullPath);
-        if (skipDirs.some((s) => relDir === s || relDir.startsWith(s + "/"))) {
-          continue;
-        }
         walk(fullPath);
       } else if (fileStat.isFile()) {
         // Skip files by basename (e.g. backup key)
@@ -1184,7 +1187,7 @@ async function streamExport(
       droppedSymlinks,
     } = walkDirectoryForMetadata(workspaceDir, "workspace", {
       includeBinary: true,
-      skipDirs: ["embedding-models", "data/qdrant", "signals", "deprecated"],
+      skipPaths: EXPORT_SKIP_PATHS,
       skipFiles: [".backup.key"],
     });
     for (const file of walkedFiles) {

@@ -19,7 +19,6 @@ import {
   isWorkspaceNamespacedArchivePath,
   LEGACY_USER_MD_ARCHIVE_PATH,
   partitionWorkspacePreserveSkipDirs,
-  WORKSPACE_PRESERVE_PATHS,
 } from "../vbundle-import-policy.js";
 
 describe("LEGACY_USER_MD_ARCHIVE_PATH", () => {
@@ -41,17 +40,6 @@ describe("CREDENTIAL_METADATA_ARCHIVE_PATH", () => {
     expect(CREDENTIAL_METADATA_ARCHIVE_PATH).toBe(
       "workspace/data/credentials/metadata.json",
     );
-  });
-});
-
-describe("WORKSPACE_PRESERVE_PATHS", () => {
-  test("matches the literal 4-element ordered list", () => {
-    expect(WORKSPACE_PRESERVE_PATHS).toEqual([
-      "embedding-models",
-      "deprecated",
-      "data/db",
-      "data/qdrant",
-    ]);
   });
 });
 
@@ -118,13 +106,13 @@ describe("partitionWorkspacePreserveSkipDirs", () => {
     const { topLevelSkipDirs, dataSubdirSkipDirs } =
       partitionWorkspacePreserveSkipDirs();
 
-    expect(topLevelSkipDirs.size).toBe(2);
     expect(topLevelSkipDirs.has("embedding-models")).toBe(true);
     expect(topLevelSkipDirs.has("deprecated")).toBe(true);
+    expect(topLevelSkipDirs.has("vellum.pid")).toBe(true);
 
-    expect(dataSubdirSkipDirs.size).toBe(2);
     expect(dataSubdirSkipDirs.has("db")).toBe(true);
     expect(dataSubdirSkipDirs.has("qdrant")).toBe(true);
+    expect(dataSubdirSkipDirs.has("ingress")).toBe(true);
   });
 });
 

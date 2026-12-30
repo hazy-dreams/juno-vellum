@@ -17,19 +17,13 @@ import {
  * - `ingress.assistantId` → deleted
  * - `telegram.registeredWebhookUrl` → deleted
  * - `daemon` → deleted entirely
+ * - `logFile.dir` → deleted, so the destination logs to its own default
  * - `skills.load.extraDirs` → set to `[]`
  * - `hostBrowser.cdpInspect.desktopAuto` → deleted **only when the source
  *   either relies on the schema default or explicitly sets
  *   `enabled: true`**. An explicit `enabled: false` is preserved so a
  *   platform→local teleport doesn't silently re-enable auto-attach
  *   against the user's opt-out.
- *
- * `logFile.dir` is intentionally *not* stripped: the logger's container
- * fallback (`util/logger.ts#resolveLogDir`) already redirects to the
- * default log dir with a warning when the configured path can't be
- * created, and stripping `dir` would disable rotating file logging
- * entirely because `lifecycle.ts` gates `initLogger` on a truthy
- * `config.logFile.dir`.
  */
 export function sanitizeConfigForTransfer(configJson: string): string {
   let config: Record<string, unknown>;
@@ -74,6 +68,12 @@ export function sanitizeConfigForTransfer(configJson: string): string {
 
   // Strip daemon entirely
   delete config.daemon;
+
+  // An absolute path on the source: a copy on the same machine would write
+  // into the original's logs.
+  if (config.logFile && typeof config.logFile === "object") {
+    delete (config.logFile as Record<string, unknown>).dir;
+  }
 
   // Strip skills.load.extraDirs
   if (config.skills && typeof config.skills === "object") {

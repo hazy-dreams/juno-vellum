@@ -89,9 +89,7 @@ export const AssistantConfigSchema = z.object({
     SecretDetectionConfigSchema.parse({}),
   ),
   auditLog: AuditLogConfigSchema.default(AuditLogConfigSchema.parse({})),
-  logFile: LogFileConfigSchema.default(
-    LogFileConfigSchema.parse({ dir: getDataDir() + "/logs" }),
-  ),
+  logFile: LogFileConfigSchema.default(LogFileConfigSchema.parse({})),
   // Unified LLM configuration block. The unique source of truth for
   // provider/model/maxTokens/effort/speed/temperature/thinking/contextWindow
   // and pricing overrides for every call site in the assistant.

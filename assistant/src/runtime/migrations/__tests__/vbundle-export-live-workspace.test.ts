@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
 // The config is sanitized after the workspace is listed and before any listed
@@ -97,6 +97,27 @@ describe("streamExportVBundle on a workspace in use", () => {
     expect(errors).toEqual([]);
     expect(paths).toContain("workspace/kept.txt");
     expect(paths).not.toContain("workspace/pruned.txt");
+  });
+
+  test("leaves out process IDs and other state of this machine", async () => {
+    for (const path of [
+      "vellum.pid",
+      "schedule-worker.pid",
+      "procs/routes/routes.pid",
+      "data/ingress/nginx.pid",
+      "data/monitoring/monitoring.pid",
+      "notes/vellum.pid",
+    ]) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), "4242");
+    }
+
+    const { paths, errors } = await exportAndValidate();
+
+    expect(errors).toEqual([]);
+    expect(paths.filter((path) => path.endsWith(".pid"))).toEqual([
+      "workspace/notes/vellum.pid",
+    ]);
   });
 
   test("stays valid when files change while they are being read", async () => {

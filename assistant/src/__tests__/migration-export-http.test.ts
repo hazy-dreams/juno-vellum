@@ -9,14 +9,16 @@
  * - Real data: exported archive contains actual file contents from disk
  * - Graceful fallback: missing db/config produces valid archive with defaults
  * - Auth: route policy enforcement (settings.write scope required)
+ * - Saved logins: value and record survive a backup and a restore
  * - Integration: existing routes are unaffected by the new endpoint
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { Database } from "bun:sqlite";
-import { beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 
 const testDir = process.env.VELLUM_WORKSPACE_DIR!;
 const testDbDir = join(testDir, "data", "db");
@@ -38,9 +40,24 @@ mock.module("../config/env.js", () => ({
   getRuntimeGatewayOriginSecret: () => undefined,
 }));
 
+import type { CredentialRecord } from "@vellumai/service-contracts/credential-rpc";
+
+import { restoreFromSnapshot } from "../backup/restore.js";
 import { defaultV1Options } from "../runtime/migrations/__tests__/v1-test-helpers.js";
+import { DefaultPathResolver } from "../runtime/migrations/vbundle-import-analyzer.js";
 import { validateVBundle } from "../runtime/migrations/vbundle-validator.js";
 import { handleMigrationExport } from "../runtime/routes/migration-routes.js";
+import type { CredentialRecordBackend } from "../security/ces-rpc-record-backend.js";
+import {
+  deleteSecureKeyAsync,
+  getSecureKeyAsync,
+  setSecureKeyAsync,
+} from "../security/secure-keys.js";
+import {
+  getCredentialMetadataById,
+  setCredentialRecordBackend,
+} from "../tools/credentials/metadata-store.js";
+import { assertNotLiveDb } from "./assert-not-live-db.js";
 import { callHandler } from "./helpers/call-route-handler.js";
 const TEST_CONFIG = { provider: "anthropic", model: "test-model" };
 
@@ -265,6 +282,107 @@ describe("handleMigrationExport", () => {
         process.env.IS_PLATFORM = originalIsPlatform;
       }
     }
+  });
+});
+
+describe("saved logins across a backup and a restore", () => {
+  const account = "credential/shop/password";
+  const record: CredentialRecord = {
+    credentialId: "11111111-2222-4333-8444-555555555555",
+    service: "shop",
+    field: "password",
+    allowedTools: ["bash"],
+    allowedDomains: ["shop.example.com"],
+    injectionTemplates: [
+      {
+        hostPattern: "shop.example.com",
+        injectionType: "header",
+        headerName: "Authorization",
+        valuePrefix: "Bearer ",
+      },
+    ],
+    createdAt: 1,
+    updatedAt: 2,
+  };
+
+  function recordStore(
+    records: Map<string, CredentialRecord>,
+    accepts = true,
+  ): CredentialRecordBackend {
+    return {
+      isAvailable: () => true,
+      get: async (key) => records.get(key),
+      set: async () => accepts,
+      delete: async () => "not-found",
+      list: async () =>
+        [...records].map(([key, value]) => ({ account: key, record: value })),
+      bulkSet: async (entries) => {
+        if (accepts) {
+          entries.forEach((e) => records.set(e.account, e.record));
+        }
+        return entries.map((e) => ({ account: e.account, ok: accepts }));
+      },
+    };
+  }
+
+  /** Back up one login, then restore it where nothing knows about it. */
+  async function backUpAndRestore(target: CredentialRecordBackend) {
+    const dir = mkdtempSync(join(tmpdir(), "login-records-"));
+    try {
+      await setSecureKeyAsync(account, "hunter2");
+      setCredentialRecordBackend(recordStore(new Map([[account, record]])));
+      const res = await callHandler(
+        handleMigrationExport,
+        new Request("http://localhost/v1/migrations/export", {
+          method: "POST",
+        }),
+      );
+      const path = join(dir, "backup.vbundle");
+      writeFileSync(path, new Uint8Array(await res.arrayBuffer()));
+
+      await deleteSecureKeyAsync(account);
+      setCredentialRecordBackend(target);
+      const workspaceDir = join(dir, "workspace");
+      mkdirSync(workspaceDir);
+      return await restoreFromSnapshot(path, {
+        workspaceDir,
+        pathResolver: new DefaultPathResolver(
+          workspaceDir,
+          join(workspaceDir, "hooks"),
+        ),
+      });
+    } finally {
+      assertNotLiveDb(dir);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  afterEach(async () => {
+    setCredentialRecordBackend(undefined);
+    await deleteSecureKeyAsync(account);
+  });
+
+  test("a login comes back with the record of where it may be used", async () => {
+    const records = new Map<string, CredentialRecord>();
+
+    const result = await backUpAndRestore(recordStore(records));
+
+    expect(result.credentialsImported).toMatchObject({
+      succeeded: 1,
+      failed: 0,
+    });
+    expect(await getSecureKeyAsync(account)).toBe("hunter2");
+    expect(records.get(account)).toEqual(record);
+    expect(getCredentialMetadataById(record.credentialId)).toEqual(record);
+  });
+
+  test("a login whose record can't be saved is reported", async () => {
+    const result = await backUpAndRestore(recordStore(new Map(), false));
+
+    expect(result.credentialsImported).toMatchObject({
+      succeeded: 0,
+      failedAccounts: [account],
+    });
   });
 });
 

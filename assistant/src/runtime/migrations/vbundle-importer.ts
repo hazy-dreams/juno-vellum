@@ -31,6 +31,10 @@ import { sanitizeConfigForTransfer } from "../../config/sanitize-for-transfer.js
 import { isGuardianPersonaCustomized } from "../../prompts/persona-resolver.js";
 import { getLogger } from "../../util/logger.js";
 import { APP_VERSION } from "../../version.js";
+import {
+  type BundleCredential,
+  readBundleCredentials,
+} from "./bundle-credentials.js";
 import type { PathResolver } from "./vbundle-import-analyzer.js";
 import type { RuntimeCompatibility } from "./vbundle-import-policy.js";
 import * as policy from "./vbundle-import-policy.js";
@@ -772,28 +776,19 @@ export function commitImport(options: ImportCommitOptions): ImportCommitResult {
 // ---------------------------------------------------------------------------
 
 /**
- * Extract credential entries from a validated vbundle tar entries map.
- *
- * Credentials are stored under the `credentials/` prefix in the archive,
- * where the remainder of the path is the account name and the entry data
- * is the credential value.
+ * Extract the logins a validated bundle carries, limited to the entries its
+ * manifest declares.
  */
 export function extractCredentialsFromBundle(
   entries: Map<string, VBundleTarEntry>,
   manifest: ManifestType,
-): Array<{ account: string; value: string }> {
+): BundleCredential[] {
   const manifestPaths = new Set(manifest.contents.map((f) => f.path));
-  const credentials: Array<{ account: string; value: string }> = [];
-  for (const [path, entry] of entries) {
-    if (path.startsWith("credentials/") && manifestPaths.has(path)) {
-      const account = path.slice("credentials/".length);
-      if (account) {
-        const value = new TextDecoder().decode(entry.data);
-        credentials.push({ account, value });
-      }
-    }
-  }
-  return credentials;
+  return readBundleCredentials(
+    [...entries]
+      .filter(([path]) => manifestPaths.has(path))
+      .map(([path, entry]) => [path, entry.data] as const),
+  );
 }
 
 // ---------------------------------------------------------------------------

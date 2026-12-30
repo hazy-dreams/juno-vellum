@@ -57,7 +57,7 @@ let _store: StaticCredentialMetadataStore | undefined;
 let _overridePath: string | null = null;
 let _recordBackend: CredentialRecordBackend | undefined;
 /**
- * Test override for the CES HTTP listing fallback. `undefined` uses the
+ * Test override for the CES HTTP record fallback. `undefined` uses the
  * production factory. `null` disables HTTP fallback.
  */
 let _httpRecordBackendOverride: CredentialRecordBackend | null | undefined;
@@ -101,11 +101,12 @@ function resetCesLoad(): void {
 async function persistCredentialMetadata(
   metadata: CredentialMetadata,
 ): Promise<void> {
-  if (!_recordBackend || _overridePath) {
+  const backend = reachableRecordBackend();
+  if (!backend || _overridePath) {
     return;
   }
   const account = credentialKey(metadata.service, metadata.field);
-  const ok = await _recordBackend.set(account, toRecord(metadata));
+  const ok = await backend.set(account, toRecord(metadata));
   if (!ok) {
     log.warn(
       { service: metadata.service, field: metadata.field },
@@ -139,26 +140,12 @@ function ensureCesRecordsLoaded(): Promise<void> {
 
 async function loadCesRecords(generation: number): Promise<void> {
   try {
-    if (!_recordBackend || _overridePath || generation !== _cesLoadGeneration) {
-      return;
-    }
-    let available = false;
-    try {
-      available = _recordBackend.isAvailable();
-    } catch {
-      available = false;
-    }
-    if (!available) {
-      log.warn("CES record backend unavailable; keeping in-process cache");
-      return;
-    }
-
-    const remote = await _recordBackend.list();
+    const { records: remote, unreachable } = await listCredentialRecordsLive();
     if (generation !== _cesLoadGeneration) {
       return;
     }
-    if (remote === null) {
-      log.warn("CES record list failed; keeping in-process cache");
+    if (unreachable) {
+      log.warn("CES records unreachable; keeping in-process cache");
       return;
     }
 
@@ -168,13 +155,14 @@ async function loadCesRecords(generation: number): Promise<void> {
         .list()
         .map((record) => [credentialKey(record.service, record.field), record]),
     );
-    const merged = remote.map((entry) => {
-      const local = localByAccount.get(entry.account);
+    const merged = remote.map((record) => {
+      const account = credentialKey(record.service, record.field);
+      const local = localByAccount.get(account);
       if (local) {
-        localByAccount.delete(entry.account);
+        localByAccount.delete(account);
         return local;
       }
-      return entry.record;
+      return record;
     });
     for (const leftover of localByAccount.values()) {
       merged.push(leftover);
@@ -225,7 +213,11 @@ export function upsertCredentialMetadata(
   },
 ): CredentialMetadata {
   touchCesCache();
-  const record = getStore().upsert(service, field, policy) as CredentialMetadata;
+  const record = getStore().upsert(
+    service,
+    field,
+    policy,
+  ) as CredentialMetadata;
   void persistCredentialMetadata(record);
   return record;
 }
@@ -295,6 +287,20 @@ function resolveHttpRecordBackend(): CredentialRecordBackend | null {
   return createCesHttpRecordBackendIfConfigured();
 }
 
+/**
+ * The backend a write should go to: the attached one, or CES HTTP when that is
+ * a CES RPC client whose connection is down (or nothing is attached).
+ */
+function reachableRecordBackend(): CredentialRecordBackend | undefined {
+  if (
+    _recordBackend &&
+    (_recordBackend.name !== "ces-rpc" || backendIsAvailable(_recordBackend))
+  ) {
+    return _recordBackend;
+  }
+  return resolveHttpRecordBackend() ?? _recordBackend;
+}
+
 async function listFromHttpFallback(): Promise<ListedCredentialRecords | null> {
   const httpBackend = resolveHttpRecordBackend();
   if (!httpBackend) {
@@ -349,6 +355,32 @@ export async function listCredentialRecordsLive(): Promise<CredentialRecordListR
 }
 
 /**
+ * Save records exactly as given, ids included, replacing any for the same
+ * account, and report which ones the credential store accepted.
+ */
+export async function importCredentialRecords(
+  entries: Array<{ account: string; record: CredentialRecord }>,
+): Promise<Array<{ account: string; ok: boolean }>> {
+  if (entries.length === 0) {
+    return [];
+  }
+  const backend = reachableRecordBackend();
+  if (!backend) {
+    return entries.map(({ account }) => ({ account, ok: false }));
+  }
+  const results = await backend.bulkSet(entries);
+  const saved = new Set(results.filter((r) => r.ok).map((r) => r.account));
+  const store = getStore();
+  store.useMemory([
+    ...store
+      .list()
+      .filter((r) => !saved.has(credentialKey(r.service, r.field))),
+    ...entries.filter((e) => saved.has(e.account)).map((e) => e.record),
+  ]);
+  return results;
+}
+
+/**
  * Delete metadata for a credential.
  */
 export function deleteCredentialMetadata(
@@ -357,8 +389,8 @@ export function deleteCredentialMetadata(
 ): boolean {
   touchCesCache();
   const deleted = getStore().delete(service, field);
-  if (deleted && _recordBackend && !_overridePath) {
-    void _recordBackend.delete(credentialKey(service, field));
+  if (deleted && !_overridePath) {
+    void reachableRecordBackend()?.delete(credentialKey(service, field));
   }
   return deleted;
 }
@@ -381,7 +413,7 @@ export function _setMetadataPath(path: string | null): void {
   }
 }
 
-/** @internal Test-only: override the CES HTTP listing fallback. */
+/** @internal Test-only: override the CES HTTP record fallback. */
 export function _setHttpRecordBackendForTests(
   backend: CredentialRecordBackend | null | undefined,
 ): void {

@@ -12,8 +12,8 @@ const log = getLogger("ces-rpc-record-backend");
 
 export interface CredentialRecordBackend {
   /**
-   * Transport id. `"ces-rpc"` is the attached CES socket backend; live
-   * catalog listing fails over to CES HTTP when that transport is down.
+   * Transport id. `"ces-rpc"` is the attached CES socket backend; reads and
+   * writes fail over to CES HTTP when that transport is down.
    */
   readonly name?: string;
   isAvailable(): boolean;
@@ -73,9 +73,7 @@ export class CesRpcRecordBackend implements CredentialRecordBackend {
     }
   }
 
-  async delete(
-    account: string,
-  ): Promise<"deleted" | "not-found" | "error"> {
+  async delete(account: string): Promise<"deleted" | "not-found" | "error"> {
     if (!this.isAvailable()) {
       return "error";
     }

@@ -1,5 +1,5 @@
 /**
- * A `main` mode schedule from its due time to the user's iMessage chat, with
+ * A `proactive` mode schedule from its due time to the user's iMessage chat, with
  * only the model and the send faked: the user gets one message, it is all that
  * is saved, and a message from the user makes the run start over.
  */
@@ -108,7 +108,7 @@ test("the user gets one message, after their own is answered", async () => {
   const job = await createSchedule({
     name: "Morning briefing",
     message: "Check my email and brief me.",
-    mode: "main",
+    mode: "proactive",
     expression: "0 9 * * *",
     syntax: "cron",
   });

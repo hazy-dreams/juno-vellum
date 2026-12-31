@@ -80,7 +80,7 @@ function InfoRow({ label, value }: { label: string; value: ReactNode }) {
  *   nothing reads it: a workflow's LLM calls resolve under their own per-leaf
  *   call sites. A picker here would claim a setting governs the run when it
  *   does not, so the row states the situation instead.
- * - **Main schedules.** They run on the model of the conversation they run in.
+ * - **Proactive schedules.** They run on the model of the conversation they run in.
  * - **One-shots that have already fired.** Their model is history; there is no
  *   future run for a change to reach, so the pin is shown read-only.
  */
@@ -134,21 +134,21 @@ function ScheduleModelProfileField({
       queryClient.invalidateQueries({ queryKey: schedulesQueryKey }),
   });
 
-  if (schedule.mode === "workflow" || schedule.mode === "main") {
-    const isMain = schedule.mode === "main";
+  if (schedule.mode === "workflow" || schedule.mode === "proactive") {
+    const isProactive = schedule.mode === "proactive";
     return (
       <>
         <InfoRow
           label={t("scheduleDetail.modelProfile")}
           value={
-            isMain
+            isProactive
               ? t("scheduleDetail.sameAsChat")
               : t("scheduleDetail.notUsedForWorkflow")
           }
         />
         <p className="text-body-small-lighter text-[var(--content-tertiary)]">
-          {isMain
-            ? t("scheduleDetail.modelProfileMainNote")
+          {isProactive
+            ? t("scheduleDetail.modelProfileProactiveNote")
             : t("scheduleDetail.modelProfileWorkflowNote")}
         </p>
       </>

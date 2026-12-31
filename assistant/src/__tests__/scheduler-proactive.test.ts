@@ -44,7 +44,7 @@ async function createDueJob(
   const job = await createSchedule({
     name: "Morning briefing",
     message: "Write the briefing.",
-    mode: "main",
+    mode: "proactive",
     expression: "0 9 * * *",
     syntax: "cron",
     ...overrides,
@@ -85,7 +85,7 @@ beforeEach(() => {
   wakeResult = { invoked: true, producedToolCalls: true };
 });
 
-describe("a schedule in main mode", () => {
+describe("a schedule in proactive mode", () => {
   test("runs in the main conversation, on its model, and saves only the reply", async () => {
     const { id } = await createDueJob({ inferenceProfile: "cheap" });
 

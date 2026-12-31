@@ -1,6 +1,6 @@
 /**
  * Work the assistant does on its own in the main conversation, with its full
- * history: heartbeats, and schedules in `main` mode. The user sees nothing but
+ * history: heartbeats, and schedules in `proactive` mode. The user sees nothing but
  * the last message, if there is one.
  */
 import { getConfig } from "../config/loader.js";

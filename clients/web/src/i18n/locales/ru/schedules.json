@@ -29,7 +29,7 @@
     "mode": "Режим",
     "modelProfile": "Профиль модели",
     "modelProfileWorkflowNote": "Каждый шаг сценария выбирает свою модель, поэтому у этого расписания нет настройки модели.",
-    "modelProfileMainNote": "Выполняется в вашем чате iMessage, поэтому использует модель этого чата.",
+    "modelProfileProactiveNote": "Выполняется в вашем чате iMessage, поэтому использует модель этого чата.",
     "sameAsChat": "Как в вашем чате",
     "chooseModel": "Выбор модели",
     "modelChangeFailed": "Не удалось сменить модель.",

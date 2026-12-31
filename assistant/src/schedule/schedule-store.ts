@@ -65,7 +65,7 @@ export type ScheduleMode =
   | "script"
   | "wake"
   | "workflow"
-  | "main";
+  | "proactive";
 export type RoutingIntent = "single_channel" | "multi_channel" | "all_channels";
 export type ScheduleStatus = "active" | "firing" | "fired" | "cancelled";
 

@@ -41,9 +41,9 @@ import { describeScheduleSource } from "../util/schedule-source-key.js";
 import { runWatchersOnce } from "../watcher/engine.js";
 import { normalizeCapabilityManifest } from "../workflows/capabilities.js";
 import { getWorkflowRunManager } from "../workflows/run-manager.js";
-import { runMainSchedule } from "./main-schedule-run.js";
 import { declarationExistsOnDisk } from "./plugin-schedule-declarations.js";
 import { isPluginSchedulesEnabled } from "./plugin-schedules-gate.js";
+import { runProactiveSchedule } from "./proactive-schedule-run.js";
 import { hasSetConstructs } from "./recurrence-engine.js";
 import { applyRetryDecision, decideRetry } from "./retry-policy.js";
 import { runScript, type ScriptResult } from "./run-script.js";
@@ -617,7 +617,7 @@ async function isReady(job: ScheduleJob): Promise<boolean> {
     return false;
   }
   const conversationId =
-    job.mode === "main"
+    job.mode === "proactive"
       ? await findMainConversationId()
       : existingConversationFor(job);
   if (!conversationId) {
@@ -843,11 +843,11 @@ async function runClaimedSchedule(
     }
   }
 
-  // ── Main mode (the assistant itself, in the main conversation) ──
-  if (job.mode === "main") {
-    log.info({ jobId: job.id, name: job.name }, "Executing main schedule");
-    const runId = await createScheduleRun(job.id, `main:${job.id}`);
-    const outcome = await runMainSchedule(job, runId);
+  // ── Proactive mode (the assistant itself, in the main conversation) ──
+  if (job.mode === "proactive") {
+    log.info({ jobId: job.id, name: job.name }, "Executing proactive schedule");
+    const runId = await createScheduleRun(job.id, `proactive:${job.id}`);
+    const outcome = await runProactiveSchedule(job, runId);
     // A run left open is repeated after the restart, so close a finished one.
     if (stopping && outcome.status !== "done") {
       return "skipped";
@@ -859,7 +859,7 @@ async function runClaimedSchedule(
       const { error } = outcome;
       log.warn(
         { jobId: job.id, name: job.name, error },
-        "Main schedule failed",
+        "Proactive schedule failed",
       );
       await completeScheduleRun(runId, { status: "error", error });
       await handleExecutionFailure({ job, errorMsg: error, isOneShot });

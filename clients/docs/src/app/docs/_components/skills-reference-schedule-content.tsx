@@ -123,8 +123,8 @@ export function SkillsReferenceScheduleContent() {
               Five modes: &ldquo;execute&rdquo; (run a task),
               &ldquo;notify&rdquo; (send a notification), &ldquo;script&rdquo;
               (run a shell command), &ldquo;workflow&rdquo; (run a saved
-              workflow), or &ldquo;main&rdquo; (the assistant does it in your
-              iMessage chat and texts you the result)
+              workflow), or &ldquo;proactive&rdquo; (the assistant does it in
+              your iMessage chat and texts you the result)
             </li>
             <li>Timezone-aware</li>
             <li>
@@ -134,8 +134,8 @@ export function SkillsReferenceScheduleContent() {
             <li>
               Each schedule is pinned to a model profile when it is created, so
               changing your default model later does not change what your
-              existing schedules cost. Main mode uses your chat&rsquo;s model
-              instead
+              existing schedules cost. Proactive mode uses your chat&rsquo;s
+              model instead
             </li>
           </ul>
         </section>

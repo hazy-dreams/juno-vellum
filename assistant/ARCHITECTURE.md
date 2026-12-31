@@ -843,7 +843,7 @@ graph LR
         MSG["messages<br/>───────────────<br/>id, conversation_id (FK)<br/>role: user | assistant<br/>content: JSON array<br/>created_at"]
         TOOL["tool_invocations<br/>───────────────<br/>tool_name, input, result<br/>decision, risk_level<br/>duration_ms"]
         ATT["attachments<br/>───────────────<br/>mime_type, size_bytes<br/>file_path to the file on disk<br/>Linked to messages via<br/>message_attachments join"]
-        SCHED_JOBS["cron_jobs (schedules)<br/>───────────────<br/>Recurring and one-time schedules<br/>cron_expression: cron or RRULE string<br/>schedule_syntax, timezone<br/>mode: notify, execute, script, wake, workflow, main<br/>routing_intent, next_run_at<br/>source_key: plugin-declared provenance<br/>definition_hash, user_enabled<br/>Drizzle alias: scheduleJobs"]
+        SCHED_JOBS["cron_jobs (schedules)<br/>───────────────<br/>Recurring and one-time schedules<br/>cron_expression: cron or RRULE string<br/>schedule_syntax, timezone<br/>mode: notify, execute, script, wake, workflow, proactive<br/>routing_intent, next_run_at<br/>source_key: plugin-declared provenance<br/>definition_hash, user_enabled<br/>Drizzle alias: scheduleJobs"]
         SCHED_RUNS["cron_runs (schedule runs)<br/>───────────────<br/>Execution history per schedule<br/>job_id (FK → cron_jobs)<br/>status, duration_ms, output, error<br/>Drizzle alias: scheduleRuns"]
     end
 
@@ -904,7 +904,7 @@ Readiness, eligibility, restart behavior, and the gateway snapshot boundary are 
 - **What is sent:** the wake uses `discardUnlessReply` (`src/runtime/agent-wake.ts`). A run that ends with a message is stored with all its steps, and only that message is delivered. A silent run leaves nothing in the conversation or in the harness session.
 - **Time limit:** a run is aborted after 5 minutes and sends nothing.
 
-A schedule in `main` mode runs in the same conversation through the same function, with its own message in place of `HEARTBEAT.md` (`src/schedule/main-schedule-run.ts`). Both use the conversation's own model, so they share its prompt cache, and the schedule's pinned profile isn't read. A schedule differs in three ways. Only its reply is saved, not its steps (`saveOnlyReply`). If the user writes while it runs, they are answered first and the run starts over. And it gets `timeouts.scheduleTurnTimeoutSec`, like other schedules.
+A schedule in `proactive` mode runs in the same conversation through the same function, with its own message in place of `HEARTBEAT.md` (`src/schedule/proactive-schedule-run.ts`). Both use the conversation's own model, so they share its prompt cache, and the schedule's pinned profile isn't read. A schedule differs in three ways. Only its reply is saved, not its steps (`saveOnlyReply`). If the user writes while it runs, they are answered first and the run starts over. And it gets `timeouts.scheduleTurnTimeoutSec`, like other schedules.
 
 ---
 

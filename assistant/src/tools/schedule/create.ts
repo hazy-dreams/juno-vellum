@@ -33,7 +33,7 @@ const VALID_MODES: ScheduleMode[] = [
   "execute",
   "script",
   "workflow",
-  "main",
+  "proactive",
 ];
 const VALID_ROUTING_INTENTS: RoutingIntent[] = [
   "single_channel",

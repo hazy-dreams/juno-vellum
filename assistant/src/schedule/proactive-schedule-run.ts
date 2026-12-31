@@ -5,24 +5,24 @@ import {
 } from "../runtime/main-conversation.js";
 import type { ScheduleJob } from "./schedule-store.js";
 
-type MainScheduleFields = Pick<ScheduleJob, "message">;
+type ProactiveScheduleFields = Pick<ScheduleJob, "message">;
 
-type MainScheduleOutcome =
+type ProactiveScheduleOutcome =
   | { status: "done" }
   /** The user is using the conversation, so the run has to start over later. */
   | { status: "busy" }
   | { status: "failed"; error: string };
 
 /**
- * One run of a `mode: "main"` schedule: the assistant follows its message in
+ * One run of a `mode: "proactive"` schedule: the assistant follows its message in
  * the main conversation, and only what it says at the end is sent and saved.
  * It uses the conversation's own model, not the schedule's pin, so it can read
  * the conversation from the prompt cache and leaves it warm for the user.
  */
-export async function runMainSchedule(
-  job: MainScheduleFields,
+export async function runProactiveSchedule(
+  job: ProactiveScheduleFields,
   runId: string,
-): Promise<MainScheduleOutcome> {
+): Promise<ProactiveScheduleOutcome> {
   try {
     return await run(job, runId);
   } catch (err) {
@@ -32,9 +32,9 @@ export async function runMainSchedule(
 }
 
 async function run(
-  job: MainScheduleFields,
+  job: ProactiveScheduleFields,
   runId: string,
-): Promise<MainScheduleOutcome> {
+): Promise<ProactiveScheduleOutcome> {
   const conversationId = await findMainConversationId();
   if (!conversationId) {
     return {

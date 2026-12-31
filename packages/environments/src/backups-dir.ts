@@ -11,6 +11,11 @@ export function getBackupsDir(): string {
   return join(dataHome, "vellum", "backups");
 }
 
+/** Where assistants keep the backups they make on their own, by default. */
+export function getDefaultBackupRootDir(): string {
+  return join(homedir(), ".vellum", "backups");
+}
+
 /**
  * The id of the assistant that a local assistant's processes make backups for.
  * The `vellum` CLI sets it when it starts them. It is unset in a container,
@@ -63,12 +68,64 @@ export function isBackupOrKey(path: string): boolean {
   return BACKUP_FILE_RE.test(path) || BACKUP_KEY_NAMES.has(basename(path));
 }
 
+// Matches `backup-YYYYMMDD-HHMMSS` with an optional `-SSS` milliseconds
+// segment (legacy backups written before ms precision was added omit it) and
+// an optional `-<hex>` collision suffix that `writeLocalSnapshot` appends when
+// the canonical name is already taken. Followed by `.vbundle` or
+// `.vbundle.enc`. Kept as a module-level constant so repeated parsing doesn't
+// rebuild the RegExp.
+const BACKUP_FILENAME_RE =
+  /^backup-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(?:-(\d{3})(?:-[0-9a-f]+)?)?\.vbundle(?:\.enc)?$/;
+
+/**
+ * Parses the filename of an automatic backup (with either `.vbundle` or
+ * `.vbundle.enc` suffix) and returns the encoded UTC timestamp.
+ * Accepts legacy filenames without the `-SSS` milliseconds segment (treated
+ * as `.000`). Returns `null` when the filename doesn't match the expected
+ * pattern, when a component is out of range, or when the parsed date is
+ * invalid.
+ */
+export function parseBackupTimestamp(filename: string): Date | null {
+  const match = BACKUP_FILENAME_RE.exec(filename);
+  if (!match) {
+    return null;
+  }
+  const [, year, month, day, hour, minute, second, millis] = match;
+  const ms = millis ?? "000";
+  const iso = `${year}-${month}-${day}T${hour}:${minute}:${second}.${ms}Z`;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  // `new Date()` silently normalizes out-of-range calendar values (e.g. Feb 31
+  // → March 3). Verify round-trip so malformed filenames can't be accepted and
+  // reordered in retention/restore flows.
+  if (
+    date.getUTCFullYear() !== Number(year) ||
+    date.getUTCMonth() !== Number(month) - 1 ||
+    date.getUTCDate() !== Number(day) ||
+    date.getUTCHours() !== Number(hour) ||
+    date.getUTCMinutes() !== Number(minute) ||
+    date.getUTCSeconds() !== Number(second) ||
+    date.getUTCMilliseconds() !== Number(ms)
+  ) {
+    return null;
+  }
+  return date;
+}
+
 /** What a CLI backup was made for. `manual` is `vellum backup`. */
 export const CLI_BACKUP_KINDS = ["pre-upgrade", "manual"] as const;
 export type CliBackupKind = (typeof CLI_BACKUP_KINDS)[number];
 
-const CLI_BACKUP_SUFFIX_RE =
-  /^(?:-(pre-upgrade))?-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.vbundle$/;
+const CLI_BACKUP_SUFFIX = String.raw`(?:-(pre-upgrade))?-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.vbundle$`;
+const CLI_BACKUP_SUFFIX_RE = new RegExp(`^${CLI_BACKUP_SUFFIX}`);
+
+/** The id of the assistant a CLI backup belongs to, or null for another file. */
+export function getCliBackupOwner(filename: string): string | null {
+  const suffixStart = filename.search(new RegExp(CLI_BACKUP_SUFFIX));
+  return suffixStart > 0 ? filename.slice(0, suffixStart) : null;
+}
 
 /**
  * Read the kind and creation time from a backup filename the CLI wrote for

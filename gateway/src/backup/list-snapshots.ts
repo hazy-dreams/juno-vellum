@@ -10,8 +10,7 @@ import { readdir, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { deleteBackup } from "@vellumai/environments/backup-lock";
-
-import { parseBackupTimestamp } from "./paths.js";
+import { parseBackupTimestamp } from "@vellumai/environments/backups-dir";
 
 export interface SnapshotEntry {
   path: string;

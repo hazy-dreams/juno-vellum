@@ -3,8 +3,8 @@
  *
  * A "snapshot" here is any file inside a backup destination directory whose
  * name matches the canonical `backup-YYYYMMDD-HHMMSS.vbundle[.enc]` pattern
- * defined in `./paths.ts`. Anything else (READMEs, dotfiles, partial writes)
- * is silently ignored so callers can scan a destination without worrying
+ * defined in `@vellumai/environments/backups-dir`. Anything else (READMEs,
+ * dotfiles, partial writes) is silently ignored so callers can scan a destination without worrying
  * about non-snapshot clutter.
  *
  * The list helper is intentionally pure: it takes an explicit directory and
@@ -15,7 +15,7 @@
 import { readdir, stat, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { parseBackupTimestamp } from "./paths.js";
+import { parseBackupTimestamp } from "@vellumai/environments/backups-dir";
 
 /**
  * Metadata about a single backup snapshot file. The `path` is the absolute

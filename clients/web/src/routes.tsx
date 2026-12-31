@@ -529,6 +529,15 @@ export const routeTree = [
             },
           },
           {
+            path: "restore",
+            lazy: {
+              Component: () =>
+                import("@/domains/onboarding/pages/restore-screen").then(
+                  (m) => m.RestoreScreen,
+                ),
+            },
+          },
+          {
             path: "select-assistant",
             lazy: {
               Component: () =>

@@ -100,6 +100,10 @@ export type {
 } from "./devices";
 export { runUpgrade, isValidReleaseVersion } from "./upgrade";
 export type { UpgradeOptions, UpgradeResult } from "./upgrade";
+export { listLocalBackups } from "./backups";
+export type { LocalBackup } from "./backups";
+export { runRestore } from "./restore";
+export type { RestoreResult } from "./restore";
 export { getLocalAssistantStatus } from "./status";
 export { readLockfileAssistantAvatar } from "./avatar";
 export type {

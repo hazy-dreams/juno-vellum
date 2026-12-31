@@ -113,7 +113,10 @@ const LOCAL_ONLY_ONBOARDING_PATHS: Set<string> = new Set([
   routes.onboarding.apiKey,
 ]);
 
-const LOCAL_ONLY_STANDALONE_PATHS: Set<string> = new Set([routes.welcome]);
+const LOCAL_ONLY_STANDALONE_PATHS: Set<string> = new Set([
+  routes.welcome,
+  routes.restore,
+]);
 
 function isOnboardingPath(pathname: string): boolean {
   return (

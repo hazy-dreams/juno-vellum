@@ -24,6 +24,7 @@ const COMPACT_PATH_PREFIXES = [
   "/assistant/onboarding/",
   "/assistant/welcome",
   "/assistant/select-assistant",
+  "/assistant/restore",
   "/assistant/review-terms",
   "/account",
 ];

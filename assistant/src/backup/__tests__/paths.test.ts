@@ -2,6 +2,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { parseBackupTimestamp } from "@vellumai/environments/backups-dir";
+
 import {
   deriveSafeAncestor,
   formatBackupFilename,
@@ -9,7 +11,6 @@ import {
   getDefaultOffsiteBackupsDir,
   getICloudDriveRoot,
   getLocalBackupsDir,
-  parseBackupTimestamp,
   resolveOffsiteDestinations,
 } from "../paths.js";
 import { getSnapshotLockPath } from "../snapshot-lock.js";

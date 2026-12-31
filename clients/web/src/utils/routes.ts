@@ -162,6 +162,7 @@ export const routes = {
 
   welcome: r("/assistant/welcome"),
   selectAssistant: r("/assistant/select-assistant"),
+  restore: r("/assistant/restore"),
   reviewTerms: r("/assistant/review-terms"),
 
   onboarding: {

@@ -19,6 +19,18 @@ export interface CliInvocation {
   baseArgs: string[];
 }
 
+/**
+ * What went wrong, from the output of a failed CLI command. The CLI prints
+ * progress first and its `Error:` message last.
+ */
+export function extractCliError(stderr: string, stdout: string): string {
+  const message = stderr
+    .split(/^\s*Error:/m)
+    .at(-1)!
+    .trim();
+  return message || stdout.trim();
+}
+
 export function stripSensitiveFields(data: Record<string, unknown>): void {
   const assistants = data.assistants;
   if (!Array.isArray(assistants)) return;
@@ -134,7 +146,9 @@ function resolveCliPath(baseDir: string, importMetaUrl?: string): string {
   const _require = createRequire(importMetaUrl ?? `file://${baseDir}/`);
   try {
     const pkgPath = _require.resolve(`${CLI_PACKAGE_NAME}/package.json`);
-    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8")) as { bin?: Record<string, string> };
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8")) as {
+      bin?: Record<string, string>;
+    };
     const binEntry = pkg.bin?.["vellum"];
     if (binEntry) {
       const entryPoint = path.resolve(path.dirname(pkgPath), binEntry);
@@ -161,5 +175,8 @@ export function resolveDevCliInvocation(
   baseDir: string,
   importMetaUrl?: string,
 ): CliInvocation {
-  return { command: "bun", baseArgs: ["run", resolveCliPath(baseDir, importMetaUrl)] };
+  return {
+    command: "bun",
+    baseArgs: ["run", resolveCliPath(baseDir, importMetaUrl)],
+  };
 }

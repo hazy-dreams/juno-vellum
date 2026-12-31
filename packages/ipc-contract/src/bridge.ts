@@ -105,6 +105,17 @@ export interface LocalUpgradeOptions {
   force?: boolean;
 }
 
+/** A backup on this computer that can be restored. */
+export interface LocalBackup {
+  path: string;
+  /** Whose backup it is. Older automatic backups don't say, so it is null. */
+  assistantId: string | null;
+  createdAt: Date;
+}
+
+export type LocalRestoreBackupResult =
+  { ok: true; assistantId: string } | { ok: false; error: string };
+
 export type ElectronHostOS = "macos" | "windows" | "linux";
 
 /**
@@ -480,6 +491,16 @@ export interface VellumBridge {
       assistantId: string,
       options?: LocalUpgradeOptions,
     ): Promise<{ ok: boolean; version?: string; error?: string }>;
+    /** The backups on this computer that can be restored, newest first. */
+    listBackups(): Promise<LocalBackup[]>;
+    /**
+     * Restore the backup at `path`. It replaces everything `assistantId` has
+     * now, so ask first. Without an id it becomes a new assistant.
+     */
+    restoreBackup(
+      path: string,
+      assistantId?: string,
+    ): Promise<LocalRestoreBackupResult>;
     status(assistantId: string): Promise<LocalAssistantStatusResult>;
     guardianToken(
       assistantId: string,

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 
-import type { CliInvocation } from "./util";
+import { extractCliError, type CliInvocation } from "./util";
 
 // Fast loopback HTTP calls; well under the lifecycle-op timeouts.
 const DEVICES_TIMEOUT_MS = 30_000;
@@ -25,40 +25,21 @@ export interface DeviceRecord {
 }
 
 export type DevicesListResult =
-  | { ok: true; devices: DeviceRecord[] }
-  | { ok: false; error: string };
+  { ok: true; devices: DeviceRecord[] } | { ok: false; error: string };
 
-export type DevicesRevokeResult =
-  { ok: true } | { ok: false; error: string };
+export type DevicesRevokeResult = { ok: true } | { ok: false; error: string };
 
-type CliRunResult =
-  | { ok: true; stdout: string }
-  | { ok: false; error: string };
-
-// The CLI prints an identity preamble before acting, so a failure transcript
-// is multi-line; surface only the final "Error:" line when one exists.
-function extractCliError(stderr: string, stdout: string): string {
-  const errorLines = stderr
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith("Error:"));
-  const last = errorLines[errorLines.length - 1];
-  if (last) {
-    return last.slice("Error:".length).trim();
-  }
-  return (stderr || stdout).trim();
-}
+type CliRunResult = { ok: true; stdout: string } | { ok: false; error: string };
 
 function runDevicesCli(
   invocation: CliInvocation,
   args: string[],
 ): Promise<CliRunResult> {
   return new Promise((resolve) => {
-    const child = spawn(
-      invocation.command,
-      [...invocation.baseArgs, ...args],
-      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
-    );
+    const child = spawn(invocation.command, [...invocation.baseArgs, ...args], {
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
 
     let stdout = "";
     let stderr = "";

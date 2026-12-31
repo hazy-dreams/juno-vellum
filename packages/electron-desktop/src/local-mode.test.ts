@@ -422,6 +422,12 @@ const upgrade = (assistantId?: unknown, options?: unknown): Promise<unknown> =>
     assistantId,
     options,
   ) as Promise<unknown>;
+const restoreBackup = (path: unknown, assistantId?: unknown): Promise<unknown> =>
+  handlers["vellum:localMode:restoreBackup"](
+    allowedEvent,
+    path,
+    assistantId,
+  ) as Promise<unknown>;
 const guardianToken = (assistantId?: unknown): Promise<unknown> =>
   handlers["vellum:localMode:guardianToken"](
     allowedEvent,
@@ -1279,7 +1285,7 @@ describe("vellum:localMode:upgrade handler", () => {
 
     await expect(duplicate).resolves.toEqual({
       ok: false,
-      error: "An upgrade is already in progress for this assistant.",
+      error: "An upgrade or restore is already in progress for this assistant.",
     });
 
     await tick();
@@ -1299,6 +1305,35 @@ describe("vellum:localMode:upgrade handler", () => {
     lastChild.emit("close", 0);
 
     await expect(pending).resolves.toEqual({ ok: true, version: "v1.2.3" });
+  });
+});
+
+describe("vellum:localMode:restoreBackup handler", () => {
+  beforeEach(() => {
+    spawnArgs.length = 0;
+  });
+
+  test("runs one restore at a time", async () => {
+    const pending = restoreBackup("/b/a.vbundle", "asst-active");
+    await expect(restoreBackup("/b/a.vbundle")).resolves.toEqual({
+      ok: false,
+      error: "Another restore is already in progress.",
+    });
+
+    await tick();
+    expect(spawnArgs).toHaveLength(1);
+    lastChild.emit("close", 0);
+    await expect(pending).resolves.toEqual({
+      ok: true,
+      assistantId: "asst-active",
+    });
+  });
+
+  test("accepts only an absolute path to a backup", () => {
+    for (const file of ["a.vbundle", "/b/a.vbundle.enc", "--yes"]) {
+      expect(() => restoreBackup(file, "asst-active")).toThrow();
+    }
+    expect(spawnArgs).toHaveLength(0);
   });
 });
 

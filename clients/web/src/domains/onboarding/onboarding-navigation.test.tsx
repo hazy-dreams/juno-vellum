@@ -32,20 +32,7 @@ let searchParamsValue = new URLSearchParams();
 mock.module("react-router", () => ({
   useNavigate: () => navigateMock,
   useSearchParams: () => [searchParamsValue, mock(() => {})],
-  // The welcome screen's shared chrome renders a `Link` for the secondary
-  // action on the surfaces that navigate rather than handle it in place.
-  Link: ({
-    to,
-    children,
-    ...rest
-  }: {
-    to: string;
-    children: React.ReactNode;
-  } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a href={to} {...rest}>
-      {children}
-    </a>
-  ),
+  Link: () => null,
 }));
 
 let localAssistants = false;
@@ -154,7 +141,7 @@ describe("onboarding funnel history contract", () => {
 
   test("WelcomeScreen replaces on the way into the funnel", () => {
     render(<WelcomeScreen />);
-    click("Continue without account");
+    click("Create a new assistant");
 
     const { to, opts } = navigatedWith();
     expect(to).toBe(routes.onboarding.hosting);
@@ -164,7 +151,7 @@ describe("onboarding funnel history contract", () => {
   test("WelcomeScreen replaces on the way to the chooser too", () => {
     localAssistants = true;
     render(<WelcomeScreen />);
-    click("Continue without account");
+    click("Open an existing assistant");
 
     const { to, opts } = navigatedWith();
     expect(to).toBe(routes.selectAssistant);

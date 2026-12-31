@@ -494,6 +494,24 @@
     "thinking": "Thinking…",
     "title": "Doctor"
   },
+  "driveBackups": {
+    "account": "Google account",
+    "automaticOff": "Automatic backups are off, so nothing new goes to Google Drive.",
+    "errorRetry": "It tries again after the next backup.",
+    "errorTitle": "Something went wrong with Google Drive",
+    "inDrive": "In Drive",
+    "inDriveCount": "{count, plural, =0 {No backups yet} one {# backup, {size}} other {# backups, {size}}}",
+    "lastUpload": "Last upload",
+    "loadFailed": "Couldn't load Google Drive backups.",
+    "needsAutomatic": "Turn on automatic backups first. Google Drive gets copies of them.",
+    "needsGoogle": "<googleLink>Connect Google</googleLink> with Drive access first.",
+    "preparing": "Getting the backup ready…",
+    "saveFailedToast": "Couldn't change Google Drive backups.",
+    "showKey": "Show recovery key",
+    "toggleHelper": "Uploads an encrypted backup every 30 days and keeps the newest two.",
+    "toggleLabel": "Google Drive backups",
+    "uploading": "Uploading: {sent} of {total}"
+  },
   "enrollTotpModal": {
     "cancel": "Cancel",
     "codeLabel": "6-digit code",
@@ -1265,6 +1283,19 @@
     "runAtAria": "Run at {time}",
     "skipped": "Skipped",
     "title": "Recent runs"
+  },
+  "recoveryKeyModal": {
+    "body": "It's the only way to open your Google Drive backups if this computer is gone. Nobody can reset it for you.",
+    "confirm": "I saved it somewhere other than this computer",
+    "copied": "Copied",
+    "copy": "Copy",
+    "copyFailed": "Couldn't copy the recovery key.",
+    "filename": "{name} recovery key.txt",
+    "loadFailed": "Couldn't load the recovery key.",
+    "saveFile": "Save as a file",
+    "saveTitle": "Save your recovery key",
+    "title": "Your recovery key",
+    "turnOn": "Turn on Drive backups"
   },
   "recoveryModeControls": {
     "activeDescription": "Active - connected to the debug terminal",

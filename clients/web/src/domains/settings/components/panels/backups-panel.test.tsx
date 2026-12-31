@@ -7,15 +7,25 @@ import {
   render,
   screen,
   waitFor,
+  waitForElementToBeRemoved,
 } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router";
 
 import type { BackupStatusGetResponse } from "@/generated/daemon/types.gen";
+import type {
+  AssistantBackupsDriveGetResponse,
+  AssistantBackupsDrivePutData,
+} from "@/generated/gateway/types.gen";
+import { ApiError } from "@/utils/api-errors";
 
 let platformGate: "full" | "gated" | "disabled" = "gated";
 let status: BackupStatusGetResponse;
 let failSave = false;
 let toastErrors: string[] = [];
+/** Null is a gateway from before Drive backups. */
+let drive: AssistantBackupsDriveGetResponse | null;
+let googleAccounts: { email: string; scope: string }[];
 
 mock.module("@/assistant/use-active-assistant-id", () => ({
   useActiveAssistantId: () => "alpha",
@@ -47,7 +57,50 @@ mock.module("@/generated/daemon/sdk.gen", () => ({
   ...actualSdk,
   backupStatusGet: async () => ({ data: status }),
   configPatch,
+  oauthAppsGet: async () => ({ data: { apps: [{ id: "app" }] } }),
+  oauthAppsByAppIdConnectionsGet: async () => ({
+    data: {
+      connections: googleAccounts.map(({ email, scope }) => ({
+        id: email,
+        account_info: email,
+        granted_scopes: [`https://www.googleapis.com/auth/${scope}`],
+        status: "active",
+      })),
+    },
+  }),
 }));
+
+const actualGatewaySdk = await import("@/generated/gateway/sdk.gen");
+let driveChanges: AssistantBackupsDrivePutData["body"][] = [];
+mock.module("@/generated/gateway/sdk.gen", () => ({
+  ...actualGatewaySdk,
+  assistantBackupsRecoveryKey: async () => ({ data: { key: "AAAA BBBB" } }),
+  assistantBackupsDriveGet: async () => {
+    if (!drive) {
+      throw new ApiError(404, "Not found");
+    }
+    return { data: drive };
+  },
+  assistantBackupsDrivePut: async ({
+    body,
+  }: {
+    body: AssistantBackupsDrivePutData["body"];
+  }) => {
+    driveChanges.push(body);
+    drive = { ...DRIVE_OFF, ...body };
+    return { data: { enabled: body.enabled } };
+  },
+}));
+
+const DRIVE_OFF: AssistantBackupsDriveGetResponse = {
+  enabled: false,
+  account: null,
+  backups: [],
+  uploading: false,
+  sent_bytes: null,
+  total_bytes: null,
+  error: null,
+};
 
 const { BackupsPanel } = await import("./backups-panel");
 
@@ -57,7 +110,9 @@ function renderPanel() {
   });
   return render(
     <QueryClientProvider client={client}>
-      <BackupsPanel />
+      <MemoryRouter>
+        <BackupsPanel />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -66,6 +121,13 @@ beforeEach(() => {
   platformGate = "gated";
   failSave = false;
   toastErrors = [];
+  drive = null;
+  driveChanges = [];
+  googleAccounts = [
+    { email: "calendar@example.com", scope: "calendar" },
+    { email: "one@example.com", scope: "drive" },
+    { email: "two@example.com", scope: "drive.file" },
+  ];
   status = {
     enabled: false,
     intervalHours: 24,
@@ -139,5 +201,77 @@ describe("BackupsPanel", () => {
     renderPanel();
     expect(screen.queryByText("backup list")).toBeNull();
     expect(screen.getByText(/log in/i)).toBeDefined();
+  });
+
+  test("Drive backups turn on only after the key is saved, in the chosen account", async () => {
+    status.enabled = true;
+    drive = DRIVE_OFF;
+    renderPanel();
+
+    const toggle = await screen.findByRole("switch", {
+      name: "Google Drive backups",
+    });
+    fireEvent.click(toggle);
+    expect(await screen.findByText("BBBB")).toBeDefined();
+
+    // Only the accounts that let the assistant use Drive.
+    fireEvent.keyDown(
+      screen.getByRole("combobox", { name: "Google account" }),
+      {
+        key: "ArrowDown",
+      },
+    );
+    const options = await screen.findAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
+      "one@example.com",
+      "two@example.com",
+    ]);
+    fireEvent.click(options[1]!);
+
+    const turnOn = screen.getByRole("button", {
+      name: "Turn on Drive backups",
+    });
+    fireEvent.click(turnOn);
+    expect(driveChanges).toEqual([]);
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(turnOn);
+    await waitForElementToBeRemoved(() => screen.queryByText("BBBB"));
+    expect(driveChanges).toEqual([
+      { enabled: true, account: "two@example.com" },
+    ]);
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+  });
+
+  test("Drive backups stay off without automatic backups or a Google account", async () => {
+    drive = DRIVE_OFF;
+    renderPanel();
+    expect(
+      await screen.findByText(/Turn on automatic backups first/),
+    ).toBeDefined();
+    const isDisabled = () =>
+      screen
+        .getByRole("switch", { name: "Google Drive backups" })
+        .hasAttribute("disabled");
+    expect(isDisabled()).toBe(true);
+
+    cleanup();
+    status.enabled = true;
+    googleAccounts = googleAccounts.slice(0, 1);
+    renderPanel();
+    expect(
+      await screen.findByRole("link", { name: "Connect Google" }),
+    ).toBeDefined();
+    expect(isDisabled()).toBe(true);
+  });
+
+  test("when Drive can't be read, it doesn't say nothing was ever uploaded", async () => {
+    status = { ...status, enabled: true, lastRunAt: "2026-10-21T13:48:00Z" };
+    drive = { ...DRIVE_OFF, enabled: true, error: "Token expired" };
+    renderPanel();
+
+    expect(await screen.findByText("Token expired")).toBeDefined();
+    expect(screen.queryByText("Never")).toBeNull();
+    expect(screen.queryByText("No backups yet")).toBeNull();
   });
 });

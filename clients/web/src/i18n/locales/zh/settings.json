@@ -487,6 +487,24 @@
     "thinking": "正在思考…",
     "title": "诊断助手"
   },
+  "driveBackups": {
+    "account": "Google 账户",
+    "automaticOff": "自动备份已关闭，因此不会有新备份上传到 Google Drive。",
+    "errorRetry": "下次备份后会重试。",
+    "errorTitle": "Google Drive 出了点问题",
+    "inDrive": "Drive 中",
+    "inDriveCount": "{count, plural, =0 {还没有备份} other {# 个备份，{size}}}",
+    "lastUpload": "上次上传",
+    "loadFailed": "无法加载 Google Drive 备份。",
+    "needsAutomatic": "请先开启自动备份。Google Drive 保存的是这些备份的副本。",
+    "needsGoogle": "请先<googleLink>连接 Google</googleLink> 并授予 Drive 访问权限。",
+    "preparing": "正在准备备份…",
+    "saveFailedToast": "无法更改 Google Drive 备份。",
+    "showKey": "显示恢复密钥",
+    "toggleHelper": "每 30 天上传一个加密备份，并保留最新的两个。",
+    "toggleLabel": "Google Drive 备份",
+    "uploading": "正在上传：{sent} / {total}"
+  },
   "enrollTotpModal": {
     "cancel": "取消",
     "codeLabel": "6位数字代码",
@@ -1170,6 +1188,19 @@
     "runAtAria": "运行于 {time}",
     "skipped": "已跳过",
     "title": "最近运行"
+  },
+  "recoveryKeyModal": {
+    "body": "如果这台电脑没了，只有它能打开您的 Google Drive 备份。没有人能为您重置。",
+    "confirm": "我已将它保存在这台电脑以外的地方",
+    "copied": "已复制",
+    "copy": "复制",
+    "copyFailed": "无法复制恢复密钥。",
+    "filename": "{name} 恢复密钥.txt",
+    "loadFailed": "无法加载恢复密钥。",
+    "saveFile": "保存为文件",
+    "saveTitle": "保存您的恢复密钥",
+    "title": "您的恢复密钥",
+    "turnOn": "开启 Drive 备份"
   },
   "recoveryModeControls": {
     "activeDescription": "活动中 - 已连接到调试终端",

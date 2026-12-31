@@ -1588,6 +1588,127 @@
         }
       }
     },
+    "/v1/backups/recovery-key": {
+      "get": {
+        "operationId": "backupsRecoveryKey",
+        "summary": "Get the backup recovery key",
+        "tags": ["backups"],
+        "description": "Returns the key that opens encrypted backups, making it on first use. Only the guardian can call this, never the assistant.",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "key": { "type": "string" } },
+                  "required": ["key"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/backups/drive": {
+      "get": {
+        "operationId": "backupsDriveGet",
+        "summary": "Google Drive backups",
+        "tags": ["backups"],
+        "description": "Whether Google Drive backups are on, what this assistant has in Drive, and the upload that is running. Only the guardian can call this.",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": { "type": "boolean" },
+                    "account": {
+                      "description": "The Google account backups go to",
+                      "type": ["string", "null"]
+                    },
+                    "backups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": { "type": "string" },
+                          "created_at": { "type": "string" },
+                          "size_bytes": { "type": ["number", "null"] }
+                        },
+                        "required": ["name", "created_at", "size_bytes"],
+                        "additionalProperties": false
+                      },
+                      "description": "Newest first. Empty while this is off."
+                    },
+                    "uploading": { "type": "boolean" },
+                    "sent_bytes": { "type": ["number", "null"] },
+                    "total_bytes": { "type": ["number", "null"] },
+                    "error": {
+                      "description": "Why the last upload failed, or why Drive can't be read",
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "account",
+                    "backups",
+                    "uploading",
+                    "sent_bytes",
+                    "total_bytes",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "backupsDrivePut",
+        "summary": "Turn Google Drive backups on or off",
+        "tags": ["backups"],
+        "description": "Turning them on starts an upload if Drive has no recent backup. Only the guardian can call this.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": { "type": "boolean" },
+                  "account": {
+                    "description": "The connected Google account to use. Needed when there are several.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["enabled"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "enabled": { "type": "boolean" } },
+                  "required": ["enabled"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/feature-flags": {
       "get": {
         "operationId": "featureFlagsGet",

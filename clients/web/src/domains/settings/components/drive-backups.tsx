@@ -28,6 +28,8 @@ import { toast } from "@vellumai/design-library/components/toast";
 import { Toggle } from "@vellumai/design-library/components/toggle";
 
 const UPLOAD_REFRESH_MS = 5_000;
+/** Notices an upload that starts by itself after a backup. */
+const IDLE_REFRESH_MS = 60_000;
 
 /** Either one lets the assistant put files in Drive. */
 const DRIVE_SCOPES = [
@@ -41,8 +43,12 @@ export function DriveBackups({ assistantId }: { assistantId: string }) {
   const path = { assistant_id: assistantId };
   const drive = useQuery({
     ...assistantBackupsDriveGetOptions({ path }),
-    refetchInterval: ({ state }) =>
-      state.data?.uploading ? UPLOAD_REFRESH_MS : false,
+    refetchInterval: ({ state: { data } }) =>
+      data?.enabled
+        ? data.uploading
+          ? UPLOAD_REFRESH_MS
+          : IDLE_REFRESH_MS
+        : false,
   });
   const automatic = useQuery(backupStatusGetOptions({ path }));
   const google = useDriveAccounts(assistantId);

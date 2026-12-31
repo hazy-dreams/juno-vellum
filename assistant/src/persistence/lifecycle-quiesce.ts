@@ -3,12 +3,12 @@
  *
  * `vellum sleep --wait` sets a short-TTL lease before stopping the assistant;
  * every background-work claim/fire site (heartbeat, the daemon's
- * watcher/sequence tick, the schedule worker's claim tick, the memory jobs
+ * scheduler, the memory jobs
  * worker) checks it and stops STARTING new work while it is active. Enqueue
  * paths are unaffected — queued work runs after the restart.
  *
  * The lease is a single `memory_checkpoints` row on the main database so the
- * daemon and both worker processes read the same value. The value is an
+ * daemon and the memory worker read the same value. The value is an
  * epoch-ms deadline, refreshed by the waiting client, so a dead client can
  * never silence background work for longer than one TTL. Readers fail OPEN —
  * a missing, malformed, or unreadable lease means "not quiesced".

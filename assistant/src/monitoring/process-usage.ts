@@ -42,10 +42,6 @@ const DEFAULT_MIN_SCAN_INTERVAL_MS = 1_000;
  */
 const KNOWN_WORKERS: ReadonlyArray<{ pattern: RegExp; name: string }> = [
   {
-    pattern: /(?:^|\/)src\/schedule\/worker\.[cm]?[jt]s$/,
-    name: "schedule-worker",
-  },
-  {
     pattern: /(?:^|\/)defaults\/memory\/worker\.[cm]?[jt]s$/,
     name: "memory-worker",
   },

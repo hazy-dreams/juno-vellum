@@ -442,6 +442,8 @@ function makeWakeConversation(options: {
   scriptedTail?: Message[];
   scriptedEvents?: AgentEvent[];
   isProcessing?: boolean;
+  /** Whether a message left the queue but its turn hasn't started. */
+  messageOnItsWay?: () => boolean;
   /** When true, omit `kickDrainQueue` so we can verify the wake handles its absence. */
   omitDrainQueue?: boolean;
   initialAllowedTools?: Set<string>;
@@ -607,6 +609,8 @@ function makeWakeConversation(options: {
     getMessages: () => messages,
     ensureActorScopedHistory: async () => {},
     isProcessing: () => processing,
+    hasUnansweredMessages: () =>
+      processing || (options.messageOnItsWay?.() ?? false),
     canHandoffAtCheckpoint: () =>
       processing && (options.queuedMessages ?? 0) > 0,
     abortController: null as AbortController | null,
@@ -2468,6 +2472,29 @@ describe("wakeAgentForOpportunity", () => {
     expect(result.invoked).toBe(true);
     expect(result.producedToolCalls).toBe(false);
     expect(conversation.waitForIdleCalls).toEqual([{ timeoutMs: 30_000 }]);
+  });
+
+  test("lets a waiting message go first when the chat frees up", async () => {
+    let waiting = true;
+    const conversation = makeWakeConversation({
+      conversationId: "conv-message-first",
+      isProcessing: true,
+      messageOnItsWay: () => waiting,
+      runImpl: async (input) => runResult(input),
+    });
+    const wake = wakeAgentForOpportunity(
+      { conversationId: "conv-message-first", hint: "x", source: "unit-test" },
+      { resolveTarget: async () => conversation },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    conversation.setProcessing(false);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(conversation.runCalls).toHaveLength(0);
+
+    waiting = false;
+    expect((await wake).invoked).toBe(true);
+    expect(conversation.runCalls).toHaveLength(1);
   });
 
   test("re-waits when a competing idle waiter takes the lock before the wake's continuation runs", async () => {

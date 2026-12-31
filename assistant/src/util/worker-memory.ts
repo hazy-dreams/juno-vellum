@@ -1,6 +1,6 @@
 /**
  * Bun memory tuning for background worker subprocesses (memory jobs worker,
- * schedule worker, resource monitor, embed/rerank workers).
+ * resource monitor, embed/rerank workers).
  *
  * JavaScriptCore calibrates its heap-growth heuristics from perceived machine
  * RAM. Under gVisor the cgroup limit files report the host node's memory

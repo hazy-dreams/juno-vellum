@@ -12,7 +12,6 @@ import {
 } from "../mcp/effective-config.js";
 import { getMcpServerManager } from "../mcp/manager.js";
 import { migrateLegacyMcpHeaders } from "../mcp/mcp-header-store.js";
-import { signalMcpReloaded } from "../mcp/reload-signal.js";
 import { loadWorkspaceMcpConfig } from "../mcp/workspace-mcp-config.js";
 import { publishMcpChanged } from "../runtime/sync/resource-sync-events.js";
 import { createMcpToolsFromServer } from "../tools/mcp/mcp-tool-factory.js";
@@ -38,6 +37,11 @@ export interface McpReloadResult {
 }
 
 let reloadInProgress: Promise<McpReloadResult> | null = null;
+
+/** While true, MCP tools may be missing, so a turn started now can't use them. */
+export function isMcpReloading(): boolean {
+  return reloadInProgress !== null;
+}
 
 /**
  * Stop all MCP servers, reload configuration from disk, and restart
@@ -153,11 +157,6 @@ async function doReload(): Promise<McpReloadResult> {
     // to evict sessions.
 
     log.info({ serverCount, toolCount }, "MCP servers reloaded");
-    // Other processes hold their own connections to the same servers and have
-    // no watcher of their own; this is how they learn the set moved. Only on
-    // success: a reload that failed before the teardown left this process on
-    // its existing servers, so there is nothing for anyone to mirror.
-    signalMcpReloaded();
     return { success: true, serverCount, toolCount, servers };
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);

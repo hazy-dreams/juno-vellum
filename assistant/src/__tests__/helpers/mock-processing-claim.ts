@@ -4,6 +4,7 @@ export function mockProcessingClaim() {
   let nextOwner = 0;
   return {
     isProcessing: () => owner !== null,
+    hasUnansweredMessages: () => owner !== null,
     waitForIdle: async () => owner === null,
     setProcessing: (on: boolean) => {
       owner = on ? ++nextOwner : null;

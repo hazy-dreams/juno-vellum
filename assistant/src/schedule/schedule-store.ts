@@ -9,6 +9,7 @@ import {
   isNull,
   lt,
   lte,
+  or,
   sql,
 } from "drizzle-orm";
 import { v4 as uuid } from "uuid";
@@ -1115,162 +1116,141 @@ export async function setUserEnabled(
 }
 
 /**
- * Claim due schedules atomically. Handles both recurring and one-shot schedules.
+ * Claim due schedules atomically, longest overdue first.
  *
- * For recurring schedules: advance next_run_at using optimistic locking on the
- * old value to prevent double-claiming by concurrent ticks. Works for both
- * cron and RRULE syntax.
- *
- * For one-shot schedules: transition status from 'active' to 'firing' where
- * next_run_at <= now and enabled = true and cron_expression IS NULL.
+ * `excludeIds` are jobs that are still running: they stay due, so a recurring
+ * job never overlaps itself and its missed runs merge into one.
  */
-export async function claimDueSchedules(now: number): Promise<ScheduleJob[]> {
+export async function claimDueSchedules(
+  now: number,
+  options: { limit?: number; excludeIds?: ReadonlySet<string> } = {},
+): Promise<ScheduleJob[]> {
   // Drain gate: while a quiesce lease is active, claim nothing so in-flight
-  // runs can drain before a stop. The check lives here — immediately before
-  // the claim writes — rather than at the tick boundary, to shrink the window
+  // runs can drain before a stop. The check lives here, immediately before
+  // the claim writes, rather than at the tick boundary, to shrink the window
   // in which a lease armed mid-tick could miss a claim that already passed an
   // earlier check. Fail-open via the lease read.
   if (isLifecycleQuiesced()) {
     return [];
   }
 
-  const db = getDb();
+  const limit = options.limit ?? Infinity;
+  const due = getDb()
+    .select()
+    .from(scheduleJobs)
+    .where(
+      and(
+        eq(scheduleJobs.enabled, true),
+        lte(scheduleJobs.nextRunAt, now),
+        or(
+          isNotNull(scheduleJobs.cronExpression),
+          eq(scheduleJobs.status, "active"),
+        ),
+      ),
+    )
+    .orderBy(asc(scheduleJobs.nextRunAt))
+    .all();
+
   const claimed: ScheduleJob[] = [];
-
-  // ── Recurring schedules ──────────────────────────────────────────
-  const recurringCandidates = db
-    .select()
-    .from(scheduleJobs)
-    .where(
-      and(
-        eq(scheduleJobs.enabled, true),
-        lte(scheduleJobs.nextRunAt, now),
-        sql`${scheduleJobs.cronExpression} IS NOT NULL`,
-      ),
-    )
-    .orderBy(asc(scheduleJobs.nextRunAt))
-    .all();
-
-  for (const row of recurringCandidates) {
-    let newNextRunAt: number | null;
-    let exhausted = false;
-    try {
-      const syntax = row.scheduleSyntax as ScheduleSyntax;
-      newNextRunAt = computeNextRunAtEngine({
-        syntax,
-        expression: row.cronExpression!,
-        timezone: row.timezone,
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (!msg.includes("no upcoming runs")) {
-        // Log but don't abort — one bad schedule shouldn't block everything
-        logger.warn(
-          { err, scheduleId: row.id },
-          "Failed to compute next run for schedule",
-        );
-        continue;
-      }
-      // Expired schedules fire their final pending due run then auto-disable,
-      // ensuring no due run is silently dropped.
-      newNextRunAt = null;
-      exhausted = true;
+  for (const row of due) {
+    if (claimed.length >= limit) {
+      break;
     }
-
-    // Optimistic lock: only update if nextRunAt hasn't changed
-    const updates: Record<string, unknown> = {
-      lastRunAt: now,
-      updatedAt: now,
-    };
-    if (exhausted) {
-      updates.nextRunAt = 0;
-      updates.enabled = false;
-    } else {
-      updates.nextRunAt = newNextRunAt!;
-    }
-
-    const recurringClaimed = await withSqliteRetry(
-      () => {
-        db.update(scheduleJobs)
-          .set(updates)
-          .where(
-            and(
-              eq(scheduleJobs.id, row.id),
-              eq(scheduleJobs.nextRunAt, row.nextRunAt),
-            ),
-          )
-          .run();
-        return rawChanges() > 0;
-      },
-      { op: "claimDueSchedules.recurring", context: { scheduleId: row.id } },
-    );
-
-    if (!recurringClaimed) {
+    if (options.excludeIds?.has(row.id)) {
       continue;
     }
-
-    claimed.push(
-      parseJobRow({
-        ...row,
-        nextRunAt: exhausted ? 0 : newNextRunAt!,
-        lastRunAt: now,
-        updatedAt: now,
-        enabled: exhausted ? false : row.enabled,
-      }),
-    );
-  }
-
-  // ── One-shot schedules ───────────────────────────────────────────
-  const oneShotCandidates = db
-    .select()
-    .from(scheduleJobs)
-    .where(
-      and(
-        isNull(scheduleJobs.cronExpression),
-        eq(scheduleJobs.status, "active"),
-        lte(scheduleJobs.nextRunAt, now),
-        eq(scheduleJobs.enabled, true),
-      ),
-    )
-    .orderBy(asc(scheduleJobs.nextRunAt))
-    .all();
-
-  for (const row of oneShotCandidates) {
-    const oneShotClaimed = await withSqliteRetry(
-      () => {
-        db.update(scheduleJobs)
-          .set({
-            status: "firing",
-            lastRunAt: now,
-            updatedAt: now,
-          })
-          .where(
-            and(eq(scheduleJobs.id, row.id), eq(scheduleJobs.status, "active")),
-          )
-          .run();
-        return rawChanges() > 0;
-      },
-      { op: "claimDueSchedules.oneShot", context: { scheduleId: row.id } },
-    );
-
-    if (!oneShotClaimed) {
-      continue;
+    const job =
+      row.cronExpression == null
+        ? await claimOneShot(row, now)
+        : await claimRecurring(row, now);
+    if (job) {
+      claimed.push(job);
     }
-
-    claimed.push(
-      parseJobRow({
-        ...row,
-        status: "firing",
-        lastRunAt: now,
-        updatedAt: now,
-      }),
-    );
   }
 
   if (claimed.length > 0) {
     notifySchedulesChanged();
   }
   return claimed;
+}
+
+/**
+ * Advance `next_run_at`, locking optimistically on the old value so concurrent
+ * claims cannot both take the job. Works for both cron and RRULE syntax.
+ */
+async function claimRecurring(
+  row: typeof scheduleJobs.$inferSelect,
+  now: number,
+): Promise<ScheduleJob | null> {
+  let nextRunAt: number;
+  let isLastRun = false;
+  try {
+    nextRunAt = computeNextRunAtEngine({
+      syntax: row.scheduleSyntax as ScheduleSyntax,
+      expression: row.cronExpression!,
+      timezone: row.timezone,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!msg.includes("no upcoming runs")) {
+      // Log but don't abort: one bad schedule shouldn't block everything
+      logger.warn(
+        { err, scheduleId: row.id },
+        "Failed to compute next run for schedule",
+      );
+      return null;
+    }
+    // Expired schedules fire their final pending due run then auto-disable,
+    // ensuring no due run is silently dropped.
+    nextRunAt = 0;
+    isLastRun = true;
+  }
+
+  const updates = {
+    nextRunAt,
+    lastRunAt: now,
+    updatedAt: now,
+    ...(isLastRun ? { enabled: false } : {}),
+  };
+  const claimed = await withSqliteRetry(
+    () => {
+      getDb()
+        .update(scheduleJobs)
+        .set(updates)
+        .where(
+          and(
+            eq(scheduleJobs.id, row.id),
+            eq(scheduleJobs.nextRunAt, row.nextRunAt),
+          ),
+        )
+        .run();
+      return rawChanges() > 0;
+    },
+    { op: "claimDueSchedules.recurring", context: { scheduleId: row.id } },
+  );
+  return claimed ? parseJobRow({ ...row, ...updates }) : null;
+}
+
+/** Move a one-shot from 'active' to 'firing'. */
+async function claimOneShot(
+  row: typeof scheduleJobs.$inferSelect,
+  now: number,
+): Promise<ScheduleJob | null> {
+  const updates = { status: "firing", lastRunAt: now, updatedAt: now };
+  const claimed = await withSqliteRetry(
+    () => {
+      getDb()
+        .update(scheduleJobs)
+        .set(updates)
+        .where(
+          and(eq(scheduleJobs.id, row.id), eq(scheduleJobs.status, "active")),
+        )
+        .run();
+      return rawChanges() > 0;
+    },
+    { op: "claimDueSchedules.oneShot", context: { scheduleId: row.id } },
+  );
+  return claimed ? parseJobRow({ ...row, ...updates }) : null;
 }
 
 /**
@@ -1318,33 +1298,6 @@ export async function failOneShot(id: string): Promise<void> {
       return rawChanges() > 0;
     },
     { op: "failOneShot", context: { scheduleId: id } },
-  );
-  if (changed) {
-    notifySchedulesChanged();
-  }
-}
-
-/**
- * Revert a one-shot from 'firing' back to 'active' and increment its
- * retry count. Used when a wake times out waiting for an idle conversation
- * — the job should be retried on the next scheduler tick.
- */
-export async function retryOneShot(id: string): Promise<void> {
-  const db = getDb();
-  const now = Date.now();
-  const changed = await withSqliteRetry(
-    () => {
-      db.update(scheduleJobs)
-        .set({
-          status: "active",
-          retryCount: sql`${scheduleJobs.retryCount} + 1`,
-          updatedAt: now,
-        })
-        .where(and(eq(scheduleJobs.id, id), eq(scheduleJobs.status, "firing")))
-        .run();
-      return rawChanges() > 0;
-    },
-    { op: "retryOneShot", context: { scheduleId: id } },
   );
   if (changed) {
     notifySchedulesChanged();

@@ -1,8 +1,8 @@
 /**
  * Default-plugin surface for sidecar worker processes.
  *
- * Worker processes that run real agent conversations (the memory jobs worker,
- * the schedule worker) register the first-party default plugins' hooks and
+ * Worker processes that run real agent conversations (the memory jobs
+ * worker) register the first-party default plugins' hooks and
  * runtime injectors so those conversations get the same hook-driven behavior as
  * conversations in the daemon: image captioning and vision-rejection recovery,
  * tool-result truncation, history repair, and the per-turn runtime injections.

@@ -27,7 +27,7 @@ import type { TrustContext } from "./trust-context-types.js";
  * - A guardian-class `trustContext` (background and scheduled turns, memory
  *   consolidation, managed desktop) warms the guardian binding first: its
  *   persona resolution reads the sync guardian-delivery cache, which is cold
- *   in worker processes (schedule worker, memory worker) and after TTL expiry
+ *   in the memory worker process and after TTL expiry
  *   in the daemon.
  * - Otherwise (no construction-time identity: the local vellum app sets trust
  *   after creation) the guardian binding is warmed first so the persona slot

@@ -43,9 +43,7 @@ describe("resolveWorkerCommand", () => {
 });
 
 describe("workerKindSignature", () => {
-  const schedule = new URL(
-    "file:////app/runtime/0.11.7/src/schedule/worker.ts",
-  );
+  const routes = new URL("file:////app/runtime/0.11.7/src/routes/worker.ts");
   const source = {
     platform: "darwin" as const,
     execPath: "/runtime/bun",
@@ -54,10 +52,10 @@ describe("workerKindSignature", () => {
 
   test("is the same for a worker of this kind from any install", () => {
     const previous = new URL(
-      "file:////app/runtime/0.10.11/src/schedule/worker.ts",
+      "file:////app/runtime/0.10.11/src/routes/worker.ts",
     );
-    expect(workerKindSignature(schedule, "schedule", source)).toEqual(
-      workerKindSignature(previous, "schedule", source),
+    expect(workerKindSignature(routes, "routes", source)).toEqual(
+      workerKindSignature(previous, "routes", source),
     );
   });
 
@@ -65,7 +63,7 @@ describe("workerKindSignature", () => {
     const monitoring = new URL(
       "file:////app/runtime/0.11.7/src/monitoring/worker.ts",
     );
-    expect(workerKindSignature(schedule, "schedule", source)).not.toEqual(
+    expect(workerKindSignature(routes, "routes", source)).not.toEqual(
       workerKindSignature(monitoring, "monitoring", source),
     );
   });
@@ -77,7 +75,7 @@ describe("workerKindSignature", () => {
     signature.every((part) => command.includes(part));
 
   test("does not match an unrelated program running some other worker.ts", () => {
-    const signature = workerKindSignature(schedule, "schedule", source);
+    const signature = workerKindSignature(routes, "routes", source);
     expect(matches("bun run /home/dev/side-project/worker.ts", signature)).toBe(
       false,
     );
@@ -87,10 +85,10 @@ describe("workerKindSignature", () => {
   });
 
   test("matches the same worker from a previous install", () => {
-    const signature = workerKindSignature(schedule, "schedule", source);
+    const signature = workerKindSignature(routes, "routes", source);
     expect(
       matches(
-        "bun --smol run /app/runtime/0.10.11/src/schedule/worker.ts",
+        "bun --smol run /app/runtime/0.10.11/src/routes/worker.ts",
         signature,
       ),
     ).toBe(true);
@@ -106,20 +104,16 @@ describe("workerKindSignature", () => {
   // subcommand, so the executable alone must not identify a worker: one
   // worker's slot would otherwise reclaim another's process.
   test("distinguishes packaged worker kinds sharing one executable", () => {
-    const scheduleSig = workerKindSignature(schedule, "schedule", packaged);
-    expect(matches('"C:/App/vellum-worker.exe" schedule', scheduleSig)).toBe(
-      true,
-    );
-    expect(matches('"C:/App/vellum-worker.exe" monitoring', scheduleSig)).toBe(
+    const routesSig = workerKindSignature(routes, "routes", packaged);
+    expect(matches('"C:/App/vellum-worker.exe" routes', routesSig)).toBe(true);
+    expect(matches('"C:/App/vellum-worker.exe" monitoring', routesSig)).toBe(
       false,
     );
   });
 
   test("matches a packaged worker from a previous install", () => {
-    const scheduleSig = workerKindSignature(schedule, "schedule", packaged);
-    expect(matches('"C:/Prev/vellum-worker.exe" schedule', scheduleSig)).toBe(
-      true,
-    );
+    const routesSig = workerKindSignature(routes, "routes", packaged);
+    expect(matches('"C:/Prev/vellum-worker.exe" routes', routesSig)).toBe(true);
   });
 });
 
@@ -129,10 +123,10 @@ describe("workerKindSignature", () => {
 describe("decideWorkerSlot", () => {
   const DAEMON = 900;
   const WORKER = 4242;
-  const signature = ["src/schedule/worker.ts"];
+  const signature = ["src/routes/worker.ts"];
   const running = { status: "running" as const, pid: WORKER };
-  const ours = `bun --smol run /app/runtime/0.11.7/src/schedule/worker.ts`;
-  const previous = `bun --smol run /app/runtime/0.10.11/src/schedule/worker.ts`;
+  const ours = `bun --smol run /app/runtime/0.11.7/src/routes/worker.ts`;
+  const previous = `bun --smol run /app/runtime/0.10.11/src/routes/worker.ts`;
   const alive = () => true;
   const dead = () => false;
 
@@ -245,8 +239,8 @@ describe("decideWorkerSlot", () => {
 // slot; a live PID whose identity cannot be read resolves to reuse, because
 // releasing it would spawn a second worker next to a live one.
 describe("classifyOrphanAfterWait", () => {
-  const signature = ["src/schedule/worker.ts"];
-  const ours = "bun --smol run /app/runtime/0.10.11/src/schedule/worker.ts";
+  const signature = ["src/routes/worker.ts"];
+  const ours = "bun --smol run /app/runtime/0.10.11/src/routes/worker.ts";
 
   test("dead PID: gone, slot may be released", () => {
     expect(classifyOrphanAfterWait(false, null, signature)).toBe("gone");

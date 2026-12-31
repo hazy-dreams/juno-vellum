@@ -103,6 +103,7 @@ import type {
 } from "../daemon/tool-setup-types.js";
 import type { TrustContext } from "../daemon/trust-context-types.js";
 import { resolveTurnCallSite } from "../daemon/turn-call-site.js";
+import { hasWaitingChannelTurn } from "../daemon/waiting-channel-turns.js";
 import {
   broadcastWakeSurface,
   emitWakeAgentEvent,
@@ -660,6 +661,9 @@ async function kickWakeDrainQueue(
  */
 const WAKE_IDLE_TIMEOUT_MS = 30_000;
 
+/** How often a wake looks again while a waiting message gets its turn. */
+const QUEUED_POLL_MS = 50;
+
 function classifyWakeDiskPressurePolicy(opts: WakeOptions): {
   decision: DiskPressureTurnPolicyDecision;
   status: ReturnType<typeof getDiskPressureStatus>;
@@ -869,24 +873,25 @@ export async function wakeAgentForOpportunity(
       };
     }
 
-    // Wait for any independently started user turn to release the processing
-    // lock so we don't run a second agent loop concurrently. With no abort
-    // signal, waitForIdle never rejects — `false` means the budget elapsed
-    // with the lock still held. Idle waiters are notified FIFO from the same
-    // `setProcessing(false)` transition, so a competing waiter registered
-    // earlier (e.g. a voice turn) can re-take the lock before this
-    // continuation runs — re-check `isProcessing()` after every wakeup and
-    // re-wait on the remaining budget until the lock is observed free.
+    // Wait until nothing is running and no message is waiting, so a wake
+    // never runs beside a turn or goes ahead of someone who wrote. Waiters are
+    // all told about a release at once, so look again after every wakeup.
+    const isBusy = () =>
+      conversation.hasUnansweredMessages() ||
+      hasWaitingChannelTurn(conversationId);
     const idleDeadline = nowFn() + WAKE_IDLE_TIMEOUT_MS;
-    let idle = await conversation.waitForIdle({
-      timeoutMs: WAKE_IDLE_TIMEOUT_MS,
-    });
-    while (idle && conversation.isProcessing()) {
-      const remainingMs = idleDeadline - nowFn();
-      idle =
-        remainingMs > 0 &&
-        (await conversation.waitForIdle({ timeoutMs: remainingMs }));
+    while (isBusy() && nowFn() < idleDeadline) {
+      if (!conversation.isProcessing()) {
+        await new Promise((resolve) => setTimeout(resolve, QUEUED_POLL_MS));
+      } else if (
+        !(await conversation.waitForIdle({
+          timeoutMs: idleDeadline - nowFn(),
+        }))
+      ) {
+        break;
+      }
     }
+    const idle = !isBusy();
     if (!idle) {
       log.warn(
         { conversationId, source },

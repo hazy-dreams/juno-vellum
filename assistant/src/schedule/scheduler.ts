@@ -1,12 +1,14 @@
 import { refreshBackgroundWakeIntent } from "../background-wake/publisher.js";
 import { resolveSingleRouteProfileKey } from "../config/llm-resolver.js";
 import { getConfig } from "../config/loader.js";
+import { trackDaemonActivity } from "../daemon/activity-trail.js";
 import { findConversationOrSubagent } from "../daemon/conversation-registry.js";
 import {
   checkDiskPressureBackgroundGate,
   diskPressureBackgroundSkipLogFields,
   shouldLogDiskPressureBackgroundSkip,
 } from "../daemon/disk-pressure-background-gate.js";
+import { isMcpReloading } from "../daemon/mcp-reload-service.js";
 import { INTERNAL_GUARDIAN_TRUST_CONTEXT } from "../daemon/trust-context.js";
 import { emitBackgroundFailureSignal } from "../notifications/background-failure-signal.js";
 import { emitNotificationSignal } from "../notifications/emit-signal.js";
@@ -28,17 +30,12 @@ import { publishConversationListChanged } from "../runtime/sync/resource-sync-ev
 import { runSequencesOnce } from "../sequence/engine.js";
 import { getSubagentManager } from "../subagent/index.js";
 import type { TurnFailure } from "../telemetry/turn-outcome.js";
-import { recordWatchdogEvent } from "../telemetry/watchdog-events-store.js";
 import {
   cancelBackgroundTools,
   hasBackgroundToolWork,
 } from "../tools/background-tool-registry.js";
 import { getLogger } from "../util/logger.js";
 import { describeScheduleSource } from "../util/schedule-source-key.js";
-import {
-  createWorkerSupervisor,
-  type WorkerSupervisor,
-} from "../util/worker-process.js";
 import { runWatchersOnce } from "../watcher/engine.js";
 import { normalizeCapabilityManifest } from "../workflows/capabilities.js";
 import { getWorkflowRunManager } from "../workflows/run-manager.js";
@@ -58,27 +55,12 @@ import {
   recordAdministrativeSkipRun,
   resetRetryCount,
   resolveScheduleConversationGroupId,
-  retryOneShot,
   type RoutingIntent,
   type ScheduleJob,
   scheduleRetry,
   setScheduleRunConversationId,
 } from "./schedule-store.js";
-import {
-  getScheduleToolSurfaceSnapshot,
-  getScheduleToolSurfaceState,
-  isScheduleToolSurfaceReady,
-  MCP_NOT_READY_DEFER_MS,
-  scheduleModeNeedsToolSurface,
-} from "./tool-surface-readiness.js";
 import { buildWakeScheduleOptions } from "./wake-schedule-options.js";
-import {
-  isScheduleWorkerAdministrativelyStopped,
-  probeScheduleWorker,
-  spawnScheduleWorkerProcess,
-  startScheduleWorker,
-  stopScheduleWorker,
-} from "./worker-control.js";
 
 const log = getLogger("scheduler");
 
@@ -196,8 +178,6 @@ function cancelTimedOutScheduleWork(
   );
 }
 
-import { trackDaemonActivity } from "../daemon/activity-trail.js";
-
 /** Emit the attention signal for a `notify`-mode schedule firing. */
 async function emitScheduleNotifySignal(payload: {
   id: string;
@@ -299,13 +279,6 @@ export interface SchedulerDueWorkResult {
 const TICK_INTERVAL_MS = 15_000;
 
 /**
- * Maximum number of times a wake can be retried after a timeout before
- * being permanently failed. At 15-second scheduler intervals, 20 retries
- * ≈ 5 minutes of total retry window.
- */
-const WAKE_MAX_RETRIES = 20;
-
-/**
  * Apply retry policy on schedule-execution failure. Retries are scheduled by
  * `applyRetryDecision`; once retries are exhausted, the `emitAlert` callback
  * fires an `activity.failed` notification so the user sees that a job
@@ -396,101 +369,35 @@ function resolveScheduleProviderScope(job: ScheduleJob): string | undefined {
 /** The running scheduler, retained so shutdown can stop it. */
 let instance: SchedulerHandle | null = null;
 
-/** The schedule worker liveness watchdog, disposed by {@link stopScheduler}. */
-let scheduleWorkerSupervisor: WorkerSupervisor | null = null;
+/** Scheduled jobs that may run at once, so a pile-up can't crowd out replies. */
+const MAX_RUNNING_SCHEDULES = 8;
+
+/** Jobs running now, by schedule id. */
+const runningSchedules = new Map<string, Promise<ScheduleOutcome>>();
+
+/** Claims run one after another, so two ticks can't overfill the limit. */
+let lastClaim: Promise<unknown> = Promise.resolve();
 
 /**
- * Notify the user once per outage when the worker cannot be respawned after
- * repeated attempts, so schedules being paused is not silent. A stable
- * hourly dedupe key keeps it to one notification per outage window rather than
- * one per tick.
+ * Set at shutdown. Jobs cut off by it leave their rows as they are, and
+ * `recoverStaleSchedules` retries them on the next start.
  */
-function emitScheduleWorkerDownNotification(consecutiveFailures: number): void {
-  void emitNotificationSignal({
-    sourceEventName: "activity.failed",
-    sourceChannel: "scheduler",
-    sourceContextId: "schedule-worker",
-    dedupeKey: `schedule-worker-down:${Math.floor(Date.now() / 3_600_000)}`,
-    contextPayload: {
-      jobName: "Scheduled tasks",
-      errorMessage:
-        "The assistant could not restart its schedule runner, so scheduled tasks are paused. They resume automatically once it recovers.",
-      errorKind: "exception",
-      consecutiveFailures,
-    },
-    attentionHints: {
-      requiresAction: false,
-      urgency: "medium",
-      isAsyncBackground: true,
-      visibleInSourceNow: false,
-    },
-  }).catch((emitErr) => {
-    log.warn(
-      { err: emitErr },
-      "Failed to emit schedule-worker-down notification",
-    );
-  });
-}
+let stopping = false;
 
 export function startScheduler(): SchedulerHandle {
-  // Schedule execution is owned by the schedule worker process; spawn it now as
-  // a child of the daemon so it is running immediately. Fire-and-forget — a
-  // worker failure must never block boot. The daemon's own tick below runs only
-  // watchers and sequences.
-  startScheduleWorker();
-
-  // Liveness watchdog: the worker calls process.exit() on any uncaught error
-  // and nothing respawned it, so schedules could stop for days silently. Probe
-  // and respawn off the existing tick — recovery latency drops from days to
-  // ~one tick. Detects process death, not a wedged-but-alive worker.
-  scheduleWorkerSupervisor = createWorkerSupervisor({
-    label: "Schedule worker",
-    probe: probeScheduleWorker,
-    respawn: () => spawnScheduleWorkerProcess(),
-    isSuppressed: isScheduleWorkerAdministrativelyStopped,
-    killChild: (pid) => {
-      try {
-        process.kill(pid, "SIGTERM");
-      } catch {
-        // Worker already gone — nothing to kill.
-      }
-    },
-    onRespawn: (pid) => {
-      log.warn(
-        { pid },
-        "Schedule worker was not running — respawned by watchdog",
-      );
-      recordWatchdogEvent({
-        checkName: "schedule_worker_respawn",
-        detail: { pid },
-      });
-    },
-    onPersistentFailure: (consecutiveFailures, err) => {
-      log.error(
-        { err, consecutiveFailures },
-        "Schedule worker repeatedly failed to respawn — schedules are paused",
-      );
-      recordWatchdogEvent({
-        checkName: "schedule_worker_down",
-        value: consecutiveFailures,
-        detail: { consecutiveFailures },
-      });
-      emitScheduleWorkerDownNotification(consecutiveFailures);
-    },
-  });
-
-  let stopped = false;
+  stopping = false;
   let tickRunning = false;
 
   const tick = async () => {
-    if (stopped || tickRunning) {
+    // Not awaited, so a slow watcher can't hold up a schedule or the reverse.
+    startDueSchedules().catch((err) => {
+      log.error({ err }, "Starting due schedules failed");
+    });
+    if (tickRunning) {
       return;
     }
     tickRunning = true;
     try {
-      // Respawn the schedule worker if it has died (fire-and-forget; never
-      // throws). Idempotent — a live PID file short-circuits to alreadyRunning.
-      void scheduleWorkerSupervisor?.ensureAlive();
       await runScheduleOnce();
     } catch (err) {
       log.error({ err }, "Schedule tick failed");
@@ -515,7 +422,6 @@ export function startScheduler(): SchedulerHandle {
       return runScheduleDueWorkOnce(options);
     },
     stop(): void {
-      stopped = true;
       clearInterval(timer);
     },
   };
@@ -527,21 +433,11 @@ export function startScheduler(): SchedulerHandle {
   return instance;
 }
 
-/**
- * Stop the running scheduler if one was started, and SIGTERM the schedule
- * worker process if one is running.
- */
+/** Stop starting work. Call before turns are aborted; see {@link stopping}. */
 export function stopScheduler(): void {
-  // Stop the tick FIRST so no tick can respawn the worker we are about to kill.
-  if (instance) {
-    instance.stop();
-    instance = null;
-  }
-  // No further respawns; a respawn already in flight kills its child on resolve.
-  scheduleWorkerSupervisor?.dispose();
-  scheduleWorkerSupervisor = null;
-  // Then SIGTERM the running worker via its PID file.
-  stopScheduleWorker();
+  stopping = true;
+  instance?.stop();
+  instance = null;
 }
 
 /** The running scheduler, or null if one was never started. */
@@ -555,10 +451,8 @@ export async function runScheduleOnce(): Promise<number> {
 }
 
 /**
- * Run the daemon's due background work: watchers and sequences. Schedule
- * execution is owned by the schedule worker process (see `runDueSchedulesOnce`,
- * driven by `worker.ts`), so this daemon-side path never claims schedules and
- * reports none of them as its own pending work.
+ * Run due watchers and sequences. Schedules start separately, see
+ * {@link startDueSchedules}.
  */
 export async function runScheduleDueWorkOnce(
   options: SchedulerRunDueWorkOptions = {},
@@ -626,27 +520,48 @@ async function runScheduleDueWork(
   return result;
 }
 
-/**
- * Claim and execute every due schedule (all modes: notify, script, wake,
- * workflow, execute). Driven by the schedule worker process's tick
- * (`worker.ts`). Claims are atomic in the schedule store, so overlapping ticks
- * cannot double-run a job another claim already took.
- */
 /** How far a claimed-but-quiesced schedule is pushed back into the queue. */
 const QUIESCE_DEFER_MS = 30_000;
 
+/** How long a job waits for connected tools to come back from a reload. */
+const MCP_RELOAD_DEFER_MS = 5_000;
+
+/** How long a job waits before trying a busy conversation again. */
+const BUSY_CONVERSATION_DEFER_MS = 15_000;
+
+type ScheduleOutcome = "completed" | "failed" | "skipped";
+
+/** Start every due schedule there is room for, and wait for those to finish. */
 export async function runDueSchedulesOnce(
   now: number = Date.now(),
 ): Promise<SchedulerDueWorkResult> {
+  const started = await startDueSchedules(now);
   const result: SchedulerDueWorkResult = {
-    claimed: 0,
+    claimed: started.length,
     completed: 0,
     failed: 0,
     skipped: 0,
   };
-  const mark = (status: "completed" | "failed" | "skipped") => {
-    result[status] += 1;
-  };
+  for (const outcome of await Promise.all(started)) {
+    result[outcome] += 1;
+  }
+  return result;
+}
+
+/** Start due schedules side by side and return the runs without waiting. */
+function startDueSchedules(
+  now: number = Date.now(),
+): Promise<Promise<ScheduleOutcome>[]> {
+  const claim = lastClaim.then(() => claimAndStart(now));
+  lastClaim = claim.catch(() => {});
+  return claim;
+}
+
+async function claimAndStart(now: number): Promise<Promise<ScheduleOutcome>[]> {
+  const limit = MAX_RUNNING_SCHEDULES - runningSchedules.size;
+  if (stopping || limit <= 0) {
+    return [];
+  }
 
   const diskPressureGate = checkDiskPressureBackgroundGate("background-work");
   if (diskPressureGate.action === "skip") {
@@ -659,572 +574,535 @@ export async function runDueSchedulesOnce(
         "Due-schedule run skipped during disk pressure cleanup mode",
       );
     }
-    return result;
+    return [];
   }
 
-  // The drain quiesce gate lives inside claimDueSchedules, immediately
-  // before the claim writes.
-  const jobs = await claimDueSchedules(now);
-  result.claimed = jobs.length;
-  for (const job of jobs) {
-    // Lease re-check per claimed job: a lease armed between the batch claim
-    // and this job's start returns the job to the queue untouched instead of
-    // starting work the drain snapshot cannot see — notify mode especially,
-    // which emits before any run row exists.
-    if (isLifecycleQuiesced()) {
-      try {
-        await deferClaimedSchedule(job.id, Date.now() + QUIESCE_DEFER_MS);
-      } catch (err) {
-        log.warn(
-          { err, jobId: job.id },
-          "Failed to defer claimed schedule under quiesce",
-        );
-      }
-      result.skipped += 1;
-      continue;
-    }
+  const jobs = await claimDueSchedules(now, {
+    limit,
+    excludeIds: new Set(runningSchedules.keys()),
+  });
+  return jobs.map((job) => {
+    const run = trackDaemonActivity({ kind: "schedule_run" }, () =>
+      runClaimedSchedule(job),
+    )
+      .catch((err): ScheduleOutcome => {
+        log.error({ err, jobId: job.id }, "Scheduled job failed unexpectedly");
+        return "failed";
+      })
+      .finally(() => runningSchedules.delete(job.id));
+    runningSchedules.set(job.id, run);
+    return run;
+  });
+}
 
-    // Fire-time gate for plugin-sourced rows, covering every way the source
-    // can go away under an armed row. `declarationExistsOnDisk` is the probe
-    // the enable path uses, and it answers for all of them: a `.disabled`
-    // sentinel, a plugin directory a local uninstall removed, a manifest that
-    // no longer parses, and a declaration that is simply gone. Turning the
-    // feature flag off retires the whole surface.
-    // The probe is deliberately disk-only. Schedule execution runs in the
-    // schedule worker process, which activates no plugins, so the daemon's
-    // in-memory activation ledger is empty here and reading it would skip
-    // every plugin schedule. Activation is gated where the daemon owns it: the
-    // reconciler decides what arms, and the run-now route refuses by hand.
-    // The reconciler is what disarms the rows any of these own, and it runs
-    // on its own schedule, so re-reading here is what makes the change take
-    // effect immediately: a row still armed (or already claimed) at that
-    // moment cannot run the plugin's code. The probe costs a stat and a
-    // manifest read, paid only when a sourced row fires.
-    const sourceKey = job.sourceKey;
-    if (
-      sourceKey !== null &&
-      (!isPluginSchedulesEnabled() ||
-        !(await declarationExistsOnDisk(sourceKey)))
-    ) {
-      const sourcePlugin = describeScheduleSource(sourceKey) ?? sourceKey;
+/** Put a claimed job back in the queue. Costs it nothing: no run, no retry. */
+async function deferJob(
+  job: ScheduleJob,
+  delayMs: number,
+): Promise<ScheduleOutcome> {
+  await deferClaimedSchedule(job.id, Date.now() + delayMs);
+  return "skipped";
+}
+
+async function runClaimedSchedule(job: ScheduleJob): Promise<ScheduleOutcome> {
+  // Lease re-check per claimed job: a lease armed between the batch claim
+  // and this job's start returns the job to the queue untouched instead of
+  // starting work the drain snapshot cannot see — notify mode especially,
+  // which emits before any run row exists.
+  if (isLifecycleQuiesced()) {
+    try {
+      await deferClaimedSchedule(job.id, Date.now() + QUIESCE_DEFER_MS);
+    } catch (err) {
+      log.warn(
+        { err, jobId: job.id },
+        "Failed to defer claimed schedule under quiesce",
+      );
+    }
+    return "skipped";
+  }
+
+  // Fire-time gate for plugin-sourced rows, covering every way the source
+  // can go away under an armed row. `declarationExistsOnDisk` is the probe
+  // the enable path uses, and it answers for all of them: a `.disabled`
+  // sentinel, a plugin directory a local uninstall removed, a manifest that
+  // no longer parses, and a declaration that is simply gone. Turning the
+  // feature flag off retires the whole surface.
+  // The probe is deliberately disk-only: the reconciler decides what arms, and
+  // the run-now route refuses by hand.
+  // The reconciler is what disarms the rows any of these own, and it runs
+  // on its own schedule, so re-reading here is what makes the change take
+  // effect immediately: a row still armed (or already claimed) at that
+  // moment cannot run the plugin's code. The probe costs a stat and a
+  // manifest read, paid only when a sourced row fires.
+  const sourceKey = job.sourceKey;
+  if (
+    sourceKey !== null &&
+    (!isPluginSchedulesEnabled() || !(await declarationExistsOnDisk(sourceKey)))
+  ) {
+    const sourcePlugin = describeScheduleSource(sourceKey) ?? sourceKey;
+    log.info(
+      { jobId: job.id, name: job.name, plugin: sourcePlugin },
+      "Schedule not run: its plugin schedule source is unavailable",
+    );
+    // cron_runs has no skip status, so the skip is recorded as an error run
+    // to stay visible in the schedule's history. It is an administrative
+    // skip, not an attempt: the retry budget is left alone and no retry is
+    // scheduled, so the row stays on its normal cadence.
+    await recordAdministrativeSkipRun(
+      job.id,
+      `Schedule not run: plugin "${sourcePlugin}" is disabled, uninstalled, or no longer declares this schedule.`,
+    );
+    return "skipped";
+  }
+
+  const usesTools = job.mode !== "notify" && job.mode !== "script";
+  if (usesTools && isMcpReloading()) {
+    return deferJob(job, MCP_RELOAD_DEFER_MS);
+  }
+
+  const isOneShot = job.expression == null;
+
+  // ── Notify mode (one-shot or recurring) ─────────────────────────
+  if (job.mode === "notify") {
+    let failed = false;
+    try {
       log.info(
-        { jobId: job.id, name: job.name, plugin: sourcePlugin },
-        "Schedule not run: its plugin schedule source is unavailable",
+        { jobId: job.id, name: job.name, isOneShot },
+        "Firing schedule notification",
       );
-      // cron_runs has no skip status, so the skip is recorded as an error run
-      // to stay visible in the schedule's history. It is an administrative
-      // skip, not an attempt: the retry budget is left alone and no retry is
-      // scheduled, so the row stays on its normal cadence.
-      await recordAdministrativeSkipRun(
+      await emitScheduleNotifySignal({
+        id: job.id,
+        label: job.name,
+        message: job.message,
+        routingIntent: job.routingIntent,
+        routingHints: job.routingHints,
+        groupId: resolveScheduleConversationGroupId(job),
+        ...(job.createdFromConversationId
+          ? { deepLinkConversationId: job.createdFromConversationId }
+          : {}),
+      });
+      if (isOneShot) {
+        const successRunId = await createScheduleRun(
+          job.id,
+          `notify-ok:${job.id}`,
+        );
+        await completeScheduleRun(successRunId, { status: "ok" });
+        await completeOneShot(job.id);
+      } else {
+        // Track recurring notify-mode success so lastStatus resets to ok
+        // and retryCount clears after a transient failure.
+        const runId = await createScheduleRun(job.id, `notify-ok:${job.id}`);
+        await completeScheduleRun(runId, { status: "ok" });
+      }
+    } catch (err) {
+      log.warn(
+        { err, jobId: job.id, name: job.name, isOneShot },
+        "Schedule notification failed",
+      );
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      const errorRunId = await createScheduleRun(
         job.id,
-        `Schedule not run: plugin "${sourcePlugin}" is disabled, uninstalled, or no longer declares this schedule.`,
+        `notify-error:${job.id}`,
       );
-      mark("skipped");
-      continue;
+      await completeScheduleRun(errorRunId, {
+        status: "error",
+        error: errorMsg,
+      });
+      await handleExecutionFailure({ job, errorMsg, isOneShot });
+      failed = true;
+    }
+    return failed ? "failed" : "completed";
+  }
+
+  // ── Script mode (shell command, no LLM) ────────────────────────
+  if (job.mode === "script") {
+    if (!job.script) {
+      log.warn(
+        { jobId: job.id, name: job.name },
+        "Script schedule has no script command — skipping",
+      );
+      return "skipped";
+    }
+    const runId = await createScheduleRun(job.id, `script:${job.id}`);
+    let failed = false;
+    try {
+      log.info(
+        { jobId: job.id, name: job.name, isOneShot },
+        "Executing script schedule",
+      );
+      const result: ScriptResult = await runScript(job.script, {
+        timeoutMs: job.timeoutMs ?? undefined,
+        scheduleRunId: runId,
+        scheduleId: job.id,
+      });
+      await completeScheduleRun(runId, {
+        status: result.exitCode === 0 ? "ok" : "error",
+        output: result.stdout || undefined,
+        error: result.stderr || undefined,
+      });
+      if (result.exitCode === 0) {
+        if (isOneShot) {
+          await completeOneShot(job.id);
+        }
+      } else {
+        const errorMsg = result.stderr || "Script exited with non-zero status";
+        await handleExecutionFailure({ job, errorMsg, isOneShot });
+        failed = true;
+      }
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      log.warn(
+        { err, jobId: job.id, name: job.name, isOneShot },
+        "Script schedule execution failed",
+      );
+      await completeScheduleRun(runId, { status: "error", error: errorMsg });
+      await handleExecutionFailure({ job, errorMsg, isOneShot });
+      failed = true;
+    }
+    return failed ? "failed" : "completed";
+  }
+
+  // ── Wake mode (resume an existing conversation) ─────────────────
+  if (job.mode === "wake") {
+    const { wakeConversationId } = job;
+    if (!wakeConversationId) {
+      log.warn(
+        { jobId: job.id, name: job.name },
+        "Wake schedule missing wakeConversationId — completing as no-op",
+      );
+      if (isOneShot) {
+        await completeOneShot(job.id);
+      }
+      return "skipped";
     }
 
-    if (
-      scheduleModeNeedsToolSurface(job.mode) &&
-      !isScheduleToolSurfaceReady()
-    ) {
+    let failed = false;
+    try {
+      log.info(
+        { jobId: job.id, name: job.name, wakeConversationId, isOneShot },
+        "Executing wake schedule",
+      );
+      const result = await wakeAgentForOpportunity(
+        buildWakeScheduleOptions(job, wakeConversationId),
+      );
+
+      if (stopping) {
+        return "skipped";
+      }
+
+      if (result.reason === "timeout") {
+        log.info(
+          { jobId: job.id, name: job.name, wakeConversationId },
+          "Wake waits: its conversation is busy",
+        );
+        return await deferJob(job, BUSY_CONVERSATION_DEFER_MS);
+      }
+
+      // Guard: if the wake was not invoked for any reason (not_found,
+      // archived, no_resolver), skip
+      // the success feed event — the wake did not actually fire.
+      if (!result.invoked) {
+        log.warn(
+          {
+            jobId: job.id,
+            name: job.name,
+            wakeConversationId,
+            reason: result.reason,
+          },
+          "Wake not invoked; skipping feed event",
+        );
+        if (isOneShot) {
+          await completeOneShot(job.id);
+        }
+        return "skipped";
+      }
+
+      if (isOneShot) {
+        const successRunId = await createScheduleRun(
+          job.id,
+          `wake-ok:${job.id}`,
+        );
+        await completeScheduleRun(successRunId, { status: "ok" });
+        await completeOneShot(job.id);
+      }
+    } catch (err) {
+      log.warn(
+        { err, jobId: job.id, name: job.name, wakeConversationId, isOneShot },
+        "Wake schedule execution failed",
+      );
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      const wakeErrorRunId = await createScheduleRun(
+        job.id,
+        `wake-error:${job.id}`,
+      );
+      await completeScheduleRun(wakeErrorRunId, {
+        status: "error",
+        error: errorMsg,
+      });
+      await handleExecutionFailure({ job, errorMsg, isOneShot });
+      failed = true;
+    }
+    return failed ? "failed" : "completed";
+  }
+
+  // ── Workflow mode (trigger a saved workflow by name) ────────────
+  if (job.mode === "workflow") {
+    if (!job.workflowName) {
+      log.warn(
+        { jobId: job.id, name: job.name },
+        "Workflow schedule has no workflowName — skipping",
+      );
+      return "skipped";
+    }
+    const runId = await createScheduleRun(job.id, `workflow:${job.id}`);
+    let failed = false;
+    try {
       log.info(
         {
           jobId: job.id,
           name: job.name,
-          mode: job.mode,
-          toolSurfaceState: getScheduleToolSurfaceState(),
-          ...getScheduleToolSurfaceSnapshot(),
+          workflowName: job.workflowName,
+          isOneShot,
         },
-        "Deferring tool-backed schedule until the MCP tool surface is ready",
+        "Triggering workflow schedule",
       );
-      try {
-        await deferClaimedSchedule(job.id, Date.now() + MCP_NOT_READY_DEFER_MS);
-      } catch (err) {
-        log.warn(
-          { err, jobId: job.id },
-          "Failed to defer claimed schedule while MCP tool surface is not ready",
-        );
-      }
-      result.skipped += 1;
-      continue;
-    }
-
-    const isOneShot = job.expression == null;
-
-    // ── Notify mode (one-shot or recurring) ─────────────────────────
-    if (job.mode === "notify") {
-      let failed = false;
-      try {
-        log.info(
-          { jobId: job.id, name: job.name, isOneShot },
-          "Firing schedule notification",
-        );
-        await emitScheduleNotifySignal({
-          id: job.id,
-          label: job.name,
-          message: job.message,
-          routingIntent: job.routingIntent,
-          routingHints: job.routingHints,
-          groupId: resolveScheduleConversationGroupId(job),
-          ...(job.createdFromConversationId
-            ? { deepLinkConversationId: job.createdFromConversationId }
-            : {}),
-        });
-        if (isOneShot) {
-          const successRunId = await createScheduleRun(
-            job.id,
-            `notify-ok:${job.id}`,
-          );
-          await completeScheduleRun(successRunId, { status: "ok" });
-          await completeOneShot(job.id);
-        } else {
-          // Track recurring notify-mode success so lastStatus resets to ok
-          // and retryCount clears after a transient failure.
-          const runId = await createScheduleRun(job.id, `notify-ok:${job.id}`);
-          await completeScheduleRun(runId, { status: "ok" });
-        }
-      } catch (err) {
-        log.warn(
-          { err, jobId: job.id, name: job.name, isOneShot },
-          "Schedule notification failed",
-        );
-        const errorMsg = err instanceof Error ? err.message : String(err);
-        const errorRunId = await createScheduleRun(
-          job.id,
-          `notify-error:${job.id}`,
-        );
-        await completeScheduleRun(errorRunId, {
-          status: "error",
-          error: errorMsg,
-        });
-        await handleExecutionFailure({ job, errorMsg, isOneShot });
-        failed = true;
-      }
-      mark(failed ? "failed" : "completed");
-      continue;
-    }
-
-    // ── Script mode (shell command, no LLM) ────────────────────────
-    if (job.mode === "script") {
-      if (!job.script) {
-        log.warn(
-          { jobId: job.id, name: job.name },
-          "Script schedule has no script command — skipping",
-        );
-        mark("skipped");
-        continue;
-      }
-      const runId = await createScheduleRun(job.id, `script:${job.id}`);
-      let failed = false;
-      try {
-        log.info(
-          { jobId: job.id, name: job.name, isOneShot },
-          "Executing script schedule",
-        );
-        const result: ScriptResult = await runScript(job.script, {
-          timeoutMs: job.timeoutMs ?? undefined,
-          scheduleRunId: runId,
-          scheduleId: job.id,
-        });
-        await completeScheduleRun(runId, {
-          status: result.exitCode === 0 ? "ok" : "error",
-          output: result.stdout || undefined,
-          error: result.stderr || undefined,
-        });
-        if (result.exitCode === 0) {
-          if (isOneShot) {
-            await completeOneShot(job.id);
-          }
-        } else {
-          const errorMsg =
-            result.stderr || "Script exited with non-zero status";
-          await handleExecutionFailure({ job, errorMsg, isOneShot });
-          failed = true;
-        }
-      } catch (err) {
-        const errorMsg = err instanceof Error ? err.message : String(err);
-        log.warn(
-          { err, jobId: job.id, name: job.name, isOneShot },
-          "Script schedule execution failed",
-        );
-        await completeScheduleRun(runId, { status: "error", error: errorMsg });
-        await handleExecutionFailure({ job, errorMsg, isOneShot });
-        failed = true;
-      }
-      mark(failed ? "failed" : "completed");
-      continue;
-    }
-
-    // ── Wake mode (resume an existing conversation) ─────────────────
-    if (job.mode === "wake") {
-      const { wakeConversationId } = job;
-      if (!wakeConversationId) {
-        log.warn(
-          { jobId: job.id, name: job.name },
-          "Wake schedule missing wakeConversationId — completing as no-op",
-        );
-        if (isOneShot) {
-          await completeOneShot(job.id);
-        }
-        mark("skipped");
-        continue;
-      }
-
-      let failed = false;
-      try {
-        log.info(
-          { jobId: job.id, name: job.name, wakeConversationId, isOneShot },
-          "Executing wake schedule",
-        );
-        const result = await wakeAgentForOpportunity(
-          buildWakeScheduleOptions(job, wakeConversationId),
-        );
-
-        if (result.reason === "timeout" && isOneShot) {
-          // The conversation is busy processing a tool call. Retry on
-          // the next scheduler tick unless we've exceeded the retry cap.
-          if (job.retryCount >= WAKE_MAX_RETRIES) {
-            log.warn(
-              {
-                jobId: job.id,
-                name: job.name,
-                wakeConversationId,
-                retryCount: job.retryCount,
-              },
-              "Wake timed out and exceeded max retries — permanently failing",
-            );
-            await failOneShotPermanently(job.id);
-          } else {
-            log.warn(
-              {
-                jobId: job.id,
-                name: job.name,
-                wakeConversationId,
-                retryCount: job.retryCount,
-              },
-              "Wake timed out waiting for idle conversation — will retry on next tick",
-            );
-            await retryOneShot(job.id);
-          }
-          mark("skipped");
-          continue;
-        }
-
-        // Guard: if the wake was not invoked for any reason (timeout on
-        // a recurring schedule, not_found, archived, no_resolver), skip
-        // the success feed event — the wake did not actually fire.
-        if (!result.invoked) {
-          log.warn(
-            {
-              jobId: job.id,
-              name: job.name,
-              wakeConversationId,
-              reason: result.reason,
-            },
-            "Wake not invoked; skipping feed event",
-          );
-          if (isOneShot) {
-            await completeOneShot(job.id);
-          }
-          mark("skipped");
-          continue;
-        }
-
-        if (isOneShot) {
-          const successRunId = await createScheduleRun(
-            job.id,
-            `wake-ok:${job.id}`,
-          );
-          await completeScheduleRun(successRunId, { status: "ok" });
-          await completeOneShot(job.id);
-        }
-      } catch (err) {
-        log.warn(
-          { err, jobId: job.id, name: job.name, wakeConversationId, isOneShot },
-          "Wake schedule execution failed",
-        );
-        const errorMsg = err instanceof Error ? err.message : String(err);
-        const wakeErrorRunId = await createScheduleRun(
-          job.id,
-          `wake-error:${job.id}`,
-        );
-        await completeScheduleRun(wakeErrorRunId, {
-          status: "error",
-          error: errorMsg,
-        });
-        await handleExecutionFailure({ job, errorMsg, isOneShot });
-        failed = true;
-      }
-      mark(failed ? "failed" : "completed");
-      continue;
-    }
-
-    // ── Workflow mode (trigger a saved workflow by name) ────────────
-    if (job.mode === "workflow") {
-      if (!job.workflowName) {
-        log.warn(
-          { jobId: job.id, name: job.name },
-          "Workflow schedule has no workflowName — skipping",
-        );
-        mark("skipped");
-        continue;
-      }
-      const runId = await createScheduleRun(job.id, `workflow:${job.id}`);
-      let failed = false;
-      try {
-        log.info(
-          {
-            jobId: job.id,
-            name: job.name,
-            workflowName: job.workflowName,
-            isOneShot,
-          },
-          "Triggering workflow schedule",
-        );
-        const { runId: workflowRunId } = getWorkflowRunManager().start({
-          name: job.workflowName,
-          args: job.workflowArgs ?? {},
-          // Where the completion summary is delivered (an agent wake). Prefer an
-          // explicit wake target, then fall back to the conversation that
-          // created the schedule — workflow schedules made via `schedule_create`
-          // store that as `createdFromConversationId` and leave
-          // `wakeConversationId` unset, so without this fallback their result
-          // would surface only to live SSE listeners / the DB, never delivered.
-          conversationId:
-            job.wakeConversationId ??
-            job.createdFromConversationId ??
-            undefined,
-          // The schedule's persisted capability manifest scopes the run; a
-          // legacy schedule with null `capabilities` normalizes to the read-only
-          // baseline.
-          manifest: normalizeCapabilityManifest(job.capabilities),
-          trustContext: INTERNAL_GUARDIAN_TRUST_CONTEXT,
-        });
-        // `start` launches the run fire-and-forget and returns synchronously;
-        // a successful trigger is recorded as ok. Workflow completion/failure
-        // is surfaced out-of-band via workflow events and the completion wake.
-        await completeScheduleRun(runId, {
-          status: "ok",
-          output: `workflow run ${workflowRunId} started`,
-        });
-        if (isOneShot) {
-          await completeOneShot(job.id);
-        }
-      } catch (err) {
-        const errorMsg = err instanceof Error ? err.message : String(err);
-        log.warn(
-          { err, jobId: job.id, name: job.name, isOneShot },
-          "Workflow schedule trigger failed",
-        );
-        await completeScheduleRun(runId, { status: "error", error: errorMsg });
-        await handleExecutionFailure({ job, errorMsg, isOneShot });
-        failed = true;
-      }
-      mark(failed ? "failed" : "completed");
-      continue;
-    }
-
-    // ── Execute mode ────────────────────────────────────────────────
-
-    // Legacy task-template schedules stored a `run_task:<id>` message that an
-    // older scheduler special-cased to run a saved task template. That
-    // capability has been removed. Record a failed run so the dead schedule is
-    // visible, and never forward the raw `run_task:<id>` string to the agent.
-    if (/^run_task:\S+$/.test(job.message)) {
-      const runId = await createScheduleRun(job.id, null);
-      await completeScheduleRun(runId, {
-        status: "error",
-        error: "Scheduled task templates are no longer supported.",
+      const { runId: workflowRunId } = getWorkflowRunManager().start({
+        name: job.workflowName,
+        args: job.workflowArgs ?? {},
+        // Where the completion summary is delivered (an agent wake). Prefer an
+        // explicit wake target, then fall back to the conversation that
+        // created the schedule — workflow schedules made via `schedule_create`
+        // store that as `createdFromConversationId` and leave
+        // `wakeConversationId` unset, so without this fallback their result
+        // would surface only to live SSE listeners / the DB, never delivered.
+        conversationId:
+          job.wakeConversationId ?? job.createdFromConversationId ?? undefined,
+        // The schedule's persisted capability manifest scopes the run; a
+        // legacy schedule with null `capabilities` normalizes to the read-only
+        // baseline.
+        manifest: normalizeCapabilityManifest(job.capabilities),
+        trustContext: INTERNAL_GUARDIAN_TRUST_CONTEXT,
       });
-      log.warn(
-        { jobId: job.id, name: job.name },
-        "Skipped unsupported task-template schedule (run_task)",
-      );
-      mark("failed");
-      continue;
-    }
-
-    // Continue the conversation from the last successful run when the flag is
-    // set and that conversation still exists; otherwise the runner bootstraps
-    // a new one.
-    const isRruleSetMsg =
-      job.syntax === "rrule" &&
-      job.expression != null &&
-      hasSetConstructs(job.expression);
-
-    let reusedConversationId: string | null = null;
-    if (job.reuseConversation && !isOneShot) {
-      const lastId = getLastScheduleConversationId(job.id);
-      if (lastId && getConversation(lastId)) {
-        reusedConversationId = lastId;
+      // `start` launches the run fire-and-forget and returns synchronously;
+      // a successful trigger is recorded as ok. Workflow completion/failure
+      // is surfaced out-of-band via workflow events and the completion wake.
+      await completeScheduleRun(runId, {
+        status: "ok",
+        output: `workflow run ${workflowRunId} started`,
+      });
+      if (isOneShot) {
+        await completeOneShot(job.id);
       }
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      log.warn(
+        { err, jobId: job.id, name: job.name, isOneShot },
+        "Workflow schedule trigger failed",
+      );
+      await completeScheduleRun(runId, { status: "error", error: errorMsg });
+      await handleExecutionFailure({ job, errorMsg, isOneShot });
+      failed = true;
     }
+    return failed ? "failed" : "completed";
+  }
 
-    log.info(
+  // ── Execute mode ────────────────────────────────────────────────
+
+  // Legacy task-template schedules stored a `run_task:<id>` message that an
+  // older scheduler special-cased to run a saved task template. That
+  // capability has been removed. Record a failed run so the dead schedule is
+  // visible, and never forward the raw `run_task:<id>` string to the agent.
+  if (/^run_task:\S+$/.test(job.message)) {
+    const runId = await createScheduleRun(job.id, null);
+    await completeScheduleRun(runId, {
+      status: "error",
+      error: "Scheduled task templates are no longer supported.",
+    });
+    log.warn(
+      { jobId: job.id, name: job.name },
+      "Skipped unsupported task-template schedule (run_task)",
+    );
+    return "failed";
+  }
+
+  // Continue the conversation from the last successful run when the flag is
+  // set and that conversation still exists; otherwise the runner bootstraps
+  // a new one.
+  const isRruleSetMsg =
+    job.syntax === "rrule" &&
+    job.expression != null &&
+    hasSetConstructs(job.expression);
+
+  let reusedConversationId: string | null = null;
+  if (job.reuseConversation && !isOneShot) {
+    const lastId = getLastScheduleConversationId(job.id);
+    if (lastId && getConversation(lastId)) {
+      if (findConversationOrSubagent(lastId)?.hasUnansweredMessages()) {
+        return deferJob(job, BUSY_CONVERSATION_DEFER_MS);
+      }
+      reusedConversationId = lastId;
+    }
+  }
+
+  log.info(
+    {
+      jobId: job.id,
+      name: job.name,
+      syntax: job.syntax,
+      expression: job.expression,
+      isRruleSet: isRruleSetMsg,
+      isOneShot,
+      ...(reusedConversationId ? { conversationId: reusedConversationId } : {}),
+    },
+    isOneShot ? "Executing one-shot schedule" : "Executing schedule",
+  );
+
+  const conversationReused = reusedConversationId != null;
+  let runConversationId = reusedConversationId;
+  // Captured before the run so the post-run "did this run notify?" probe has
+  // a lower bound. A reused conversation carries every prior run's
+  // notifications, and without this bound the first run to notify would
+  // silence the fallback for every run after it.
+  const runStartedAt = Date.now();
+  const runId = await createScheduleRun(job.id, reusedConversationId);
+
+  if (reusedConversationId) {
+    broadcastScheduleConversationCreated({
+      conversationId: reusedConversationId,
+      scheduleJobId: job.id,
+      title: job.name,
+    });
+  }
+
+  // The runner fires `onConversationCreated` synchronously after bootstrap
+  // (before `processMessage` starts) so the macOS sidebar gets the new
+  // conversation immediately rather than after the up-to-30-min job ends.
+  const run = await runBackgroundJob({
+    jobName: `schedule:${job.id}`,
+    ...(reusedConversationId ? { conversationId: reusedConversationId } : {}),
+    source: "schedule",
+    prompt: job.message,
+    systemHint: `Schedule: ${job.name}`,
+    trustContext: { sourceChannel: "vellum", trustClass: "guardian" },
+    callSite: "mainAgent",
+    cronRunId: runId,
+    ...(job.inferenceProfile ? { overrideProfile: job.inferenceProfile } : {}),
+    // Hard timeout for talk-mode scheduled turns: bounds a wedged turn so
+    // it cannot block the next scheduler tick. Configurable via
+    // timeouts.scheduleTurnTimeoutSec (default 1800s).
+    timeoutMs: getConfig().timeouts.scheduleTurnTimeoutSec * 1000,
+    origin: "schedule",
+    groupId: resolveScheduleConversationGroupId(job),
+    conversationType: "scheduled",
+    scheduleJobId: job.id,
+    // The retry policy owns the single user-facing alert for a failing
+    // schedule (fired once, when retries are exhausted). Letting the
+    // runner also emit per attempt would notify for failures that a
+    // retry may yet recover, and pair every exhaustion alert with a
+    // duplicate.
+    suppressFailureNotifications: true,
+    onConversationCreated: async (newConversationId) => {
+      runConversationId = newConversationId;
+      await setScheduleRunConversationId(runId, newConversationId);
+      broadcastScheduleConversationCreated({
+        conversationId: newConversationId,
+        scheduleJobId: job.id,
+        title: job.name,
+      });
+    },
+  });
+  // Bootstrap-failure path returns `{ ok: false, conversationId: "" }`.
+  // Substitute a sentinel only for failures so the schedule-run DB row
+  // carries a recognizable marker. Successful skips (e.g.
+  // `pre_first_user_message`) also return `conversationId: ""` but with
+  // `ok: true`: keep the empty ID to preserve their skip contract.
+  const conversationId =
+    !run.ok && run.conversationId === ""
+      ? `bootstrap-error:${job.id}`
+      : run.conversationId;
+  if (runConversationId !== conversationId) {
+    runConversationId = conversationId;
+    await setScheduleRunConversationId(runId, conversationId);
+  }
+  let ok = run.ok;
+  let errorMsg = run.error?.message;
+  let errorKind = run.errorKind;
+  const failedTurn = run.turnFailure;
+
+  if (
+    ok &&
+    !(await awaitDelegatedWork(conversationId, runStartedAt, runId, log))
+  ) {
+    ok = false;
+    errorKind = "timeout";
+    errorMsg = "Scheduled work did not finish before its time limit";
+  }
+  if (stopping) {
+    return "skipped";
+  }
+
+  if (ok) {
+    await completeScheduleRun(runId, { status: "ok" });
+    // Automatic completion notification for successful execute-mode runs.
+    // Quiet schedules skip this fallback so a clean tick stays silent.
+    // Explicit in-run delivery (e.g. `assistant notifications send`) is
+    // unaffected because it never goes through this producer.
+    if (!job.quiet) {
+      await emitScheduleResultNotification({
+        scheduleId: job.id,
+        scheduleName: job.name,
+        conversationId,
+        runId,
+        runStartedAt,
+        rlog: log,
+      });
+    }
+    if (isOneShot) {
+      await completeOneShot(job.id);
+    }
+    return "completed";
+  } else {
+    log.warn(
       {
+        err: errorMsg,
         jobId: job.id,
         name: job.name,
         syntax: job.syntax,
         expression: job.expression,
         isRruleSet: isRruleSetMsg,
         isOneShot,
-        ...(reusedConversationId
-          ? { conversationId: reusedConversationId }
-          : {}),
       },
-      isOneShot ? "Executing one-shot schedule" : "Executing schedule",
+      isOneShot
+        ? "One-shot schedule execution failed"
+        : "Schedule execution failed",
     );
-
-    const conversationReused = reusedConversationId != null;
-    let runConversationId = reusedConversationId;
-    // Captured before the run so the post-run "did this run notify?" probe has
-    // a lower bound. A reused conversation carries every prior run's
-    // notifications, and without this bound the first run to notify would
-    // silence the fallback for every run after it.
-    const runStartedAt = Date.now();
-    const runId = await createScheduleRun(job.id, reusedConversationId);
-
-    if (reusedConversationId) {
-      broadcastScheduleConversationCreated({
-        conversationId: reusedConversationId,
-        scheduleJobId: job.id,
-        title: job.name,
-      });
+    await completeScheduleRun(runId, { status: "error", error: errorMsg });
+    if (errorKind === "timeout") {
+      cancelTimedOutScheduleWork(conversationId, runId);
     }
-
-    // The runner fires `onConversationCreated` synchronously after bootstrap
-    // (before `processMessage` starts) so the macOS sidebar gets the new
-    // conversation immediately rather than after the up-to-30-min job ends.
-    const run = await runBackgroundJob({
-      jobName: `schedule:${job.id}`,
-      ...(reusedConversationId ? { conversationId: reusedConversationId } : {}),
-      source: "schedule",
-      prompt: job.message,
-      systemHint: `Schedule: ${job.name}`,
-      trustContext: { sourceChannel: "vellum", trustClass: "guardian" },
-      callSite: "mainAgent",
-      cronRunId: runId,
-      ...(job.inferenceProfile
-        ? { overrideProfile: job.inferenceProfile }
-        : {}),
-      // Hard timeout for talk-mode scheduled turns: bounds a wedged turn so
-      // it cannot block the next scheduler tick. Configurable via
-      // timeouts.scheduleTurnTimeoutSec (default 1800s).
-      timeoutMs: getConfig().timeouts.scheduleTurnTimeoutSec * 1000,
-      origin: "schedule",
-      groupId: resolveScheduleConversationGroupId(job),
-      conversationType: "scheduled",
-      scheduleJobId: job.id,
-      // The retry policy owns the single user-facing alert for a failing
-      // schedule (fired once, when retries are exhausted). Letting the
-      // runner also emit per attempt would notify for failures that a
-      // retry may yet recover, and pair every exhaustion alert with a
-      // duplicate.
-      suppressFailureNotifications: true,
-      onConversationCreated: async (newConversationId) => {
-        runConversationId = newConversationId;
-        await setScheduleRunConversationId(runId, newConversationId);
-        broadcastScheduleConversationCreated({
-          conversationId: newConversationId,
-          scheduleJobId: job.id,
-          title: job.name,
-        });
-      },
+    await handleExecutionFailure({
+      job,
+      errorMsg: errorMsg ?? "Schedule run failed",
+      isOneShot,
+      ...(errorKind !== undefined ? { errorKind } : {}),
+      ...(failedTurn !== undefined ? { turnFailure: failedTurn } : {}),
     });
-    // Bootstrap-failure path returns `{ ok: false, conversationId: "" }`.
-    // Substitute a sentinel only for failures so the schedule-run DB row
-    // carries a recognizable marker. Successful skips (e.g.
-    // `pre_first_user_message`) also return `conversationId: ""` but with
-    // `ok: true`: keep the empty ID to preserve their skip contract.
-    const conversationId =
-      !run.ok && run.conversationId === ""
-        ? `bootstrap-error:${job.id}`
-        : run.conversationId;
-    if (runConversationId !== conversationId) {
-      runConversationId = conversationId;
-      await setScheduleRunConversationId(runId, conversationId);
-    }
-    let ok = run.ok;
-    let errorMsg = run.error?.message;
-    let errorKind = run.errorKind;
-    const failedTurn = run.turnFailure;
 
-    if (
-      ok &&
-      !(await awaitDelegatedWork(conversationId, runStartedAt, runId, log))
-    ) {
-      ok = false;
-      errorKind = "timeout";
-      errorMsg = "Scheduled work did not finish before its time limit";
+    // Only skip invalidation when the conversation was *actually* reused,
+    // i.e. it contains prior successful context worth preserving. When
+    // reuseConversation is true but no prior conversation existed (first run
+    // or deleted), the conversation is brand-new and should be invalidated
+    // like any other failed conversation.
+    if (!conversationReused) {
+      try {
+        invalidateAssistantInferredItemsForConversation(conversationId);
+      } catch (cleanupErr) {
+        log.warn(
+          { err: cleanupErr, conversationId },
+          "Failed to invalidate assistant-inferred memory items",
+        );
+      }
     }
-
-    if (ok) {
-      await completeScheduleRun(runId, { status: "ok" });
-      // Automatic completion notification for successful execute-mode runs.
-      // Quiet schedules skip this fallback so a clean tick stays silent.
-      // Explicit in-run delivery (e.g. `assistant notifications send`) is
-      // unaffected because it never goes through this producer.
-      // Awaited rather than fired and forgotten: the schedule worker can exit
-      // once the tick's loop drains, and a detached emit would race that exit.
-      if (!job.quiet) {
-        await emitScheduleResultNotification({
-          scheduleId: job.id,
-          scheduleName: job.name,
-          conversationId,
-          runId,
-          runStartedAt,
-          rlog: log,
-        });
-      }
-      if (isOneShot) {
-        await completeOneShot(job.id);
-      }
-      mark("completed");
-    } else {
-      log.warn(
-        {
-          err: errorMsg,
-          jobId: job.id,
-          name: job.name,
-          syntax: job.syntax,
-          expression: job.expression,
-          isRruleSet: isRruleSetMsg,
-          isOneShot,
-        },
-        isOneShot
-          ? "One-shot schedule execution failed"
-          : "Schedule execution failed",
-      );
-      await completeScheduleRun(runId, { status: "error", error: errorMsg });
-      if (errorKind === "timeout") {
-        cancelTimedOutScheduleWork(conversationId, runId);
-      }
-      await handleExecutionFailure({
-        job,
-        errorMsg: errorMsg ?? "Schedule run failed",
-        isOneShot,
-        ...(errorKind !== undefined ? { errorKind } : {}),
-        ...(failedTurn !== undefined ? { turnFailure: failedTurn } : {}),
-      });
-
-      // Only skip invalidation when the conversation was *actually* reused,
-      // i.e. it contains prior successful context worth preserving. When
-      // reuseConversation is true but no prior conversation existed (first run
-      // or deleted), the conversation is brand-new and should be invalidated
-      // like any other failed conversation.
-      if (!conversationReused) {
-        try {
-          invalidateAssistantInferredItemsForConversation(conversationId);
-        } catch (cleanupErr) {
-          log.warn(
-            { err: cleanupErr, conversationId },
-            "Failed to invalidate assistant-inferred memory items",
-          );
-        }
-      }
-      mark("failed");
-    }
+    return "failed";
   }
-
-  return result;
 }

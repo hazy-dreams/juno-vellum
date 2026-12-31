@@ -73,7 +73,7 @@ async function main(): Promise<void> {
   registerMemoryPluginJobHandlers();
 
   // Populate the tool registry (core built-ins + workspace tools), exactly as
-  // the daemon and the schedule worker do at startup. Jobs in this process
+  // the daemon does at startup. Jobs in this process
   // wake real agent conversations (retrospective and consolidation passes,
   // and any subagents they spawn), and those conversations resolve their tool
   // surface from this process's registry — without it, every tool such a pass

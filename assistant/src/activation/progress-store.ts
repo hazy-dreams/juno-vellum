@@ -281,8 +281,8 @@ function writeActivationProgress(progress: ActivationProgress): void {
  *
  * Within one process every read and every mutation rebuilds the index from
  * what it just saw, so the index cannot drift from its own writes. The file
- * has more than one writer though: the daemon, the schedule worker, and the
- * memory worker each load this module against the same workspace, so a link
+ * has more than one writer though: the daemon and the memory worker each load
+ * this module against the same workspace, so a link
  * the daemon records is invisible to a worker that already cached its
  * absence. `linkIndexStamp` closes that gap for the answer that would
  * otherwise be wrong forever. It records the file's size and mtime as of the

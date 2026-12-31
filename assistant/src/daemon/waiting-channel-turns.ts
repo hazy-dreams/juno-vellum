@@ -68,6 +68,11 @@ export function waitingChannelTurnMayTakeOver(
   return false;
 }
 
+/** Whether any channel turn is waiting for this conversation. */
+export function hasWaitingChannelTurn(conversationId: string): boolean {
+  return waitingTurns.has(conversationId);
+}
+
 let lastArrival = 0;
 
 /** When a channel message arrived, always later than any before it. */

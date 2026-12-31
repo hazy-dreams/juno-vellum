@@ -212,81 +212,35 @@ describe("scheduler wake mode", () => {
     expect(row?.status).toBe("active");
   });
 
-  test("retries wake when wakeAgentForOpportunity returns timeout", async () => {
-    // GIVEN wakeAgentForOpportunity returns timeout on first call, then succeeds
-    mockWakeAgentForOpportunity
-      .mockResolvedValueOnce({
-        invoked: false,
-        producedToolCalls: false,
-        reason: "timeout",
-      })
-      .mockResolvedValueOnce({
-        invoked: true,
-        producedToolCalls: false,
-      });
-
-    const schedule = await createSchedule({
-      name: "Wake Retry",
-      message: "Retry after timeout",
-      mode: "wake",
-      wakeConversationId: "conv-retry",
-      nextRunAt: Date.now() - 1000,
-    });
-    forceScheduleDue(schedule.id);
-
-    // WHEN the first tick runs
-    await runDueSchedulesOnce();
-
-    // THEN the job is NOT completed — it's reverted to 'active' for retry
-    const rowAfterFirst = getRawDb()
-      .query("SELECT status, retry_count FROM cron_jobs WHERE id = ?")
-      .get(schedule.id) as { status: string; retry_count: number } | null;
-    expect(rowAfterFirst?.status).toBe("active");
-    expect(rowAfterFirst?.retry_count).toBe(1);
-
-    // WHEN the second tick fires
-    await runDueSchedulesOnce();
-
-    // THEN the job IS completed (status = 'fired')
-    const rowAfterSecond = getRawDb()
-      .query("SELECT status FROM cron_jobs WHERE id = ?")
-      .get(schedule.id) as { status: string } | null;
-    expect(rowAfterSecond?.status).toBe("fired");
-
-    // AND wakeAgentForOpportunity was called twice total
-    expect(mockWakeAgentForOpportunity).toHaveBeenCalledTimes(2);
-  });
-
-  test("fails wake after max retries on persistent timeout", async () => {
-    // GIVEN wakeAgentForOpportunity always returns timeout
-    mockWakeAgentForOpportunity.mockResolvedValue({
+  test("a wake waits for a busy conversation, however long that takes", async () => {
+    const busy = {
       invoked: false,
       producedToolCalls: false,
-      reason: "timeout",
-    });
-
+      reason: "timeout" as const,
+    };
     const schedule = await createSchedule({
-      name: "Wake Max Retry",
-      message: "Always busy",
+      name: "Wake Busy",
+      message: "Still wanted",
       mode: "wake",
       wakeConversationId: "conv-busy",
       nextRunAt: Date.now() - 1000,
     });
+    const row = () =>
+      getRawDb()
+        .query(
+          "SELECT status, enabled, retry_count FROM cron_jobs WHERE id = ?",
+        )
+        .get(schedule.id);
+
+    for (let i = 0; i < 30; i++) {
+      forceScheduleDue(schedule.id);
+      mockWakeAgentForOpportunity.mockResolvedValueOnce(busy);
+      await runDueSchedulesOnce();
+    }
+    expect(row()).toEqual({ status: "active", enabled: 1, retry_count: 0 });
+
     forceScheduleDue(schedule.id);
-
-    // Simulate having already retried up to the max (set retry_count = 20)
-    getRawDb().run("UPDATE cron_jobs SET retry_count = 20 WHERE id = ?", [
-      schedule.id,
-    ]);
-
-    // WHEN the scheduler fires
     await runDueSchedulesOnce();
-
-    // THEN the job is permanently failed (status = 'cancelled', enabled = false)
-    const row = getRawDb()
-      .query("SELECT status, enabled FROM cron_jobs WHERE id = ?")
-      .get(schedule.id) as { status: string; enabled: number } | null;
-    expect(row?.status).toBe("cancelled");
-    expect(row?.enabled).toBe(0);
+    expect(row()).toMatchObject({ status: "fired" });
   });
 });

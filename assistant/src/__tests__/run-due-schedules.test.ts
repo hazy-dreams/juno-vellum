@@ -1,11 +1,15 @@
 /**
- * `runDueSchedulesOnce` — the schedule worker's tick — claims and executes
- * every due schedule across modes. Schedule execution is owned by the schedule
- * worker process; the daemon's own scheduler tick runs only watchers and
- * sequences.
+ * `runDueSchedulesOnce` claims and executes every due schedule across modes.
  */
 
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
@@ -107,7 +111,7 @@ function runsFor(jobId: string): Array<{ status: string }> {
     .all(jobId) as Array<{ status: string }>;
 }
 
-describe("runDueSchedulesOnce (the schedule worker's tick)", () => {
+describe("runDueSchedulesOnce", () => {
   test("claims and executes due schedules across modes", async () => {
     const { script } = await createDueScriptAndNotifyJobs();
 
@@ -345,10 +349,7 @@ describe("fire-time source-availability gate", () => {
 
   test("executes an armed sourced row even though no plugin is activated in this process", async () => {
     const job = await seedDueSourcedScript();
-    // The tick runs in the schedule worker, which activates no plugins, so the
-    // activation ledger is empty here. The gate must therefore read the disk
-    // alone: reading activation would skip every plugin schedule. Arming is
-    // the daemon-side reconciler's call.
+    // The gate reads the disk alone. Arming is the reconciler's call.
     expect(isPluginDirActivated(pluginDir)).toBe(false);
 
     const result = await runDueSchedulesOnce();
@@ -410,5 +411,59 @@ describe("fire-time source-availability gate", () => {
       .all(job.id) as Array<{ status: string }>;
     expect(runs).toHaveLength(1);
     expect(runs[0].status).toBe("ok");
+  });
+});
+
+describe("jobs running side by side", () => {
+  /** A script job that marks its start and runs until `gate` exists. */
+  async function createGatedJob(name: string, gate: string) {
+    return createSchedule({
+      name,
+      cronExpression: "* * * * *",
+      message: name,
+      mode: "script",
+      script: `echo x >> "${gate}-${name}"; until [ -e "${gate}" ]; do sleep 0.02; done`,
+    });
+  }
+
+  const makeAllDue = () =>
+    rawDb().run("UPDATE cron_jobs SET next_run_at = ?", [Date.now() - 1000]);
+
+  async function waitUntil(done: () => boolean) {
+    for (let i = 0; i < 250 && !done(); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(done()).toBe(true);
+  }
+
+  test("runs 8 at once, never the same job twice, and the rest once there is room", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "schedules-"));
+    const gate = join(dir, "open");
+    const names = Array.from({ length: 10 }, (_, i) => `job${i}`);
+    for (const name of names) {
+      await createGatedJob(name, gate);
+    }
+    const started = () => names.filter((n) => existsSync(`${gate}-${n}`));
+
+    try {
+      makeAllDue();
+      const first = runDueSchedulesOnce();
+      await waitUntil(() => started().length === 8);
+
+      // Every job is due again, including the 8 still running.
+      makeAllDue();
+      expect((await runDueSchedulesOnce()).claimed).toBe(0);
+      expect(started()).toHaveLength(8);
+
+      writeFileSync(gate, "");
+      expect((await first).completed).toBe(8);
+
+      while (started().length < names.length) {
+        expect((await runDueSchedulesOnce()).claimed).toBeGreaterThan(0);
+      }
+    } finally {
+      writeFileSync(gate, "");
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

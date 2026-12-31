@@ -24,6 +24,7 @@ import { resolveTurnCallSite } from "./turn-call-site.js";
 export type DaemonActivityKind =
   | "turn"
   | "schedule_tick"
+  | "schedule_run"
   | "vbundle_export"
   | "vbundle_import"
   | "channel_retry_sweep"

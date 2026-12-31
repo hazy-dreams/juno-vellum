@@ -20,6 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { isPidAlive } from "@vellumai/environments/process-liveness";
+import type { Subprocess } from "bun";
 
 import { getCurrentLogFilePath, getLogger } from "./logger.js";
 import { setOomScoreAdj, WORKER_OOM_SCORE_ADJ } from "./oom-priority.js";
@@ -557,6 +558,47 @@ async function reclaimWorkerSlot(
     : null;
 }
 
+/** Workers this process started that have not exited yet. */
+const startedWorkers = new Set<Subprocess>();
+
+let workersStopped = false;
+
+function assertWorkersCanStart(workerLabel: string): void {
+  if (workersStopped) {
+    throw new WorkerProcessSpawnError(
+      `${workerLabel} was not started because this process is shutting down`,
+    );
+  }
+}
+
+/**
+ * Stop every worker this process started, refuse to start more, and wait for
+ * them to exit.
+ *
+ * {@link stopWorkerProcess} finds a worker by its PID file, so it misses one
+ * that has not written the file yet or is started later by background startup
+ * work. Either would outlive this process with nothing left to stop it.
+ *
+ * Signals are sent before the first await, so a caller that must exit at once
+ * can call this without awaiting it.
+ */
+export async function stopStartedWorkers(
+  timeoutMs = ORPHAN_STOP_TIMEOUT_MS,
+): Promise<void> {
+  workersStopped = true;
+  for (const worker of startedWorkers) {
+    worker.kill("SIGTERM");
+  }
+  await Promise.race([
+    Promise.all([...startedWorkers].map((worker) => worker.exited)),
+    Bun.sleep(timeoutMs),
+  ]);
+  for (const worker of startedWorkers) {
+    log.warn({ pid: worker.pid }, "Worker ignored SIGTERM, sending SIGKILL");
+    worker.kill("SIGKILL");
+  }
+}
+
 /**
  * Spawn a worker entry script as a background process, as a child of this
  * process, and wait for it to report readiness by writing its PID file. The
@@ -579,6 +621,7 @@ export async function spawnWorkerProcess(args: {
   workerLabel: string;
   options?: SpawnWorkerProcessOptions;
 }): Promise<{ pid: number; alreadyRunning: boolean }> {
+  assertWorkersCanStart(args.workerLabel);
   const opts = args.options ?? {};
   const pidWaitTimeoutMs = opts.pidWaitTimeoutMs ?? PID_FILE_WAIT_TIMEOUT_MS;
   const pidPollIntervalMs = opts.pidPollIntervalMs ?? PID_FILE_POLL_INTERVAL_MS;
@@ -598,6 +641,7 @@ export async function spawnWorkerProcess(args: {
     if (adopted != null) {
       return { pid: adopted, alreadyRunning: true };
     }
+    assertWorkersCanStart(args.workerLabel);
   }
 
   // Pipe the worker's stderr into the same daily log file the daemon writes
@@ -632,6 +676,9 @@ export async function spawnWorkerProcess(args: {
     detached: false,
     windowsHide: true,
   });
+
+  startedWorkers.add(child);
+  void child.exited.finally(() => startedWorkers.delete(child));
 
   setOomScoreAdj(opts.oomScoreAdj ?? WORKER_OOM_SCORE_ADJ, child.pid);
 

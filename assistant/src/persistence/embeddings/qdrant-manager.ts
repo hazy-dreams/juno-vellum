@@ -212,6 +212,7 @@ export interface QdrantManagerConfig {
  */
 export class QdrantManager {
   private process: Subprocess | null = null;
+  private stopped = false;
   private stdoutBuffer = "";
   private stderrBuffer = "";
   private outputDrained: Promise<void> = Promise.resolve();
@@ -267,6 +268,10 @@ export class QdrantManager {
 
     const spawnPath = this.ensureVellumSymlink(binaryPath);
 
+    if (this.stopped) {
+      throw new Error("Qdrant was not started because it has been stopped");
+    }
+
     log.info(
       { binaryPath: spawnPath, storagePath: this.storagePath, port: this.port },
       "Starting Qdrant",
@@ -305,12 +310,24 @@ export class QdrantManager {
       log.info({ pid: this.process.pid, port: this.port }, "Qdrant is ready");
     } catch (err) {
       // If startup fails, clean up
-      await this.stop();
+      await this.stopProcess();
       throw err;
     }
   }
 
+  /**
+   * Stop Qdrant for good. A start that is still installing the binary, or a
+   * caller retrying a failed start, must not bring it back afterwards.
+   *
+   * The signal is sent before the first await, so a caller that must exit at
+   * once can call this without awaiting it.
+   */
   async stop(): Promise<void> {
+    this.stopped = true;
+    await this.stopProcess();
+  }
+
+  private async stopProcess(): Promise<void> {
     if (!this.process) {
       this.cleanupPid();
       return;

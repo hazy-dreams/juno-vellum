@@ -18,6 +18,8 @@ import {
 import { tmpdir } from "os";
 import { join } from "path";
 
+import type { HatchLocalResult } from "../lib/hatch-local.js";
+
 const root = mkdtempSync(join(tmpdir(), "vellum-restore-test-"));
 const originalEnv = { ...process.env };
 process.env.VELLUM_LOCKFILE_DIR = root;
@@ -27,8 +29,10 @@ delete process.env.VELLUM_SHELL_GUARD;
 delete process.env.VELLUM_ENVIRONMENT;
 
 const {
+  allocateLocalResources,
   getActiveAssistant,
   loadAllAssistants,
+  removeAssistantEntry,
   saveAssistantEntry,
   setActiveAssistant,
 } = await import("../lib/assistant-config.js");
@@ -57,12 +61,15 @@ function entryFor(id: string) {
 }
 
 // Creates the assistant, but it never starts answering, so the restore fails.
-const hatchLocal = mock(async (_species: string, id: string) => {
-  await Bun.sleep(1);
-  mkdirSync(join(instanceDirOf(id), ".vellum"), { recursive: true });
-  saveAssistantEntry(entryFor(id));
-  setActiveAssistant(id);
-});
+const hatchLocal = mock(
+  async (...args: Parameters<typeof realHatchLocal.hatchLocal>) => {
+    const id = args[1]!;
+    await allocateLocalResources(id, args[6]?.onNewDir);
+    saveAssistantEntry(entryFor(id));
+    setActiveAssistant(id);
+    return {} as HatchLocalResult;
+  },
+);
 mock.module("../lib/hatch-local.js", () => ({
   ...realHatchLocal,
   hatchLocal,
@@ -104,7 +111,6 @@ describe("vellum restore", () => {
 
     await expect(run("--new", "leftover")).rejects.toThrow("already exists");
 
-    expect(hatchLocal).not.toHaveBeenCalled();
     expect(readFileSync(leftover, "utf-8")).toBe("keep");
   });
 
@@ -123,14 +129,23 @@ describe("vellum restore", () => {
     expect(readFileSync(olderArchive, "utf-8")).toBe("older assistant");
   }, 30_000);
 
-  test("--new leaves alone what another run with the same name creates", async () => {
-    const first = run("--new", "twice");
-    await expect(run("--new", "twice")).rejects.toThrow("already exists");
-    expect(existsSync(instanceDirOf("twice"))).toBe(true);
+  test("--new leaves alone an assistant that took the name while it waited", async () => {
+    hatchLocal.mockImplementationOnce(async () => {
+      await allocateLocalResources("taken");
+      saveAssistantEntry(entryFor("taken"));
+      setActiveAssistant("taken");
+      throw new Error("already hatched");
+    });
 
-    await expect(first).rejects.toThrow();
-    expect(hatchLocal).toHaveBeenCalledTimes(1);
-  }, 30_000);
+    await expect(run("--new", "taken")).rejects.toThrow("already hatched");
+
+    expect(existsSync(instanceDirOf("taken"))).toBe(true);
+    expect(loadAllAssistants().map((entry) => entry.assistantId)).toContain(
+      "taken",
+    );
+    expect(getActiveAssistant()).toBe("taken");
+    removeAssistantEntry("taken");
+  });
 
   test("never creates an assistant without --new", async () => {
     await expect(run("exsiting")).rejects.toThrow("--new");

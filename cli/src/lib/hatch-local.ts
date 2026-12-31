@@ -140,6 +140,12 @@ function installCLISymlink(): void {
 export interface HatchLocalOptions {
   setupProviderCredentials?: boolean;
   /**
+   * When set, a name whose folder already exists is refused. Called under the
+   * hatch lock right after the folder is created: from then on everything under
+   * this name is the caller's, so it can remove it all if something fails.
+   */
+  onNewDir?: (instanceDir: string) => void;
+  /**
    * Sink for progress and log output. Defaults to the console reporter so CLI
    * callers keep their existing terminal output; in-process callers can inject
    * their own reporter to consume progress without writing to stdout.
@@ -191,7 +197,10 @@ export async function hatchLocal(
         );
       }
 
-      const resources = await allocateLocalResources(instanceName);
+      const resources = await allocateLocalResources(
+        instanceName,
+        options.onNewDir,
+      );
 
       const logsDir = join(
         resources.instanceDir,

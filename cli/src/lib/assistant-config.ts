@@ -168,6 +168,11 @@ export function getDaemonPidPath(resources?: LocalInstanceResources): string {
   return join(vellumDir, "workspace", "vellum.pid");
 }
 
+/** Path of the PID file `startGateway` writes for an instance's gateway. */
+export function getGatewayPidPath(resources?: LocalInstanceResources): string {
+  return join(resources?.instanceDir ?? homedir(), ".vellum", "gateway.pid");
+}
+
 function readLockfile(): LockfileData {
   for (const lockfilePath of getLockfilePaths(getCurrentEnvironment())) {
     if (!existsSync(lockfilePath)) continue;
@@ -671,10 +676,20 @@ async function findAvailablePort(
  */
 export async function allocateLocalResources(
   instanceName: string,
+  onNewDir?: (instanceDir: string) => void,
 ): Promise<LocalInstanceResources> {
   const env = getCurrentEnvironment();
   const instanceDir = join(getMultiInstanceDir(env), instanceName);
-  mkdirSync(instanceDir, { recursive: true });
+  // Returns nothing when the folder was already there.
+  const created = mkdirSync(instanceDir, { recursive: true });
+  if (onNewDir) {
+    if (!created) {
+      throw new Error(
+        `'${instanceName}' already exists at ${instanceDir}. Choose another name, or leave it out to have one generated.`,
+      );
+    }
+    onNewDir(instanceDir);
+  }
 
   // Collect ports already assigned to other local instances in the lockfile.
   const reservedPorts: number[] = [];

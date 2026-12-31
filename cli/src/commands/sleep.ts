@@ -3,6 +3,7 @@ import { join } from "path";
 
 import {
   getDaemonPidPath,
+  getGatewayPidPath,
   resolveTargetAssistant,
 } from "../lib/assistant-config.js";
 import type { AssistantEntry } from "../lib/assistant-config.js";
@@ -175,7 +176,7 @@ export async function sleep(): Promise<void> {
   const resources = entry.resources;
   const assistantPidFile = getDaemonPidPath(resources);
   const vellumDir = getAssistantRootDir(entry);
-  const gatewayPidFile = join(vellumDir, "gateway.pid");
+  const gatewayPidFile = getGatewayPidPath(resources);
 
   if (!force) {
     const assistantAlive = isProcessAlive(assistantPidFile).alive;

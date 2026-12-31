@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync } from "fs";
-import { dirname, join } from "path";
+import { existsSync, readFileSync, rmSync } from "fs";
 
 import {
   findAssistantByName,
@@ -7,6 +6,7 @@ import {
   formatAssistantReference,
   getActiveAssistant,
   getDaemonPidPath,
+  getGatewayPidPath,
   lookupAssistantByIdentifier,
   removeAssistantEntry,
   setActiveAssistant,
@@ -25,8 +25,6 @@ import {
   canPromptForConfirmation,
   confirmAction,
 } from "../lib/confirm-action.js";
-import { getMultiInstanceDir } from "../lib/environments/paths.js";
-import { getCurrentEnvironment } from "../lib/environments/resolve.js";
 import {
   deleteGuardianToken,
   leaseGuardianToken,
@@ -175,10 +173,7 @@ async function waitUntilReady(
     if (!isProcessAlive(getDaemonPidPath(resources)).alive) {
       throw new Error("the assistant stopped while it was starting.");
     }
-    if (
-      !isProcessAlive(join(resources.instanceDir, ".vellum", "gateway.pid"))
-        .alive
-    ) {
+    if (!isProcessAlive(getGatewayPidPath(resources)).alive) {
       throw new Error("its gateway stopped while it was starting.");
     }
   }
@@ -237,38 +232,20 @@ async function restartOnRestoredData(entry: AssistantEntry): Promise<void> {
   }
 }
 
-/**
- * Creates the directory only if it isn't there. Everything in it is then this
- * run's to replace or remove, even when another run picked the same name.
- */
-function claimNewDir(dir: string): boolean {
-  mkdirSync(dirname(dir), { recursive: true });
-  try {
-    mkdirSync(dir);
-    return true;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
-    throw err;
-  }
-}
-
 async function restoreIntoNew(
   name: string | undefined,
   fromPath: string,
 ): Promise<void> {
   if (name) validateAssistantName(name);
   const assistantId = generateInstanceName("vellum", name);
-  const instanceDir = join(
-    getMultiInstanceDir(getCurrentEnvironment()),
-    assistantId,
-  );
-  if (findAssistantByName(assistantId) || !claimNewDir(instanceDir)) {
+  if (findAssistantByName(assistantId)) {
     throw new Error(
-      `'${assistantId}' already exists at ${instanceDir}. Choose another name, or leave it out to have one generated.`,
+      `'${assistantId}' already exists. Choose another name, or leave it out to have one generated.`,
     );
   }
 
-  const previouslyActive = getActiveAssistant();
+  let instanceDir: string | undefined;
+  let previouslyActive: string | null = null;
   let entry: AssistantEntry | null = null;
   try {
     await hatchLocal(
@@ -280,6 +257,10 @@ async function restoreIntoNew(
       {},
       {
         setupProviderCredentials: false,
+        onNewDir: (dir) => {
+          instanceDir = dir;
+          previouslyActive = getActiveAssistant();
+        },
       },
     );
     entry = findAssistantByName(assistantId);
@@ -287,6 +268,8 @@ async function restoreIntoNew(
     await waitUntilReady(entry);
     await restoreData(entry, fromPath, { dryRun: false });
   } catch (err) {
+    // Nothing was created, so whatever has this name belongs to someone else.
+    if (!instanceDir) throw err;
     console.error("The restore failed. Removing the new assistant...");
     if (entry) await stopLocalProcesses(entry.resources);
     removeAssistantEntry(assistantId);

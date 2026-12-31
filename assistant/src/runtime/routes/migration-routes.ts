@@ -24,6 +24,12 @@ import { invalidateConfigCache } from "../../config/loader.js";
 import { resolvePlatformAssistantId } from "../../config/platform-identity.js";
 import { trackDaemonActivity } from "../../daemon/activity-trail.js";
 import { getAssistantName } from "../../daemon/identity-helpers.js";
+import {
+  localeFromAcceptLanguage,
+  MESSAGE_KEYS,
+  type SupportedLocale,
+  t,
+} from "../../i18n/index.js";
 import { runAsyncSqlite } from "../../persistence/db-async-query.js";
 import { getDb, resetDb } from "../../persistence/db-connection.js";
 import { validateMigrationState } from "../../persistence/migrations/validate-migration-state.js";
@@ -562,10 +568,11 @@ export async function handleMigrationImport(
   args: RouteHandlerArgs,
 ): Promise<unknown> {
   const { body, rawBody, headers } = args;
+  const locale = localeFromAcceptLanguage(headers?.["accept-language"]);
   // A JSON body names a staged local file to stream.
   const contentType = headers?.["content-type"] ?? "";
   if (contentType.includes("application/json")) {
-    return handleMigrationImportFromPath(body);
+    return handleMigrationImportFromPath(body, locale);
   }
 
   const fileData = await extractFileData(rawBody, headers);
@@ -577,11 +584,14 @@ export async function handleMigrationImport(
     // (avoids holding two copies of decompressed data in memory).
     const validation = validateVBundle(fileData);
     if (!validation.is_valid) {
-      return importCommitFailure({
-        ok: false,
-        reason: "validation_failed",
-        errors: validation.errors,
-      });
+      return importCommitFailure(
+        {
+          ok: false,
+          reason: "validation_failed",
+          errors: validation.errors,
+        },
+        locale,
+      );
     }
 
     // Pre-check runtime-version compat before the DB close/reopen cycle.
@@ -593,12 +603,15 @@ export async function handleMigrationImport(
       APP_VERSION,
     );
     if (!compatResult.ok) {
-      return importCommitFailure({
-        ok: false,
-        reason: "version_incompatible",
-        bundle_compat: compatResult.bundle_compat,
-        runtime_version: compatResult.runtime_version,
-      });
+      return importCommitFailure(
+        {
+          ok: false,
+          reason: "version_incompatible",
+          bundle_compat: compatResult.bundle_compat,
+          runtime_version: compatResult.runtime_version,
+        },
+        locale,
+      );
     }
 
     const pathResolver = new DefaultPathResolver(
@@ -619,7 +632,7 @@ export async function handleMigrationImport(
     });
 
     if (!result.ok) {
-      return importCommitFailure(result);
+      return importCommitFailure(result, locale);
     }
 
     // Import credentials from the bundle into CES (non-blocking — failures
@@ -668,6 +681,7 @@ const MigrationImportPathBody = z.object({ path: z.string().min(1) });
 
 async function handleMigrationImportFromPath(
   body: Record<string, unknown> | undefined,
+  locale: SupportedLocale,
 ): Promise<unknown> {
   const parsed = MigrationImportPathBody.safeParse(body);
   if (!parsed.success) {
@@ -705,7 +719,7 @@ async function handleMigrationImportFromPath(
     });
 
     if (!result.ok) {
-      return importCommitFailure(result);
+      return importCommitFailure(result, locale);
     }
 
     await reconcileVellumMetadataFromCes(result.report);
@@ -854,12 +868,13 @@ function importCommitSuccessResult(
  */
 function importCommitFailure(
   result: Extract<ImportCommitResult, { ok: false }>,
+  locale: SupportedLocale,
 ): unknown {
   if (result.reason === "validation_failed") {
     return {
       success: false,
       reason: result.reason,
-      message: "The file isn't a valid backup.",
+      message: t(MESSAGE_KEYS.MIGRATION_IMPORT_INVALID_BACKUP, locale),
       errors: result.errors,
     };
   }

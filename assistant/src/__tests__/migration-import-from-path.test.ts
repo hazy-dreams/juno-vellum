@@ -257,7 +257,10 @@ describe("handleMigrationImport — JSON {path} body", () => {
     const request = (endpoint: string) =>
       new Request(`http://localhost/v1/migrations/${endpoint}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Accept-Language": "es",
+        },
         body: JSON.stringify({ path: relativePath }),
       });
 
@@ -266,7 +269,7 @@ describe("handleMigrationImport — JSON {path} body", () => {
     expect(await res.json()).toMatchObject({
       success: false,
       reason: "validation_failed",
-      message: "The file isn't a valid backup.",
+      message: "El archivo no es una copia de seguridad válida.",
       errors: [{ code: "invalid_archive" }],
     });
     expect(readFileSync(configPath, "utf-8")).toBe('{"mine":true}');

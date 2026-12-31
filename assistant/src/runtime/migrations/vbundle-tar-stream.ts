@@ -68,12 +68,12 @@ function normalizeHeaderType(
   }
 }
 
-function notABackup(err: Error): StreamingValidationError {
+function unpackError(err: Error): StreamingValidationError {
   return err instanceof StreamingValidationError
     ? err
     : new StreamingValidationError(
         "invalid_archive",
-        `The file is damaged or isn't a backup: ${err.message}`,
+        `Archive could not be unpacked: ${err.message}`,
       );
 }
 
@@ -160,7 +160,7 @@ export async function* parseVBundleStream(
   });
 
   extractor.on("error", (err: Error) => {
-    pushError(notABackup(err));
+    pushError(unpackError(err));
   });
 
   extractor.on("finish", () => {
@@ -169,7 +169,7 @@ export async function* parseVBundleStream(
 
   gunzip.on("error", (err: Error) => {
     // Also reaches whoever is reading the current entry's body.
-    const failure = notABackup(err);
+    const failure = unpackError(err);
     pushError(failure);
     extractor.destroy(failure);
   });

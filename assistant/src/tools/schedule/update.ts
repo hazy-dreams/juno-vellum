@@ -31,7 +31,13 @@ import {
 } from "../shared/zod-tool-schema.js";
 import type { ToolContext, ToolExecutionResult } from "../types.js";
 
-const VALID_MODES: ScheduleMode[] = ["notify", "execute", "script", "workflow"];
+const VALID_MODES: ScheduleMode[] = [
+  "notify",
+  "execute",
+  "script",
+  "workflow",
+  "main",
+];
 const VALID_ROUTING_INTENTS: RoutingIntent[] = [
   "single_channel",
   "multi_channel",

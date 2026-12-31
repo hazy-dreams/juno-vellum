@@ -135,6 +135,7 @@ import {
 } from "../security/untrusted-content.js";
 import { stampTurnOutcome } from "../telemetry/turn-outcome.js";
 import type { CompletedBackgroundTool } from "../tools/background-tool-registry.js";
+import { isAbortReason, isUserInterruptAbort } from "../util/abort-reasons.js";
 import { getLogger } from "../util/logger.js";
 import { safeStringSlice } from "../util/unicode.js";
 import {
@@ -464,6 +465,11 @@ export interface WakeOptions {
    * the run is dropped.
    */
   discardUnlessReply?: boolean;
+  /**
+   * With `discardUnlessReply`: keep only the reply, not the steps that led to
+   * it.
+   */
+  saveOnlyReply?: boolean;
   /** Stops the wake when aborted. */
   signal?: AbortSignal;
   /** Skip at once with reason "timeout" when the conversation is busy. */
@@ -531,6 +537,11 @@ export interface WakeResult {
    * accepts a reviewed-nothing-to-save pass only on a model-driven stop.
    */
   exitReason?: AgentLoopExitReason;
+  /**
+   * Set when a `discardUnlessReply` run was dropped because the user wrote or
+   * stopped it, as opposed to having nothing to say or failing.
+   */
+  droppedBy?: "message" | "stop";
 }
 
 /**
@@ -770,6 +781,24 @@ function endsWithReply(tailMessages: Message[]): boolean {
         block.type === "text" && hasDeliverableAssistantText(block.text),
     )
   );
+}
+
+/** Whether the user ended a run before its reply, and how. */
+function findWhoDropped(run: {
+  signal: AbortSignal;
+  messageTookOver: boolean;
+}): WakeResult["droppedBy"] {
+  if (!run.signal.aborted) {
+    return run.messageTookOver ? "message" : undefined;
+  }
+  const { reason } = run.signal;
+  if (!isAbortReason(reason)) {
+    return undefined;
+  }
+  if (reason.kind === "preempted_by_new_message") {
+    return "message";
+  }
+  return isUserInterruptAbort(reason) ? "stop" : undefined;
 }
 
 /**
@@ -1567,7 +1596,7 @@ export async function wakeAgentForOpportunity(
       // messages' events and draws them twice. Only the daemon numbers events,
       // so a wake running in a worker asks it to record the position.
       if (!tailPersistenceFailed) {
-        if (isStreamSeqStampingDisabled()) {
+        if (opts.saveOnlyReply || isStreamSeqStampingDisabled()) {
           publishConversationMessagesChanged(conversationId);
         } else {
           recordConversationPersistedSeq(conversationId, streamedSeq);
@@ -2000,10 +2029,17 @@ export async function wakeAgentForOpportunity(
       } = inspectWakeOutput(outputStart, updatedHistory);
       toolUseNames = names;
       producedToolCalls = names.length > 0;
+      const replied = endsWithReply(tailMessages);
+      const droppedBy = opts.discardUnlessReply
+        ? findWhoDropped({
+            signal: wakeAbortController.signal,
+            messageTookOver:
+              pauseReason === "handoff" ||
+              (replied && conversation.canHandoffAtCheckpoint()),
+          })
+        : undefined;
       const producedOutput = opts.discardUnlessReply
-        ? endsWithReply(tailMessages) &&
-          !wakeAbortController.signal.aborted &&
-          !conversation.canHandoffAtCheckpoint()
+        ? replied && !wakeAbortController.signal.aborted && !droppedBy
         : producedToolCalls || hasVisibleText;
 
       if (!producedOutput || tailMessages.length === 0) {
@@ -2038,6 +2074,7 @@ export async function wakeAgentForOpportunity(
             invoked: false,
             producedToolCalls: false,
             reason: "run_error" as const,
+            ...(droppedBy ? { droppedBy } : {}),
           };
         }
         // Clean stop with no usable output. For callers that consume a
@@ -2064,10 +2101,17 @@ export async function wakeAgentForOpportunity(
           invoked: true,
           producedToolCalls: false,
           ...exitReasonField(),
+          ...(droppedBy ? { droppedBy } : {}),
         };
       }
 
       tailMessageCount = tailMessages.length;
+      if (opts.saveOnlyReply) {
+        // The buffered events would show clients the steps. Without them they
+        // load the reply once it is saved.
+        buffered.length = 0;
+        persistedTailIndex = tailMessages.length - 1;
+      }
 
       // Tool-free wakes (assistant text only, no tool calls) don't fire
       // any checkpoint, so we still need a one-shot transition here.

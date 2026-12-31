@@ -405,9 +405,11 @@ import { stripAgedSightFrames } from "../../daemon/conversation-sight-frames.js"
 import { steerToMessage } from "../../daemon/handlers/conversations.js";
 import { QuestionPrompter } from "../../permissions/question-prompter.js";
 import { ContextOverflowError, type Message } from "../../providers/types.js";
+import { createAbortReason } from "../../util/abort-reasons.js";
 import {
   __resetWakeChainForTests,
   wakeAgentForOpportunity,
+  type WakeResult,
 } from "../agent-wake.js";
 import * as pendingInteractions from "../pending-interactions.js";
 
@@ -4344,14 +4346,15 @@ describe("a wake that is dropped unless it ends with a reply", () => {
     useTool?: boolean;
     endsOnTool?: boolean;
     queuedMessages?: number;
+    saveOnlyReply?: boolean;
     signal?: AbortSignal;
-    onRun?: () => void;
+    onRun?: (conversation: Conversation) => void;
   }) {
     const conversation = makeWakeConversation({
       baseline: [text("Earlier reply")],
       queuedMessages: options.queuedMessages,
       runImpl: async (input, onEvent, run) => {
-        options.onRun?.();
+        options.onRun?.(conversation);
         const history = [...input];
         if (options.endsOnTool) {
           history.push(...steps);
@@ -4386,6 +4389,7 @@ describe("a wake that is dropped unless it ends with a reply", () => {
         hintRole: "user",
         suppressWakeSurface: true,
         discardUnlessReply: true,
+        saveOnlyReply: options.saveOnlyReply,
         signal: options.signal,
       },
       { resolveTarget: async () => conversation },
@@ -4405,21 +4409,50 @@ describe("a wake that is dropped unless it ends with a reply", () => {
     ]);
   });
 
-  test.each<[string, Parameters<typeof wake>[0]]>([
-    ["it has nothing to say", { reply: "<no_response/>" }],
-    ["a tool ends the turn", { reply: "", endsOnTool: true }],
+  test("saves and shows only the reply when asked to", async () => {
+    const { conversation, result } = await wake({
+      reply: "Want me to book it?",
+      saveOnlyReply: true,
+    });
+
+    expect(result).toMatchObject({ invoked: true, producedToolCalls: true });
+    const reply = [text("Want me to book it?")];
+    expect(conversation.persistedTailCalls).toEqual(reply);
+    expect(conversation.pushedMessages).toEqual(reply);
+    expect(conversation.emittedEvents).toEqual([]);
+  });
+
+  test("says when the user stopped it", async () => {
+    const { conversation, result } = await wake({
+      reply: "Too late",
+      onRun: (running) =>
+        running.abortController!.abort(
+          createAbortReason("user_cancel", "test"),
+        ),
+    });
+
+    expect(result).toMatchObject({ invoked: false, droppedBy: "stop" });
+    expect(conversation.persistedTailCalls).toEqual([]);
+  });
+
+  test.each<[string, Parameters<typeof wake>[0], WakeResult["droppedBy"]]>([
+    ["it has nothing to say", { reply: "<no_response/>" }, undefined],
+    ["a tool ends the turn", { reply: "", endsOnTool: true }, undefined],
     [
       "a message is waiting after a tool call",
       { reply: "Want me to book it?", queuedMessages: 1 },
+      "message",
     ],
     [
       "a message arrives while it writes its reply",
       { reply: "Want me to book it?", useTool: false, queuedMessages: 1 },
+      "message",
     ],
-  ])("leaves nothing when %s", async (_name, options) => {
+  ])("leaves nothing when %s", async (_name, options, droppedBy) => {
     const { conversation, result } = await wake(options);
 
     expect(result.invoked).toBe(true);
+    expect(result.droppedBy).toBe(droppedBy);
     expect(conversation.persistedTailCalls).toEqual([]);
     expect(conversation.pushedMessages).toEqual([]);
     expect(conversation.emittedEvents).toEqual([]);

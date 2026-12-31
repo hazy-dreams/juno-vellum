@@ -1145,7 +1145,7 @@ describe("POST /schedules — create", () => {
     expect(job.description).toBe("Description fallback");
   });
 
-  test("rejects modes other than execute/workflow/script", async () => {
+  test("rejects modes other than execute/main/workflow/script", async () => {
     await expect(
       postCreate({
         name: "x",
@@ -1155,7 +1155,7 @@ describe("POST /schedules — create", () => {
         mode: "notify",
       }),
     ).rejects.toThrow(
-      "Only 'execute', 'script', and 'workflow' modes are supported",
+      "Only 'execute', 'main', 'script', and 'workflow' modes are supported",
     );
   });
 

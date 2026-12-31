@@ -552,7 +552,7 @@ export async function handleMigrationImportPreflight({
  *     manifest: { ... },
  *     warnings: [...]
  *   }
- *   200: { success: false, reason: "validation_failed", errors: [...] }
+ *   200: { success: false, reason: "validation_failed", message, errors: [...] }
  *   400: Standard error envelope for missing/empty body or invalid staged path
  *   500: Standard error envelope for unexpected failures
  *
@@ -577,11 +577,11 @@ export async function handleMigrationImport(
     // (avoids holding two copies of decompressed data in memory).
     const validation = validateVBundle(fileData);
     if (!validation.is_valid) {
-      return {
-        success: false,
+      return importCommitFailure({
+        ok: false,
         reason: "validation_failed",
         errors: validation.errors,
-      };
+      });
     }
 
     // Pre-check runtime-version compat before the DB close/reopen cycle.
@@ -593,7 +593,7 @@ export async function handleMigrationImport(
       APP_VERSION,
     );
     if (!compatResult.ok) {
-      throwImportCommitFailure({
+      return importCommitFailure({
         ok: false,
         reason: "version_incompatible",
         bundle_compat: compatResult.bundle_compat,
@@ -619,7 +619,7 @@ export async function handleMigrationImport(
     });
 
     if (!result.ok) {
-      throwImportCommitFailure(result);
+      return importCommitFailure(result);
     }
 
     // Import credentials from the bundle into CES (non-blocking — failures
@@ -652,8 +652,8 @@ export async function handleMigrationImport(
     return importCommitSuccessResult(result.report, credentialsImported);
   } catch (err) {
     // Preserve typed RouteError instances (e.g. UnprocessableEntityError for
-    // version_incompatible, BadRequestError for validation_failed) — only
-    // wrap genuinely unexpected errors as 500 InternalError.
+    // version_incompatible). Only wrap genuinely unexpected errors as 500
+    // InternalError.
     if (err instanceof RouteError) {
       throw err;
     }
@@ -705,7 +705,7 @@ async function handleMigrationImportFromPath(
     });
 
     if (!result.ok) {
-      throwImportCommitFailure(result);
+      return importCommitFailure(result);
     }
 
     await reconcileVellumMetadataFromCes(result.report);
@@ -763,27 +763,7 @@ async function handleMigrationPreflightFromPath(
       };
     }
 
-    let manifest;
-    try {
-      ({ manifest } = await readAndValidateManifest(first.value));
-    } catch (err) {
-      if (err instanceof StreamingValidationError) {
-        return {
-          can_import: false,
-          validation: {
-            is_valid: false as const,
-            errors: [
-              {
-                code: err.code,
-                message: err.message,
-                ...(err.archivePath !== undefined && { path: err.archivePath }),
-              },
-            ],
-          },
-        };
-      }
-      throw err;
-    }
+    const { manifest } = await readAndValidateManifest(first.value);
 
     for await (const entry of entries) {
       entry.body.resume();
@@ -795,6 +775,21 @@ async function handleMigrationPreflightFromPath(
     );
     return analyzeImport({ manifest, pathResolver });
   } catch (err) {
+    if (err instanceof StreamingValidationError) {
+      return {
+        can_import: false,
+        validation: {
+          is_valid: false as const,
+          errors: [
+            {
+              code: err.code,
+              message: err.message,
+              ...(err.archivePath !== undefined && { path: err.archivePath }),
+            },
+          ],
+        },
+      };
+    }
     if (err instanceof RouteError) {
       throw err;
     }
@@ -854,22 +849,19 @@ function importCommitSuccessResult(
 }
 
 /**
- * Map an `ImportCommitResult` failure to a thrown error or a plain-object
- * error body. Status codes and body shapes are part of the public contract
- * and must remain stable.
+ * Answer for an import that failed. A file that isn't a valid backup is a
+ * normal reply that says why; everything else is thrown as an HTTP error.
  */
-function throwImportCommitFailure(
+function importCommitFailure(
   result: Extract<ImportCommitResult, { ok: false }>,
-): never {
+): unknown {
   if (result.reason === "validation_failed") {
-    // Validation failure uses 400 — structured body with error details
-    throw new BadRequestError(
-      JSON.stringify({
-        success: false,
-        reason: "validation_failed",
-        errors: result.errors,
-      }),
-    );
+    return {
+      success: false,
+      reason: result.reason,
+      message: "The file isn't a valid backup.",
+      errors: result.errors,
+    };
   }
 
   if (result.reason === "extraction_failed") {

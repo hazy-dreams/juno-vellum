@@ -17,6 +17,8 @@ import { createGunzip } from "node:zlib";
 
 import { extract as tarExtract } from "tar-stream";
 
+import { StreamingValidationError } from "./vbundle-streaming-validator.js";
+
 // ---------------------------------------------------------------------------
 // Public types
 // ---------------------------------------------------------------------------
@@ -66,11 +68,21 @@ function normalizeHeaderType(
   }
 }
 
+function notABackup(err: Error): StreamingValidationError {
+  return err instanceof StreamingValidationError
+    ? err
+    : new StreamingValidationError(
+        "invalid_archive",
+        `The file is damaged or isn't a backup: ${err.message}`,
+      );
+}
+
 /**
  * Stream a `.vbundle` archive as an async sequence of tar entries.
  *
- * Errors from the upstream source, gunzip, or tar-stream extractor are
- * surfaced by throwing from the generator.
+ * Errors are surfaced by throwing from the generator. Bytes that don't unpack
+ * throw a `StreamingValidationError`, because the file is at fault. A source
+ * that can't be read throws its own error.
  *
  * Early termination (caller `break`s or the for-await loop throws) destroys
  * the upstream source and the tar extractor so that sockets and file
@@ -148,7 +160,7 @@ export async function* parseVBundleStream(
   });
 
   extractor.on("error", (err: Error) => {
-    pushError(err);
+    pushError(notABackup(err));
   });
 
   extractor.on("finish", () => {
@@ -156,8 +168,10 @@ export async function* parseVBundleStream(
   });
 
   gunzip.on("error", (err: Error) => {
-    pushError(err);
-    extractor.destroy(err);
+    // Also reaches whoever is reading the current entry's body.
+    const failure = notABackup(err);
+    pushError(failure);
+    extractor.destroy(failure);
   });
 
   source.on("error", (err: Error) => {

@@ -247,6 +247,41 @@ describe("handleMigrationImport — JSON {path} body", () => {
     expect(body.error.message).toContain("path");
   });
 
+  test.each([
+    ["isn't a backup", () => new TextEncoder().encode("junk")],
+    ["is cut short", () => makeSmallValidBundle().slice(0, -40)],
+  ])("a file that %s is refused with the reason", async (_label, bytes) => {
+    const configPath = join(testWorkspaceRoot, "config.json");
+    writeFileSync(configPath, '{"mine":true}');
+    const relativePath = stageBundle(testWorkspaceRoot, bytes());
+    const request = (endpoint: string) =>
+      new Request(`http://localhost/v1/migrations/${endpoint}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: relativePath }),
+      });
+
+    const res = await callHandler(handleMigrationImport, request("import"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      reason: "validation_failed",
+      message: "The file isn't a valid backup.",
+      errors: [{ code: "invalid_archive" }],
+    });
+    expect(readFileSync(configPath, "utf-8")).toBe('{"mine":true}');
+
+    const preflight = await callHandler(
+      handleMigrationImportPreflight,
+      request("import-preflight"),
+    );
+    expect(preflight.status).toBe(200);
+    expect(await preflight.json()).toMatchObject({
+      can_import: false,
+      validation: { is_valid: false, errors: [{ code: "invalid_archive" }] },
+    });
+  });
+
   test("missing staged file returns 400", async () => {
     const req = new Request("http://localhost/v1/migrations/import", {
       method: "POST",

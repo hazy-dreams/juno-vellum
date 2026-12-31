@@ -1,6 +1,6 @@
 {
   "name": "@vellumai/web",
-  "version": "1.0.24",
+  "version": "1.0.25",
   "type": "module",
   "description": "Pre-built web SPA for the Vellum Assistant",
   "license": "MIT",

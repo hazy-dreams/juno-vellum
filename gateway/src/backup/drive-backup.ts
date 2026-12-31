@@ -11,7 +11,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +20,10 @@ import { pipeline } from "node:stream/promises";
 import { encryptFile } from "@vellumai/environments/backup-crypt";
 import { z } from "zod";
 
-import { mintOAuthProxyGrant } from "../auth/token-exchange.js";
+import {
+  mintOAuthProxyGrant,
+  mintServiceToken,
+} from "../auth/token-exchange.js";
 import { fetchImpl, type FetchInit } from "../fetch.js";
 import { getLogger } from "../logger.js";
 import { getGatewaySecurityDir } from "../paths.js";
@@ -33,7 +36,7 @@ const log = getLogger("drive-backup");
 const UPLOAD_EVERY_MS = 30 * 24 * 60 * 60 * 1000;
 const KEEP = 2;
 
-const FOLDER_NAME = "Vellum backups";
+const SHARED_FOLDER_NAME = "Vellum backups";
 const FOLDER_TYPE = "application/vnd.google-apps.folder";
 
 /** Google takes multiples of 256 KiB. */
@@ -53,6 +56,7 @@ const FileListSchema = z.object({
     }),
   ),
 });
+const IdentitySchema = z.object({ name: z.string().min(1) });
 const CreatedSchema = z.object({ id: z.string() });
 const UploadedSchema = z.object({
   size: z.coerce.number(),
@@ -84,7 +88,8 @@ export function driveUploadState() {
 
 /**
  * Next to the key rather than in the config, because a restore brings the
- * config back on a machine whose key nobody has saved yet.
+ * config back on a machine whose key nobody has saved yet. Holds the Google
+ * account the backups go to, so connecting another one changes nothing.
  */
 function switchPath(): string {
   return join(getGatewaySecurityDir(), "drive-backups-on");
@@ -94,13 +99,19 @@ export function driveBackupsOn(): boolean {
   return existsSync(switchPath());
 }
 
-export async function setDriveBackupsOn(on: boolean): Promise<void> {
+/** Null when off, or when the connection has no account name. */
+export function driveBackupsAccount(): string | null {
+  return driveBackupsOn() ? readFileSync(switchPath(), "utf8") || null : null;
+}
+
+export async function turnOnDriveBackups(account?: string): Promise<void> {
   lastError = null;
-  if (on) {
-    await writeFile(switchPath(), "", { mode: 0o600 });
-  } else {
-    await rm(switchPath(), { force: true });
-  }
+  await writeFile(switchPath(), account ?? "", { mode: 0o600 });
+}
+
+export async function turnOffDriveBackups(): Promise<void> {
+  lastError = null;
+  await rm(switchPath(), { force: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -113,12 +124,16 @@ async function drive(
   query: Record<string, string>,
   init: { method?: string; body?: unknown } = {},
 ): Promise<Response> {
+  const account = driveBackupsAccount();
+  const connection = account
+    ? `google@${encodeURIComponent(account)}`
+    : "google";
   const response = await fetchImpl(
-    `${assistantRuntimeBaseUrl}/v1/oauth/proxy/google${path}?${new URLSearchParams(query)}`,
+    `${assistantRuntimeBaseUrl}/v1/oauth/proxy/${connection}${path}?${new URLSearchParams(query)}`,
     {
       method: init.method ?? "GET",
       headers: {
-        Authorization: `Bearer ${mintOAuthProxyGrant("google")}`,
+        Authorization: `Bearer ${mintOAuthProxyGrant(connection)}`,
         "Content-Type": "application/json",
       },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -140,20 +155,21 @@ async function driveError(response: Response): Promise<Error> {
   );
 }
 
+/** An `upload` becomes a `backup` once it is known to have arrived whole. */
+type OwnKind = "folder" | "upload" | "backup";
+
 /** What marks our files in Drive. Nothing without it is listed or touched. */
 type Tag =
-  | { vellumKind: "folder" }
-  | { vellumKind: "backup"; vellumKey: string };
-
-const FOLDER_TAG: Tag = { vellumKind: "folder" };
+  | { vellumKind: "shared-folder" }
+  | { vellumKind: OwnKind; vellumKey: string };
 
 /**
  * Names the recovery key, so one Google account can hold the backups of several
  * assistants, and each only counts and trashes the ones its own key opens.
  */
-function backupTag(key: Buffer): Tag {
+function ownTag(kind: OwnKind, key: Buffer): Tag {
   return {
-    vellumKind: "backup",
+    vellumKind: kind,
     vellumKey: createHash("sha256").update(key).digest("hex").slice(0, 16),
   };
 }
@@ -178,12 +194,23 @@ async function listTagged(deps: DriveDeps, tag: Tag): Promise<DriveFile[]> {
 
 /** The backups in Drive that this assistant's key opens, newest first. */
 export async function listDriveBackups(deps: DriveDeps): Promise<DriveFile[]> {
-  return listTagged(deps, backupTag(await readKey()));
+  return listTagged(deps, ownTag("backup", await readKey()));
 }
 
-async function ensureFolder(deps: DriveDeps): Promise<string> {
-  const [folder] = await listTagged(deps, FOLDER_TAG);
-  if (folder) return folder.id;
+async function findFolder(
+  deps: DriveDeps,
+  tag: Tag,
+): Promise<string | undefined> {
+  const [folder] = await listTagged(deps, tag);
+  return folder?.id;
+}
+
+async function createFolder(
+  deps: DriveDeps,
+  tag: Tag,
+  name: string,
+  parent?: string,
+): Promise<string> {
   const response = await drive(
     deps,
     "/drive/v3/files",
@@ -191,21 +218,53 @@ async function ensureFolder(deps: DriveDeps): Promise<string> {
     {
       method: "POST",
       body: {
-        name: FOLDER_NAME,
+        name,
         mimeType: FOLDER_TYPE,
-        appProperties: FOLDER_TAG,
+        parents: parent && [parent],
+        appProperties: tag,
       },
     },
   );
   return CreatedSchema.parse(await response.json()).id;
 }
 
-async function moveToTrash(deps: DriveDeps, id: string): Promise<void> {
+async function readAssistantName(deps: DriveDeps): Promise<string> {
+  const response = await fetchImpl(
+    `${deps.assistantRuntimeBaseUrl}/v1/identity`,
+    {
+      headers: { Authorization: `Bearer ${mintServiceToken()}` },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
+  );
+  const identity = IdentitySchema.safeParse(
+    await response.json().catch(() => null),
+  );
+  return identity.success ? identity.data.name : "Unnamed assistant";
+}
+
+/** This assistant's folder, such as "Vellum backups / Ada". */
+async function ensureOwnFolder(deps: DriveDeps, key: Buffer): Promise<string> {
+  const own = ownTag("folder", key);
+  const existing = await findFolder(deps, own);
+  if (existing) return existing;
+
+  const shared: Tag = { vellumKind: "shared-folder" };
+  const parent =
+    (await findFolder(deps, shared)) ??
+    (await createFolder(deps, shared, SHARED_FOLDER_NAME));
+  return createFolder(deps, own, await readAssistantName(deps), parent);
+}
+
+async function updateFile(
+  deps: DriveDeps,
+  id: string,
+  body: { trashed: true } | { appProperties: Tag },
+): Promise<void> {
   await drive(
     deps,
     `/drive/v3/files/${id}`,
     { fields: "id" },
-    { method: "PATCH", body: { trashed: true } },
+    { method: "PATCH", body },
   );
 }
 
@@ -294,7 +353,10 @@ async function uploadBackup(
   snapshot: SnapshotEntry,
 ): Promise<void> {
   const key = await readKey();
-  const folder = await ensureFolder(deps);
+  for (const leftover of await listTagged(deps, ownTag("upload", key))) {
+    await updateFile(deps, leftover.id, { trashed: true });
+  }
+  const folder = await ensureOwnFolder(deps, key);
   const dir = await mkdtemp(join(tmpdir(), "vellum-drive-"));
   try {
     const name = formatBackupFilename(snapshot.createdAt, { encrypted: true });
@@ -312,7 +374,7 @@ async function uploadBackup(
           name,
           mimeType: "application/octet-stream",
           parents: [folder],
-          appProperties: backupTag(key),
+          appProperties: ownTag("upload", key),
         },
       },
     );
@@ -328,9 +390,9 @@ async function uploadBackup(
       uploaded.size !== size ||
       uploaded.sha256Checksum !== (await sha256(path))
     ) {
-      await moveToTrash(deps, id);
       throw new Error("The backup arrived damaged in Google Drive");
     }
+    await updateFile(deps, id, { appProperties: ownTag("backup", key) });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -355,7 +417,7 @@ export async function uploadDriveBackupIfDue(
     if (!newest || Date.now() - +newest.createdTime >= UPLOAD_EVERY_MS) {
       await uploadBackup(deps, snapshot);
       for (const old of (await listDriveBackups(deps)).slice(KEEP)) {
-        await moveToTrash(deps, old.id);
+        await updateFile(deps, old.id, { trashed: true });
       }
       log.info("Backup uploaded to Google Drive");
     }

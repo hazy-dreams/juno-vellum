@@ -33,10 +33,12 @@ import { getLogger } from "../logger.js";
 import { restoreAccessDataFrom } from "./access-data.js";
 import { ensureBackupKey, readBackupKey } from "./backup-key.js";
 import {
+  driveBackupsAccount,
   driveBackupsOn,
   driveUploadState,
   listDriveBackups,
-  setDriveBackupsOn,
+  turnOffDriveBackups,
+  turnOnDriveBackups,
   uploadDriveBackupIfDue,
 } from "./drive-backup.js";
 import { listSnapshotsInDir, type SnapshotEntry } from "./list-snapshots.js";
@@ -261,6 +263,7 @@ export function createDriveBackupsHandler(deps: BackupRouteDeps) {
       : [];
     return Response.json({
       enabled,
+      account: driveBackupsAccount(),
       backups: files.map(({ name, createdTime, size }) => ({
         name,
         created_at: createdTime.toISOString(),
@@ -274,7 +277,10 @@ export function createDriveBackupsHandler(deps: BackupRouteDeps) {
   };
 }
 
-const DriveSwitchSchema = z.object({ enabled: z.boolean() });
+const DriveSwitchSchema = z.object({
+  enabled: z.boolean(),
+  account: z.string().min(1).optional(),
+});
 
 /**
  * PUT /v1/backups/drive: turn it on or off. Turning it on starts the first
@@ -288,19 +294,23 @@ export function createDriveSwitchHandler(deps: BackupRouteDeps) {
     if (!body.success) {
       return Response.json({ error: "Bad Request" }, { status: 400 });
     }
-    const { enabled } = body.data;
-    if (enabled && !(await readBackupKey(getBackupKeyPath()))) {
+    const { enabled, account } = body.data;
+    if (!enabled) {
+      await turnOffDriveBackups();
+      return Response.json({ enabled });
+    }
+    if (!(await readBackupKey(getBackupKeyPath()))) {
       return Response.json(
         { error: "Conflict", message: "Save the recovery key first" },
         { status: 409 },
       );
     }
-    await setDriveBackupsOn(enabled);
+    await turnOnDriveBackups(account);
 
     // Only backups in this assistant's own folder are surely its own.
     const { localDir } = readBackupDestinations();
     const [newest] = await listSnapshotsInDir(getOwnBackupsDir(localDir));
-    if (enabled && newest) void uploadDriveBackupIfDue(deps, newest);
+    if (newest) void uploadDriveBackupIfDue(deps, newest);
     return Response.json({ enabled });
   };
 }

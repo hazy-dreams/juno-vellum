@@ -17,6 +17,7 @@ interface FakeFile {
   id: string;
   name: string;
   appProperties: Record<string, string>;
+  parents?: string[];
   createdTime: string;
   trashed: boolean;
   content: Buffer;
@@ -77,6 +78,7 @@ async function fakeGoogle(req: Request): Promise<Response> {
     return Response.json({ id: file.id });
   }
 
+  if (url.pathname === "/v1/identity") return Response.json({ name: "Ada" });
   if (url.pathname === "/v1/oauth/proxy/google/upload/drive/v3/files") {
     // Hidden from listings until it is whole.
     const file = addFile({ ...(await req.json()), trashed: true });
@@ -168,11 +170,11 @@ afterEach(async () => {
 /** What the app does: show the key, then turn Drive backups on. */
 async function turnOn(): Promise<string> {
   const { handleGetRecoveryKey } = await import("../backup/backup-routes.js");
-  const { setDriveBackupsOn } = await import("../backup/drive-backup.js");
+  const { turnOnDriveBackups } = await import("../backup/drive-backup.js");
   const { key } = (await (await handleGetRecoveryKey()).json()) as {
     key: string;
   };
-  await setDriveBackupsOn(true);
+  await turnOnDriveBackups();
   return key;
 }
 
@@ -188,6 +190,10 @@ test("an upload that drops partway arrives whole, and the saved key opens it", a
   expect(dropsLeft).toBe(0);
   const [uploaded] = backupsInDrive();
   expect(uploaded!.name).toBe("backup-20261231-010654-131.vbundle.enc");
+  const parentOf = (file?: FakeFile) =>
+    files.find((f) => f.id === file?.parents?.[0]);
+  expect(parentOf(uploaded)!.name).toBe("Ada");
+  expect(parentOf(parentOf(uploaded))!.name).toBe("Vellum backups");
   const encrypted = join(root, "downloaded.vbundle.enc");
   const opened = join(root, "opened.vbundle");
   writeFileSync(encrypted, uploaded!.content);
@@ -202,7 +208,9 @@ async function uploadedDaysAgo(days: number): Promise<FakeFile> {
   const drive = await import("../backup/drive-backup.js");
   const before = files.length;
   await drive.uploadDriveBackupIfDue(deps(), snapshot(Buffer.from("old")));
-  const file = files.slice(before).find((f) => f.appProperties.vellumKey)!;
+  const file = files
+    .slice(before)
+    .find((f) => f.appProperties.vellumKind === "backup")!;
   file.createdTime = daysAgo(days);
   return file;
 }
@@ -229,7 +237,7 @@ test("uploads once a month and keeps the newest two its own key opens", async ()
   expect(files).toHaveLength(before);
 });
 
-test("a backup that arrives damaged is thrown away and replaces nothing", async () => {
+test("a backup that arrives damaged never counts, and the next try clears it away", async () => {
   const drive = await import("../backup/drive-backup.js");
   await turnOn();
   const older = [await uploadedDaysAgo(60), await uploadedDaysAgo(30)];
@@ -239,6 +247,14 @@ test("a backup that arrives damaged is thrown away and replaces nothing", async 
 
   expect(backupsInDrive()).toEqual(older);
   expect(drive.driveUploadState().lastError).toContain("damaged");
+  const damaged = files.at(-1)!;
+  damageUploads = false;
+
+  await drive.uploadDriveBackupIfDue(deps(), snapshot(Buffer.from("new")));
+
+  expect(damaged.trashed).toBe(true);
+  expect(backupsInDrive()).toEqual([older[1]!, files.at(-1)!]);
+  expect(drive.driveUploadState().lastError).toBeNull();
 });
 
 test("nothing goes to Drive until the owner has the key and turns it on", async () => {

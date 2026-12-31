@@ -4360,6 +4360,7 @@ export function buildSchema(): Record<string, unknown> {
                     type: "object",
                     required: [
                       "enabled",
+                      "account",
                       "backups",
                       "uploading",
                       "sent_bytes",
@@ -4368,6 +4369,10 @@ export function buildSchema(): Record<string, unknown> {
                     ],
                     properties: {
                       enabled: { type: "boolean" },
+                      account: {
+                        type: ["string", "null"],
+                        description: "The Google account backups go to",
+                      },
                       backups: {
                         type: "array",
                         description: "Newest first. Empty while this is off.",
@@ -4414,7 +4419,14 @@ export function buildSchema(): Record<string, unknown> {
                 schema: {
                   type: "object",
                   required: ["enabled"],
-                  properties: { enabled: { type: "boolean" } },
+                  properties: {
+                    enabled: { type: "boolean" },
+                    account: {
+                      type: "string",
+                      description:
+                        "The connected Google account to use. Needed when there are several.",
+                    },
+                  },
                 },
               },
             },

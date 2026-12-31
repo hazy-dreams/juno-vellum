@@ -1115,16 +1115,23 @@ export async function setUserEnabled(
   return getSchedule(id);
 }
 
+/** A job taken from the queue, with what {@link releaseClaim} needs. */
+export type ClaimedSchedule = ScheduleJob & { dueAt: number };
+
 /**
- * Claim due schedules atomically, longest overdue first.
+ * Claim due schedules one by one, longest overdue first.
  *
- * `excludeIds` are jobs that are still running: they stay due, so a recurring
- * job never overlaps itself and its missed runs merge into one.
+ * A job `canClaim` turns down is left untouched and stays due, so it can still
+ * be edited or cancelled, and a recurring job's missed runs merge into one.
+ * `onClaimed` runs before the next job is considered.
  */
 export async function claimDueSchedules(
   now: number,
-  options: { limit?: number; excludeIds?: ReadonlySet<string> } = {},
-): Promise<ScheduleJob[]> {
+  options: {
+    canClaim?: (job: ScheduleJob) => boolean;
+    onClaimed?: (job: ClaimedSchedule) => void;
+  } = {},
+): Promise<ClaimedSchedule[]> {
   // Drain gate: while a quiesce lease is active, claim nothing so in-flight
   // runs can drain before a stop. The check lives here, immediately before
   // the claim writes, rather than at the tick boundary, to shrink the window
@@ -1134,7 +1141,6 @@ export async function claimDueSchedules(
     return [];
   }
 
-  const limit = options.limit ?? Infinity;
   const due = getDb()
     .select()
     .from(scheduleJobs)
@@ -1151,12 +1157,9 @@ export async function claimDueSchedules(
     .orderBy(asc(scheduleJobs.nextRunAt))
     .all();
 
-  const claimed: ScheduleJob[] = [];
+  const claimed: ClaimedSchedule[] = [];
   for (const row of due) {
-    if (claimed.length >= limit) {
-      break;
-    }
-    if (options.excludeIds?.has(row.id)) {
+    if (options.canClaim && !options.canClaim(parseJobRow(row))) {
       continue;
     }
     const job =
@@ -1165,6 +1168,7 @@ export async function claimDueSchedules(
         : await claimRecurring(row, now);
     if (job) {
       claimed.push(job);
+      options.onClaimed?.(job);
     }
   }
 
@@ -1181,7 +1185,7 @@ export async function claimDueSchedules(
 async function claimRecurring(
   row: typeof scheduleJobs.$inferSelect,
   now: number,
-): Promise<ScheduleJob | null> {
+): Promise<ClaimedSchedule | null> {
   let nextRunAt: number;
   let isLastRun = false;
   try {
@@ -1221,6 +1225,7 @@ async function claimRecurring(
           and(
             eq(scheduleJobs.id, row.id),
             eq(scheduleJobs.nextRunAt, row.nextRunAt),
+            eq(scheduleJobs.enabled, true),
           ),
         )
         .run();
@@ -1228,14 +1233,16 @@ async function claimRecurring(
     },
     { op: "claimDueSchedules.recurring", context: { scheduleId: row.id } },
   );
-  return claimed ? parseJobRow({ ...row, ...updates }) : null;
+  return claimed
+    ? { ...parseJobRow({ ...row, ...updates }), dueAt: row.nextRunAt }
+    : null;
 }
 
 /** Move a one-shot from 'active' to 'firing'. */
 async function claimOneShot(
   row: typeof scheduleJobs.$inferSelect,
   now: number,
-): Promise<ScheduleJob | null> {
+): Promise<ClaimedSchedule | null> {
   const updates = { status: "firing", lastRunAt: now, updatedAt: now };
   const claimed = await withSqliteRetry(
     () => {
@@ -1243,14 +1250,20 @@ async function claimOneShot(
         .update(scheduleJobs)
         .set(updates)
         .where(
-          and(eq(scheduleJobs.id, row.id), eq(scheduleJobs.status, "active")),
+          and(
+            eq(scheduleJobs.id, row.id),
+            eq(scheduleJobs.status, "active"),
+            eq(scheduleJobs.enabled, true),
+          ),
         )
         .run();
       return rawChanges() > 0;
     },
     { op: "claimDueSchedules.oneShot", context: { scheduleId: row.id } },
   );
-  return claimed ? parseJobRow({ ...row, ...updates }) : null;
+  return claimed
+    ? { ...parseJobRow({ ...row, ...updates }), dueAt: row.nextRunAt }
+    : null;
 }
 
 /**
@@ -1395,6 +1408,14 @@ export async function createScheduleRun(
     { op: "createScheduleRun", context: { scheduleId: jobId, runId: id } },
   );
   return id;
+}
+
+/** Forget a run that never started. */
+export async function deleteScheduleRun(runId: string): Promise<void> {
+  await withSqliteRetry(
+    () => getDb().delete(scheduleRuns).where(eq(scheduleRuns.id, runId)).run(),
+    { op: "deleteScheduleRun", context: { runId } },
+  );
 }
 
 export function getScheduleRunStatus(
@@ -1851,42 +1872,41 @@ export function describeCronExpression(expr: string | null): string {
 }
 
 /**
- * Return a claimed-but-not-started schedule to the queue (drain deferral).
- *
- * Restores everything the claim mutated before any execution began:
- * `nextRunAt` is pulled to `nextRetryAt`, a one-shot's `firing` reverts to
- * `active`, and `enabled` is restored — a bounded recurring schedule's final
- * occurrence is claimed by exhausting the job (`enabled = false`,
- * `nextRunAt = 0`), so without the restore that deferred final occurrence
- * would never fire.
+ * Undo a claim whose job never started, so the job is due again. A recurring
+ * job that someone changed since then is left as they set it.
  */
-export async function deferClaimedSchedule(
-  id: string,
-  nextRetryAt: number,
-): Promise<void> {
+export async function releaseClaim(job: ClaimedSchedule): Promise<void> {
   const db = getDb();
-  const now = Date.now();
-  await withSqliteRetry(
+  const updatedAt = Date.now();
+  const released = await withSqliteRetry(
     () => {
-      db.update(scheduleJobs)
-        .set({ nextRunAt: nextRetryAt, enabled: true, updatedAt: now })
-        .where(eq(scheduleJobs.id, id))
-        .run();
+      if (job.expression == null) {
+        db.update(scheduleJobs)
+          .set({ status: "active", updatedAt })
+          .where(
+            and(eq(scheduleJobs.id, job.id), eq(scheduleJobs.status, "firing")),
+          )
+          .run();
+      } else {
+        // `enabled` too: claiming a bounded schedule's last run turns it off.
+        db.update(scheduleJobs)
+          .set({ nextRunAt: job.dueAt, enabled: true, updatedAt })
+          .where(
+            and(
+              eq(scheduleJobs.id, job.id),
+              eq(scheduleJobs.nextRunAt, job.nextRunAt),
+              eq(scheduleJobs.enabled, job.enabled),
+            ),
+          )
+          .run();
+      }
       return rawChanges() > 0;
     },
-    { op: "deferClaimedSchedule.requeue", context: { scheduleId: id } },
+    { op: "releaseClaim", context: { scheduleId: job.id } },
   );
-  await withSqliteRetry(
-    () => {
-      db.update(scheduleJobs)
-        .set({ status: "active", updatedAt: now })
-        .where(and(eq(scheduleJobs.id, id), eq(scheduleJobs.status, "firing")))
-        .run();
-      return rawChanges() > 0;
-    },
-    { op: "deferClaimedSchedule.status", context: { scheduleId: id } },
-  );
-  notifySchedulesChanged();
+  if (released) {
+    notifySchedulesChanged();
+  }
 }
 
 /**

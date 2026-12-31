@@ -10,6 +10,7 @@ import {
 } from "../daemon/disk-pressure-background-gate.js";
 import { isMcpReloading } from "../daemon/mcp-reload-service.js";
 import { INTERNAL_GUARDIAN_TRUST_CONTEXT } from "../daemon/trust-context.js";
+import { hasWaitingChannelTurn } from "../daemon/waiting-channel-turns.js";
 import { emitBackgroundFailureSignal } from "../notifications/background-failure-signal.js";
 import { emitNotificationSignal } from "../notifications/emit-signal.js";
 import { emitScheduleResultNotification } from "../notifications/schedule-result-producer.js";
@@ -46,13 +47,15 @@ import { applyRetryDecision, decideRetry } from "./retry-policy.js";
 import { runScript, type ScriptResult } from "./run-script.js";
 import {
   claimDueSchedules,
+  type ClaimedSchedule,
   completeOneShot,
   completeScheduleRun,
   createScheduleRun,
-  deferClaimedSchedule,
+  deleteScheduleRun,
   failOneShotPermanently,
   getLastScheduleConversationId,
   recordAdministrativeSkipRun,
+  releaseClaim,
   resetRetryCount,
   resolveScheduleConversationGroupId,
   type RoutingIntent,
@@ -372,14 +375,14 @@ let instance: SchedulerHandle | null = null;
 /** Scheduled jobs that may run at once, so a pile-up can't crowd out replies. */
 const MAX_RUNNING_SCHEDULES = 8;
 
-/** Jobs running now, by schedule id. */
-const runningSchedules = new Map<string, Promise<ScheduleOutcome>>();
+/** Jobs running now: schedule id to the existing conversation it uses. */
+const runningSchedules = new Map<string, string | null>();
 
 /** Claims run one after another, so two ticks can't overfill the limit. */
 let lastClaim: Promise<unknown> = Promise.resolve();
 
 /**
- * Set at shutdown. Jobs cut off by it leave their rows as they are, and
+ * Set at shutdown. Jobs cut off by it leave their run rows open, and
  * `recoverStaleSchedules` retries them on the next start.
  */
 let stopping = false;
@@ -520,15 +523,6 @@ async function runScheduleDueWork(
   return result;
 }
 
-/** How far a claimed-but-quiesced schedule is pushed back into the queue. */
-const QUIESCE_DEFER_MS = 30_000;
-
-/** How long a job waits for connected tools to come back from a reload. */
-const MCP_RELOAD_DEFER_MS = 5_000;
-
-/** How long a job waits before trying a busy conversation again. */
-const BUSY_CONVERSATION_DEFER_MS = 15_000;
-
 type ScheduleOutcome = "completed" | "failed" | "skipped";
 
 /** Start every due schedule there is room for, and wait for those to finish. */
@@ -558,8 +552,7 @@ function startDueSchedules(
 }
 
 async function claimAndStart(now: number): Promise<Promise<ScheduleOutcome>[]> {
-  const limit = MAX_RUNNING_SCHEDULES - runningSchedules.size;
-  if (stopping || limit <= 0) {
+  if (stopping || runningSchedules.size >= MAX_RUNNING_SCHEDULES) {
     return [];
   }
 
@@ -577,47 +570,85 @@ async function claimAndStart(now: number): Promise<Promise<ScheduleOutcome>[]> {
     return [];
   }
 
-  const jobs = await claimDueSchedules(now, {
-    limit,
-    excludeIds: new Set(runningSchedules.keys()),
+  const runs: Promise<ScheduleOutcome>[] = [];
+  await claimDueSchedules(now, {
+    canClaim: (job) =>
+      runningSchedules.size < MAX_RUNNING_SCHEDULES &&
+      !runningSchedules.has(job.id) &&
+      isReady(job),
+    onClaimed: (job) => runs.push(startClaimedSchedule(job)),
   });
-  return jobs.map((job) => {
-    const run = trackDaemonActivity({ kind: "schedule_run" }, () =>
-      runClaimedSchedule(job),
-    )
-      .catch((err): ScheduleOutcome => {
-        log.error({ err, jobId: job.id }, "Scheduled job failed unexpectedly");
-        return "failed";
-      })
-      .finally(() => runningSchedules.delete(job.id));
-    runningSchedules.set(job.id, run);
-    return run;
-  });
+  return runs;
 }
 
-/** Put a claimed job back in the queue. Costs it nothing: no run, no retry. */
-async function deferJob(
-  job: ScheduleJob,
-  delayMs: number,
+function startClaimedSchedule(job: ClaimedSchedule): Promise<ScheduleOutcome> {
+  runningSchedules.set(job.id, existingConversationFor(job));
+  return trackDaemonActivity({ kind: "schedule_run" }, () =>
+    runClaimedSchedule(job),
+  )
+    .catch((err): ScheduleOutcome => {
+      log.error({ err, jobId: job.id }, "Scheduled job failed unexpectedly");
+      return "failed";
+    })
+    .finally(() => runningSchedules.delete(job.id));
+}
+
+/** The conversation a job continues, or null when it starts its own or none. */
+function existingConversationFor(job: ScheduleJob): string | null {
+  if (job.mode === "wake") {
+    return job.wakeConversationId;
+  }
+  if (job.mode !== "execute" || !job.reuseConversation || !job.expression) {
+    return null;
+  }
+  const lastId = getLastScheduleConversationId(job.id);
+  return lastId && getConversation(lastId) ? lastId : null;
+}
+
+/**
+ * Whether a job could start this moment. One that can't is not claimed, so
+ * nothing ever waits in a half-started state.
+ */
+function isReady(job: ScheduleJob): boolean {
+  const usesTools = job.mode !== "notify" && job.mode !== "script";
+  if (usesTools && isMcpReloading()) {
+    return false;
+  }
+  const conversationId = existingConversationFor(job);
+  if (!conversationId) {
+    return true;
+  }
+  const usedByOtherJob = [...runningSchedules].some(
+    ([id, usedId]) => id !== job.id && usedId === conversationId,
+  );
+  return !(
+    usedByOtherJob ||
+    findConversationOrSubagent(conversationId)?.hasUnansweredMessages() ||
+    hasWaitingChannelTurn(conversationId) ||
+    hasPendingAgentWake(conversationId)
+  );
+}
+
+/** Give back a job that never started. It stays due and costs no retry. */
+async function giveBack(
+  job: ClaimedSchedule,
+  runId?: string,
 ): Promise<ScheduleOutcome> {
-  await deferClaimedSchedule(job.id, Date.now() + delayMs);
+  log.info({ jobId: job.id, name: job.name }, "Schedule can't start yet");
+  if (runId) {
+    await deleteScheduleRun(runId);
+  }
+  await releaseClaim(job);
   return "skipped";
 }
 
-async function runClaimedSchedule(job: ScheduleJob): Promise<ScheduleOutcome> {
-  // Claiming takes time, so check again before starting: a shutdown or a
-  // quiesce lease that landed meanwhile puts the job back in the queue. Notify
-  // mode especially, which emits before any run row exists.
+async function runClaimedSchedule(
+  job: ClaimedSchedule,
+): Promise<ScheduleOutcome> {
+  // Claiming takes time, so look again: a shutdown or a quiesce lease may have
+  // landed meanwhile.
   if (stopping || isLifecycleQuiesced()) {
-    try {
-      await deferClaimedSchedule(job.id, Date.now() + QUIESCE_DEFER_MS);
-    } catch (err) {
-      log.warn(
-        { err, jobId: job.id },
-        "Failed to put a claimed schedule back before a stop",
-      );
-    }
-    return "skipped";
+    return giveBack(job);
   }
 
   // Fire-time gate for plugin-sourced rows, covering every way the source
@@ -652,11 +683,6 @@ async function runClaimedSchedule(job: ScheduleJob): Promise<ScheduleOutcome> {
       `Schedule not run: plugin "${sourcePlugin}" is disabled, uninstalled, or no longer declares this schedule.`,
     );
     return "skipped";
-  }
-
-  const usesTools = job.mode !== "notify" && job.mode !== "script";
-  if (usesTools && isMcpReloading()) {
-    return deferJob(job, MCP_RELOAD_DEFER_MS);
   }
 
   const isOneShot = job.expression == null;
@@ -775,31 +801,24 @@ async function runClaimedSchedule(job: ScheduleJob): Promise<ScheduleOutcome> {
       return "skipped";
     }
 
-    let failed = false;
+    log.info(
+      { jobId: job.id, name: job.name, wakeConversationId, isOneShot },
+      "Executing wake schedule",
+    );
+    const runId = await createScheduleRun(job.id, `wake:${job.id}`);
     try {
-      log.info(
-        { jobId: job.id, name: job.name, wakeConversationId, isOneShot },
-        "Executing wake schedule",
-      );
-      const result = await wakeAgentForOpportunity(
-        buildWakeScheduleOptions(job, wakeConversationId),
-      );
+      const result = await wakeAgentForOpportunity({
+        ...buildWakeScheduleOptions(job, wakeConversationId),
+        skipIfBusy: true,
+      });
 
+      if (result.reason === "timeout") {
+        return await giveBack(job, runId);
+      }
       if (stopping) {
         return "skipped";
       }
 
-      if (result.reason === "timeout") {
-        log.info(
-          { jobId: job.id, name: job.name, wakeConversationId },
-          "Wake waits: its conversation is busy",
-        );
-        return await deferJob(job, BUSY_CONVERSATION_DEFER_MS);
-      }
-
-      // Guard: if the wake was not invoked for any reason (not_found,
-      // archived, no_resolver), skip
-      // the success feed event — the wake did not actually fire.
       if (!result.invoked) {
         log.warn(
           {
@@ -808,40 +827,30 @@ async function runClaimedSchedule(job: ScheduleJob): Promise<ScheduleOutcome> {
             wakeConversationId,
             reason: result.reason,
           },
-          "Wake not invoked; skipping feed event",
+          "Wake not invoked",
         );
+        await deleteScheduleRun(runId);
         if (isOneShot) {
           await completeOneShot(job.id);
         }
         return "skipped";
       }
 
+      await completeScheduleRun(runId, { status: "ok" });
       if (isOneShot) {
-        const successRunId = await createScheduleRun(
-          job.id,
-          `wake-ok:${job.id}`,
-        );
-        await completeScheduleRun(successRunId, { status: "ok" });
         await completeOneShot(job.id);
       }
+      return "completed";
     } catch (err) {
       log.warn(
         { err, jobId: job.id, name: job.name, wakeConversationId, isOneShot },
         "Wake schedule execution failed",
       );
       const errorMsg = err instanceof Error ? err.message : String(err);
-      const wakeErrorRunId = await createScheduleRun(
-        job.id,
-        `wake-error:${job.id}`,
-      );
-      await completeScheduleRun(wakeErrorRunId, {
-        status: "error",
-        error: errorMsg,
-      });
+      await completeScheduleRun(runId, { status: "error", error: errorMsg });
       await handleExecutionFailure({ job, errorMsg, isOneShot });
-      failed = true;
+      return "failed";
     }
-    return failed ? "failed" : "completed";
   }
 
   // ── Workflow mode (trigger a saved workflow by name) ────────────
@@ -932,16 +941,7 @@ async function runClaimedSchedule(job: ScheduleJob): Promise<ScheduleOutcome> {
     job.expression != null &&
     hasSetConstructs(job.expression);
 
-  let reusedConversationId: string | null = null;
-  if (job.reuseConversation && !isOneShot) {
-    const lastId = getLastScheduleConversationId(job.id);
-    if (lastId && getConversation(lastId)) {
-      if (findConversationOrSubagent(lastId)?.hasUnansweredMessages()) {
-        return deferJob(job, BUSY_CONVERSATION_DEFER_MS);
-      }
-      reusedConversationId = lastId;
-    }
-  }
+  const reusedConversationId = existingConversationFor(job);
 
   log.info(
     {

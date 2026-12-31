@@ -466,6 +466,8 @@ export interface WakeOptions {
   discardUnlessReply?: boolean;
   /** Stops the wake when aborted. */
   signal?: AbortSignal;
+  /** Skip at once with reason "timeout" when the conversation is busy. */
+  skipIfBusy?: boolean;
 }
 
 /**
@@ -879,7 +881,7 @@ export async function wakeAgentForOpportunity(
     const isBusy = () =>
       conversation.hasUnansweredMessages() ||
       hasWaitingChannelTurn(conversationId);
-    const idleDeadline = nowFn() + WAKE_IDLE_TIMEOUT_MS;
+    const idleDeadline = nowFn() + (opts.skipIfBusy ? 0 : WAKE_IDLE_TIMEOUT_MS);
     while (isBusy() && nowFn() < idleDeadline) {
       if (!conversation.isProcessing()) {
         await new Promise((resolve) => setTimeout(resolve, QUEUED_POLL_MS));

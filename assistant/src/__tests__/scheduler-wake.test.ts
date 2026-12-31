@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
 const mockWakeAgentForOpportunity = mock(
   (): Promise<{
@@ -18,6 +18,7 @@ mock.module("../daemon/process-message.js", () => ({
 }));
 
 import { INTERNAL_GUARDIAN_TRUST_CONTEXT } from "../daemon/trust-context.js";
+import { trackWaitingChannelTurn } from "../daemon/waiting-channel-turns.js";
 import {
   createConversation,
   setConversationOriginChannelIfUnset,
@@ -25,11 +26,18 @@ import {
 import { getDb } from "../persistence/db-connection.js";
 import { initializeDb } from "../persistence/db-init.js";
 import { resolveDefaultScheduleInferenceProfile } from "../schedule/inference-profile.js";
+import { recoverStaleSchedules } from "../schedule/schedule-recovery.js";
 import {
+  cancelSchedule,
   createOwnerDeferredWake,
   createSchedule,
+  getSchedule,
 } from "../schedule/schedule-store.js";
-import { runDueSchedulesOnce } from "../schedule/scheduler.js";
+import {
+  runDueSchedulesOnce,
+  startScheduler,
+  stopScheduler,
+} from "../schedule/scheduler.js";
 import { setConfig } from "./helpers/set-config.js";
 
 setConfig("llm", {
@@ -94,6 +102,7 @@ describe("scheduler wake mode", () => {
       hint: "Check back on this",
       source: "defer",
       persistTriggerAsEvent: true,
+      skipIfBusy: true,
       trustContext: INTERNAL_GUARDIAN_TRUST_CONTEXT,
       // Schedules pin the default profile at creation, and the woken turn runs
       // under it.
@@ -129,6 +138,7 @@ describe("scheduler wake mode", () => {
       hint: "Follow up",
       source: "defer",
       persistTriggerAsEvent: true,
+      skipIfBusy: true,
       forceOverrideProfile: resolveDefaultScheduleInferenceProfile()!,
     });
   });
@@ -212,35 +222,104 @@ describe("scheduler wake mode", () => {
     expect(row?.status).toBe("active");
   });
 
-  test("a wake waits for a busy conversation, however long that takes", async () => {
-    const busy = {
-      invoked: false,
-      producedToolCalls: false,
-      reason: "timeout" as const,
+  describe("in a busy conversation", () => {
+    let release = () => {};
+    const makeBusy = () => {
+      release = trackWaitingChannelTurn("conv-busy", {
+        trust: INTERNAL_GUARDIAN_TRUST_CONTEXT,
+        isSenderMessage: true,
+      });
     };
-    const schedule = await createSchedule({
-      name: "Wake Busy",
-      message: "Still wanted",
-      mode: "wake",
-      wakeConversationId: "conv-busy",
-      nextRunAt: Date.now() - 1000,
-    });
-    const row = () =>
-      getRawDb()
-        .query(
-          "SELECT status, enabled, retry_count FROM cron_jobs WHERE id = ?",
-        )
-        .get(schedule.id);
+    afterEach(() => release());
 
-    for (let i = 0; i < 30; i++) {
-      forceScheduleDue(schedule.id);
+    async function createDueWake(cronExpression: string | null) {
+      const { id } = await createSchedule({
+        name: "Wake Busy",
+        message: "Still wanted",
+        mode: "wake",
+        wakeConversationId: "conv-busy",
+        ...(cronExpression
+          ? { cronExpression }
+          : { nextRunAt: Date.now() - 1000 }),
+      });
+      forceScheduleDue(id);
+      return id;
+    }
+
+    test("a wake stays due until the conversation is free, then runs once", async () => {
+      makeBusy();
+      const id = await createDueWake(null);
+      for (let i = 0; i < 30; i++) {
+        expect((await runDueSchedulesOnce()).claimed).toBe(0);
+      }
+      release();
+      await runDueSchedulesOnce();
+      await runDueSchedulesOnce();
+
+      expect(mockWakeAgentForOpportunity).toHaveBeenCalledTimes(1);
+      expect(getSchedule(id)?.status).toBe("fired");
+    });
+
+    test("a waiting wake can be cancelled", async () => {
+      makeBusy();
+      const id = await createDueWake(null);
+      await runDueSchedulesOnce();
+
+      expect(await cancelSchedule(id)).toBe(true);
+      release();
+      await runDueSchedulesOnce();
+      expect(mockWakeAgentForOpportunity).not.toHaveBeenCalled();
+    });
+
+    test("two wakes for one conversation don't start together", async () => {
+      await createDueWake(null);
+      await createDueWake(null);
+
+      expect((await runDueSchedulesOnce()).claimed).toBe(1);
+      expect((await runDueSchedulesOnce()).claimed).toBe(1);
+    });
+
+    test("losing the conversation as it starts gives the job back unless it was cancelled", async () => {
+      const id = await createDueWake("0 9 * * *");
+      const busy = {
+        invoked: false,
+        producedToolCalls: false,
+        reason: "timeout",
+      };
       mockWakeAgentForOpportunity.mockResolvedValueOnce(busy);
       await runDueSchedulesOnce();
-    }
-    expect(row()).toEqual({ status: "active", enabled: 1, retry_count: 0 });
+      expect(getSchedule(id)).toMatchObject({ enabled: true, retryCount: 0 });
+      expect(getSchedule(id)!.nextRunAt).toBeLessThan(Date.now());
 
-    forceScheduleDue(schedule.id);
-    await runDueSchedulesOnce();
-    expect(row()).toMatchObject({ status: "fired" });
+      mockWakeAgentForOpportunity.mockImplementationOnce(async () => {
+        await cancelSchedule(id);
+        return busy;
+      });
+      await runDueSchedulesOnce();
+      expect(getSchedule(id)?.enabled).toBe(false);
+    });
+  });
+
+  test("a recurring wake cut off by a shutdown is retried soon after the restart", async () => {
+    const { id } = await createSchedule({
+      name: "Daily",
+      cronExpression: "0 9 * * *",
+      message: "Check",
+      mode: "wake",
+      wakeConversationId: "conv-daily",
+    });
+    forceScheduleDue(id);
+    mockWakeAgentForOpportunity.mockImplementationOnce(async () => {
+      stopScheduler();
+      return { invoked: true, producedToolCalls: false };
+    });
+    try {
+      await runDueSchedulesOnce();
+      await recoverStaleSchedules();
+
+      expect(getSchedule(id)!.nextRunAt).toBeLessThan(Date.now() + 5 * 60_000);
+    } finally {
+      startScheduler().stop();
+    }
   });
 });

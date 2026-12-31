@@ -70,8 +70,9 @@ import { getDb } from "../persistence/db-connection.js";
 import { initializeDb } from "../persistence/db-init.js";
 import { isPluginDirActivated } from "../plugins/mtime-cache.js";
 import {
+  claimDueSchedules,
   createSchedule,
-  deferClaimedSchedule,
+  releaseClaim,
   upsertDeclaredSchedule,
 } from "../schedule/schedule-store.js";
 import {
@@ -158,7 +159,7 @@ describe("runDueSchedulesOnce", () => {
     expect(row.enabled).toBe(0);
   });
 
-  test("a lease armed between claim and start defers the job back to the queue", async () => {
+  test("a lease armed between claim and start puts the job back in the queue", async () => {
     const oneShot = await createSchedule({
       name: "Deferred notify",
       cronExpression: null,
@@ -176,13 +177,13 @@ describe("runDueSchedulesOnce", () => {
     expect(result.skipped).toBe(1);
     expect(result.completed).toBe(0);
     // Nothing executed and nothing was lost: no notification fired, and the
-    // one-shot is back in the queue with a near-future retry time.
+    // one-shot is due again.
     expect(mockEmitNotificationSignal).not.toHaveBeenCalled();
     const row = rawDb()
       .query("SELECT status, next_run_at FROM cron_jobs WHERE id = ?")
       .get(oneShot.id) as { status: string; next_run_at: number };
     expect(row.status).toBe("active");
-    expect(row.next_run_at).toBeGreaterThan(Date.now());
+    expect(row.next_run_at).toBe(oneShot.nextRunAt);
   });
 
   test("a shutdown that lands during the claim puts the job back", async () => {
@@ -210,32 +211,29 @@ describe("runDueSchedulesOnce", () => {
     }
   });
 
-  test("deferClaimedSchedule restores an exhausted recurring claim", async () => {
-    const recurring = await createSchedule({
+  test("releaseClaim restores the last run of a bounded schedule", async () => {
+    const { id } = await createSchedule({
       name: "Bounded recurring",
-      cronExpression: "* * * * *",
+      cronExpression: "DTSTART:20200101T090000Z\nRRULE:FREQ=DAILY",
+      syntax: "rrule",
       message: "final occurrence",
       mode: "notify",
     });
-    // A bounded recurring schedule's FINAL occurrence is claimed by
-    // exhausting the job: enabled = false, nextRunAt = 0.
     rawDb().run(
-      "UPDATE cron_jobs SET enabled = 0, next_run_at = 0 WHERE id = ?",
-      [recurring.id],
+      "UPDATE cron_jobs SET next_run_at = ?, cron_expression = cron_expression || ';COUNT=1' WHERE id = ?",
+      [Date.now() - 1000, id],
     );
+    const row = () =>
+      rawDb()
+        .query("SELECT enabled, next_run_at FROM cron_jobs WHERE id = ?")
+        .get(id);
+    const before = row();
 
-    await deferClaimedSchedule(recurring.id, Date.now() + 30_000);
+    const [claimed] = await claimDueSchedules(Date.now());
+    expect(row()).toEqual({ enabled: 0, next_run_at: 0 });
+    await releaseClaim(claimed!);
 
-    const row = rawDb()
-      .query("SELECT enabled, next_run_at, status FROM cron_jobs WHERE id = ?")
-      .get(recurring.id) as {
-      enabled: number;
-      next_run_at: number;
-      status: string;
-    };
-    expect(row.enabled).toBe(1);
-    expect(row.next_run_at).toBeGreaterThan(Date.now());
-    expect(row.status).toBe("active");
+    expect(row()).toEqual(before);
   });
 
   test("records an error run and schedules a retry when a script fails", async () => {
@@ -473,7 +471,27 @@ describe("jobs running side by side", () => {
     expect(done()).toBe(true);
   }
 
-  test("runs 8 at once, never the same job twice, and the rest once there is room", async () => {
+  test("a job that is due again while it runs doesn't start twice", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "schedules-"));
+    const gate = join(dir, "open");
+    await createGatedJob("job", gate);
+    try {
+      makeAllDue();
+      const first = runDueSchedulesOnce();
+      await waitUntil(() => existsSync(`${gate}-job`));
+
+      makeAllDue();
+      expect((await runDueSchedulesOnce()).claimed).toBe(0);
+
+      writeFileSync(gate, "");
+      expect((await first).completed).toBe(1);
+    } finally {
+      writeFileSync(gate, "");
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("runs 8 at once and the rest once there is room", async () => {
     const dir = mkdtempSync(join(tmpdir(), "schedules-"));
     const gate = join(dir, "open");
     const names = Array.from({ length: 10 }, (_, i) => `job${i}`);

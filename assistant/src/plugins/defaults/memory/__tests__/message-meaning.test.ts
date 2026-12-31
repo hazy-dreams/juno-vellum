@@ -1,0 +1,227 @@
+import { beforeEach, describe, expect, mock, test } from "bun:test";
+
+/** What the index holds: the text behind each vector, by message. */
+const stored = new Map<string, string[]>();
+let embedded: string[] = [];
+let answeringModel = "Xenova/bge-small-en-v1.5";
+let duringEmbed: () => void = () => {};
+
+const actualDenseIndex =
+  await import("../../../../persistence/embeddings/messages-dense-index.js");
+mock.module(
+  "../../../../persistence/embeddings/messages-dense-index.js",
+  () => ({
+    ...actualDenseIndex,
+    getMessagesDenseIndex: () => ({
+      ensureCollection: async () => {},
+      storedMessageIds: async (ids: string[]) =>
+        new Set(ids.filter((id) => stored.has(id))),
+      replaceMessage: async (id: string, _conv: string, texts: string[]) => {
+        if (texts.length > 0) {
+          stored.set(id, texts);
+        } else {
+          stored.delete(id);
+        }
+      },
+      deleteByMessageId: async (id: string) => {
+        stored.delete(id);
+      },
+    }),
+  }),
+);
+
+const actualBackend =
+  await import("../../../../persistence/embeddings/embedding-backend.js");
+mock.module("../../../../persistence/embeddings/embedding-backend.js", () => ({
+  ...actualBackend,
+  selectEmbeddingBackend: async () => ({
+    backend: { provider: "local", model: "Xenova/bge-small-en-v1.5" },
+  }),
+  embedWithBackend: async (_config: unknown, texts: string[]) => {
+    duringEmbed();
+    embedded.push(...texts);
+    return { provider: "local", model: answeringModel, vectors: texts };
+  },
+}));
+
+import { DEFAULT_CONFIG } from "../../../../config/defaults.js";
+import { deleteMemoryCheckpoint } from "../../../../persistence/checkpoints.js";
+import { getDb, getMemoryDb } from "../../../../persistence/db-connection.js";
+import { initializeDb } from "../../../../persistence/db-init.js";
+import type { MemoryJob } from "../../../../persistence/jobs-store.js";
+import { rawRun } from "../../../../persistence/raw-query.js";
+import {
+  embedMessageCatchUpJob,
+  embedMessageJob,
+  meaningPieces,
+} from "../message-meaning.js";
+
+await initializeDb();
+
+const SOFA = "The sofa arrives on Friday, so the living room has to be empty.";
+const LAMP = "The lamp goes back to the store, because the shade is cracked.";
+
+function addConversation(
+  id: string,
+  { type = "standard", source = "user" } = {},
+): void {
+  rawRun(
+    "test:insertConversation",
+    `INSERT INTO conversations
+       (id, created_at, updated_at, conversation_type, source)
+     VALUES (?, 1, 1, ?, ?)`,
+    id,
+    type,
+    source,
+  );
+}
+
+function addMessage(
+  id: string,
+  content: string,
+  { conversationId = "chat", createdAt = 1, finalized = 1 } = {},
+): void {
+  rawRun(
+    "test:insertMessage",
+    `INSERT INTO messages
+       (id, conversation_id, role, content, created_at, finalized)
+     VALUES (?, ?, 'user', ?, ?, ?)`,
+    id,
+    conversationId,
+    content,
+    createdAt,
+    finalized,
+  );
+}
+
+function embed(messageId: string): Promise<void> {
+  return embedMessageJob(
+    { payload: { messageId } } as unknown as MemoryJob,
+    DEFAULT_CONFIG,
+  );
+}
+
+beforeEach(() => {
+  getDb().run("DELETE FROM messages");
+  getDb().run("DELETE FROM conversations");
+  getMemoryDb()!.run("DELETE FROM memory_jobs");
+  for (const key of actualDenseIndex.MESSAGES_DENSE_CURSOR_KEYS) {
+    deleteMemoryCheckpoint(key);
+  }
+  stored.clear();
+  embedded = [];
+  answeringModel = "Xenova/bge-small-en-v1.5";
+  duringEmbed = () => {};
+  addConversation("chat");
+});
+
+const text = (value: string) => ({ type: "text", text: value });
+const toolUse = { type: "tool_use", id: "t1", name: "bash", input: {} };
+
+describe("what is embedded from a message", () => {
+  test.each<[string, string, unknown[], Record<string, unknown>, string[]]>([
+    ["what the user wrote", "user", [text(SOFA)], {}, [SOFA]],
+    [
+      "the final answer, not the notes before a tool call",
+      "assistant",
+      [text(LAMP), toolUse, text(SOFA)],
+      {},
+      [SOFA],
+    ],
+    [
+      "not a turn that ends on a tool",
+      "assistant",
+      [text(SOFA), toolUse],
+      {},
+      [],
+    ],
+    [
+      "not a tool result",
+      "user",
+      [{ type: "tool_result", tool_use_id: "t1", content: SOFA }],
+      {},
+      [],
+    ],
+    ["not an automated prompt", "user", [text(SOFA)], { automated: true }, []],
+    ["not a hidden message", "user", [text(SOFA)], { hidden: true }, []],
+    ["not a few words", "user", [text("ok do it")], {}, []],
+  ])("%s", (_name, role, content, metadata, expected) => {
+    expect(
+      meaningPieces({
+        role,
+        content: JSON.stringify(content),
+        metadata: JSON.stringify(metadata),
+      }),
+    ).toEqual(expected);
+  });
+});
+
+describe("keeping vectors in line with the message", () => {
+  test("an edit while embedding wins", async () => {
+    addMessage("m1", SOFA);
+    duringEmbed = () => {
+      duringEmbed = () => {};
+      rawRun("test:edit", "UPDATE messages SET content = ?", LAMP);
+    };
+    await embed("m1");
+    expect(stored.get("m1")).toEqual([LAMP]);
+  });
+
+  test("a message deleted while embedding leaves nothing behind", async () => {
+    addMessage("m1", SOFA);
+    duringEmbed = () => {
+      rawRun("test:delete", "DELETE FROM messages");
+    };
+    await embed("m1");
+    expect(embedded).toEqual([SOFA]);
+    expect(stored.size).toBe(0);
+  });
+
+  test("vectors from another model are refused", async () => {
+    addMessage("m1", SOFA);
+    answeringModel = "some-other-model";
+    await expect(embed("m1")).rejects.toThrow("some-other-model");
+    expect(stored.size).toBe(0);
+  });
+});
+
+describe("catching up on older messages", () => {
+  test("continues after a failure, without embedding anything twice", async () => {
+    for (let i = 0; i < 150; i++) {
+      // Pairs share a timestamp, so the walk has to order by id as well.
+      addMessage(`m${String(i).padStart(3, "0")}`, `${SOFA} Note ${i}.`, {
+        createdAt: 1 + Math.floor(i / 2),
+      });
+    }
+    duringEmbed = () => {
+      if (embedded.length === 120) {
+        duringEmbed = () => {};
+        throw new Error("model stopped");
+      }
+    };
+
+    await embedMessageCatchUpJob(DEFAULT_CONFIG);
+    await expect(embedMessageCatchUpJob(DEFAULT_CONFIG)).rejects.toThrow(
+      "model stopped",
+    );
+    await embedMessageCatchUpJob(DEFAULT_CONFIG);
+
+    expect(stored.size).toBe(150);
+    expect(embedded).toHaveLength(150);
+  });
+
+  test("only finished messages in chats with the user", async () => {
+    addConversation("imported", { source: "import:example" });
+    addConversation("background", { type: "background" });
+    addConversation("subagent", { source: "subagent" });
+    addMessage("chat-1", SOFA);
+    addMessage("imported-1", SOFA, { conversationId: "imported" });
+    addMessage("background-1", SOFA, { conversationId: "background" });
+    addMessage("subagent-1", SOFA, { conversationId: "subagent" });
+    addMessage("unfinished", SOFA, { finalized: 0 });
+
+    await embedMessageCatchUpJob(DEFAULT_CONFIG);
+
+    expect([...stored.keys()].sort()).toEqual(["chat-1", "imported-1"]);
+  });
+});

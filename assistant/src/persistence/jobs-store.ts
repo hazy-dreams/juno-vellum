@@ -71,6 +71,8 @@ export type MemoryJobType =
   | "purge_conversation_lexical"
   | "delete_message_lexical"
   | "backfill_lexical_index"
+  | "embed_message"
+  | "embed_message_catch_up"
   | "skill_card_insert"
   | "skill_update_receipt"
   | "memory_retrospective"
@@ -90,6 +92,8 @@ export const EMBED_JOB_TYPES: MemoryJobType[] = [
   "embed_pkb_file",
   "graph_trigger_embed",
   "embed_concept_page",
+  "embed_message",
+  "embed_message_catch_up",
 ];
 
 /**

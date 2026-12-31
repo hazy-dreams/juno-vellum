@@ -9,6 +9,7 @@ const upsertCalls: Array<{
   payload: { conversationId: string; createdAt: number };
 }> = [];
 const deleteByConversationCalls: string[] = [];
+const denseDeletes: string[] = [];
 
 const fakeIndex = {
   upsertMessage: async (
@@ -21,7 +22,22 @@ const fakeIndex = {
   deleteByConversation: async (conversationId: string) => {
     deleteByConversationCalls.push(conversationId);
   },
+  deleteByMessageId: async () => {},
 };
+
+const actualDenseIndex =
+  await import("../../embeddings/messages-dense-index.js");
+mock.module("../../embeddings/messages-dense-index.js", () => ({
+  ...actualDenseIndex,
+  getMessagesDenseIndex: () => ({
+    deleteByConversation: async (id: string) => {
+      denseDeletes.push(id);
+    },
+    deleteByMessageId: async (id: string) => {
+      denseDeletes.push(id);
+    },
+  }),
+}));
 
 // Model the process-local singleton so the worker scenario (init never ran in
 // this process) is exercisable: getMessagesLexicalIndex throws until
@@ -70,6 +86,7 @@ import { resolveQdrantUrl } from "../../embeddings/qdrant-client.js";
 import type { MemoryJob } from "../../jobs-store.js";
 import { conversations, messages } from "../../schema/index.js";
 import {
+  deleteMessageLexicalJob,
   indexMessageLexicalJob,
   purgeConversationLexicalJob,
 } from "../message-lexical.js";
@@ -262,6 +279,19 @@ describe("purgeConversationLexicalJob", () => {
     resetDbForTesting();
     await initializeDb();
   }, 30_000);
+
+  test("deleting a conversation or a message removes its vectors too", async () => {
+    denseDeletes.length = 0;
+    await purgeConversationLexicalJob(
+      makeJob("purge_conversation_lexical", { conversationId: "conv-9" }),
+      TEST_CONFIG,
+    );
+    await deleteMessageLexicalJob(
+      makeJob("delete_message_lexical", { messageId: "msg-9" }),
+      TEST_CONFIG,
+    );
+    expect(denseDeletes).toEqual(["conv-9", "msg-9"]);
+  });
 
   test("deletes the conversation's points from the lexical index", async () => {
     await purgeConversationLexicalJob(

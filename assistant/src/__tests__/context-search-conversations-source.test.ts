@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
 import { writeSlackMetadata } from "../messaging/providers/slack/message-metadata.js";
+import type { MessageDenseHit } from "../persistence/embeddings/messages-dense-index.js";
 import type { MessageLexicalSearchResult } from "../persistence/embeddings/messages-lexical-index.js";
 
 // Mutable stand-in for the Qdrant lexical candidate helper. The source treats
@@ -35,6 +36,14 @@ mock.module("../persistence/conversation-search-lexical.js", () => ({
   },
 }));
 
+let meaningHits: MessageDenseHit[] = [];
+const actualMeaning =
+  await import("../plugins/defaults/memory/message-meaning.js");
+mock.module("../plugins/defaults/memory/message-meaning.js", () => ({
+  ...actualMeaning,
+  searchMessagesByMeaning: async () => meaningHits,
+}));
+
 import {
   deleteMemoryCheckpoint,
   LEXICAL_BACKFILL_COMPLETE_KEY,
@@ -54,6 +63,7 @@ describe("searchConversationSource (qdrant lexical index)", () => {
     getDb().run("DELETE FROM messages");
     getDb().run("DELETE FROM conversations");
     lexicalCalls = [];
+    meaningHits = [];
     // Content evidence is available once the index is populated (backfill
     // complete). Most tests exercise that path, so mark the backfill
     // complete; the gate is covered by its own test.
@@ -293,6 +303,80 @@ describe("searchConversationSource (qdrant lexical index)", () => {
         `${notification.conversation.id}#${notification.message.id}`,
       ]),
     );
+  });
+
+  test("a match by meaning shows the piece that matched, behind a match on every word", async () => {
+    const byWords = await seedConversation({
+      title: "Shopping",
+      content: "The couch delivery is on Friday.",
+    });
+    const filler = "We talked about paint colours for the hallway. ".repeat(80);
+    const content = `${filler}\n\nThe sofa arrives at the end of the week.`;
+    const byMeaning = await seedConversation({
+      title: "Living room",
+      content,
+    });
+    const subagent = await seedConversation({
+      title: "Subagent",
+      source: "subagent",
+      content: "The sofa arrives at the end of the week.",
+    });
+    const pieces = actualMeaning.meaningPieces({
+      role: "assistant",
+      content,
+      metadata: null,
+    });
+    lexicalMockImpl = async () => [
+      { messageId: byWords.message.id, score: 0.9 },
+    ];
+    meaningHits = [
+      { messageId: subagent.message.id, piece: 0, score: 0.85 },
+      {
+        messageId: byMeaning.message.id,
+        piece: pieces.length - 1,
+        score: 0.8,
+      },
+      { messageId: byWords.message.id, piece: 0, score: 0.75 },
+    ];
+
+    const { evidence } = await searchConversationSource(
+      "couch delivery",
+      makeContext(),
+      10,
+    );
+
+    expect(evidence.map((item) => item.title)).toEqual([
+      "Shopping",
+      "Living room",
+    ]);
+    expect(evidence[1]?.score).toBe(0.8);
+    expect(evidence[1]?.excerpt).toContain(
+      pieces.at(-1)!.split("\n")[0]!.slice(0, 40),
+    );
+  });
+
+  test("a match by meaning from an outside Slack sender stays marked as external", async () => {
+    const { message } = await seedConversation({
+      title: "Slack",
+      role: "user",
+      content: "The sofa arrives at the end of the week, says the store.",
+      metadata: slackMetadata("1700000100.000000", {
+        provenanceTrustClass: "unknown",
+      }),
+    });
+    lexicalMockImpl = async () => [];
+    meaningHits = [{ messageId: message.id, piece: 0, score: 0.8 }];
+
+    const { evidence } = await searchConversationSource(
+      "couch delivery",
+      makeContext(),
+      5,
+    );
+
+    expect(evidence[0]?.excerpt).toStartWith(
+      '<external_content source="slack" origin="@alice">',
+    );
+    expect(evidence[0]?.excerpt).toContain("The sofa arrives");
   });
 
   test("includes archived, scheduled, and background conversations", async () => {

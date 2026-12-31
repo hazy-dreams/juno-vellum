@@ -67,6 +67,27 @@
     "enabled": "Activada",
     "disabled": "Desactivada"
   },
+  "schedulePermissions": {
+    "tab": "Permisos",
+    "fullAccess": "Acceso completo, igual que en un chat.",
+    "runsScript": "Ejecuta un script. El asistente no interviene.",
+    "onlyNotifies": "Solo te envía una notificación.",
+    "none": "No puede usar ninguna herramienta.",
+    "scripts": "Scripts",
+    "memory": "Memoria",
+    "web": "Web",
+    "files": "Archivos",
+    "other": "Otros",
+    "searchMemory": "Buscar en la memoria",
+    "saveMemory": "Guardar en la memoria",
+    "searchWeb": "Buscar en la web",
+    "readPage": "Leer una página",
+    "listFiles": "Ver la lista de archivos",
+    "readFiles": "Leer archivos",
+    "editFiles": "Editar archivos",
+    "createFiles": "Crear archivos",
+    "runAnyCommand": "Ejecutar cualquier comando"
+  },
   "systemTaskDetail": {
     "openMemorySettings": "Abrir la configuración de Memoria",
     "turnOnMemory": "Activar Memoria",

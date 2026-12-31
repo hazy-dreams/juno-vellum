@@ -41,6 +41,7 @@ const SCHEDULE: ScheduleDetailPanelProps["schedule"] = {
   reuseConversation: false,
   wakeConversationId: null,
   workflowName: null,
+  permissions: null,
   sourceKey: null,
   userEnabled: null,
   disarmReason: null,
@@ -97,6 +98,26 @@ export const UsageReady: Story = {
         runCount: 128,
         totalEstimatedCostUsd: 12.4,
         eventCount: 128,
+      },
+    },
+  },
+  decorators: [withPanelBox, withQueryCache(seedCache)],
+};
+
+/** Open the Permissions tab: few enough to show every group open. */
+export const LimitedPermissions: Story = {
+  args: {
+    schedule: {
+      ...SCHEDULE,
+      mode: "proactive",
+      permissions: {
+        scripts: ["scripts/read-Gmail", "scripts/check-the-weather"],
+        tools: [
+          "mcp__todoist__find-tasks",
+          "mcp__todoist__add-tasks",
+          "recall",
+          "web_search",
+        ],
       },
     },
   },

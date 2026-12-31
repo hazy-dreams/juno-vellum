@@ -350,6 +350,11 @@ export interface WakeOptions {
    */
   allowedTools?: readonly string[];
   /**
+   * With `allowedTools` in `"execution"` mode: scripts the wake may run through
+   * `bash`, and nothing else in it.
+   */
+  allowedScripts?: readonly string[];
+  /**
    * How `allowedTools` is enforced — see {@link SubagentToolGateMode} for the
    * wire-vs-execution semantics and cache-parity rationale. Defaults to
    * `"wire"` (the historical behavior, byte-identical when absent). Ignored
@@ -1687,6 +1692,7 @@ export async function wakeAgentForOpportunity(
           conversation,
           new Set(opts.allowedTools),
           {
+            allowedScripts: opts.allowedScripts,
             gateMode: opts.toolGateMode,
             toolContextPin: opts.toolContextPin,
             preactivateSkillIds: opts.preactivateSkillIds,

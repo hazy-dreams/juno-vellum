@@ -1,3 +1,5 @@
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { Database } from "bun:sqlite";
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
@@ -21,6 +23,7 @@ import { executeScheduleDelete } from "../tools/schedule/delete.js";
 import { executeScheduleList } from "../tools/schedule/list.js";
 import { executeScheduleUpdate } from "../tools/schedule/update.js";
 import type { Tool, ToolContext } from "../tools/types.js";
+import { getWorkspaceDir } from "../util/platform.js";
 import { setOverridesForTesting } from "./feature-flag-test-helpers.js";
 
 await initializeDb();
@@ -551,6 +554,53 @@ describe("schedule_create — workflow capability manifest", () => {
       hostFunctions: [],
       persona: true,
     });
+  });
+
+  test("proactive permissions can be set, replaced, and lifted, but not carried into a workflow", async () => {
+    const script = join(getWorkspaceDir(), "scripts", "read-mail");
+    mkdirSync(dirname(script), { recursive: true });
+    writeFileSync(script, "#!/bin/sh\n");
+    const saved = () => {
+      const row = getRawDb()
+        .query("SELECT id, capabilities_json FROM cron_jobs LIMIT 1")
+        .get() as { id: string; capabilities_json: string | null };
+      return { id: row.id, permissions: JSON.parse(row.capabilities_json!) };
+    };
+    const create = (capabilities: unknown) =>
+      executeScheduleCreate(
+        {
+          name: "Briefing",
+          message: "Write it",
+          expression: "0 9 * * *",
+          mode: "proactive",
+          capabilities,
+        },
+        ctx,
+      );
+    const limited = { tools: ["file_write"], scripts: ["scripts/read-mail"] };
+
+    expect((await create(limited)).content).toContain("isn't executable");
+    chmodSync(script, 0o755);
+    expect((await create({ tools: ["nope"] })).content).toContain('"nope"');
+    expect((await create({ scripts: ["python3"] })).isError).toBe(true);
+    expect((await create({ tool: ["file_write"] })).isError).toBe(true);
+    expect((await create(limited)).isError).toBe(false);
+    expect(saved().permissions).toEqual(limited);
+
+    const update = (input: Record<string, unknown>) =>
+      executeScheduleUpdate({ job_id: saved().id, ...input }, ctx);
+    await update({ name: "Morning briefing" });
+    expect(saved().permissions).toEqual(limited);
+    await update({ capabilities: null });
+    expect(saved().permissions).toBeNull();
+    await update({ capabilities: { tools: ["file_write"] } });
+    expect(saved().permissions).toEqual({ tools: ["file_write"], scripts: [] });
+
+    await update({ mode: "workflow", workflow_name: "nightly-report" });
+    expect(saved().permissions).toBeNull();
+    const denied = await update({ capabilities: { tools: ["file_write"] } });
+    expect(denied.isError).toBe(true);
+    expect(saved().permissions).toBeNull();
   });
 
   test("rejects a forbidden manifest at creation", async () => {

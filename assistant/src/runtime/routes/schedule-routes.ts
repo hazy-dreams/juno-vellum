@@ -24,6 +24,7 @@ import { isDeferSchedule } from "../../schedule/defer-provenance.js";
 import { validateScheduleInferenceProfile } from "../../schedule/inference-profile.js";
 import { pluginScheduleSourceAvailable } from "../../schedule/plugin-schedule-availability.js";
 import { isPluginSchedulesEnabled } from "../../schedule/plugin-schedules-gate.js";
+import { readProactivePermissions } from "../../schedule/proactive-permissions.js";
 import { runProactiveSchedule } from "../../schedule/proactive-schedule-run.js";
 import {
   describeRRuleExpression,
@@ -58,7 +59,10 @@ import { initializeTools } from "../../tools/registry.js";
 import { UserError } from "../../util/errors.js";
 import { getLogger } from "../../util/logger.js";
 import { getWorkspacePluginsDir } from "../../util/platform.js";
-import { normalizeCapabilityManifest } from "../../workflows/capabilities.js";
+import {
+  normalizeCapabilityManifest,
+  WORKFLOW_READONLY_BASELINE,
+} from "../../workflows/capabilities.js";
 import { getWorkflowRunManager } from "../../workflows/run-manager.js";
 import { isOwnerCaller } from "../auth/owner-caller.js";
 import { ACTOR_PRINCIPALS } from "../auth/route-policy.js";
@@ -226,6 +230,12 @@ const scheduleSchema = z.object({
   reuseConversation: z.boolean(),
   wakeConversationId: z.string().nullable(),
   workflowName: z.string().nullable(),
+  permissions: z
+    .object({ tools: z.array(z.string()), scripts: z.array(z.string()) })
+    .nullable()
+    .describe(
+      "The tools and scripts a run may use; null when it has full access or doesn't involve the assistant",
+    ),
   sourceKey: z
     .string()
     .nullable()
@@ -356,6 +366,19 @@ function isOneShotForDisplay(
   return job.syntax === "rrule" && isSingleFireRRule(job.cronExpression);
 }
 
+function getPermissions(job: ScheduleJob) {
+  if (job.mode === "workflow") {
+    const { tools } = normalizeCapabilityManifest(job.capabilities);
+    return {
+      tools: [...new Set([...WORKFLOW_READONLY_BASELINE, ...tools])],
+      scripts: [],
+    };
+  }
+  return job.mode === "proactive"
+    ? readProactivePermissions(job.capabilities)
+    : null;
+}
+
 function serializeSchedule(
   j: ScheduleJob,
   sourceConversationCache: Map<string, CreatedFromConversationState>,
@@ -395,6 +418,7 @@ function serializeSchedule(
     reuseConversation: j.reuseConversation,
     wakeConversationId: j.wakeConversationId,
     workflowName: j.workflowName,
+    permissions: getPermissions(j),
     sourceKey: j.sourceKey,
     userEnabled: j.userEnabled,
     disarmReason: deriveDisarmReason(j),

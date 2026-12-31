@@ -67,6 +67,27 @@
     "enabled": "已啟用",
     "disabled": "已停用"
   },
+  "schedulePermissions": {
+    "tab": "權限",
+    "fullAccess": "完整存取權限，與聊天中相同。",
+    "runsScript": "執行一個腳本，不涉及助理。",
+    "onlyNotifies": "僅向你傳送通知。",
+    "none": "不能使用任何工具。",
+    "scripts": "腳本",
+    "memory": "記憶",
+    "web": "網頁",
+    "files": "檔案",
+    "other": "其他",
+    "searchMemory": "搜尋記憶",
+    "saveMemory": "儲存到記憶",
+    "searchWeb": "搜尋網頁",
+    "readPage": "讀取網頁",
+    "listFiles": "列出檔案",
+    "readFiles": "讀取檔案",
+    "editFiles": "編輯檔案",
+    "createFiles": "建立檔案",
+    "runAnyCommand": "執行任何命令"
+  },
   "systemTaskDetail": {
     "openMemorySettings": "開啟記憶體設定",
     "turnOnMemory": "開啟記憶體",

@@ -3,9 +3,10 @@ import {
   findMainConversationId,
   wakeMainConversation,
 } from "../runtime/main-conversation.js";
+import { readProactivePermissions } from "./proactive-permissions.js";
 import type { ScheduleJob } from "./schedule-store.js";
 
-type ProactiveScheduleFields = Pick<ScheduleJob, "message">;
+type ProactiveScheduleFields = Pick<ScheduleJob, "message" | "capabilities">;
 
 type ProactiveScheduleOutcome =
   | { status: "done" }
@@ -49,6 +50,7 @@ async function run(
     conversationId,
     source: "schedule",
     instructions: job.message,
+    permissions: readProactivePermissions(job.capabilities),
     saveOnlyReply: true,
     skipIfBusy: true,
     signal: timeLimit,

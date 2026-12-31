@@ -61,12 +61,17 @@
           },
           "capabilities": {
             "type": "object",
-            "description": "Workflow mode only. Per-run capability grant (the single consent point) persisted with the schedule and applied to each triggered run. Leaves get a read-only baseline by default. Declaring any side-effecting tool or host function requires a fresh approval at creation.",
+            "description": "What each run may use. Workflow mode: the per-run capability grant (the single consent point). Leaves get a read-only baseline by default, and declaring any side-effecting tool or host function requires a fresh approval at creation. Proactive mode: only `tools` and `scripts`, and every other call is refused; omit for full access.",
             "properties": {
               "tools": {
                 "type": "array",
                 "items": { "type": "string" },
-                "description": "Side-effecting tool names granted to leaves on top of the read-only baseline."
+                "description": "Workflow mode: side-effecting tool names granted to leaves on top of the read-only baseline. Proactive mode: every tool the run may use, by its exact name."
+              },
+              "scripts": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Proactive mode: executable files the run may call through bash with plain arguments, as paths relative to the workspace, like scripts/read-mail."
               },
               "hostFunctions": {
                 "type": "array",
@@ -230,6 +235,22 @@
           "timeout_ms": {
             "type": ["integer", "null"],
             "description": "For script mode: maximum time in milliseconds the shell command may run before it is killed (default 60000, range 1000 to 1800000). Pass null to clear a custom timeout and revert to the default."
+          },
+          "capabilities": {
+            "type": ["object", "null"],
+            "description": "Proactive mode only. The tools and scripts each run may use; every other call is refused. Replaces the current list. null gives full access. Changing the mode clears it.",
+            "properties": {
+              "tools": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Every tool the run may use, by its exact name."
+              },
+              "scripts": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Executable files the run may call through bash with plain arguments, as paths relative to the workspace, like scripts/read-mail."
+              }
+            }
           },
           "inference_profile": {
             "type": ["string", "null"],

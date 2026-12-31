@@ -113,6 +113,7 @@ import {
   isRefusedInReadOnlyPass,
   type SubagentToolStats,
 } from "../daemon/conversation-tool-setup.js";
+import { scopeWakeAllowedTools } from "../daemon/wake-conversation-ops.js";
 import { SUBAGENT_ROLE_REGISTRY } from "../subagent/types.js";
 import {
   __clearRegistryForTesting,
@@ -464,6 +465,34 @@ describe("createToolExecutor — execution-layer allowlist gate", () => {
     expect(result).toEqual({ content: "ok", isError: false });
     expect(calls).toHaveLength(1);
     expect(calls[0]!.name).toBe("remember");
+  });
+
+  test("allowed scripts open bash for themselves alone, until the scope is released", async () => {
+    const { executor, calls } = makeCapturingExecutor();
+    const ctx = makeSetupCtx({
+      setSubagentAllowedTools(tools: Set<string> | undefined) {
+        this.subagentAllowedTools = tools;
+      },
+      setPreactivatedSkillIds: () => {},
+    });
+    const toolFn = makeToolFn(executor, ctx);
+    const release = scopeWakeAllowedTools(ctx, new Set(["recall"]), {
+      gateMode: "execution",
+      allowedScripts: ["scripts/read-mail"],
+    });
+
+    const viaSkill = { tool: "bash", input: { command: "id" } };
+    expect((await toolFn("bash", { command: "id" })).isError).toBe(true);
+    expect((await toolFn("skill_execute", viaSkill)).isError).toBe(true);
+    expect((await toolFn("host_bash", { command: "id" })).isError).toBe(true);
+    expect(calls).toEqual([]);
+
+    await toolFn("bash", { command: "scripts/read-mail unread" });
+    expect(calls).toHaveLength(1);
+
+    release();
+    await toolFn("bash", { command: "id" });
+    expect(calls).toHaveLength(2);
   });
 
   test("execution mode: a denied call is recorded on subagentDeniedToolNames", async () => {

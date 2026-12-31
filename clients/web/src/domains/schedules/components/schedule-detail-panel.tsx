@@ -48,7 +48,10 @@ import { navigateToConversation } from "@/utils/conversation-navigation";
 import { routes } from "@/utils/routes";
 import { Button, Skeleton, cn } from "@vellumai/design-library";
 import { ConfirmDialog } from "@vellumai/design-library/components/confirm-dialog";
+import { Tabs } from "@vellumai/design-library/components/tabs";
 import { toast } from "@vellumai/design-library/components/toast";
+
+import { SchedulePermissions } from "./schedule-permissions";
 
 import type { Schedule, ScheduleRun } from "@/domains/settings/types/schedules";
 
@@ -581,67 +584,94 @@ export function ScheduleDetailPanel({
           onClose={onClose}
         />
 
-        {/* Scrollable body */}
-        <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-5">
-          {schedule.description ? (
-            <p className="text-body-medium-lighter text-[var(--content-secondary)]">
-              {schedule.description}
-            </p>
-          ) : null}
+        <Tabs.Root
+          defaultValue="details"
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <Tabs.List className="shrink-0 px-5 pt-2">
+            <Tabs.Trigger value="details">
+              {t("scheduleDetail.details")}
+            </Tabs.Trigger>
+            <Tabs.Trigger value="permissions">
+              {t("schedulePermissions.tab")}
+            </Tabs.Trigger>
+          </Tabs.List>
+          <Tabs.Panel
+            value="details"
+            className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-5"
+          >
+            {schedule.description ? (
+              <p className="text-body-medium-lighter text-[var(--content-secondary)]">
+                {schedule.description}
+              </p>
+            ) : null}
 
-          <InsetDetailCard title={t("scheduleDetail.details")}>
-            <div className="space-y-2">
-              {schedule.cadenceDescription ? (
+            <InsetDetailCard title={t("scheduleDetail.details")}>
+              <div className="space-y-2">
+                {schedule.cadenceDescription ? (
+                  <InfoRow
+                    label={t("scheduleDetail.cadence")}
+                    value={schedule.cadenceDescription}
+                  />
+                ) : null}
                 <InfoRow
-                  label={t("scheduleDetail.cadence")}
-                  value={schedule.cadenceDescription}
+                  label={t("scheduleDetail.mode")}
+                  value={schedule.mode}
                 />
-              ) : null}
-              <InfoRow label={t("scheduleDetail.mode")} value={schedule.mode} />
-              <ScheduleModelProfileField
-                schedule={schedule}
-                assistantId={assistantId}
-                isPast={isPast}
-              />
-              <InfoRow
-                label={t("scheduleDetail.status")}
-                value={
-                  schedule.enabled
-                    ? t("scheduleDetail.enabled")
-                    : t("scheduleDetail.disabled")
-                }
-              />
-              <InfoRow
-                label={t("scheduleDetail.nextRun")}
-                value={formatTimestamp(schedule.nextRunAt)}
-              />
-              {schedule.lastRunAt ? (
+                <ScheduleModelProfileField
+                  schedule={schedule}
+                  assistantId={assistantId}
+                  isPast={isPast}
+                />
                 <InfoRow
-                  label={t("scheduleDetail.lastRun")}
+                  label={t("scheduleDetail.status")}
                   value={
-                    <span className="flex items-center justify-end gap-2">
-                      <StatusDot status={schedule.lastStatus} />
-                      {formatTimestamp(schedule.lastRunAt)}
-                    </span>
+                    schedule.enabled
+                      ? t("scheduleDetail.enabled")
+                      : t("scheduleDetail.disabled")
                   }
                 />
-              ) : null}
-            </div>
-          </InsetDetailCard>
+                <InfoRow
+                  label={t("scheduleDetail.nextRun")}
+                  value={formatTimestamp(schedule.nextRunAt)}
+                />
+                {schedule.lastRunAt ? (
+                  <InfoRow
+                    label={t("scheduleDetail.lastRun")}
+                    value={
+                      <span className="flex items-center justify-end gap-2">
+                        <StatusDot status={schedule.lastStatus} />
+                        {formatTimestamp(schedule.lastRunAt)}
+                      </span>
+                    }
+                  />
+                ) : null}
+              </div>
+            </InsetDetailCard>
 
-          <StatCards usage={usage} />
+            <StatCards usage={usage} />
 
-          <InsetDetailCard title={t("scheduleDetail.recentRuns")}>
-            <RecentRuns
-              runs={runs?.runs}
-              isLoading={isLoading}
-              disableDirectOpen={schedule.mode === "script"}
-              onOpenConversation={(conversationId) =>
-                navigateToConversation(navigate, conversationId)
-              }
+            <InsetDetailCard title={t("scheduleDetail.recentRuns")}>
+              <RecentRuns
+                runs={runs?.runs}
+                isLoading={isLoading}
+                disableDirectOpen={schedule.mode === "script"}
+                onOpenConversation={(conversationId) =>
+                  navigateToConversation(navigate, conversationId)
+                }
+              />
+            </InsetDetailCard>
+          </Tabs.Panel>
+          <Tabs.Panel
+            value="permissions"
+            className="min-h-0 flex-1 overflow-y-auto px-5 py-3"
+          >
+            <SchedulePermissions
+              mode={schedule.mode}
+              permissions={schedule.permissions}
             />
-          </InsetDetailCard>
-        </div>
+          </Tabs.Panel>
+        </Tabs.Root>
 
         {/* Footer actions */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--border-hover)] p-[var(--app-spacing-lg)]">

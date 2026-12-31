@@ -3,6 +3,23 @@ import {
   INGRESS_LAST_TUNNEL_KEY,
   INGRESS_PAIRING_TUNNEL_KEY,
 } from "@vellumai/service-contracts/ingress";
+import { z } from "zod";
+
+const JsonObjectSchema = z.record(z.string(), z.unknown());
+const DesktopAutoOptOutSchema = z.object({ enabled: z.literal(false) });
+
+/** Edits `parent[key]` if it is an object. Anything else is left as it is. */
+function editObject(
+  parent: Record<string, unknown>,
+  key: string,
+  edit: (value: Record<string, unknown>) => void,
+): void {
+  const parsed = JsonObjectSchema.safeParse(parent[key]);
+  if (parsed.success) {
+    edit(parsed.data);
+    parent[key] = parsed.data;
+  }
+}
 
 /**
  * Strips environment-specific fields from config JSON before transferring
@@ -26,24 +43,19 @@ import {
  *   against the user's opt-out.
  */
 export function sanitizeConfigForTransfer(configJson: string): string {
-  let config: Record<string, unknown>;
+  let json: unknown;
   try {
-    const parsed = JSON.parse(configJson);
-    if (
-      typeof parsed !== "object" ||
-      parsed === null ||
-      Array.isArray(parsed)
-    ) {
-      return configJson;
-    }
-    config = parsed;
+    json = JSON.parse(configJson);
   } catch {
     return configJson;
   }
+  const parsed = JsonObjectSchema.safeParse(json);
+  if (!parsed.success) {
+    return configJson;
+  }
+  const config = parsed.data;
 
-  // Strip ingress environment-specific fields
-  if (config.ingress && typeof config.ingress === "object") {
-    const ingress = config.ingress as Record<string, unknown>;
+  editObject(config, "ingress", (ingress) => {
     ingress.publicBaseUrl = "";
     delete ingress.enabled;
     delete ingress.publicBaseUrlManagedBy;
@@ -54,58 +66,45 @@ export function sanitizeConfigForTransfer(configJson: string): string {
     delete ingress[INGRESS_LAST_TUNNEL_KEY];
     delete ingress[INGRESS_PAIRING_TUNNEL_KEY];
     delete ingress[INGRESS_ASSISTANT_ID_KEY];
-  }
+  });
 
   // Strip the recorded Telegram webhook URL. It records where *this*
   // deployment pointed Telegram, so carrying it across a teleport would have
   // the destination compare its own registration against the source's address
   // and report a mismatch on a channel that is fine. Absent, the health sweep
   // reports unverified until the destination reconciles and records its own.
-  if (config.telegram && typeof config.telegram === "object") {
-    const telegram = config.telegram as Record<string, unknown>;
+  editObject(config, "telegram", (telegram) => {
     delete telegram.registeredWebhookUrl;
-  }
+  });
 
-  // Strip daemon entirely
   delete config.daemon;
 
   // An absolute path on the source: a copy on the same machine would write
   // into the original's logs.
-  if (config.logFile && typeof config.logFile === "object") {
-    delete (config.logFile as Record<string, unknown>).dir;
-  }
+  editObject(config, "logFile", (logFile) => {
+    delete logFile.dir;
+  });
 
-  // Strip skills.load.extraDirs
-  if (config.skills && typeof config.skills === "object") {
-    const skills = config.skills as Record<string, unknown>;
-    if (skills.load && typeof skills.load === "object") {
-      const load = skills.load as Record<string, unknown>;
+  editObject(config, "skills", (skills) => {
+    editObject(skills, "load", (load) => {
       load.extraDirs = [];
-    }
-  }
+    });
+  });
 
-  // Strip hostBrowser.cdpInspect.desktopAuto — the auto-attach-to-Chrome
+  // Strip hostBrowser.cdpInspect.desktopAuto: the auto-attach-to-Chrome
   // behavior is gated on a macOS-originated turn; preserving a
   // source-host-derived `enabled: true` inside a Linux managed pod's
   // config is misleading and brittle. Preserve an explicit
-  // `enabled: false` opt-out, though — the schema default is `true`,
+  // `enabled: false` opt-out, though. The schema default is `true`,
   // so unconditionally stripping this subobject would re-enable
   // auto-attach after a platform→local teleport.
-  if (config.hostBrowser && typeof config.hostBrowser === "object") {
-    const hostBrowser = config.hostBrowser as Record<string, unknown>;
-    if (hostBrowser.cdpInspect && typeof hostBrowser.cdpInspect === "object") {
-      const cdpInspect = hostBrowser.cdpInspect as Record<string, unknown>;
-      const desktopAuto = cdpInspect.desktopAuto;
-      const isExplicitOptOut =
-        desktopAuto !== null &&
-        typeof desktopAuto === "object" &&
-        !Array.isArray(desktopAuto) &&
-        (desktopAuto as Record<string, unknown>).enabled === false;
-      if (!isExplicitOptOut) {
+  editObject(config, "hostBrowser", (hostBrowser) => {
+    editObject(hostBrowser, "cdpInspect", (cdpInspect) => {
+      if (!DesktopAutoOptOutSchema.safeParse(cdpInspect.desktopAuto).success) {
         delete cdpInspect.desktopAuto;
       }
-    }
-  }
+    });
+  });
 
   return JSON.stringify(config, null, 2) + "\n";
 }

@@ -5,7 +5,7 @@ import {
 } from "../runtime/main-conversation.js";
 import type { ScheduleJob } from "./schedule-store.js";
 
-type MainScheduleFields = Pick<ScheduleJob, "message" | "inferenceProfile">;
+type MainScheduleFields = Pick<ScheduleJob, "message">;
 
 type MainScheduleOutcome =
   | { status: "done" }
@@ -16,6 +16,8 @@ type MainScheduleOutcome =
 /**
  * One run of a `mode: "main"` schedule: the assistant follows its message in
  * the main conversation, and only what it says at the end is sent and saved.
+ * It uses the conversation's own model, not the schedule's pin, so it can read
+ * the conversation from the prompt cache and leaves it warm for the user.
  */
 export async function runMainSchedule(
   job: MainScheduleFields,
@@ -51,20 +53,21 @@ async function run(
     skipIfBusy: true,
     signal: timeLimit,
     cronRunId: runId,
-    ...(job.inferenceProfile
-      ? { forceOverrideProfile: job.inferenceProfile }
-      : {}),
   });
-  if (result.droppedBy === "message" || result.reason === "timeout") {
+  if (result.droppedBy === "message") {
     return { status: "busy" };
   }
   if (result.invoked || result.droppedBy === "stop") {
     return { status: "done" };
   }
-  return {
-    status: "failed",
-    error: timeLimit.aborted
-      ? `Stopped after ${timeLimitSec} seconds.`
-      : `The run failed (${result.reason}).`,
-  };
+  if (timeLimit.aborted) {
+    return {
+      status: "failed",
+      error: `Stopped after ${timeLimitSec} seconds.`,
+    };
+  }
+  if (result.reason === "timeout") {
+    return { status: "busy" };
+  }
+  return { status: "failed", error: `The run failed (${result.reason}).` };
 }

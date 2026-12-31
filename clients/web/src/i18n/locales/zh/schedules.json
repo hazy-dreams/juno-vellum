@@ -29,6 +29,8 @@
     "mode": "模式",
     "modelProfile": "模型配置",
     "modelProfileWorkflowNote": "工作流的每个步骤都会选择自己的模型，因此此定时任务没有可更改的模型设置。",
+    "modelProfileMainNote": "此任务在你的 iMessage 聊天中运行，因此使用该聊天的模型。",
+    "sameAsChat": "与你的聊天相同",
     "chooseModel": "选择模型",
     "modelChangeFailed": "更改模型失败。",
     "costLabel": "{days, number} 天费用",

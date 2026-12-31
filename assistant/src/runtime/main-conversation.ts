@@ -40,7 +40,6 @@ export function wakeMainConversation(
     | "saveOnlyReply"
     | "skipIfBusy"
     | "cronRunId"
-    | "forceOverrideProfile"
   >,
 ): Promise<WakeResult> {
   const { instructions, ...wake } = options;

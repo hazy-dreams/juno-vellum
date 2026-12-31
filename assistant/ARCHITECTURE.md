@@ -904,7 +904,7 @@ Readiness, eligibility, restart behavior, and the gateway snapshot boundary are 
 - **What is sent:** the wake uses `discardUnlessReply` (`src/runtime/agent-wake.ts`). A run that ends with a message is stored with all its steps, and only that message is delivered. A silent run leaves nothing in the conversation or in the harness session.
 - **Time limit:** a run is aborted after 5 minutes and sends nothing.
 
-A schedule in `main` mode runs in the same conversation through the same function, with its own message in place of `HEARTBEAT.md` (`src/schedule/main-schedule-run.ts`). It differs in three ways. Only its reply is saved, not its steps (`saveOnlyReply`). If the user writes while it runs, they are answered first and the run starts over. And it gets `timeouts.scheduleTurnTimeoutSec`, like other schedules.
+A schedule in `main` mode runs in the same conversation through the same function, with its own message in place of `HEARTBEAT.md` (`src/schedule/main-schedule-run.ts`). Both use the conversation's own model, so they share its prompt cache, and the schedule's pinned profile isn't read. A schedule differs in three ways. Only its reply is saved, not its steps (`saveOnlyReply`). If the user writes while it runs, they are answered first and the run starts over. And it gets `timeouts.scheduleTurnTimeoutSec`, like other schedules.
 
 ---
 

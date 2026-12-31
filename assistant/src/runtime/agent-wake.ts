@@ -783,15 +783,22 @@ function endsWithReply(tailMessages: Message[]): boolean {
   );
 }
 
-/** Whether the user ended a run before its reply, and how. */
-function findWhoDropped(run: {
-  signal: AbortSignal;
+interface WakeEnding {
+  /** Unset until the wake has its turn in the conversation. */
+  signal?: AbortSignal;
   messageTookOver: boolean;
-}): WakeResult["droppedBy"] {
-  if (!run.signal.aborted) {
-    return run.messageTookOver ? "message" : undefined;
+  saved: boolean;
+}
+
+/** Whether the user ended a run before its reply was saved, and how. */
+function findWhoDropped(ending: WakeEnding): WakeResult["droppedBy"] {
+  if (ending.saved) {
+    return undefined;
   }
-  const { reason } = run.signal;
+  if (!ending.signal?.aborted) {
+    return ending.messageTookOver ? "message" : undefined;
+  }
+  const { reason } = ending.signal;
   if (!isAbortReason(reason)) {
     return undefined;
   }
@@ -833,6 +840,7 @@ export async function wakeAgentForOpportunity(
     startedAt: opts.backgroundToolCompletion?.startedAt,
   });
   let releaseWake: (() => Promise<void>) | undefined;
+  const ending: WakeEnding = { messageTookOver: false, saved: false };
   const executeWake = async (): Promise<WakeResult> => {
     // Snapshot the conversation's resting trust before the resolver runs, so
     // it can be restored after. The resolver leaves the wake's trust on the
@@ -1002,6 +1010,7 @@ export async function wakeAgentForOpportunity(
     // check and this acquisition awaits — keep that stretch await-free so
     // the lock cannot change hands in between.
     const wakeAbortController = new AbortController();
+    ending.signal = wakeAbortController.signal;
     let processingOwner: number | null = null;
     const ownsWake = (): boolean =>
       conversation.abortController === wakeAbortController &&
@@ -2030,16 +2039,13 @@ export async function wakeAgentForOpportunity(
       toolUseNames = names;
       producedToolCalls = names.length > 0;
       const replied = endsWithReply(tailMessages);
-      const droppedBy = opts.discardUnlessReply
-        ? findWhoDropped({
-            signal: wakeAbortController.signal,
-            messageTookOver:
-              pauseReason === "handoff" ||
-              (replied && conversation.canHandoffAtCheckpoint()),
-          })
-        : undefined;
+      ending.messageTookOver =
+        pauseReason === "handoff" ||
+        (replied && conversation.canHandoffAtCheckpoint());
       const producedOutput = opts.discardUnlessReply
-        ? replied && !wakeAbortController.signal.aborted && !droppedBy
+        ? replied &&
+          !wakeAbortController.signal.aborted &&
+          !ending.messageTookOver
         : producedToolCalls || hasVisibleText;
 
       if (!producedOutput || tailMessages.length === 0) {
@@ -2074,7 +2080,6 @@ export async function wakeAgentForOpportunity(
             invoked: false,
             producedToolCalls: false,
             reason: "run_error" as const,
-            ...(droppedBy ? { droppedBy } : {}),
           };
         }
         // Clean stop with no usable output. For callers that consume a
@@ -2101,11 +2106,11 @@ export async function wakeAgentForOpportunity(
           invoked: true,
           producedToolCalls: false,
           ...exitReasonField(),
-          ...(droppedBy ? { droppedBy } : {}),
         };
       }
 
       tailMessageCount = tailMessages.length;
+      ending.saved = true;
       if (opts.saveOnlyReply) {
         // The buffered events would show clients the steps. Without them they
         // load the reply once it is saved.
@@ -2211,7 +2216,12 @@ export async function wakeAgentForOpportunity(
     }
   };
   return runWakeSingleFlight(conversationId, () =>
-    executeWake().finally(() => releaseWake?.()),
+    executeWake()
+      .then((result) => {
+        const droppedBy = opts.discardUnlessReply && findWhoDropped(ending);
+        return droppedBy ? { ...result, droppedBy } : result;
+      })
+      .finally(() => releaseWake?.()),
   ).finally(() => {
     finishWake();
     if (opts.backgroundToolCompletion && wakeTriggerMessageId) {

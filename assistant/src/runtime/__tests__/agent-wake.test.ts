@@ -4348,6 +4348,7 @@ describe("a wake that is dropped unless it ends with a reply", () => {
     queuedMessages?: number;
     saveOnlyReply?: boolean;
     signal?: AbortSignal;
+    onCompact?: (conversation: Conversation) => void;
     onRun?: (conversation: Conversation) => void;
   }) {
     const conversation = makeWakeConversation({
@@ -4381,6 +4382,10 @@ describe("a wake that is dropped unless it ends with a reply", () => {
         return runResult(history);
       },
     });
+    conversation.maybeCompact = async () => {
+      options.onCompact?.(conversation);
+      return null;
+    };
     const result = await wakeAgentForOpportunity(
       {
         conversationId: conversation.conversationId,
@@ -4422,18 +4427,21 @@ describe("a wake that is dropped unless it ends with a reply", () => {
     expect(conversation.emittedEvents).toEqual([]);
   });
 
-  test("says when the user stopped it", async () => {
-    const { conversation, result } = await wake({
-      reply: "Too late",
-      onRun: (running) =>
-        running.abortController!.abort(
-          createAbortReason("user_cancel", "test"),
-        ),
-    });
+  test.each(["onCompact", "onRun"] as const)(
+    "says when the user stopped it (%s)",
+    async (moment) => {
+      const { conversation, result } = await wake({
+        reply: "Too late",
+        [moment]: (running: Conversation) =>
+          running.abortController!.abort(
+            createAbortReason("user_cancel", "test"),
+          ),
+      });
 
-    expect(result).toMatchObject({ invoked: false, droppedBy: "stop" });
-    expect(conversation.persistedTailCalls).toEqual([]);
-  });
+      expect(result).toMatchObject({ invoked: false, droppedBy: "stop" });
+      expect(conversation.persistedTailCalls).toEqual([]);
+    },
+  );
 
   test.each<[string, Parameters<typeof wake>[0], WakeResult["droppedBy"]]>([
     ["it has nothing to say", { reply: "<no_response/>" }, undefined],

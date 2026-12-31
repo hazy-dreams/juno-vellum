@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 import type { WakeOptions, WakeResult } from "../runtime/agent-wake.js";
 
@@ -38,7 +38,9 @@ const { runDueSchedulesOnce } = await import("../schedule/scheduler.js");
 
 await initializeDb();
 
-async function createDueJob(overrides: { maxRetries?: number } = {}) {
+async function createDueJob(
+  overrides: { maxRetries?: number; inferenceProfile?: string } = {},
+) {
   const job = await createSchedule({
     name: "Morning briefing",
     message: "Write the briefing.",
@@ -84,8 +86,8 @@ beforeEach(() => {
 });
 
 describe("a schedule in main mode", () => {
-  test("runs in the main conversation and saves only the reply", async () => {
-    const { id } = await createDueJob();
+  test("runs in the main conversation, on its model, and saves only the reply", async () => {
+    const { id } = await createDueJob({ inferenceProfile: "cheap" });
 
     expect(await runDueSchedulesOnce()).toMatchObject({ completed: 1 });
 
@@ -99,6 +101,7 @@ describe("a schedule in main mode", () => {
       saveOnlyReply: true,
       skipIfBusy: true,
     });
+    expect(wakes[0]!.forceOverrideProfile).toBeUndefined();
     expect(wakes[0]!.hint).toStartWith("Write the briefing.\n\nIt is ");
   });
 
@@ -161,6 +164,24 @@ describe("a schedule in main mode", () => {
       error: "The run failed (run_error).",
     });
     expect(getSchedule(id)!.nextRunAt).toBeLessThan(Date.now() + 120_000);
+  });
+
+  test("counts running out of time as a failure, even before it started", async () => {
+    const { id } = await createDueJob();
+    wakeResult = {
+      invoked: false,
+      producedToolCalls: false,
+      reason: "timeout",
+    };
+    const timeout = spyOn(AbortSignal, "timeout").mockReturnValue(
+      AbortSignal.abort(),
+    );
+    try {
+      expect(await runDueSchedulesOnce()).toMatchObject({ failed: 1 });
+    } finally {
+      timeout.mockRestore();
+    }
+    expect(getScheduleRuns(id)[0]?.error).toStartWith("Stopped after ");
   });
 
   test("fails with a reason when there is no main conversation", async () => {

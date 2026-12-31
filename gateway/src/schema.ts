@@ -4316,6 +4316,132 @@ export function buildSchema(): Record<string, unknown> {
           },
         },
       },
+      "/v1/backups/recovery-key": {
+        get: {
+          summary: "Get the backup recovery key",
+          description:
+            "Returns the key that opens encrypted backups, making it on first use. Only the guardian can call this, never the assistant.",
+          operationId: "backupsRecoveryKey",
+          security: [{ BearerAuth: [] }],
+          responses: {
+            "200": {
+              description: "The recovery key, in groups of four characters",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["key"],
+                    properties: { key: { type: "string" } },
+                  },
+                },
+              },
+            },
+            "401": {
+              description: "Unauthorized: missing or invalid bearer token",
+            },
+            "403": { description: "Not the guardian" },
+            "500": { description: "Internal server error" },
+          },
+        },
+      },
+      "/v1/backups/drive": {
+        get: {
+          summary: "Google Drive backups",
+          description:
+            "Whether Google Drive backups are on, what this assistant has in Drive, and the upload that is running. Only the guardian can call this.",
+          operationId: "backupsDriveGet",
+          security: [{ BearerAuth: [] }],
+          responses: {
+            "200": {
+              description: "Google Drive backups",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: [
+                      "enabled",
+                      "backups",
+                      "uploading",
+                      "sent_bytes",
+                      "total_bytes",
+                      "error",
+                    ],
+                    properties: {
+                      enabled: { type: "boolean" },
+                      backups: {
+                        type: "array",
+                        description: "Newest first. Empty while this is off.",
+                        items: {
+                          type: "object",
+                          required: ["name", "created_at", "size_bytes"],
+                          properties: {
+                            name: { type: "string" },
+                            created_at: { type: "string", format: "date-time" },
+                            size_bytes: { type: ["number", "null"] },
+                          },
+                        },
+                      },
+                      uploading: { type: "boolean" },
+                      sent_bytes: { type: ["number", "null"] },
+                      total_bytes: { type: ["number", "null"] },
+                      error: {
+                        type: ["string", "null"],
+                        description:
+                          "Why the last upload failed, or why Drive can't be read",
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            "401": {
+              description: "Unauthorized: missing or invalid bearer token",
+            },
+            "403": { description: "Not the guardian" },
+            "500": { description: "Internal server error" },
+          },
+        },
+        put: {
+          summary: "Turn Google Drive backups on or off",
+          description:
+            "Turning them on starts an upload if Drive has no recent backup. Only the guardian can call this.",
+          operationId: "backupsDrivePut",
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["enabled"],
+                  properties: { enabled: { type: "boolean" } },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": {
+              description: "Saved",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["enabled"],
+                    properties: { enabled: { type: "boolean" } },
+                  },
+                },
+              },
+            },
+            "400": { description: "Missing or invalid `enabled`" },
+            "401": {
+              description: "Unauthorized: missing or invalid bearer token",
+            },
+            "403": { description: "Not the guardian" },
+            "409": { description: "There is no recovery key yet" },
+            "500": { description: "Internal server error" },
+          },
+        },
+      },
       "/{path}": {
         get: {
           summary: "Runtime proxy",

@@ -58,7 +58,7 @@ The assistant reads and writes trust rules via the gateway's HTTP trust API inst
 
 ### Backup Encryption Key
 
-The backup encryption key (`backup.key`) lives in `GATEWAY_SECURITY_DIR` and is never exposed to the assistant daemon or workspace. The assistant produces plaintext vbundles via `/v1/migrations/export`, and the gateway encrypts them for offsite storage. `vellum restore` opens them again with the recovery key their owner saved, so it works on a machine that never had `backup.key`. The assistant cannot read the key via `file_read` or any other tool. This is a security boundary: even if the assistant is prompt-injected, backup encryption remains intact.
+The backup encryption key (`backup.key`) lives in `GATEWAY_SECURITY_DIR` and is never exposed to the assistant daemon or workspace. The assistant produces plaintext vbundles via `/v1/migrations/export`, and the gateway encrypts them for offsite storage. `vellum restore` opens them again with the recovery key their owner saved, so it works on a machine that never had `backup.key`. Only the guardian's own sign-in can read that key (`GET /v1/backups/recovery-key`) or turn on Google Drive backups, never the assistant's. The assistant cannot read the key via `file_read` or any other tool. This is a security boundary: even if the assistant is prompt-injected, backup encryption remains intact.
 
 ### Credential Access in Docker Mode
 

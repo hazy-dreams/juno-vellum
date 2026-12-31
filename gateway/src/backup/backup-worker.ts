@@ -9,6 +9,7 @@
  * 4. Write the plaintext archive to the local backup directory
  * 5. Encrypt + mirror to offsite destinations (key never leaves this process)
  * 6. Apply retention to all pools
+ * 7. Upload to Google Drive in the background, when that is on and due
  *
  * The backup key lives in GATEWAY_SECURITY_DIR and is never exposed to the
  * assistant daemon. The daemon produces the data; the gateway handles the
@@ -37,6 +38,7 @@ import { getLogger } from "../logger.js";
 import { getGatewaySecurityDir } from "../paths.js";
 import { exportRequestBody } from "./access-data.js";
 import { ensureBackupKey } from "./backup-key.js";
+import { uploadDriveBackupIfDue } from "./drive-backup.js";
 import type { SnapshotEntry } from "./list-snapshots.js";
 import { pruneLocalSnapshots, writeLocalSnapshot } from "./local-writer.js";
 import type {
@@ -310,6 +312,9 @@ async function performBackup(
       },
       "Backup snapshot complete",
     );
+
+    // Not awaited: an upload can take hours, and the backup is already done.
+    void uploadDriveBackupIfDue(deps, localResult);
 
     return {
       local: localResult,

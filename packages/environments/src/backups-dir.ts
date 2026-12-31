@@ -68,6 +68,11 @@ export function isBackupOrKey(path: string): boolean {
   return BACKUP_FILE_RE.test(path) || BACKUP_KEY_NAMES.has(basename(path));
 }
 
+/** Whether a backup needs its recovery key before it can be restored. */
+export function isEncryptedBackup(path: string): boolean {
+  return path.endsWith(".vbundle.enc");
+}
+
 // Matches `backup-YYYYMMDD-HHMMSS` with an optional `-SSS` milliseconds
 // segment (legacy backups written before ms precision was added omit it) and
 // an optional `-<hex>` collision suffix that `writeLocalSnapshot` appends when

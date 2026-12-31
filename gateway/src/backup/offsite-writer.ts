@@ -15,12 +15,12 @@
 import { copyFile, mkdir, rename, stat, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
+import { encryptFile } from "@vellumai/environments/backup-crypt";
 import { getOwnBackupsDir } from "@vellumai/environments/backups-dir";
 
 import type { SnapshotEntry } from "./list-snapshots.js";
 import { pruneDir } from "./list-snapshots.js";
 import { formatBackupFilename } from "./paths.js";
-import { encryptFile } from "./stream-crypt.js";
 
 export interface BackupDestination {
   path: string;

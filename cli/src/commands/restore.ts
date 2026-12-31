@@ -1,4 +1,12 @@
-import { existsSync, readFileSync, rmSync } from "fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+
+import {
+  decryptFile,
+  parseRecoveryKey,
+} from "@vellumai/environments/backup-crypt";
+import { isEncryptedBackup } from "@vellumai/environments/backups-dir";
 
 import {
   findAssistantByName,
@@ -38,6 +46,7 @@ import {
 import { stopLocalProcesses } from "../lib/local.js";
 import { loopbackSafeFetch } from "../lib/loopback-fetch.js";
 import { isProcessAlive } from "../lib/process.js";
+import { promptLine, promptSecret } from "../lib/provider-secrets.js";
 import { generateInstanceName } from "../lib/random-name.js";
 import { restartAssistant, startAssistant } from "../lib/restart-assistant.js";
 import { validateAssistantName } from "../lib/retire-archive.js";
@@ -52,7 +61,11 @@ function printUsage(): void {
   console.log(`Usage: vellum restore <name> --from <path> [--version <version>] [--dry-run] [--yes]
        vellum restore --new [<name>] --from <path>
 
-Restore a .vbundle backup.
+Restore a .vbundle backup, or an encrypted .vbundle.enc one.
+
+An encrypted backup asks for its recovery key, and is opened before anything
+else happens. Without a terminal, the key is read from standard input. While the
+restore runs, the opened backup is kept in a private temporary folder.
 
 Without --new, the backup replaces the data of an existing assistant, after
 asking for confirmation. The replaced data can't be brought back. A local
@@ -68,7 +81,7 @@ Arguments:
                        With --new, the ID for the new assistant (default: generated)
 
 Options:
-  --from <path>        Path to the .vbundle file (required)
+  --from <path>        Path to the .vbundle or .vbundle.enc file (required)
   --new                Restore into a new local assistant
   --version <version>  Roll back to this version before importing data (Docker only)
   --dry-run            Show what would change without applying it. The assistant
@@ -78,6 +91,7 @@ Options:
 Examples:
   vellum restore my-assistant --from backup.vbundle
   vellum restore --new --from backup.vbundle
+  vellum restore --new --from backup.vbundle.enc
   vellum restore my-assistant --from backup.vbundle --version v1.2.3
   vellum restore my-assistant --from backup.vbundle --dry-run`);
 }
@@ -180,6 +194,40 @@ async function waitUntilReady(
   throw new Error(
     `the assistant was still not ready after ${READY_TIMEOUT_MS / 60_000} minutes.`,
   );
+}
+
+/**
+ * Runs `restoreFrom` on a backup that can be read as it is. An encrypted one is
+ * opened into a temporary copy first, which holds the saved logins in plain
+ * text, so it is deleted however the restore ends. Some steps end the process
+ * themselves, which skips `finally`.
+ */
+async function withReadableBackup(
+  fromPath: string,
+  restoreFrom: (readablePath: string) => Promise<void>,
+): Promise<void> {
+  if (!isEncryptedBackup(fromPath)) return restoreFrom(fromPath);
+
+  const ask = process.stdin.isTTY ? promptSecret : promptLine;
+  const key = parseRecoveryKey(
+    await ask("This backup is encrypted. Recovery key: "),
+  );
+  const dir = mkdtempSync(join(tmpdir(), "vellum-restore-"));
+  const removeCopy = () => rmSync(dir, { recursive: true, force: true });
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+  const onSignal = () => process.exit(1);
+  process.once("exit", removeCopy);
+  for (const signal of signals) process.once(signal, onSignal);
+  try {
+    console.log("Opening the backup...");
+    const readablePath = join(dir, "backup.vbundle");
+    await decryptFile(fromPath, readablePath, key);
+    await restoreFrom(readablePath);
+  } finally {
+    for (const signal of signals) process.off(signal, onSignal);
+    process.off("exit", removeCopy);
+    removeCopy();
+  }
 }
 
 /** The import drops the current data for good, so it is never done by accident. */
@@ -367,7 +415,7 @@ export async function restore(): Promise<void> {
   }
 
   if (isNew) {
-    await restoreIntoNew(name, fromPath);
+    await withReadableBackup(fromPath, (path) => restoreIntoNew(name, path));
     return;
   }
 
@@ -390,19 +438,22 @@ export async function restore(): Promise<void> {
     );
   }
 
-  if (!dryRun && !(await confirmReplacement(entry, yes))) {
-    console.log("Restore cancelled.");
-    process.exit(1);
-  }
+  await withReadableBackup(fromPath, async (path) => {
+    if (!dryRun && !(await confirmReplacement(entry, yes))) {
+      console.log("Restore cancelled.");
+      process.exitCode = 1;
+      return;
+    }
 
-  if (cloud !== "local" || dryRun) {
-    await restoreData(entry, fromPath, { version, dryRun });
-    return;
-  }
-  const running = await ensureRunning(entry);
-  await restoreData(running, fromPath, { dryRun });
-  await restartOnRestoredData(running);
-  console.log(`✅ Restored ${formatAssistantReference(entry)}.`);
+    if (cloud !== "local" || dryRun) {
+      await restoreData(entry, path, { version, dryRun });
+      return;
+    }
+    const running = await ensureRunning(entry);
+    await restoreData(running, path, { dryRun });
+    await restartOnRestoredData(running);
+    console.log(`✅ Restored ${formatAssistantReference(entry)}.`);
+  });
 }
 
 async function restoreData(
@@ -411,7 +462,7 @@ async function restoreData(
   opts: { version?: string; dryRun: boolean },
 ): Promise<void> {
   const sizeMB = formatBundleSizeMb(bundleFileSizeBytes(fromPath));
-  console.log(`Reading ${fromPath} (${sizeMB} MB)...`);
+  console.log(`Reading the backup (${sizeMB} MB)...`);
   const accessToken = await getAccessToken(entry);
 
   const staging = stagingTargetFromEntry(entry);

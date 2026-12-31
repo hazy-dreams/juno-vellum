@@ -54,9 +54,9 @@ function listCliBackups(dir: string): LocalBackup[] {
 }
 
 /**
- * Every backup on this computer that `vellum restore` can read, newest first:
- * the ones assistants make on their own, and the ones the CLI makes. Encrypted
- * ones are left out, because restore can't open them.
+ * Every backup on this computer that the app can restore, newest first: the
+ * ones assistants make on their own, and the ones the CLI makes. Encrypted ones
+ * are left out, because the app can't ask for their recovery key.
  */
 export function listLocalBackups(
   automaticDir = join(getDefaultBackupRootDir(), "local"),

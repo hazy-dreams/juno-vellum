@@ -15,7 +15,10 @@
 import { readdir, stat, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { parseBackupTimestamp } from "@vellumai/environments/backups-dir";
+import {
+  isEncryptedBackup,
+  parseBackupTimestamp,
+} from "@vellumai/environments/backups-dir";
 
 /**
  * Metadata about a single backup snapshot file. The `path` is the absolute
@@ -82,7 +85,7 @@ export async function listSnapshotsInDir(
       filename: name,
       createdAt,
       sizeBytes: stats.size,
-      encrypted: name.endsWith(".vbundle.enc"),
+      encrypted: isEncryptedBackup(name),
     });
   }
 

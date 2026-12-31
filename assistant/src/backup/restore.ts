@@ -1,9 +1,8 @@
 /**
  * High-level helpers for restoring and verifying backup snapshots.
  *
- * Only plaintext `.vbundle` files are supported directly. Encrypted
- * `.vbundle.enc` files must be restored through the gateway, which owns the
- * backup encryption key (ATL-397).
+ * Both take a plaintext `.vbundle`. An encrypted one is opened by
+ * `vellum restore`, which asks its owner for the recovery key.
  *
  * Restore is a thin wrapper around `streamCommitImport` in
  * `runtime/migrations/vbundle-streaming-importer.ts`, which validates the
@@ -48,34 +47,14 @@ export interface VerifyResult {
 }
 
 // ---------------------------------------------------------------------------
-// Internal helpers
-// ---------------------------------------------------------------------------
-
-function isEncryptedSnapshot(snapshotPath: string): boolean {
-  return snapshotPath.endsWith(".vbundle.enc");
-}
-
-// ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
-/**
- * Restore a plaintext backup snapshot into the workspace.
- *
- * Encrypted `.vbundle.enc` snapshots are rejected — use the gateway's
- * restore endpoint for those.
- */
+/** Restore a plaintext backup snapshot into the workspace. */
 export async function restoreFromSnapshot(
   snapshotPath: string,
   opts: RestoreOptions,
 ): Promise<RestoreResult> {
-  if (isEncryptedSnapshot(snapshotPath)) {
-    throw new Error(
-      "Encrypted snapshot restore must go through the gateway, which owns the backup key. " +
-        "Use the gateway's restore endpoint instead.",
-    );
-  }
-
   // A missing file fails here, before the import touches anything.
   const source = (await open(snapshotPath)).createReadStream();
   let credentialsImported: CredentialImportSummary | undefined;
@@ -114,23 +93,10 @@ export async function restoreFromSnapshot(
   };
 }
 
-/**
- * Verify a backup snapshot without restoring it.
- *
- * Only plaintext `.vbundle` files are supported. Encrypted snapshots must be
- * verified through the gateway.
- */
+/** Verify a plaintext backup snapshot without restoring it. */
 export async function verifySnapshot(
   snapshotPath: string,
 ): Promise<VerifyResult> {
-  if (isEncryptedSnapshot(snapshotPath)) {
-    return {
-      valid: false,
-      error:
-        "Encrypted snapshot verification must go through the gateway, which owns the backup key.",
-    };
-  }
-
   let fileData: Uint8Array;
   try {
     fileData = await readFile(snapshotPath);

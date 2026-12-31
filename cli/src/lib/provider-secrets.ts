@@ -503,9 +503,8 @@ function createLineReader(input: NodeJS.ReadStream): {
   let buffered = "";
   const queuedLines: string[] = [];
   let waitingResolve: ((line: string) => void) | null = null;
-  // Ctrl-D (EOF) fires "end" with no trailing newline, so a pending read
-  // would otherwise wait forever. Treat EOF as a blank line: any read
-  // already waiting, and every read requested afterward, resolves to "".
+  // Input can end (Ctrl-D, a piped value) without a trailing newline. What was
+  // typed so far is then the last line, and every read after it resolves to "".
   let ended = false;
 
   const onData = (chunk: Buffer | string): void => {
@@ -534,8 +533,11 @@ function createLineReader(input: NodeJS.ReadStream): {
     if (waitingResolve) {
       const resolve = waitingResolve;
       waitingResolve = null;
-      resolve("");
+      resolve(buffered);
+    } else if (buffered) {
+      queuedLines.push(buffered);
     }
+    buffered = "";
   };
 
   input.resume();

@@ -113,6 +113,16 @@ export async function indexMessageLexicalJob(
     { ...row, content: projectPersistedRowText(row.content, row.metadata) },
     config,
   );
+
+  // Search by meaning is a memory feature, so nothing is embedded while memory
+  // is off. This job still runs then, and keeps outdated vectors from staying.
+  if (isMemoryEnabled()) {
+    enqueueMemoryJob("embed_message", { messageId });
+  } else {
+    await withQdrantBreaker(() =>
+      getMessagesDenseIndex(config).dropUntilCatchUp(row),
+    );
+  }
 }
 
 /**
@@ -181,9 +191,7 @@ export async function deleteMessageLexicalJob(
  *
  * Unconditional: message-content search is host infrastructure, so indexing
  * runs regardless of the memory feature's or memory plugin's state (the job
- * worker drains the lexical types even while memory is disabled). Embedding the
- * message for search by meaning is a memory feature, so that job is enqueued only
- * while memory is on.
+ * worker drains the lexical types even while memory is disabled).
  *
  * Best-effort: the enqueue is a search side effect off the message write path,
  * so a failure (e.g. the jobs database is unavailable) is swallowed and logged
@@ -197,9 +205,6 @@ export function enqueueLexicalIndexForMessage(messageId: string): void {
   }
   try {
     enqueueMemoryJob("index_message_lexical", { messageId });
-    if (isMemoryEnabled()) {
-      enqueueMemoryJob("embed_message", { messageId });
-    }
   } catch (err) {
     log.warn(
       { err, messageId },

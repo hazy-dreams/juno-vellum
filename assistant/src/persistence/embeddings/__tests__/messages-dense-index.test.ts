@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 let points: Array<{ score: number; payload: Record<string, unknown> }> = [];
 let collectionExists = true;
 let cursorWhenCreated: unknown;
+let deleted: unknown[] = [];
 
 mock.module("@qdrant/js-client-rest", () => ({
   QdrantClient: class {
@@ -24,7 +25,9 @@ mock.module("@qdrant/js-client-rest", () => ({
         throw Object.assign(new Error("Not Found"), { status: 404 });
       }
     }
-    async delete() {}
+    async delete(_name: string, { filter }: { filter: { must: unknown } }) {
+      deleted.push(filter.must);
+    }
   },
 }));
 
@@ -63,6 +66,7 @@ async function matches(): Promise<string[]> {
 beforeEach(() => {
   points = [];
   collectionExists = true;
+  deleted = [];
 });
 
 describe("what counts as a match", () => {
@@ -117,3 +121,24 @@ test("only the catch-up walk creates the collection, from the beginning", async 
   expect(cursorWhenCreated).toEqual({ createdAt: 0, messageId: "" });
   expect(await index.replaceMessage("m6", "c1", [[1, 0]])).toBe(true);
 });
+
+test.each([
+  ["behind", 3, { createdAt: 3, messageId: "" }],
+  ["at", 5, { createdAt: 5, messageId: "" }],
+  ["ahead of", 7, { createdAt: 5, messageId: "m5" }],
+])(
+  "a dropped message %s the catch-up position is still to come",
+  async (_where, createdAt, expected) => {
+    writeMessageCursorCheckpoint(...MESSAGES_DENSE_CURSOR_KEYS, {
+      createdAt: 5,
+      messageId: "m5",
+    });
+    await index.dropUntilCatchUp({ id: "changed", createdAt });
+    expect(deleted).toEqual([
+      [{ key: "message_id", match: { value: "changed" } }],
+    ]);
+    expect(readMessageCursorCheckpoint(...MESSAGES_DENSE_CURSOR_KEYS)).toEqual(
+      expected,
+    );
+  },
+);

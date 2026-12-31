@@ -202,13 +202,25 @@ async function syncMessage(
   }
 }
 
-/** The `embed_message` job: runs for each message saved or changed. */
+/**
+ * The `embed_message` job: runs for each message saved or changed. While
+ * another model is selected, the message leaves the index instead.
+ */
 export async function embedMessageJob(
   job: MemoryJob,
   config: AssistantConfig,
 ): Promise<void> {
   const messageId = asString(job.payload.messageId);
-  if (!messageId || !(await isSupportedModelSelected(config))) {
+  if (!messageId) {
+    return;
+  }
+  if (!(await isSupportedModelSelected(config))) {
+    const row = userConversationMessage(messageId);
+    if (row) {
+      await withQdrantBreaker(() =>
+        getMessagesDenseIndex(config).dropUntilCatchUp(row),
+      );
+    }
     return;
   }
   if (!(await syncMessage(messageId, config))) {
@@ -248,6 +260,11 @@ export async function embedMessageCatchUpJob(
       enqueueMemoryJob("embed_message_catch_up", {});
       return;
     }
+  }
+  if (!isMemoryEnabled()) {
+    // Messages dropped since memory went off can be in this batch, and saving
+    // the position would skip them.
+    return;
   }
   writeMessageCursorCheckpoint(...MESSAGES_DENSE_CURSOR_KEYS, {
     createdAt: last.createdAt,

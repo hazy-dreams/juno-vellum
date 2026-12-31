@@ -10,6 +10,7 @@ const upsertCalls: Array<{
 }> = [];
 const deleteByConversationCalls: string[] = [];
 const denseDeletes: string[] = [];
+const denseDrops: string[] = [];
 
 const fakeIndex = {
   upsertMessage: async (
@@ -35,6 +36,9 @@ mock.module("../../embeddings/messages-dense-index.js", () => ({
     },
     deleteByMessageId: async (id: string) => {
       denseDeletes.push(id);
+    },
+    dropUntilCatchUp: async ({ id }: { id: string }) => {
+      denseDrops.push(id);
     },
   }),
 }));
@@ -77,14 +81,15 @@ mock.module("../../embeddings/messages-lexical-index.js", () => ({
 // so it runs unmocked — mocking `embedding-backend.js` wholesale would starve
 // its other named exports that the db-init import graph pulls in.
 import { resetDbForTesting } from "../../../__tests__/db-test-helpers.js";
+import { setConfig } from "../../../__tests__/helpers/set-config.js";
 import { DEFAULT_CONFIG } from "../../../config/defaults.js";
 import type { AssistantConfig } from "../../../config/types.js";
-import { getDb } from "../../db-connection.js";
+import { getDb, getMemoryDb } from "../../db-connection.js";
 import { initializeDb } from "../../db-init.js";
 import { generateSparseEmbedding } from "../../embeddings/embedding-backend.js";
 import { resolveQdrantUrl } from "../../embeddings/qdrant-client.js";
-import type { MemoryJob } from "../../jobs-store.js";
-import { conversations, messages } from "../../schema/index.js";
+import { hasActiveJobOfType, type MemoryJob } from "../../jobs-store.js";
+import { conversations, memoryJobs, messages } from "../../schema/index.js";
 import {
   deleteMessageLexicalJob,
   indexMessageLexicalJob,
@@ -218,6 +223,39 @@ describe("indexMessageLexicalJob", () => {
     expect(upsertCalls[0].sparse).toEqual(generateSparseEmbedding(projected));
     expect(upsertCalls[0].sparse).not.toEqual(generateSparseEmbedding(raw));
   });
+
+  test.each([
+    ["on", { embeds: true, dropped: [] }],
+    ["off", { embeds: false, dropped: ["msg-memory-off"] }],
+  ])(
+    "with memory %s, no outdated vectors stay behind",
+    async (state, expected) => {
+      const messageId = `msg-memory-${state}`;
+      const conversationId = `conv-memory-${state}`;
+      denseDrops.length = 0;
+      getMemoryDb()!.delete(memoryJobs).run();
+      setConfig("memory", { enabled: state === "on" });
+      try {
+        insertConversation(conversationId);
+        insertMessage({
+          id: messageId,
+          conversationId,
+          content: "edited",
+          createdAt: 1,
+        });
+        await indexMessageLexicalJob(
+          makeJob("index_message_lexical", { messageId }),
+          TEST_CONFIG,
+        );
+        expect({
+          embeds: hasActiveJobOfType("embed_message"),
+          dropped: denseDrops,
+        }).toEqual(expected);
+      } finally {
+        setConfig("memory", { enabled: true });
+      }
+    },
+  );
 
   test("no-ops when messageId is missing from the payload", async () => {
     await indexMessageLexicalJob(

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 const stored = new Map<string, string[]>();
 let embedded: string[] = [];
 let collectionExists = true;
+let selectedModel = "Xenova/bge-small-en-v1.5";
 let providersAsked: string[] = [];
 let duringEmbed: () => void = () => {};
 
@@ -39,6 +40,8 @@ mock.module(
       deleteByMessageId: async (id: string) => {
         stored.delete(id);
       },
+      dropUntilCatchUp:
+        actualDenseIndex.MessagesDenseIndex.prototype.dropUntilCatchUp,
     }),
   }),
 );
@@ -48,7 +51,7 @@ const actualBackend =
 mock.module("../../../../persistence/embeddings/embedding-backend.js", () => ({
   ...actualBackend,
   selectEmbeddingBackend: async () => ({
-    backend: { provider: "local", model: "Xenova/bge-small-en-v1.5" },
+    backend: { provider: "local", model: selectedModel },
   }),
   embedWithBackend: async (config: AssistantConfig, texts: string[]) => {
     providersAsked.push(config.memory.embeddings.provider);
@@ -138,6 +141,7 @@ beforeEach(() => {
   stored.clear();
   embedded = [];
   collectionExists = true;
+  selectedModel = "Xenova/bge-small-en-v1.5";
   providersAsked = [];
   duringEmbed = () => {};
   addConversation("chat");
@@ -294,6 +298,45 @@ describe("catching up on older messages", () => {
     await embedMessageCatchUpJob(DEFAULT_CONFIG);
 
     expect([...stored.keys()].sort()).toEqual(["m1", "m2"]);
+  });
+
+  test("an edit made while another model is selected is picked up later", async () => {
+    addMessage("edited", SOFA, { createdAt: 1 });
+    addMessage("newer", SOFA, { createdAt: 2 });
+    await embedMessageCatchUpJob(DEFAULT_CONFIG);
+
+    selectedModel = "another-model";
+    rawRun(
+      "test:edit",
+      "UPDATE messages SET content = ? WHERE id = 'edited'",
+      LAMP,
+    );
+    await embed("edited");
+    expect([...stored.keys()]).toEqual(["newer"]);
+
+    selectedModel = "Xenova/bge-small-en-v1.5";
+    await embedMessageCatchUpJob(DEFAULT_CONFIG);
+    expect(stored.get("edited")).toEqual([LAMP]);
+    expect(embedded).toEqual([SOFA, SOFA, LAMP]);
+  });
+
+  test("a walk that memory was turned off during is repeated", async () => {
+    addMessage("m1", SOFA, { createdAt: 1 });
+    const raw = loadRawConfig();
+    try {
+      duringEmbed = () => {
+        saveRawConfig({ ...raw, memory: { enabled: false } });
+        invalidateConfigCache();
+      };
+      await embedMessageCatchUpJob(DEFAULT_CONFIG);
+    } finally {
+      saveRawConfig(raw);
+      invalidateConfigCache();
+    }
+    stored.clear();
+    duringEmbed = () => {};
+    await embedMessageCatchUpJob(DEFAULT_CONFIG);
+    expect(stored.get("m1")).toEqual([SOFA]);
   });
 
   test("only finished messages in chats with the user", async () => {

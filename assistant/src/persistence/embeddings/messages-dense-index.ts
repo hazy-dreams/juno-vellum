@@ -4,7 +4,11 @@ import { z } from "zod";
 
 import type { AssistantConfig } from "../../config/types.js";
 import { getLogger } from "../../util/logger.js";
-import { resetMessageCursorCheckpoint } from "../checkpoints.js";
+import {
+  readMessageCursorCheckpoint,
+  resetMessageCursorCheckpoint,
+  writeMessageCursorCheckpoint,
+} from "../checkpoints.js";
 import { resolveQdrantUrl } from "./qdrant-client.js";
 import { isCollectionMissing } from "./qdrant-errors.js";
 
@@ -137,6 +141,24 @@ export class MessagesDenseIndex {
       { key: "piece", range: { gte: vectors.length } },
     ]);
     return true;
+  }
+
+  /**
+   * Drop a message that changed while it cannot be embedded, and move the
+   * catch-up position back so the next walk embeds it as it is by then.
+   */
+  async dropUntilCatchUp(message: {
+    id: string;
+    createdAt: number;
+  }): Promise<void> {
+    await this.deleteByMessageId(message.id);
+    const position = readMessageCursorCheckpoint(...MESSAGES_DENSE_CURSOR_KEYS);
+    if (message.createdAt <= position.createdAt) {
+      writeMessageCursorCheckpoint(...MESSAGES_DENSE_CURSOR_KEYS, {
+        createdAt: message.createdAt,
+        messageId: "",
+      });
+    }
   }
 
   /** Which of these messages have vectors stored. */

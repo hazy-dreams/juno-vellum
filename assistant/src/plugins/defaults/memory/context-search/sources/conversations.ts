@@ -10,13 +10,13 @@ import { isLexicalBackfillComplete } from "../../../../../persistence/checkpoint
 import { rawAll } from "../../../../../persistence/raw-query.js";
 import {
   parseExternalContentEnvelope,
+  type WrapOptions,
   wrapUntrustedContent,
 } from "../../../../../security/untrusted-content.js";
 import { getLogger } from "../../logging.js";
 import {
   meaningPieces,
   searchMessagesByMeaning,
-  spokenText,
 } from "../../message-meaning.js";
 import type { RecallSearchContext, RecallSearchResult } from "../types.js";
 
@@ -280,42 +280,46 @@ function searchByIds(
 }
 
 /**
- * `piece` is set for a match by meaning. The query's words need not be in such
- * a message, so its excerpt shows where the matching piece starts.
+ * `piece` is set for a match by meaning. The query's words need not be in it,
+ * so there is nothing to center a short excerpt on and the whole piece is
+ * shown. Text from outside stays short and marked as external.
  */
 async function buildRecallExcerpt(
   row: ConversationEvidenceRow,
   query: string,
   piece?: number,
 ): Promise<string> {
-  const excerpt =
-    piece === undefined
-      ? await buildMessageExcerpt(row.content, query)
-      : await buildMessageExcerpt(
-          JSON.stringify([{ type: "text", text: spokenText(row) }]),
-          openingOfPiece(row, piece),
-        );
-  const slackMeta = parseSlackRecallMetadata(row.metadata);
+  const match = piece === undefined ? undefined : meaningPieces(row)[piece];
+  const external = match?.external ?? outsideSlackSender(row);
+  if (match && !external) {
+    return match.text;
+  }
+  const excerpt = await buildMessageExcerpt(
+    match ? JSON.stringify([{ type: "text", text: match.text }]) : row.content,
+    query,
+  );
   if (
-    row.role !== "user" ||
-    !slackMeta ||
-    slackMeta.provenanceTrustClass === "guardian" ||
+    !external ||
     excerpt.length === 0 ||
     parseExternalContentEnvelope(excerpt)
   ) {
     return excerpt;
   }
-
-  return wrapUntrustedContent(excerpt, {
-    source: "slack",
-    ...(slackMeta.displayName ? { sourceDetail: slackMeta.displayName } : {}),
-  });
+  return wrapUntrustedContent(excerpt, external);
 }
 
-/** The first line of a piece, cut short enough to leave it in the excerpt. */
-function openingOfPiece(row: ConversationEvidenceRow, piece: number): string {
-  const [firstLine = ""] = (meaningPieces(row)[piece] ?? "").split("\n");
-  return firstLine.slice(0, 120).replace(/\s\S*$/, "");
+function outsideSlackSender(
+  row: ConversationEvidenceRow,
+): WrapOptions | undefined {
+  const slackMeta =
+    row.role === "user" ? parseSlackRecallMetadata(row.metadata) : null;
+  if (!slackMeta || slackMeta.provenanceTrustClass === "guardian") {
+    return undefined;
+  }
+  return {
+    source: "slack",
+    ...(slackMeta.displayName ? { sourceDetail: slackMeta.displayName } : {}),
+  };
 }
 
 function parseSlackRecallMetadata(rawMetadata: string | null): {

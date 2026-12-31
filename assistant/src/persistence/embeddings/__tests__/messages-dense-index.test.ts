@@ -95,14 +95,17 @@ describe("what counts as a match", () => {
   });
 });
 
-test("a new collection starts the catch-up walk from the beginning", async () => {
+test("only the catch-up walk creates the collection, from the beginning", async () => {
   writeMessageCursorCheckpoint(...MESSAGES_DENSE_CURSOR_KEYS, {
     createdAt: 5,
     messageId: "m5",
   });
   collectionExists = false;
 
-  await index.replaceMessage("m6", "c1", [[1, 0]]);
+  expect(await index.replaceMessage("m6", "c1", [[1, 0]])).toBe(false);
+  expect(collectionExists).toBe(false);
 
+  await index.ensureCollection();
   expect(cursorWhenCreated).toEqual({ createdAt: 0, messageId: "" });
+  expect(await index.replaceMessage("m6", "c1", [[1, 0]])).toBe(true);
 });

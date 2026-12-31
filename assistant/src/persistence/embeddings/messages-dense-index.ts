@@ -50,7 +50,8 @@ function piecePointId(messageId: string, piece: number): string {
 /**
  * Qdrant collection holding dense vectors for message text, one point per
  * piece of a message. Points carry ids only, never the text. A missing
- * collection reads as empty, and only a write creates it.
+ * collection reads as empty. Only the catch-up job creates it, since a new
+ * collection needs every earlier message as well.
  */
 export class MessagesDenseIndex {
   private readonly client: QdrantRestClient;
@@ -73,24 +74,17 @@ export class MessagesDenseIndex {
     if (!exists) {
       resetMessageCursorCheckpoint(...MESSAGES_DENSE_CURSOR_KEYS);
       log.info({ collection: this.collection }, "Creating Qdrant collection");
-      try {
-        await this.client.createCollection(this.collection, {
-          vectors: {
-            size: MESSAGES_DENSE_MODEL.dimensions,
-            distance: "Cosine",
-            on_disk: this.onDisk,
-          },
-          // Left unset, Qdrant makes one segment per CPU core, each with a
-          // fixed storage cost.
-          optimizers_config: { default_segment_number: 2 },
-          on_disk_payload: this.onDisk,
-        });
-      } catch (err) {
-        // Another writer may have created it first.
-        if (!(await this.client.collectionExists(this.collection)).exists) {
-          throw err;
-        }
-      }
+      await this.client.createCollection(this.collection, {
+        vectors: {
+          size: MESSAGES_DENSE_MODEL.dimensions,
+          distance: "Cosine",
+          on_disk: this.onDisk,
+        },
+        // Left unset, Qdrant makes one segment per CPU core, each with a
+        // fixed storage cost.
+        optimizers_config: { default_segment_number: 2 },
+        on_disk_payload: this.onDisk,
+      });
     }
     await Promise.all(
       ["message_id", "conversation_id"].map((field_name) =>
@@ -102,15 +96,18 @@ export class MessagesDenseIndex {
     );
   }
 
-  /** Make `vectors` the message's only points, one per piece. */
+  /**
+   * Make `vectors` the message's only points, one per piece. Returns false,
+   * storing nothing, when the collection is missing.
+   */
   async replaceMessage(
     messageId: string,
     conversationId: string,
     vectors: number[][],
-  ): Promise<void> {
+  ): Promise<boolean> {
     if (vectors.length > 0) {
-      const upsert = () =>
-        this.client.upsert(this.collection, {
+      try {
+        await this.client.upsert(this.collection, {
           wait: true,
           points: vectors.map((vector, piece) => ({
             id: piecePointId(messageId, piece),
@@ -122,20 +119,18 @@ export class MessagesDenseIndex {
             },
           })),
         });
-      try {
-        await upsert();
       } catch (err) {
-        if (!isCollectionMissing(err)) {
-          throw err;
+        if (isCollectionMissing(err)) {
+          return false;
         }
-        await this.ensureCollection();
-        await upsert();
+        throw err;
       }
     }
     await this.deleteWhere([
       { key: "message_id", match: { value: messageId } },
       { key: "piece", range: { gte: vectors.length } },
     ]);
+    return true;
   }
 
   /** Which of these messages have vectors stored. */

@@ -21,10 +21,21 @@
  * carry their visibility decision as a comment at the site instead.
  */
 
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  like,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { type DrizzleDb, getDb } from "./db-connection.js";
-import { messages } from "./schema/index.js";
+import { conversations, messages } from "./schema/index.js";
 
 /** `(id, createdAt)` of a message, the shape cursor and watermark logic needs. */
 export interface MessageRef {
@@ -238,4 +249,77 @@ export function messageConversationId(
     .where(eq(messages.id, messageId))
     .get();
   return row?.conversationId ?? null;
+}
+
+/** A finished message from a conversation the user takes part in. */
+export interface UserConversationMessage {
+  id: string;
+  conversationId: string;
+  role: string;
+  content: string;
+  metadata: string | null;
+  createdAt: number;
+}
+
+const USER_CONVERSATION_MESSAGE_COLUMNS = {
+  id: messages.id,
+  conversationId: messages.conversationId,
+  role: messages.role,
+  content: messages.content,
+  metadata: messages.metadata,
+  createdAt: messages.createdAt,
+};
+
+const IN_USER_CONVERSATION = and(
+  eq(messages.finalized, 1),
+  eq(conversations.conversationType, "standard"),
+  or(eq(conversations.source, "user"), like(conversations.source, "import:%")),
+);
+
+/**
+ * The message, or null when it is gone, unfinished, or not in a conversation
+ * the user takes part in (their own chats and imported ones, not background,
+ * scheduled or subagent work).
+ *
+ * Finalized-only: message search embeds the content, which has to be complete.
+ */
+export function userConversationMessage(
+  messageId: string,
+): UserConversationMessage | null {
+  const row = getDb()
+    .select(USER_CONVERSATION_MESSAGE_COLUMNS)
+    .from(messages)
+    .innerJoin(conversations, eq(conversations.id, messages.conversationId))
+    .where(and(eq(messages.id, messageId), IN_USER_CONVERSATION))
+    .get();
+  return row ?? null;
+}
+
+/**
+ * The next `limit` messages {@link userConversationMessage} would return after
+ * a `(createdAt, id)` position, oldest first.
+ */
+export function userConversationMessagesAfter(
+  after: { createdAt: number; messageId: string },
+  limit: number,
+): UserConversationMessage[] {
+  return getDb()
+    .select(USER_CONVERSATION_MESSAGE_COLUMNS)
+    .from(messages)
+    .innerJoin(conversations, eq(conversations.id, messages.conversationId))
+    .where(
+      and(
+        IN_USER_CONVERSATION,
+        or(
+          gt(messages.createdAt, after.createdAt),
+          and(
+            eq(messages.createdAt, after.createdAt),
+            gt(messages.id, after.messageId),
+          ),
+        ),
+      ),
+    )
+    .orderBy(asc(messages.createdAt), asc(messages.id))
+    .limit(limit)
+    .all();
 }

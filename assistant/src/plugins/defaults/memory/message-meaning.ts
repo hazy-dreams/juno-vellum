@@ -9,20 +9,18 @@
  * messages and crowd them out of the results.
  */
 
-import { and, asc, eq, gt, like, or } from "drizzle-orm";
-
 import type { AssistantConfig } from "../../../config/types.js";
 import {
   readMessageCursorCheckpoint,
   writeMessageCursorCheckpoint,
 } from "../../../persistence/checkpoints.js";
+import { parseMessageMetadata } from "../../../persistence/conversation-crud.js";
 import {
   isEchoSuppressedUserMessage,
   isNoResponseMetadata,
   isReactionMessageMetadata,
   isSystemCardMetadata,
 } from "../../../persistence/conversation-types.js";
-import { getDb } from "../../../persistence/db-connection.js";
 import { selectEmbeddingBackend } from "../../../persistence/embeddings/embedding-backend.js";
 import {
   getMessagesDenseIndex,
@@ -39,8 +37,15 @@ import {
   type MemoryJob,
 } from "../../../persistence/jobs-store.js";
 import { resolveMessageContentBlocks } from "../../../persistence/message-content-file.js";
-import { conversations, messages } from "../../../persistence/schema/index.js";
+import {
+  userConversationMessage,
+  userConversationMessagesAfter,
+} from "../../../persistence/message-reads.js";
 import { userFacingBlocksOfRow } from "../../../persistence/user-facing-content.js";
+import {
+  parseExternalContentEnvelope,
+  type WrapOptions,
+} from "../../../security/untrusted-content.js";
 import { embedWithBackend } from "./embeddings.js";
 import { BackendUnavailableError } from "./host-utils.js";
 import { getLogger } from "./logging.js";
@@ -71,70 +76,60 @@ interface MessageText {
   metadata: string | null;
 }
 
-interface MessageRow extends MessageText {
-  id: string;
-  conversationId: string;
-  createdAt: number;
-}
-
-const MESSAGE_COLUMNS = {
-  id: messages.id,
-  conversationId: messages.conversationId,
-  role: messages.role,
-  content: messages.content,
-  metadata: messages.metadata,
-  createdAt: messages.createdAt,
-};
-
-/** Finished messages in conversations a person takes part in. */
-const IN_REAL_CONVERSATION = and(
-  eq(messages.finalized, 1),
-  eq(conversations.conversationType, "standard"),
-  or(eq(conversations.source, "user"), like(conversations.source, "import:%")),
-);
-
-function parseMetadata(raw: string | null): Record<string, unknown> {
-  try {
-    const parsed: unknown = JSON.parse(raw ?? "{}");
-    return parsed !== null && typeof parsed === "object"
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
+export interface MeaningPiece {
+  text: string;
+  /** Where the text came from, when someone outside wrote it. */
+  external?: WrapOptions;
 }
 
 /**
- * What the message says to the other person, or "" when it is not something
- * either side wrote. Text ahead of the last tool call is working notes.
+ * What the message says to the other person, one entry per text block. Empty
+ * when it is not something either side wrote. Text ahead of the last tool call
+ * is working notes.
  */
-export function spokenText(message: MessageText): string {
-  const metadata = parseMetadata(message.metadata);
+function spokenTexts(message: MessageText): string[] {
+  const metadata = parseMessageMetadata(message.metadata);
   const isScaffolding =
     message.role === "user"
-      ? metadata.automated === true || isEchoSuppressedUserMessage(metadata)
+      ? metadata?.automated === true || isEchoSuppressedUserMessage(metadata)
       : isSystemCardMetadata(metadata) || isNoResponseMetadata(metadata);
   if (isScaffolding || isReactionMessageMetadata(metadata)) {
-    return "";
+    return [];
   }
   const blocks = userFacingBlocksOfRow(
     resolveMessageContentBlocks(message.content),
-    metadata,
+    message.metadata,
   );
   const lastTool = blocks
     .map((block) => TOOL_BLOCK_TYPES.has(block.type))
     .lastIndexOf(true);
   return blocks
     .slice(lastTool + 1)
-    .flatMap((block) => (block.type === "text" ? [block.text] : []))
-    .join("\n");
+    .flatMap((block) => (block.type === "text" ? [block.text] : []));
 }
 
-/** The pieces of a message that are embedded, in order. */
-export function meaningPieces(message: MessageText): string[] {
-  return segmentText(spokenText(message), PIECE_TOKENS, PIECE_OVERLAP_TOKENS)
-    .map((segment) => segment.text)
-    .filter((text) => text.length >= MIN_PIECE_CHARS);
+/**
+ * The pieces of a message that are embedded, in order. Outside content is cut
+ * up apart from the rest, so every piece of it still says where it came from.
+ */
+export function meaningPieces(message: MessageText): MeaningPiece[] {
+  const texts = spokenTexts(message);
+  const hasExternal = texts.some((text) => parseExternalContentEnvelope(text));
+  return (hasExternal ? texts : [texts.join("\n")]).flatMap((text) => {
+    const envelope = parseExternalContentEnvelope(text);
+    return segmentText(
+      envelope?.content ?? text,
+      PIECE_TOKENS,
+      PIECE_OVERLAP_TOKENS,
+    )
+      .filter((segment) => segment.text.length >= MIN_PIECE_CHARS)
+      .map((segment) => ({
+        text: segment.text,
+        ...(envelope && {
+          external: { source: envelope.source, sourceDetail: envelope.origin },
+        }),
+      }));
+  });
 }
 
 async function isSupportedModelSelected(
@@ -164,42 +159,38 @@ async function embedTexts(
   return vectors;
 }
 
-function loadMessage(messageId: string): MessageRow | undefined {
-  return getDb()
-    .select(MESSAGE_COLUMNS)
-    .from(messages)
-    .innerJoin(conversations, eq(conversations.id, messages.conversationId))
-    .where(and(eq(messages.id, messageId), IN_REAL_CONVERSATION))
-    .get();
-}
-
 /**
  * Bring one message's vectors in line with its row. Embedding takes long
  * enough for the message to be edited or deleted meanwhile, and that change's
  * own job may already have run, so the row is read again after the write until
- * the two agree.
+ * the two agree. Returns false when there is no collection to write to.
  */
 async function syncMessage(
   messageId: string,
   config: AssistantConfig,
-): Promise<void> {
+): Promise<boolean> {
   const index = getMessagesDenseIndex(config);
-  let row = loadMessage(messageId);
+  let row = userConversationMessage(messageId);
   for (;;) {
     const written = row;
-    const pieces = written ? meaningPieces(written) : [];
-    const vectors = pieces.length > 0 ? await embedTexts(config, pieces) : [];
-    await withQdrantBreaker(() =>
-      written
-        ? index.replaceMessage(messageId, written.conversationId, vectors)
-        : index.deleteByMessageId(messageId),
-    );
-    row = loadMessage(messageId);
+    const texts = written ? meaningPieces(written).map((p) => p.text) : [];
+    const vectors = texts.length > 0 ? await embedTexts(config, texts) : [];
+    if (written) {
+      const stored = await withQdrantBreaker(() =>
+        index.replaceMessage(messageId, written.conversationId, vectors),
+      );
+      if (!stored) {
+        return false;
+      }
+    } else {
+      await withQdrantBreaker(() => index.deleteByMessageId(messageId));
+    }
+    row = userConversationMessage(messageId);
     if (
       row?.content === written?.content &&
       row?.metadata === written?.metadata
     ) {
-      return;
+      return true;
     }
   }
 }
@@ -210,8 +201,11 @@ export async function embedMessageJob(
   config: AssistantConfig,
 ): Promise<void> {
   const messageId = asString(job.payload.messageId);
-  if (messageId && (await isSupportedModelSelected(config))) {
-    await syncMessage(messageId, config);
+  if (!messageId || !(await isSupportedModelSelected(config))) {
+    return;
+  }
+  if (!(await syncMessage(messageId, config))) {
+    enqueueMessageCatchUp();
   }
 }
 
@@ -230,25 +224,7 @@ export async function embedMessageCatchUpJob(
   await withQdrantBreaker(() => index.ensureCollection());
 
   const cursor = readMessageCursorCheckpoint(...MESSAGES_DENSE_CURSOR_KEYS);
-  const batch = getDb()
-    .select(MESSAGE_COLUMNS)
-    .from(messages)
-    .innerJoin(conversations, eq(conversations.id, messages.conversationId))
-    .where(
-      and(
-        IN_REAL_CONVERSATION,
-        or(
-          gt(messages.createdAt, cursor.createdAt),
-          and(
-            eq(messages.createdAt, cursor.createdAt),
-            gt(messages.id, cursor.messageId),
-          ),
-        ),
-      ),
-    )
-    .orderBy(asc(messages.createdAt), asc(messages.id))
-    .limit(CATCH_UP_BATCH)
-    .all();
+  const batch = userConversationMessagesAfter(cursor, CATCH_UP_BATCH);
   const last = batch.at(-1);
   if (!last) {
     return;
@@ -259,8 +235,11 @@ export async function embedMessageCatchUpJob(
     index.storedMessageIds(wanted.map((row) => row.id)),
   );
   for (const row of wanted) {
-    if (!stored.has(row.id)) {
-      await syncMessage(row.id, config);
+    if (!stored.has(row.id) && !(await syncMessage(row.id, config))) {
+      // The collection went away mid-walk. The next job creates it again and
+      // starts over, so this position must not be saved.
+      enqueueMemoryJob("embed_message_catch_up", {});
+      return;
     }
   }
   writeMessageCursorCheckpoint(...MESSAGES_DENSE_CURSOR_KEYS, {
@@ -288,7 +267,7 @@ export async function searchMessagesByMeaning(
   excludedConversationId: string,
 ): Promise<MessageDenseHit[]> {
   try {
-    if (!(await isSupportedModelSelected(config))) {
+    if (!isMemoryEnabled() || !(await isSupportedModelSelected(config))) {
       return [];
     }
     const [vector] = await embedTexts(config, [query]);

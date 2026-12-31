@@ -350,8 +350,10 @@ describe("searchConversationSource (qdrant lexical index)", () => {
       "Living room",
     ]);
     expect(evidence[1]?.score).toBe(0.8);
+    // The filler repeats, so the piece has to be shown by position. Finding it
+    // again by its text would land on the start of the message.
     expect(evidence[1]?.excerpt).toContain(
-      pieces.at(-1)!.split("\n")[0]!.slice(0, 40),
+      "The sofa arrives at the end of the week.",
     );
   });
 

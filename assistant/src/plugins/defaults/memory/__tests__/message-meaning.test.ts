@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 /** What the index holds: the text behind each vector, by message. */
 const stored = new Map<string, string[]>();
 let embedded: string[] = [];
+let collectionExists = true;
 let answeringModel = "Xenova/bge-small-en-v1.5";
 let duringEmbed: () => void = () => {};
 
@@ -13,15 +14,27 @@ mock.module(
   () => ({
     ...actualDenseIndex,
     getMessagesDenseIndex: () => ({
-      ensureCollection: async () => {},
+      ensureCollection: async () => {
+        if (!collectionExists) {
+          collectionExists = true;
+          resetMessageCursorCheckpoint(
+            ...actualDenseIndex.MESSAGES_DENSE_CURSOR_KEYS,
+          );
+        }
+      },
+      search: async () => [{ messageId: "m1", piece: 0, score: 0.8 }],
       storedMessageIds: async (ids: string[]) =>
         new Set(ids.filter((id) => stored.has(id))),
       replaceMessage: async (id: string, _conv: string, texts: string[]) => {
+        if (!collectionExists) {
+          return false;
+        }
         if (texts.length > 0) {
           stored.set(id, texts);
         } else {
           stored.delete(id);
         }
+        return true;
       },
       deleteByMessageId: async (id: string) => {
         stored.delete(id);
@@ -45,15 +58,27 @@ mock.module("../../../../persistence/embeddings/embedding-backend.js", () => ({
 }));
 
 import { DEFAULT_CONFIG } from "../../../../config/defaults.js";
-import { deleteMemoryCheckpoint } from "../../../../persistence/checkpoints.js";
+import {
+  invalidateConfigCache,
+  loadRawConfig,
+  saveRawConfig,
+} from "../../../../config/loader.js";
+import {
+  deleteMemoryCheckpoint,
+  resetMessageCursorCheckpoint,
+} from "../../../../persistence/checkpoints.js";
 import { getDb, getMemoryDb } from "../../../../persistence/db-connection.js";
 import { initializeDb } from "../../../../persistence/db-init.js";
-import type { MemoryJob } from "../../../../persistence/jobs-store.js";
+import {
+  hasActiveJobOfType,
+  type MemoryJob,
+} from "../../../../persistence/jobs-store.js";
 import { rawRun } from "../../../../persistence/raw-query.js";
 import {
   embedMessageCatchUpJob,
   embedMessageJob,
   meaningPieces,
+  searchMessagesByMeaning,
 } from "../message-meaning.js";
 
 await initializeDb();
@@ -110,6 +135,7 @@ beforeEach(() => {
   }
   stored.clear();
   embedded = [];
+  collectionExists = true;
   answeringModel = "Xenova/bge-small-en-v1.5";
   duringEmbed = () => {};
   addConversation("chat");
@@ -151,8 +177,25 @@ describe("what is embedded from a message", () => {
         role,
         content: JSON.stringify(content),
         metadata: JSON.stringify(metadata),
-      }),
+      }).map((piece) => piece.text),
     ).toEqual(expected);
+  });
+
+  test("every piece of outside content says where it came from", () => {
+    const outside = `<external_content source="slack" origin="@alice">\n${`${SOFA} `.repeat(60)}\n</external_content>`;
+    const pieces = meaningPieces({
+      role: "user",
+      content: JSON.stringify([text(LAMP), text(outside)]),
+      metadata: null,
+    });
+    expect(pieces.length).toBeGreaterThan(2);
+    expect(pieces.map((piece) => piece.external)).toEqual([
+      undefined,
+      ...pieces.slice(1).map(() => ({
+        source: "slack" as const,
+        sourceDetail: "@alice",
+      })),
+    ]);
   });
 });
 
@@ -210,6 +253,38 @@ describe("catching up on older messages", () => {
     expect(embedded).toHaveLength(150);
   });
 
+  test("a message saved while the collection is missing starts a new walk", async () => {
+    addMessage("older", SOFA, { createdAt: 1 });
+    addMessage("newer", LAMP, { createdAt: 2 });
+    await embedMessageCatchUpJob(DEFAULT_CONFIG);
+    stored.clear();
+    collectionExists = false;
+
+    await embed("newer");
+    expect(hasActiveJobOfType("embed_message_catch_up")).toBe(true);
+    await embedMessageCatchUpJob(DEFAULT_CONFIG);
+
+    expect([...stored.keys()].sort()).toEqual(["newer", "older"]);
+  });
+
+  test("a walk that loses the collection starts over", async () => {
+    addMessage("m1", SOFA, { createdAt: 1 });
+    addMessage("m2", LAMP, { createdAt: 2 });
+    duringEmbed = () => {
+      if (embedded.length === 1) {
+        duringEmbed = () => {};
+        stored.clear();
+        collectionExists = false;
+      }
+    };
+
+    await embedMessageCatchUpJob(DEFAULT_CONFIG);
+    expect(hasActiveJobOfType("embed_message_catch_up")).toBe(true);
+    await embedMessageCatchUpJob(DEFAULT_CONFIG);
+
+    expect([...stored.keys()].sort()).toEqual(["m1", "m2"]);
+  });
+
   test("only finished messages in chats with the user", async () => {
     addConversation("imported", { source: "import:example" });
     addConversation("background", { type: "background" });
@@ -224,4 +299,20 @@ describe("catching up on older messages", () => {
 
     expect([...stored.keys()].sort()).toEqual(["chat-1", "imported-1"]);
   });
+});
+
+test("nothing is embedded for a search while memory is off", async () => {
+  const search = () =>
+    searchMessagesByMeaning(DEFAULT_CONFIG, "couch delivery", "current");
+  const raw = loadRawConfig();
+  try {
+    saveRawConfig({ ...raw, memory: { enabled: false } });
+    invalidateConfigCache();
+    expect(await search()).toEqual([]);
+    expect(embedded).toEqual([]);
+  } finally {
+    saveRawConfig(raw);
+    invalidateConfigCache();
+  }
+  expect(await search()).toHaveLength(1);
 });

@@ -22,6 +22,7 @@ import type { GatewayRouteDefinition } from "../src/http/routes/types.js";
 
 // Import ROUTES from each route module that declares schemas.
 // Add new route modules here as they adopt zod-openapi schemas.
+import { ROUTES as driveBackupRoutes } from "../src/backup/drive-backup-api.js";
 import { ROUTES as autoApproveThresholdRoutes } from "../src/http/routes/auto-approve-thresholds-routes.js";
 import { ROUTES as channelAdmissionPolicyRoutes } from "../src/http/routes/channel-admission-policy-routes.js";
 import { ROUTES as channelIngressRoutes } from "../src/http/routes/channel-ingress-routes.js";
@@ -43,6 +44,7 @@ const ALL_ROUTES: GatewayRouteDefinition[] = [
   ...channelPermissionOverrideRoutes,
   ...contactsControlPlaneRoutes,
   ...credentialRequestRoutes,
+  ...driveBackupRoutes,
   ...featureFlagRoutes,
   ...trustRuleRoutes,
 ];

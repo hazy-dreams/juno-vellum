@@ -487,6 +487,24 @@
     "thinking": "正在思考…",
     "title": "助理醫生"
   },
+  "driveBackups": {
+    "account": "Google 帳號",
+    "automaticOff": "自動備份已關閉，因此不會有新備份上傳到 Google Drive。",
+    "errorRetry": "下次備份後會重試。",
+    "errorTitle": "Google Drive 出了點問題",
+    "inDrive": "Drive 中",
+    "inDriveCount": "{count, plural, =0 {還沒有備份} other {# 個備份，{size}}}",
+    "lastUpload": "上次上傳",
+    "loadFailed": "無法載入 Google Drive 備份。",
+    "needsAutomatic": "請先開啟自動備份。Google Drive 儲存的是這些備份的副本。",
+    "needsGoogle": "請先<googleLink>連接 Google</googleLink> 並授予 Drive 存取權限。",
+    "preparing": "正在準備備份…",
+    "saveFailedToast": "無法變更 Google Drive 備份。",
+    "showKey": "顯示復原金鑰",
+    "toggleHelper": "每 30 天上傳一個加密備份，並保留最新的兩個。",
+    "toggleLabel": "Google Drive 備份",
+    "uploading": "正在上傳：{sent} / {total}"
+  },
   "enrollTotpModal": {
     "cancel": "取消",
     "codeLabel": "6 位數驗證碼",
@@ -1170,6 +1188,19 @@
     "runAtAria": "執行於 {time}",
     "skipped": "已略過",
     "title": "最近執行"
+  },
+  "recoveryKeyModal": {
+    "body": "如果這台電腦沒了，只有它能開啟您的 Google Drive 備份。沒有人能為您重設。",
+    "confirm": "我已將它儲存在這台電腦以外的地方",
+    "copied": "已複製",
+    "copy": "複製",
+    "copyFailed": "無法複製復原金鑰。",
+    "filename": "{name} 復原金鑰.txt",
+    "loadFailed": "無法載入復原金鑰。",
+    "saveFile": "儲存為檔案",
+    "saveTitle": "儲存您的復原金鑰",
+    "title": "您的復原金鑰",
+    "turnOn": "開啟 Drive 備份"
   },
   "recoveryModeControls": {
     "activeDescription": "啟用中 - 已連線至偵錯終端機",

@@ -473,6 +473,24 @@
     "thinking": "Думает…",
     "title": "Doctor"
   },
+  "driveBackups": {
+    "account": "Аккаунт Google",
+    "automaticOff": "Автоматическое копирование выключено, поэтому новые копии не попадают в Google Drive.",
+    "errorRetry": "Следующая попытка будет после очередного копирования.",
+    "errorTitle": "Что-то пошло не так с Google Drive",
+    "inDrive": "В Drive",
+    "inDriveCount": "{count, plural, =0 {Копий пока нет} one {# копия, {size}} few {# копии, {size}} many {# копий, {size}} other {# копии, {size}}}",
+    "lastUpload": "Последняя загрузка",
+    "loadFailed": "Не удалось загрузить данные о копиях в Google Drive.",
+    "needsAutomatic": "Сначала включите автоматическое резервное копирование. В Google Drive попадают эти же копии.",
+    "needsGoogle": "Сначала <googleLink>подключите Google</googleLink> с доступом к Drive.",
+    "preparing": "Подготовка копии…",
+    "saveFailedToast": "Не удалось изменить копирование в Google Drive.",
+    "showKey": "Показать ключ восстановления",
+    "toggleHelper": "Загружает зашифрованную копию каждые 30 дней и хранит две последние.",
+    "toggleLabel": "Резервные копии в Google Drive",
+    "uploading": "Загружено {sent} из {total}"
+  },
   "enrollTotpModal": {
     "cancel": "Отмена",
     "codeLabel": "6-значный код",
@@ -1174,6 +1192,19 @@
     "runAtAria": "Запуск в {time}",
     "skipped": "Пропущен",
     "title": "Недавние запуски"
+  },
+  "recoveryKeyModal": {
+    "body": "Без него не открыть копии в Google Drive, если этого компьютера не станет. Сбросить ключ не сможет никто.",
+    "confirm": "Ключ сохранён не на этом компьютере",
+    "copied": "Скопировано",
+    "copy": "Копировать",
+    "copyFailed": "Не удалось скопировать ключ восстановления.",
+    "filename": "{name} ключ восстановления.txt",
+    "loadFailed": "Не удалось загрузить ключ восстановления.",
+    "saveFile": "Сохранить в файл",
+    "saveTitle": "Сохраните ключ восстановления",
+    "title": "Ваш ключ восстановления",
+    "turnOn": "Включить копии в Drive"
   },
   "recoveryModeControls": {
     "activeDescription": "Активен: подключено к отладочному терминалу",

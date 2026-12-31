@@ -6,6 +6,7 @@ import { useActiveAssistantId } from "@/assistant/use-active-assistant-id";
 import { PlatformLoginNotice } from "@/components/platform-login-notice";
 import { AssistantBackups } from "@/domains/settings/components/assistant-backups";
 import { BackupSchedule } from "@/domains/settings/components/backup-schedule";
+import { DriveBackups } from "@/domains/settings/components/drive-backups";
 import { backupStatusGetQueryKey } from "@/generated/daemon/@tanstack/react-query.gen";
 import { usePlatformGate } from "@/hooks/use-platform-gate";
 import { useTranslation } from "@/i18n";
@@ -46,9 +47,14 @@ export function BackupsPanel() {
       </div>
 
       {platformGate === "gated" && (
-        <div className={CARD}>
-          <BackupSchedule key={assistantId} assistantId={assistantId} />
-        </div>
+        <>
+          <div className={CARD}>
+            <BackupSchedule key={assistantId} assistantId={assistantId} />
+          </div>
+          <div className={`${CARD} empty:hidden`}>
+            <DriveBackups key={assistantId} assistantId={assistantId} />
+          </div>
+        </>
       )}
       {platformGate === "disabled" ? (
         <PlatformLoginNotice>

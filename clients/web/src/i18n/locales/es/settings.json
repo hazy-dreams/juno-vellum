@@ -487,6 +487,24 @@
     "thinking": "Pensando…",
     "title": "Doctor"
   },
+  "driveBackups": {
+    "account": "Cuenta de Google",
+    "automaticOff": "Las copias automáticas están desactivadas, así que no se sube nada nuevo a Google Drive.",
+    "errorRetry": "Lo vuelve a intentar después de la próxima copia.",
+    "errorTitle": "Algo salió mal con Google Drive",
+    "inDrive": "En Drive",
+    "inDriveCount": "{count, plural, =0 {Aún no hay copias} one {# copia, {size}} other {# copias, {size}}}",
+    "lastUpload": "Última subida",
+    "loadFailed": "No se pudieron cargar las copias en Google Drive.",
+    "needsAutomatic": "Activa primero las copias de seguridad automáticas. A Google Drive van copias de ellas.",
+    "needsGoogle": "Primero <googleLink>conecta Google</googleLink> con acceso a Drive.",
+    "preparing": "Preparando la copia…",
+    "saveFailedToast": "No se pudieron cambiar las copias en Google Drive.",
+    "showKey": "Mostrar clave de recuperación",
+    "toggleHelper": "Sube una copia cifrada cada 30 días y conserva las dos más recientes.",
+    "toggleLabel": "Copias en Google Drive",
+    "uploading": "Subiendo: {sent} de {total}"
+  },
   "enrollTotpModal": {
     "cancel": "Cancelar",
     "codeLabel": "Código de 6 dígitos",
@@ -1191,6 +1209,19 @@
     "runAtAria": "Ejecución a las {time}",
     "skipped": "Saltada",
     "title": "Ejecuciones recientes"
+  },
+  "recoveryKeyModal": {
+    "body": "Es la única forma de abrir tus copias en Google Drive si pierdes este equipo. Nadie puede restablecerla por ti.",
+    "confirm": "La guardé en un lugar fuera de este equipo",
+    "copied": "Copiado",
+    "copy": "Copiar",
+    "copyFailed": "No se pudo copiar la clave de recuperación.",
+    "filename": "{name} clave de recuperación.txt",
+    "loadFailed": "No se pudo cargar la clave de recuperación.",
+    "saveFile": "Guardar como archivo",
+    "saveTitle": "Guarda tu clave de recuperación",
+    "title": "Tu clave de recuperación",
+    "turnOn": "Activar copias en Drive"
   },
   "recoveryModeControls": {
     "activeDescription": "Activo: conectado al terminal de depuración",

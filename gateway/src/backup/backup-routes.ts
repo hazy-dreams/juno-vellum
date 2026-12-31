@@ -23,8 +23,6 @@ import {
   parseCliBackupFilename,
 } from "@vellumai/environments/backups-dir";
 
-import { z } from "zod";
-
 import { getExternalAssistantId } from "../auth/guardian-bootstrap.js";
 import { mintServiceToken } from "../auth/token-exchange.js";
 import { readConfigFileOrEmpty } from "../config-file-utils.js";
@@ -32,6 +30,10 @@ import { fetchImpl } from "../fetch.js";
 import { getLogger } from "../logger.js";
 import { restoreAccessDataFrom } from "./access-data.js";
 import { ensureBackupKey, readBackupKey } from "./backup-key.js";
+import {
+  type DriveBackupsResponse,
+  DriveSwitchSchema,
+} from "./drive-backup-api.js";
 import {
   driveBackupsAccount,
   driveBackupsOn,
@@ -261,7 +263,7 @@ export function createDriveBackupsHandler(deps: BackupRouteDeps) {
           return [];
         })
       : [];
-    return Response.json({
+    const body: DriveBackupsResponse = {
       enabled,
       account: driveBackupsAccount(),
       backups: files.map(({ name, createdTime, size }) => ({
@@ -273,14 +275,10 @@ export function createDriveBackupsHandler(deps: BackupRouteDeps) {
       sent_bytes: progress?.sentBytes ?? null,
       total_bytes: progress?.totalBytes ?? null,
       error,
-    });
+    };
+    return Response.json(body);
   };
 }
-
-const DriveSwitchSchema = z.object({
-  enabled: z.boolean(),
-  account: z.string().min(1).optional(),
-});
 
 /**
  * PUT /v1/backups/drive: turn it on or off. Turning it on starts the first

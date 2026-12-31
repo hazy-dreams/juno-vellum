@@ -7,6 +7,7 @@ import { join } from "path";
 
 import {
   getDaemonPidPath,
+  getGatewayPidPath,
   resolveTargetAssistant,
   saveAssistantEntry,
 } from "../lib/assistant-config.js";
@@ -149,11 +150,7 @@ export async function wake(): Promise<void> {
   // retries cannot attach to a surviving process that still uses the old key.
   if (replacingSigningKey) {
     for (const [file, label, port] of [
-      [
-        join(resources.instanceDir, ".vellum", "gateway.pid"),
-        "gateway",
-        resources.gatewayPort,
-      ],
+      [getGatewayPidPath(resources), "gateway", resources.gatewayPort],
       [getDaemonPidPath(resources), "assistant", resources.daemonPort],
     ] as const) {
       const stopped = await stopProcessByPidFile(
@@ -308,8 +305,7 @@ export async function wake(): Promise<void> {
   // Start gateway
   let gatewayStarted = false;
   {
-    const vellumDir = join(resources.instanceDir, ".vellum");
-    const gatewayPidFile = join(vellumDir, "gateway.pid");
+    const gatewayPidFile = getGatewayPidPath(resources);
     const gatewayState = await resolveProcessState(
       gatewayPidFile,
       resources.gatewayPort,

@@ -9,6 +9,8 @@ import {
 } from "fs";
 import { join } from "path";
 
+import { z } from "zod";
+
 import {
   BACKUP_FILE_MODE,
   unlockBackup,
@@ -164,6 +166,14 @@ export async function importStagedBundle(
   return response;
 }
 
+const ImportJobSchema = z.object({
+  status: z.string().optional(),
+  error: z.string().optional(),
+  result: z.unknown().optional(),
+});
+
+const ImportRejectionSchema = z.looseObject({ success: z.literal(false) });
+
 async function pollImportJob(
   runtimeUrl: string,
   accessToken: string,
@@ -190,11 +200,14 @@ async function pollImportJob(
       return statusResponse;
     }
 
-    const job = (await statusResponse.json()) as {
-      status?: string;
-      error?: string;
-      result?: unknown;
-    };
+    const parsed = ImportJobSchema.safeParse(await statusResponse.json());
+    if (!parsed.success) {
+      return Response.json(
+        { error: "The import status could not be read" },
+        { status: 502 },
+      );
+    }
+    const job = parsed.data;
     if (job.status === "complete") {
       return new Response(JSON.stringify(job.result ?? { success: true }), {
         status: 200,
@@ -202,13 +215,13 @@ async function pollImportJob(
       });
     }
     if (job.status === "failed") {
-      return new Response(
-        JSON.stringify({
-          success: false,
-          message: job.error ?? "Import failed",
-        }),
-        { status: 500, headers: { "Content-Type": "application/json" } },
-      );
+      // The same reply a direct import gives, with the assistant's reason.
+      const rejected = ImportRejectionSchema.safeParse(job.result);
+      return Response.json({
+        ...(rejected.success ? rejected.data : {}),
+        success: false,
+        message: job.error ?? "Import failed",
+      });
     }
 
     await new Promise((resolve) =>

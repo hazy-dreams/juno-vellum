@@ -30,6 +30,7 @@ import {
 
 import {
   getDaemonPidPath,
+  getGatewayPidPath,
   type LocalInstanceResources,
 } from "./assistant-config.js";
 import { GATEWAY_PORT } from "./constants.js";
@@ -1807,10 +1808,7 @@ export async function startGateway(
   // Without this, crashed/stale gateways accumulate as zombies — the old
   // process holds the port (or lingers after losing it), and every restart
   // attempt spawns yet another process that fails with EADDRINUSE.
-  const gwPidDir = resources
-    ? join(resources.instanceDir, ".vellum")
-    : join(homedir(), ".vellum");
-  const gwPidFile = join(gwPidDir, "gateway.pid");
+  const gwPidFile = getGatewayPidPath(resources);
   await stopProcessByPidFile(gwPidFile, "gateway");
 
   const publicUrl = await discoverPublicUrl(effectiveGatewayPort);
@@ -1916,10 +1914,7 @@ export async function startGateway(
   gateway.unref();
 
   if (gateway.pid) {
-    const gwPidDir = resources
-      ? join(resources.instanceDir, ".vellum")
-      : join(homedir(), ".vellum");
-    writeFileSync(join(gwPidDir, "gateway.pid"), String(gateway.pid), "utf-8");
+    writeFileSync(gwPidFile, String(gateway.pid), "utf-8");
   }
 
   const gatewayUrl = publicUrl || `http://localhost:${effectiveGatewayPort}`;
@@ -1975,7 +1970,7 @@ export async function stopLocalProcesses(
     DAEMON_STOP_TIMEOUT_MS,
   );
 
-  const gatewayPidFile = join(vellumDir, "gateway.pid");
+  const gatewayPidFile = getGatewayPidPath(resources);
   await stopProcessByPidFile(gatewayPidFile, "gateway", undefined, 7000);
 
   // Stop the CES sibling if one was launched. No-op when the

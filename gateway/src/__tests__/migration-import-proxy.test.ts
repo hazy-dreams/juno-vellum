@@ -76,13 +76,28 @@ describe("staged-path import proxy", () => {
     });
   });
 
-  test("a rejected import is reported as failed with the assistant's message", async () => {
+  test("an assistant error is reported as failed with its message", async () => {
     const { status } = await importAndWait(
-      Response.json({ message: "Staged file not found" }, { status: 400 }),
+      Response.json(
+        { error: { code: "INTERNAL_ERROR", message: "No space left" } },
+        { status: 500 },
+      ),
     );
+    expect(status).toMatchObject({ status: "failed", error: "No space left" });
+  });
+
+  test("a refused backup is reported as failed with every reason", async () => {
+    const reply = {
+      success: false,
+      reason: "validation_failed",
+      message: "The file isn't a valid backup.",
+      errors: [{ code: "invalid_archive", message: "incorrect header check" }],
+    };
+    const { status } = await importAndWait(Response.json(reply));
     expect(status).toMatchObject({
       status: "failed",
-      error: "Staged file not found",
+      error: reply.message,
+      result: reply,
     });
   });
 });

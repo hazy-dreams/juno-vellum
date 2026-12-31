@@ -1,7 +1,18 @@
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readFileSync, rmSync } from "fs";
 
-import { findAssistantByName } from "../lib/assistant-config.js";
+import {
+  findAssistantByName,
+  formatAssistantLookupError,
+  formatAssistantReference,
+  getActiveAssistant,
+  getDaemonPidPath,
+  getGatewayPidPath,
+  lookupAssistantByIdentifier,
+  removeAssistantEntry,
+  setActiveAssistant,
+} from "../lib/assistant-config.js";
 import type { AssistantEntry } from "../lib/assistant-config.js";
+import { parseAssistantTargetArg } from "../lib/assistant-target-args.js";
 import {
   bundleFileSizeBytes,
   formatBundleSizeMb,
@@ -11,119 +22,273 @@ import {
   stagingTargetFromEntry,
 } from "../lib/bundle-staging.js";
 import {
-  loadGuardianToken,
+  canPromptForConfirmation,
+  confirmAction,
+} from "../lib/confirm-action.js";
+import {
+  deleteGuardianToken,
   leaseGuardianToken,
+  resolveGuardianAccessToken,
 } from "../lib/guardian-token.js";
+import { hatchLocal } from "../lib/hatch-local.js";
+import {
+  type DaemonReadiness,
+  waitForDaemonMigrationsReady,
+} from "../lib/http-client.js";
+import { stopLocalProcesses } from "../lib/local.js";
+import { loopbackSafeFetch } from "../lib/loopback-fetch.js";
+import { isProcessAlive } from "../lib/process.js";
+import { generateInstanceName } from "../lib/random-name.js";
+import { restartAssistant, startAssistant } from "../lib/restart-assistant.js";
+import { validateAssistantName } from "../lib/retire-archive.js";
 import { assertOutsideShellGuard } from "../lib/shell-guard.js";
 import { performDockerRollback } from "../lib/upgrade-lifecycle.js";
-import { loopbackSafeFetch } from "../lib/loopback-fetch.js";
+
+/** Updating a large database from an older version can take many minutes. */
+const READY_TIMEOUT_MS = 15 * 60_000;
+const LIVENESS_INTERVAL_MS = 5_000;
 
 function printUsage(): void {
-  console.log(
-    "Usage: vellum restore <name> --from <path> [--version <version>] [--dry-run]",
-  );
-  console.log("");
-  console.log("Restore data from a .vbundle backup into an assistant.");
-  console.log(
-    "With --version, also rolls back to the specified version first.",
-  );
-  console.log("");
-  console.log("Arguments:");
-  console.log("  <name>               Name of the assistant to restore into");
-  console.log("");
-  console.log("Options:");
-  console.log("  --from <path>        Path to the .vbundle file (required)");
-  console.log(
-    "  --version <version>  Roll back to this version before importing data",
-  );
-  console.log(
-    "  --dry-run            Show what would change without applying (data-only)",
-  );
-  console.log("");
-  console.log("Examples:");
-  console.log("  vellum restore my-assistant --from backup.vbundle");
-  console.log(
-    "  vellum restore my-assistant --from backup.vbundle --version v1.2.3",
-  );
-  console.log("  vellum restore my-assistant --from backup.vbundle --dry-run");
+  console.log(`Usage: vellum restore <name> --from <path> [--version <version>] [--dry-run] [--yes]
+       vellum restore --new [<name>] --from <path>
+
+Restore a .vbundle backup.
+
+Without --new, the backup replaces the data of an existing assistant, after
+asking for confirmation. The replaced data can't be brought back. A local
+assistant is started first if it is stopped, and restarted afterwards. Its ID,
+contacts, approvals and paired devices are kept.
+
+With --new, a new local assistant is created and the backup is restored into it.
+Existing assistants are left alone. If the restore fails, the new assistant is
+removed again.
+
+Arguments:
+  <name>               Display name or ID of the assistant to restore into.
+                       With --new, the ID for the new assistant (default: generated)
+
+Options:
+  --from <path>        Path to the .vbundle file (required)
+  --new                Restore into a new local assistant
+  --version <version>  Roll back to this version before importing data (Docker only)
+  --dry-run            Show what would change without applying it. The assistant
+                       must be running
+  --yes                Skip the confirmation prompt
+
+Examples:
+  vellum restore my-assistant --from backup.vbundle
+  vellum restore --new --from backup.vbundle
+  vellum restore my-assistant --from backup.vbundle --version v1.2.3
+  vellum restore my-assistant --from backup.vbundle --dry-run`);
 }
 
-function parseArgs(argv: string[]): {
+interface RestoreArgs {
   name: string | undefined;
   fromPath: string | undefined;
   version: string | undefined;
+  isNew: boolean;
   dryRun: boolean;
-  help: boolean;
-} {
-  const args = argv.slice(3);
-
-  if (args.includes("--help") || args.includes("-h")) {
-    return {
-      name: undefined,
-      fromPath: undefined,
-      version: undefined,
-      dryRun: false,
-      help: true,
-    };
-  }
-
-  let fromPath: string | undefined;
-  let version: string | undefined;
-  const dryRun = args.includes("--dry-run");
-  const positionals: string[] = [];
-
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--from" && args[i + 1]) {
-      fromPath = args[i + 1];
-      i++; // skip the value
-    } else if (args[i] === "--version") {
-      const next = args[i + 1];
-      if (!next || next.startsWith("-")) {
-        console.error("Error: --version requires a value");
-        process.exit(1);
-      }
-      version = next;
-      i++; // skip the value
-    } else if (args[i] === "--dry-run") {
-      // already handled above
-    } else if (!args[i].startsWith("-")) {
-      positionals.push(args[i]);
-    }
-  }
-
-  return { name: positionals[0], fromPath, version, dryRun, help: false };
+  yes: boolean;
 }
 
-async function getAccessToken(
-  runtimeUrl: string,
-  assistantId: string,
-  displayName: string,
-  bootstrapSecret?: string,
-): Promise<string> {
-  const tokenData = loadGuardianToken(assistantId);
+function parseArgs(args: string[]): RestoreArgs {
+  const valueOf = (flag: string): string | undefined => {
+    const index = args.indexOf(flag);
+    if (index === -1) return undefined;
+    const value = args[index + 1];
+    if (!value || value.startsWith("-")) {
+      throw new Error(`${flag} requires a value`);
+    }
+    return value;
+  };
+  return {
+    name: parseAssistantTargetArg(args, ["--from", "--version"]),
+    fromPath: valueOf("--from"),
+    version: valueOf("--version"),
+    isNew: args.includes("--new"),
+    dryRun: args.includes("--dry-run"),
+    yes: args.includes("--yes"),
+  };
+}
 
-  if (tokenData && new Date(tokenData.accessTokenExpiresAt) > new Date()) {
-    return tokenData.accessToken;
+function cloudOf(entry: AssistantEntry): string {
+  return (
+    entry.cloud || (entry.project ? "gcp" : entry.sshUser ? "custom" : "local")
+  );
+}
+
+function isConnectionError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return (
+    message.includes("ECONNREFUSED") ||
+    message.includes("fetch failed") ||
+    message.includes("Unable to connect")
+  );
+}
+
+function notRunningError(entry: AssistantEntry): Error {
+  return new Error(
+    `Could not connect to ${formatAssistantReference(entry)}. Is it running?\nTry: vellum wake ${JSON.stringify(entry.assistantId)}`,
+  );
+}
+
+async function getAccessToken(entry: AssistantEntry): Promise<string> {
+  const token = await resolveGuardianAccessToken(
+    entry.runtimeUrl,
+    entry.assistantId,
+  );
+  if (token) return token;
+  try {
+    const leased = await leaseGuardianToken(
+      entry.runtimeUrl,
+      entry.assistantId,
+      entry.guardianBootstrapSecret,
+    );
+    return leased.accessToken;
+  } catch (err) {
+    throw isConnectionError(err) ? notRunningError(entry) : err;
+  }
+}
+
+/**
+ * Waits for a local assistant to accept requests. `failed` means its database
+ * could not be updated: it stays up, but only for repairs such as a restore.
+ */
+async function waitUntilReady(
+  entry: AssistantEntry,
+): Promise<Extract<DaemonReadiness, "ready" | "failed">> {
+  const { resources } = entry;
+  if (!resources) {
+    throw new Error(
+      `${formatAssistantReference(entry)} is missing its resource configuration.`,
+    );
+  }
+  const deadline = Date.now() + READY_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const readiness = await waitForDaemonMigrationsReady(
+      resources.gatewayPort,
+      Date.now() + LIVENESS_INTERVAL_MS,
+    );
+    if (readiness === "ready" || readiness === "failed") return readiness;
+    if (!isProcessAlive(getDaemonPidPath(resources)).alive) {
+      throw new Error("the assistant stopped while it was starting.");
+    }
+    if (!isProcessAlive(getGatewayPidPath(resources)).alive) {
+      throw new Error("its gateway stopped while it was starting.");
+    }
+  }
+  throw new Error(
+    `the assistant was still not ready after ${READY_TIMEOUT_MS / 60_000} minutes.`,
+  );
+}
+
+/** The import drops the current data for good, so it is never done by accident. */
+async function confirmReplacement(
+  entry: AssistantEntry,
+  yes: boolean,
+): Promise<boolean> {
+  console.log(
+    `This replaces the chats, memory, files and settings of ${formatAssistantReference(entry)} with the backup. They can't be brought back.`,
+  );
+  if (yes) return true;
+  console.log(
+    `To keep a copy, cancel and run: vellum backup ${JSON.stringify(entry.assistantId)}`,
+  );
+  if (!canPromptForConfirmation()) {
+    throw new Error(
+      "Refusing to replace an assistant's data without confirmation in a non-interactive terminal. Re-run with --yes to confirm.",
+    );
+  }
+  return confirmAction("Press Enter to replace it, or Esc/q to cancel: ");
+}
+
+/** Starts a stopped assistant, so it can take a restore. */
+async function ensureRunning(entry: AssistantEntry): Promise<AssistantEntry> {
+  console.log(`Starting ${formatAssistantReference(entry)} if needed...`);
+  try {
+    const started = await startAssistant(entry.assistantId);
+    if (!started.ok) throw new Error(started.error.trim());
+    await waitUntilReady(entry);
+  } catch (err) {
+    throw new Error(
+      `${formatAssistantReference(entry)} could not be started, so nothing was restored: ${err instanceof Error ? err.message : err}\nTo restore into a new assistant instead, use: vellum restore --new --from <path>`,
+    );
+  }
+  // Starting can fill in missing keys on the saved entry.
+  return findAssistantByName(entry.assistantId) ?? entry;
+}
+
+/** Restored data from an older version is only updated when the assistant starts. */
+async function restartOnRestoredData(entry: AssistantEntry): Promise<void> {
+  console.log("Restarting on the restored data...");
+  const errors = await restartAssistant(entry.assistantId);
+  const problem =
+    errors.length > 0
+      ? errors.join("\n")
+      : await waitUntilReady(entry).then(
+          (readiness) =>
+            readiness === "failed"
+              ? "its database could not be updated to this version."
+              : undefined,
+          (err: Error) => err.message,
+        );
+  if (problem) {
+    throw new Error(
+      `The backup was restored into ${formatAssistantReference(entry)}, but it did not come back up: ${problem}`,
+    );
+  }
+}
+
+async function restoreIntoNew(
+  name: string | undefined,
+  fromPath: string,
+): Promise<void> {
+  if (name) validateAssistantName(name);
+  const assistantId = generateInstanceName("vellum", name);
+  if (findAssistantByName(assistantId)) {
+    throw new Error(
+      `'${assistantId}' already exists. Choose another name, or leave it out to have one generated.`,
+    );
   }
 
+  let instanceDir: string | undefined;
+  let previouslyActive: string | null = null;
+  let entry: AssistantEntry | null = null;
   try {
-    const freshToken = await leaseGuardianToken(
-      runtimeUrl,
+    await hatchLocal(
+      "vellum",
       assistantId,
-      bootstrapSecret,
+      false,
+      false,
+      {},
+      {},
+      {
+        setupProviderCredentials: false,
+        onNewDir: (dir) => {
+          instanceDir = dir;
+          previouslyActive = getActiveAssistant();
+        },
+      },
     );
-    return freshToken.accessToken;
+    entry = findAssistantByName(assistantId);
+    if (!entry) throw new Error("The new assistant was not saved.");
+    await waitUntilReady(entry);
+    await restoreData(entry, fromPath, { dryRun: false });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes("ECONNREFUSED") || msg.includes("fetch failed")) {
-      console.error(
-        `Error: Could not connect to assistant '${displayName}'. Is it running?`,
-      );
-      console.error(`Try: vellum wake ${displayName}`);
-      process.exit(1);
-    }
+    // Nothing was created, so whatever has this name belongs to someone else.
+    if (!instanceDir) throw err;
+    console.error("The restore failed. Removing the new assistant...");
+    if (entry) await stopLocalProcesses(entry.resources);
+    removeAssistantEntry(assistantId);
+    if (previouslyActive) setActiveAssistant(previouslyActive);
+    deleteGuardianToken(assistantId);
+    // Not `retire`: it archives by name, which could overwrite the archive of
+    // an older assistant with the same one.
+    rmSync(instanceDir, { recursive: true, force: true });
     throw err;
   }
+  await restartOnRestoredData(entry);
+  console.log(`✅ Restored into new assistant ${assistantId}.`);
 }
 
 interface PreflightFileEntry {
@@ -135,6 +300,12 @@ interface StructuredError {
   code: string;
   message: string;
   path?: string;
+}
+
+function formatErrors(errors: StructuredError[]): string {
+  return errors
+    .map((err) => `\n  - ${err.message}${err.path ? ` (${err.path})` : ""}`)
+    .join("");
 }
 
 interface PreflightResponse {
@@ -169,119 +340,104 @@ interface ImportResponse {
 }
 
 export async function restore(): Promise<void> {
-  const { name, fromPath, version, dryRun, help } = parseArgs(process.argv);
-
-  if (help) {
+  const args = process.argv.slice(3);
+  if (args.includes("--help") || args.includes("-h")) {
     printUsage();
-    process.exit(0);
+    return;
   }
   assertOutsideShellGuard();
 
-  // --version requires --from
-  if (version && !fromPath) {
+  const { name, fromPath, version, isNew, dryRun, yes } = parseArgs(args);
+  if (!fromPath || (!name && !isNew)) {
     console.error(
-      "A backup file is required for restore. Use --from <path> to specify the .vbundle file.",
+      "Error: --from <path> and either <name> or --new are required.",
     );
-    process.exit(1);
-  }
-
-  // --dry-run is not supported with --version
-  if (version && dryRun) {
-    console.error(
-      "Dry-run is not supported with --version. Use `vellum restore --from <path> --dry-run` for data-only preflight.",
-    );
-    process.exit(1);
-  }
-
-  if (!name || !fromPath) {
-    console.error("Error: Both <name> and --from <path> are required.");
     console.error("");
     printUsage();
     process.exit(1);
   }
-
-  // Look up the instance
-  const entry = findAssistantByName(name);
-  if (!entry) {
-    console.error(`Error: No assistant found with name '${name}'.`);
-    console.error("Run 'vellum ps' to see available assistants.");
-    process.exit(1);
+  if (version && dryRun) {
+    throw new Error("--dry-run can't be combined with --version.");
   }
-
-  // Verify .vbundle file exists
+  if (isNew && (version || dryRun)) {
+    throw new Error("--new can't be combined with --version or --dry-run.");
+  }
   if (!existsSync(fromPath)) {
-    console.error(`Error: File not found: ${fromPath}`);
-    process.exit(1);
+    throw new Error(`File not found: ${fromPath}`);
   }
 
-  const sizeMB = formatBundleSizeMb(bundleFileSizeBytes(fromPath));
-  console.log(`Reading ${fromPath} (${sizeMB} MB)...`);
+  if (isNew) {
+    await restoreIntoNew(name, fromPath);
+    return;
+  }
 
-  const cloud =
-    entry.cloud || (entry.project ? "gcp" : entry.sshUser ? "custom" : "local");
-
-  if (cloud === "apple-container") {
-    console.error(
-      `Error: '${name}' uses the Apple Containers runtime. Restore is not yet supported for this topology.`,
+  const lookup = lookupAssistantByIdentifier(name!);
+  if (lookup.status !== "found") {
+    throw new Error(
+      `${formatAssistantLookupError(name!, lookup)}\nRun 'vellum ps' to see available assistants, or use --new to restore into a new one.`,
     );
-    process.exit(1);
   }
-
+  const entry = lookup.entry;
+  const cloud = cloudOf(entry);
+  if (cloud === "apple-container") {
+    throw new Error(
+      `${formatAssistantReference(entry)} uses the Apple Containers runtime. Restore is not yet supported for this topology.`,
+    );
+  }
   if (version && cloud !== "docker") {
-    console.error(
+    throw new Error(
       "Restore with --version is only supported for Docker assistants.",
     );
+  }
+
+  if (!dryRun && !(await confirmReplacement(entry, yes))) {
+    console.log("Restore cancelled.");
     process.exit(1);
   }
 
-  // Obtain auth token (acquired before dry-run or before data import;
-  // re-acquired after version rollback since containers restart).
-  const accessToken = await getAccessToken(
-    entry.runtimeUrl,
-    entry.assistantId,
-    name,
-    entry.guardianBootstrapSecret,
-  );
+  if (cloud !== "local" || dryRun) {
+    await restoreData(entry, fromPath, { version, dryRun });
+    return;
+  }
+  const running = await ensureRunning(entry);
+  await restoreData(running, fromPath, { dryRun });
+  await restartOnRestoredData(running);
+  console.log(`✅ Restored ${formatAssistantReference(entry)}.`);
+}
+
+async function restoreData(
+  entry: AssistantEntry,
+  fromPath: string,
+  opts: { version?: string; dryRun: boolean },
+): Promise<void> {
+  const sizeMB = formatBundleSizeMb(bundleFileSizeBytes(fromPath));
+  console.log(`Reading ${fromPath} (${sizeMB} MB)...`);
+  const accessToken = await getAccessToken(entry);
 
   const staging = stagingTargetFromEntry(entry);
-  let stagedRelativePath: string | undefined;
-  let bundleData: Buffer | undefined;
-  let cleanupStaged: (() => Promise<void>) | undefined;
-  if (staging) {
-    const staged = await stageBundleForRestore(staging, fromPath);
-    stagedRelativePath = staged.relativePath;
-    cleanupStaged = staged.cleanup;
-  } else {
-    bundleData = readFileSync(fromPath);
-  }
-
+  const staged = staging && (await stageBundleForRestore(staging, fromPath));
   try {
-    await runLocalRestore({
+    await importOrPreview({
       entry,
-      name,
-      version,
-      dryRun,
+      ...opts,
       accessToken,
-      stagedRelativePath,
-      bundleData,
+      stagedRelativePath: staged?.relativePath,
+      bundleData: staged ? undefined : readFileSync(fromPath),
     });
   } finally {
-    if (cleanupStaged) {
-      await cleanupStaged();
-    }
+    await staged?.cleanup();
   }
 }
 
-async function runLocalRestore(opts: {
+async function importOrPreview(opts: {
   entry: AssistantEntry;
-  name: string;
-  version: string | undefined;
+  version?: string;
   dryRun: boolean;
   accessToken: string;
   stagedRelativePath: string | undefined;
   bundleData: Buffer | undefined;
 }): Promise<void> {
-  const { entry, name, version, dryRun, stagedRelativePath, bundleData } = opts;
+  const { entry, version, dryRun, stagedRelativePath, bundleData } = opts;
   let accessToken = opts.accessToken;
 
   if (dryRun) {
@@ -310,48 +466,22 @@ async function runLocalRestore(opts: {
           );
     } catch (err) {
       if (err instanceof Error && err.name === "TimeoutError") {
-        console.error("Error: Preflight request timed out after 2 minutes.");
-        process.exit(1);
+        throw new Error("Preflight request timed out after 2 minutes.");
       }
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes("ECONNREFUSED") || msg.includes("fetch failed")) {
-        console.error(
-          `Error: Could not connect to assistant '${name}'. Is it running?`,
-        );
-        console.error(`Try: vellum wake ${name}`);
-        process.exit(1);
-      }
-      throw err;
+      throw isConnectionError(err) ? notRunningError(entry) : err;
     }
 
     if (!response.ok) {
       const body = await response.text();
-      console.error(
-        `Error: Preflight check failed (${response.status}): ${body}`,
-      );
-      process.exit(1);
+      throw new Error(`Preflight check failed (${response.status}): ${body}`);
     }
 
     const result = (await response.json()) as PreflightResponse;
 
     if (!result.can_import) {
-      if (result.validation?.errors?.length) {
-        console.error("Import blocked by validation errors:");
-        for (const err of result.validation.errors) {
-          console.error(
-            `  - ${err.message}${err.path ? ` (${err.path})` : ""}`,
-          );
-        }
-      }
-      if (result.conflicts?.length) {
-        console.error("Import blocked by conflicts:");
-        for (const conflict of result.conflicts) {
-          console.error(
-            `  - ${conflict.message}${conflict.path ? ` (${conflict.path})` : ""}`,
-          );
-        }
-      }
-      process.exit(1);
+      throw new Error(
+        `The backup can't be imported:${formatErrors([...(result.validation?.errors ?? []), ...(result.conflicts ?? [])])}`,
+      );
     }
 
     // Print summary table
@@ -389,12 +519,7 @@ async function runLocalRestore(opts: {
       console.log("");
 
       // Re-acquire auth token since containers were restarted during rollback
-      accessToken = await getAccessToken(
-        entry.runtimeUrl,
-        entry.assistantId,
-        name,
-        entry.guardianBootstrapSecret,
-      );
+      accessToken = await getAccessToken(entry);
     }
 
     // Data import
@@ -419,34 +544,20 @@ async function runLocalRestore(opts: {
           });
       if (!response.ok) {
         const body = await response.text();
-        console.error(`Error: Import failed (${response.status}): ${body}`);
-        process.exit(1);
+        throw new Error(`Import failed (${response.status}): ${body}`);
       }
       result = (await response.json()) as ImportResponse;
     } catch (err) {
       if (err instanceof Error && err.name === "TimeoutError") {
-        console.error("Error: Import request timed out after 2 minutes.");
-        process.exit(1);
+        throw new Error("Import request timed out after 2 minutes.");
       }
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes("ECONNREFUSED") || msg.includes("fetch failed")) {
-        console.error(
-          `Error: Could not connect to assistant '${name}'. Is it running?`,
-        );
-        console.error(`Try: vellum wake ${name}`);
-        process.exit(1);
-      }
-      throw err;
+      throw isConnectionError(err) ? notRunningError(entry) : err;
     }
 
     if (!result.success) {
-      console.error(
-        `Error: Import failed — ${result.message ?? result.reason ?? "unknown reason"}`,
+      throw new Error(
+        `Import failed: ${result.message ?? result.reason ?? "unknown reason"}${formatErrors(result.errors ?? [])}`,
       );
-      for (const err of result.errors ?? []) {
-        console.error(`  - ${err.message}${err.path ? ` (${err.path})` : ""}`);
-      }
-      process.exit(1);
     }
 
     // Print import report
@@ -457,30 +568,16 @@ async function runLocalRestore(opts: {
       files_skipped: 0,
       backups_created: 0,
     };
-    console.log("✅ Restore complete.");
+    console.log("Backup data imported.");
     console.log(`  Files created:     ${summary.files_created}`);
     console.log(`  Files overwritten: ${summary.files_overwritten}`);
     console.log(`  Files skipped:     ${summary.files_skipped}`);
     console.log(`  Backups created:   ${summary.backups_created}`);
 
-    // A daemon in the terminal failed-migrations state accepts this import
-    // (the migration-repair exemption), but its readiness latch only clears
-    // on restart — without one it keeps refusing DB-backed routes.
-    try {
-      const readyz = await loopbackSafeFetch(`${entry.runtimeUrl}/readyz`, {
-        signal: AbortSignal.timeout(3_000),
-      });
-      const readyzBody = (await readyz.json().catch(() => null)) as {
-        dbMigrations?: { state?: string };
-      } | null;
-      if (readyzBody?.dbMigrations?.state === "failed") {
-        console.warn(
-          "\n⚠️  The assistant is in a failed-migrations state; the restored data takes effect after a restart:",
-        );
-        console.warn(`   vellum sleep ${name} && vellum wake ${name}`);
-      }
-    } catch {
-      // Best-effort advisory — never fail a completed restore over it.
+    if (cloudOf(entry) !== "local") {
+      console.log(
+        "Restart the assistant so data from an older version is updated.",
+      );
     }
 
     // Print warnings if any

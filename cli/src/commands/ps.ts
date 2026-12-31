@@ -10,6 +10,7 @@ import {
   getActiveAssistant,
   getAssistantDisplayName,
   getDaemonPidPath,
+  getGatewayPidPath,
   loadAllAssistants,
   lookupAssistantByIdentifier,
   type AssistantEntry,
@@ -248,7 +249,7 @@ async function getLocalProcesses(entry: AssistantEntry): Promise<TableRow[]> {
     name: "gateway",
     pgrepName: "vellum-gateway",
     port: resources.gatewayPort,
-    pidFile: join(vellumDir, "gateway.pid"),
+    pidFile: getGatewayPidPath(resources),
   };
 
   const allSpecs = [assistantSpec, ...subSpecs, gatewaySpec];

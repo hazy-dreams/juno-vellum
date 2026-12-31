@@ -34,6 +34,7 @@ import {
   createTimeoutController,
   isTimeoutError,
 } from "@vellumai/assistant-client";
+import { z } from "zod";
 
 import { mintServiceToken } from "../../auth/token-exchange.js";
 import type { GatewayConfig } from "../../config.js";
@@ -362,18 +363,25 @@ function markJobFailed(
  * job ends up in the `failed` state rather than `complete`.
  */
 function isLogicalFailureBody(body: unknown): boolean {
-  if (!body || typeof body !== "object") return false;
-  const record = body as Record<string, unknown>;
-  return record.success === false;
+  return z.object({ success: z.literal(false) }).safeParse(body).success;
 }
 
+/**
+ * Where the assistant puts the reason for a failure: its standard HTTP error
+ * is `{ error: { code, message } }`, an import result has it at the top level.
+ */
+const FailureTextSchema = z.union([
+  z
+    .object({ error: z.object({ message: z.string() }) })
+    .transform((b) => b.error.message),
+  z.object({ message: z.string() }).transform((b) => b.message),
+  z.object({ error: z.string() }).transform((b) => b.error),
+  z.object({ reason: z.string() }).transform((b) => b.reason),
+]);
+
 function extractErrorMessage(body: unknown): string | null {
-  if (!body || typeof body !== "object") return null;
-  const record = body as Record<string, unknown>;
-  if (typeof record.message === "string") return record.message;
-  if (typeof record.error === "string") return record.error;
-  if (typeof record.reason === "string") return record.reason;
-  return null;
+  const parsed = FailureTextSchema.safeParse(body);
+  return parsed.success ? parsed.data : null;
 }
 
 function errMessage(err: unknown): string {

@@ -5,6 +5,7 @@ import { basename, dirname, join, win32 } from "path";
 
 import {
   getDaemonPidPath,
+  getGatewayPidPath,
   loadAllAssistants,
   loadAllAssistantsAcrossEnvs,
 } from "./assistant-config.js";
@@ -129,7 +130,7 @@ export async function retireLocal(
 
   // Stop gateway via PID file — use a longer timeout because the gateway has a
   // drain window (5s) before it exits.
-  const gatewayPidFile = join(vellumDir, "gateway.pid");
+  const gatewayPidFile = getGatewayPidPath(resources);
   await stopProcessByPidFile(gatewayPidFile, "gateway", undefined, 7000);
 
   // Stop the CES sibling — it is stopped by its PID file, a no-op when the

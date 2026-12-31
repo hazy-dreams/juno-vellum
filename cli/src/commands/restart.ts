@@ -1,9 +1,7 @@
-import { type CliInvocation, runSleep, runWake } from "@vellumai/local-mode";
-
 import { resolveTargetAssistant } from "../lib/assistant-config.js";
 import { parseAssistantTargetArg } from "../lib/assistant-target-args.js";
 import { hasLogged, relaunchDetached } from "../lib/detached-process.js";
-import { isCompiledCli } from "../lib/local.js";
+import { restartAssistant } from "../lib/restart-assistant.js";
 
 const DETACHED_LOG_FILE = "restart.log";
 const DETACHED_START_TIMEOUT_MS = 20_000;
@@ -14,12 +12,6 @@ const STARTED_LINE = "Restarting ";
  * that asked, so the stop waits this long before it begins.
  */
 const REPLY_GRACE_MS = 1_000;
-
-function selfInvocation(): CliInvocation {
-  return isCompiledCli()
-    ? { command: process.execPath, baseArgs: [] }
-    : { command: process.execPath, baseArgs: [process.argv[1]] };
-}
 
 function printHelp(): void {
   console.log("Usage: vellum restart [<name>] [options]");
@@ -90,18 +82,11 @@ export async function restart(): Promise<void> {
   console.log(`${STARTED_LINE}${assistantId}...`);
   await new Promise((resolve) => setTimeout(resolve, REPLY_GRACE_MS));
 
-  const cli = selfInvocation();
-  const stopped = await runSleep(cli, assistantId);
-  if (!stopped.ok) {
-    console.error(`Error: could not stop the assistant: ${stopped.error}`);
+  const errors = await restartAssistant(assistantId);
+  for (const error of errors) {
+    console.error(`Error: ${error}`);
   }
-  // A stop that failed partway can leave services down, and wake only starts
-  // what is not running.
-  const started = await runWake(cli, assistantId);
-  if (!started.ok) {
-    console.error(`Error: could not start the assistant: ${started.error}`);
-  }
-  if (!stopped.ok || !started.ok) {
+  if (errors.length > 0) {
     process.exit(1);
   }
   console.log("Restart complete.");

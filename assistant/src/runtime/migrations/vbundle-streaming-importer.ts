@@ -2518,9 +2518,7 @@ function mapThrownToResult(err: unknown): ImportCommitResult {
     };
   }
 
-  // Anything else bubbling out of the tar / gunzip / HTTP stream pipeline:
-  // treat as extraction_failed. This matches the buffer-based validator's
-  // gzip/tar parse errors.
+  // Anything else, such as a source file that can't be read.
   return {
     ok: false,
     reason: "extraction_failed",

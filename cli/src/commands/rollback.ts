@@ -367,7 +367,7 @@ export async function rollback(): Promise<void> {
         `\n✅ Docker assistant '${instanceName}' rolled back to ${previousVersion}.`,
       );
       console.log(
-        "\nTip: To also restore data from before the upgrade, use `vellum restore --from <backup-path>`.",
+        "\nTip: To also restore data from before the upgrade, use `vellum restore <name> --from <backup-path>`.",
       );
     } else {
       console.error(
@@ -543,7 +543,7 @@ async function rollbackLocal(
       `\n✅ Local assistant '${entry.assistantId}' rolled back to ${targetVersion}. \`vellum rollback\` returns to ${liveVersion}.`,
     );
     console.log(
-      "\nTip: To also restore data from before the upgrade, use `vellum restore --from <backup-path>`.",
+      "\nTip: To also restore data from before the upgrade, use `vellum restore <name> --from <backup-path>`.",
     );
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);

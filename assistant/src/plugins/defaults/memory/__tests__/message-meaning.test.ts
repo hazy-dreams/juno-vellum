@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 const stored = new Map<string, string[]>();
 let embedded: string[] = [];
 let collectionExists = true;
-let answeringModel = "Xenova/bge-small-en-v1.5";
+let providersAsked: string[] = [];
 let duringEmbed: () => void = () => {};
 
 const actualDenseIndex =
@@ -50,10 +50,11 @@ mock.module("../../../../persistence/embeddings/embedding-backend.js", () => ({
   selectEmbeddingBackend: async () => ({
     backend: { provider: "local", model: "Xenova/bge-small-en-v1.5" },
   }),
-  embedWithBackend: async (_config: unknown, texts: string[]) => {
+  embedWithBackend: async (config: AssistantConfig, texts: string[]) => {
+    providersAsked.push(config.memory.embeddings.provider);
     duringEmbed();
     embedded.push(...texts);
-    return { provider: "local", model: answeringModel, vectors: texts };
+    return { vectors: texts };
   },
 }));
 
@@ -63,6 +64,7 @@ import {
   loadRawConfig,
   saveRawConfig,
 } from "../../../../config/loader.js";
+import type { AssistantConfig } from "../../../../config/types.js";
 import {
   deleteMemoryCheckpoint,
   resetMessageCursorCheckpoint,
@@ -136,7 +138,7 @@ beforeEach(() => {
   stored.clear();
   embedded = [];
   collectionExists = true;
-  answeringModel = "Xenova/bge-small-en-v1.5";
+  providersAsked = [];
   duringEmbed = () => {};
   addConversation("chat");
 });
@@ -220,11 +222,20 @@ describe("keeping vectors in line with the message", () => {
     expect(stored.size).toBe(0);
   });
 
-  test("vectors from another model are refused", async () => {
+  test("message text stays on this machine when the provider is auto", async () => {
     addMessage("m1", SOFA);
-    answeringModel = "some-other-model";
-    await expect(embed("m1")).rejects.toThrow("some-other-model");
-    expect(stored.size).toBe(0);
+    await embedMessageJob(
+      { payload: { messageId: "m1" } } as unknown as MemoryJob,
+      {
+        ...DEFAULT_CONFIG,
+        memory: {
+          ...DEFAULT_CONFIG.memory,
+          embeddings: { ...DEFAULT_CONFIG.memory.embeddings, provider: "auto" },
+        },
+      },
+    );
+    expect(embedded).toEqual([SOFA]);
+    expect(providersAsked).toEqual(["local"]);
   });
 });
 

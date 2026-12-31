@@ -1,5 +1,6 @@
 import { QdrantClient as QdrantRestClient } from "@qdrant/js-client-rest";
 import { v5 as uuidv5 } from "uuid";
+import { z } from "zod";
 
 import type { AssistantConfig } from "../../config/types.js";
 import { getLogger } from "../../util/logger.js";
@@ -35,6 +36,11 @@ export const MESSAGES_DENSE_CURSOR_KEYS = [
 ] as const;
 
 const PIECE_POINT_NAMESPACE = "5c0f8f0e-6a55-4a53-9a3e-2f6f0c1b7d94";
+
+const PointPayloadSchema = z.object({
+  message_id: z.string(),
+  piece: z.number().int().nonnegative(),
+});
 
 export interface MessageDenseHit {
   messageId: string;
@@ -138,11 +144,16 @@ export class MessagesDenseIndex {
     const points = await this.emptyIfMissing(() =>
       this.client.retrieve(this.collection, {
         ids: messageIds.map((id) => piecePointId(id, 0)),
-        with_payload: ["message_id"],
+        with_payload: ["message_id", "piece"],
         with_vector: false,
       }),
     );
-    return new Set(points.map((point) => String(point.payload?.message_id)));
+    return new Set(
+      points.flatMap(({ payload }) => {
+        const parsed = PointPayloadSchema.safeParse(payload);
+        return parsed.success ? [parsed.data.message_id] : [];
+      }),
+    );
   }
 
   /** Messages close enough to count as matches, best first. */
@@ -172,13 +183,13 @@ export class MessagesDenseIndex {
 
     const hits = new Map<string, MessageDenseHit>();
     for (const { score, payload } of points) {
-      const messageId = String(payload?.message_id);
-      if (score >= cutoff && !hits.has(messageId)) {
-        hits.set(messageId, {
-          messageId,
-          piece: Number(payload?.piece),
-          score,
-        });
+      const parsed = PointPayloadSchema.safeParse(payload);
+      if (score < cutoff || !parsed.success) {
+        continue;
+      }
+      const { message_id: messageId, piece } = parsed.data;
+      if (!hits.has(messageId)) {
+        hits.set(messageId, { messageId, piece, score });
       }
     }
     return [...hits.values()];

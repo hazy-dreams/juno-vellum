@@ -47,7 +47,6 @@ import {
   type WrapOptions,
 } from "../../../security/untrusted-content.js";
 import { embedWithBackend } from "./embeddings.js";
-import { BackendUnavailableError } from "./host-utils.js";
 import { getLogger } from "./logging.js";
 import { segmentText } from "./segmenter.js";
 
@@ -142,20 +141,28 @@ async function isSupportedModelSelected(
   );
 }
 
-/** Embed with the supported model, never with a fallback `auto` picked. */
+/**
+ * Embed on this machine only. The configured provider can be `auto`, which
+ * sends the text to a cloud model when the local one fails.
+ */
 async function embedTexts(
   config: AssistantConfig,
   texts: string[],
 ): Promise<number[][]> {
-  const { provider, model, vectors } = await embedWithBackend(config, texts);
-  if (
-    provider !== MESSAGES_DENSE_MODEL.provider ||
-    model !== MESSAGES_DENSE_MODEL.model
-  ) {
-    throw new BackendUnavailableError(
-      `Message search needs ${MESSAGES_DENSE_MODEL.model}, got ${provider}:${model}`,
-    );
-  }
+  const { vectors } = await embedWithBackend(
+    {
+      ...config,
+      memory: {
+        ...config.memory,
+        embeddings: {
+          ...config.memory.embeddings,
+          provider: MESSAGES_DENSE_MODEL.provider,
+          localModel: MESSAGES_DENSE_MODEL.model,
+        },
+      },
+    },
+    texts,
+  );
   return vectors;
 }
 

@@ -357,6 +357,32 @@ describe("searchConversationSource (qdrant lexical index)", () => {
     );
   });
 
+  test("query words in the title don't hide the piece that matched by meaning", async () => {
+    const content = `${"We talked about paint colours for the hallway. ".repeat(80)}\n\nThe sofa arrives at the end of the week.`;
+    const { message } = await seedConversation({
+      title: "Couch delivery",
+      content,
+    });
+    const pieces = actualMeaning.meaningPieces({
+      role: "assistant",
+      content,
+      metadata: null,
+    });
+    lexicalMockImpl = async () => [];
+    meaningHits = [
+      { messageId: message.id, piece: pieces.length - 1, score: 0.8 },
+    ];
+
+    const { evidence } = await searchConversationSource(
+      "couch delivery",
+      makeContext(),
+      5,
+    );
+
+    expect(evidence[0]?.score).toBeGreaterThan(1);
+    expect(evidence[0]?.excerpt).toContain("The sofa arrives");
+  });
+
   test("a match by meaning from an outside Slack sender stays marked as external", async () => {
     const { message } = await seedConversation({
       title: "Slack",

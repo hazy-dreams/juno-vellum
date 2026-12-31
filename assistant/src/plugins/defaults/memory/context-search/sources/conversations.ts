@@ -170,9 +170,19 @@ export async function searchConversationSource(
       // scores 1 or more and stays ahead of any match by meaning alone.
       const wordScore = scoreConversationRow(row, trimmedQuery);
       const hit = meaningHitById.get(row.message_id);
-      return hit && hit.score > wordScore
-        ? { row, score: hit.score, piece: hit.piece }
-        : { row, score: wordScore };
+      if (!hit) {
+        return { row, score: wordScore };
+      }
+      // Words in the title say nothing about where in the message to look.
+      const bodyScore = scoreConversationRow(
+        { ...row, title: null },
+        trimmedQuery,
+      );
+      return {
+        row,
+        score: Math.max(wordScore, hit.score),
+        piece: hit.score > bodyScore ? hit.piece : undefined,
+      };
     })
     .sort(compareScoredConversationRows)
     .slice(0, normalizedLimit);

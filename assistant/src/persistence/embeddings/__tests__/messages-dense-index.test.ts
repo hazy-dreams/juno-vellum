@@ -86,6 +86,14 @@ describe("what counts as a match", () => {
     expect(await matches()).toEqual(["clear#0"]);
   });
 
+  test("nothing from a point it can't read", async () => {
+    points = [
+      { score: minScore + 0.1, payload: { message_id: "no-piece" } },
+      point("good", minScore + 0.05),
+    ];
+    expect(await matches()).toEqual(["good#0"]);
+  });
+
   test("a message once, at its closest piece", async () => {
     points = [
       point("long", minScore + 0.1, 3),

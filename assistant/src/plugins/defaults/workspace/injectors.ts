@@ -369,11 +369,13 @@ const NOW_MD_BLOCK_PREFIXES = [
 /**
  * Read the NOW.md scratchpad content for the turn, gated behind the
  * personal-memory trust gate and the `scratchpadInjection` config toggle.
- * Returns the trimmed content when both gates admit and the file is non-empty,
+ * Returns the scratchpad when both gates admit and the file is non-empty,
  * otherwise `null`. Sourced from the trust context and the NOW.md file directly
  * so the `now-md` injector owns its input rather than having it threaded in.
  */
-function readGatedNowScratchpad(trust: TrustContext): string | null {
+function readGatedNowScratchpad(
+  trust: TrustContext,
+): ReturnType<typeof readNowScratchpad> {
   if (!isPersonalMemoryAllowed(trust)) {
     return null;
   }
@@ -414,14 +416,23 @@ const nowMdInjector: Injector = {
     if (mode !== "full") {
       return null;
     }
-    const content = readGatedNowScratchpad(ctx.trust);
-    if (!content) {
+    const now = readGatedNowScratchpad(ctx.trust);
+    if (!now) {
       return null;
     }
+    const text = `<NOW.md Always keep this up to date; keep under 10 lines>\n${now.text}\n</NOW.md>`;
+    const views = findConversationOrSubagent(ctx.conversationId)?.fileViews;
     if (hasInjectedUserTextBlock(runMessages, NOW_MD_BLOCK_PREFIXES)) {
+      // A conversation reloaded from the database has no views, but its history
+      // still shows NOW.md. When that block isn't the current file, record a
+      // view that can't match it.
+      if (views && !views.has(now.path)) {
+        const isCurrent = hasInjectedUserTextBlock(runMessages, [text]);
+        views.saw(now.path, isCurrent ? now.raw : "");
+      }
       return null;
     }
-    const text = `<NOW.md Always keep this up to date; keep under 10 lines>\n${content}\n</NOW.md>`;
+    views?.saw(now.path, now.raw);
     return {
       id: "now-md",
       text,

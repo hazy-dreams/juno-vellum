@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -17,6 +18,7 @@ import {
   type PathPolicy,
   READ_CHAR_BUDGET,
 } from "../tools/shared/filesystem/file-ops-service.js";
+import { FileViews } from "../tools/shared/filesystem/file-views.js";
 import { sandboxPolicy } from "../tools/shared/filesystem/path-policy.js";
 import { createAbortReason } from "../util/abort-reasons.js";
 
@@ -426,6 +428,63 @@ describe("FileSystemOps.writeFileSafe", () => {
       return;
     }
     expect(result.error.code).toBe("SIZE_LIMIT_EXCEEDED");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Files shared between conversations
+// ---------------------------------------------------------------------------
+
+describe("FileSystemOps with two conversations on one file", () => {
+  function setup() {
+    const dir = makeTempDir();
+    const file = join(dir, "notes.md");
+    writeFileSync(file, "one\ntwo\n");
+    const open = () =>
+      new FileSystemOps(sandboxPolicyFor(dir), { views: new FileViews() });
+    return { file, mine: open(), theirs: open() };
+  }
+  const write = (ops: FileSystemOps, content: string) =>
+    ops.writeFileSafe({ path: "notes.md", content });
+  const edit = (ops: FileSystemOps, oldString: string, newString: string) =>
+    ops.editFileSafe({
+      path: "notes.md",
+      oldString,
+      newString,
+      replaceAll: false,
+    });
+
+  test("an overwrite is refused until the other conversation's change is read", async () => {
+    const { file, mine, theirs } = setup();
+    await mine.readFileSafe({ path: "notes.md" });
+    await write(theirs, "one\ntwo\ntheirs\n");
+
+    const refused = await write(mine, "one\ntwo\nmine\n");
+    expect(refused.ok ? null : refused.error.code).toBe("FILE_CHANGED");
+    expect(readFileSync(file, "utf-8")).toBe("one\ntwo\ntheirs\n");
+
+    await mine.readFileSafe({ path: "notes.md", maxChars: 3 });
+    expect((await write(mine, "one\ntwo\nmine\n")).ok).toBe(false);
+
+    await mine.readFileSafe({ path: "notes.md" });
+    expect((await write(mine, "one\ntwo\ntheirs\nmine\n")).ok).toBe(true);
+  });
+
+  test("an edit lands beside the other change but doesn't unlock an overwrite", async () => {
+    const { file, mine, theirs } = setup();
+    await mine.readFileSafe({ path: "notes.md" });
+    await write(theirs, "one\ntwo\ntheirs\n");
+
+    expect((await edit(mine, "one", "ONE")).ok).toBe(true);
+    expect((await write(mine, "ONE\ntwo\n")).ok).toBe(false);
+    expect(readFileSync(file, "utf-8")).toBe("ONE\ntwo\ntheirs\n");
+  });
+
+  test("a conversation's own writes and edits never block it", async () => {
+    const { mine } = setup();
+    expect((await write(mine, "a\n")).ok).toBe(true);
+    expect((await edit(mine, "a", "b")).ok).toBe(true);
+    expect((await write(mine, "c\n")).ok).toBe(true);
   });
 });
 

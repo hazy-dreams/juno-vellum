@@ -20,7 +20,7 @@
  *    injection mode.
  */
 
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
@@ -86,7 +86,9 @@ import type { TurnContext } from "../plugins/types.js";
 import type { Message } from "../providers/types.js";
 import { getSubagentManager } from "../subagent/index.js";
 import type { SubagentState } from "../subagent/types.js";
-import { getWorkspacePromptPath } from "../util/platform.js";
+import { fileWriteTool } from "../tools/filesystem/write.js";
+import { FileViews } from "../tools/shared/filesystem/file-views.js";
+import { getWorkspaceDir, getWorkspacePromptPath } from "../util/platform.js";
 import { asConversation } from "./helpers/mock-conversation.js";
 
 // `applyRuntimeInjections` self-resolves the Slack active-thread focus block
@@ -538,6 +540,62 @@ describe("injector chain", () => {
     expect(result.blocks.pkbContextBlock).toBe(
       `<knowledge_base>\n${pkbContent}\n</knowledge_base>`,
     );
+  });
+
+  describe("NOW.md the conversation was shown", () => {
+    const userTurn: Message[] = [
+      { role: "user", content: [{ type: "text", text: "What next?" }] },
+    ];
+    const reload = () =>
+      setConversation(
+        TEST_CONVERSATION_ID,
+        asConversation({
+          conversationId: TEST_CONVERSATION_ID,
+          fileViews: new FileViews(),
+        }),
+      );
+    const overwrite = () =>
+      fileWriteTool.execute(
+        { path: "NOW.md", content: "mine" },
+        {
+          conversationId: TEST_CONVERSATION_ID,
+          workingDir: getWorkspaceDir(),
+          trustClass: "guardian",
+        },
+      );
+    const nowOnDisk = () =>
+      readFileSync(getWorkspacePromptPath("NOW.md"), "utf-8");
+
+    test("can be overwritten until someone else changes it", async () => {
+      seedNowScratchpad("_ a comment line\nfirst\n");
+      reload();
+      await applyRuntimeInjections(userTurn, makeTurnContext());
+      expect((await overwrite()).isError).toBe(false);
+
+      seedNowScratchpad("theirs");
+      expect((await overwrite()).isError).toBe(true);
+      expect(nowOnDisk()).toBe("theirs");
+    });
+
+    test("is still tracked after the conversation is reloaded", async () => {
+      seedNowScratchpad("_ a comment line\nfirst\n");
+      reload();
+      const { messages: history } = await applyRuntimeInjections(
+        userTurn,
+        makeTurnContext(),
+      );
+
+      seedNowScratchpad("theirs");
+      reload();
+      await applyRuntimeInjections(history, makeTurnContext());
+      expect((await overwrite()).isError).toBe(true);
+      expect(nowOnDisk()).toBe("theirs");
+
+      seedNowScratchpad("_ a comment line\nfirst\n");
+      reload();
+      await applyRuntimeInjections(history, makeTurnContext());
+      expect((await overwrite()).isError).toBe(false);
+    });
   });
 
   test("slack-messages injector replaces runMessages with the self-resolved transcript", async () => {

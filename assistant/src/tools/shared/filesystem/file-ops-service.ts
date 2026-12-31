@@ -8,6 +8,7 @@ import { surrogateSafeWindow } from "../../../util/unicode.js";
 import { isAbortLikeError } from "../abort.js";
 import { applyEdit } from "./edit-engine.js";
 import * as Err from "./errors.js";
+import type { FileViews } from "./file-views.js";
 import type { PathFailureReason, PathResult } from "./path-policy.js";
 import { checkContentSize, checkFileSizeOnDisk } from "./size-guard.js";
 import type {
@@ -106,10 +107,15 @@ function truncationNotice(
 export class FileSystemOps {
   private policy: PathPolicy;
   private sizeLimit: number | undefined;
+  private views: FileViews | undefined;
 
-  constructor(policy: PathPolicy, options?: { sizeLimit?: number }) {
+  constructor(
+    policy: PathPolicy,
+    options?: { sizeLimit?: number; views?: FileViews },
+  ) {
     this.policy = policy;
     this.sizeLimit = options?.sizeLimit;
+    this.views = options?.views;
   }
 
   // -------------------------------------------------------------------------
@@ -156,6 +162,9 @@ export class FileSystemOps {
         maxChars,
       );
       const window = raw.slice(start, end);
+      if (window.length === raw.length) {
+        this.views?.saw(filePath, raw);
+      }
 
       // An empty window means the caller paged past the end or asked for
       // nothing, which is not a truncated read.
@@ -207,10 +216,14 @@ export class FileSystemOps {
           } catch {
             // Unreadable existing file - keep oldContent as empty string.
           }
+          if (this.views?.isOutdated(filePath, oldContent)) {
+            return { ok: false, error: Err.fileChanged(filePath) };
+          }
         }
 
         input.signal?.throwIfAborted();
         await writeFile(filePath, input.content);
+        this.views?.saw(filePath, input.content);
 
         return {
           ok: true,
@@ -302,6 +315,7 @@ export class FileSystemOps {
 
       try {
         await writeFile(filePath, result.updatedContent);
+        this.views?.edited(filePath, content, result.updatedContent);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         return { ok: false, error: Err.ioError(filePath, msg) };

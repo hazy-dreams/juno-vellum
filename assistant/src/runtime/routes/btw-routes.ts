@@ -116,7 +116,7 @@ async function handleBtw({
   ) {
     const now = readNowScratchpad();
     if (now) {
-      effectiveContent = `${effectiveContent}\n\n<context>\n${now}\n</context>`;
+      effectiveContent = `${effectiveContent}\n\n<context>\n${now.text}\n</context>`;
     }
   }
 

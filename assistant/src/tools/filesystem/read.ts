@@ -2,6 +2,7 @@ import { extname } from "node:path";
 
 import { z } from "zod";
 
+import { findConversationOrSubagent } from "../../daemon/conversation-registry.js";
 import { RiskLevel } from "../../permissions/types.js";
 import {
   AUDIO_EXTENSIONS,
@@ -116,8 +117,11 @@ export const fileReadTool = {
       return { content: legacyArgs, isError: true };
     }
 
-    const ops = new FileSystemOps((path, opts) =>
-      sandboxReadPolicy(path, context.workingDir, opts),
+    const ops = new FileSystemOps(
+      (path, opts) => sandboxReadPolicy(path, context.workingDir, opts),
+      {
+        views: findConversationOrSubagent(context.conversationId)?.fileViews,
+      },
     );
 
     const result = await ops.readFileSafe({

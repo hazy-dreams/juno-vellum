@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { findConversationOrSubagent } from "../../daemon/conversation-registry.js";
 import { RiskLevel } from "../../permissions/types.js";
 import { throwIfCancelled } from "../shared/abort.js";
 import { FileSystemOps } from "../shared/filesystem/file-ops-service.js";
@@ -85,8 +86,12 @@ export const fileEditTool = {
 
     const replaceAll = parsed.data.replace_all === true;
 
-    const ops = new FileSystemOps((path, opts) =>
-      sandboxPolicyWithHostFallback(path, context.workingDir, opts),
+    const ops = new FileSystemOps(
+      (path, opts) =>
+        sandboxPolicyWithHostFallback(path, context.workingDir, opts),
+      {
+        views: findConversationOrSubagent(context.conversationId)?.fileViews,
+      },
     );
 
     throwIfCancelled(context);

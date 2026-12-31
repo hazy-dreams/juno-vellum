@@ -7,6 +7,9 @@ export type RestoreResult =
 
 /**
  * Restore a backup with the CLI, over `assistantId` or into a new assistant.
+ * The recovery key goes through standard input, because other programs can read
+ * the arguments.
+ *
  * There is no time limit here: the CLI puts one on every step, and stopping it
  * partway could leave the assistant half restored.
  */
@@ -14,6 +17,7 @@ export function runRestore(
   invocation: CliInvocation,
   backupPath: string,
   assistantId?: string,
+  recoveryKey?: string,
 ): Promise<RestoreResult> {
   return new Promise((resolve) => {
     const child = spawn(
@@ -25,8 +29,13 @@ export function runRestore(
         "--from",
         backupPath,
       ],
-      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
+      { stdio: "pipe", windowsHide: true },
     );
+
+    // Closed early when the CLI stops before reading it, and says why itself.
+    child.stdin.on("error", () => {});
+    // The CLI reads one line, and a pasted key can have line breaks in it.
+    child.stdin.end(recoveryKey?.replace(/\s/g, ""));
 
     let stdout = "";
     let stderr = "";

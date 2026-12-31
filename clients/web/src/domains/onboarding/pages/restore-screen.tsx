@@ -25,6 +25,7 @@ import {
 } from "@/lib/local-mode";
 import { getNativePathForFile } from "@/runtime/file-paths";
 import {
+  checkRecoveryKeyHost,
   getLocalAssistantStatusHost,
   listBackupsHost,
   restoreBackupHost,
@@ -33,7 +34,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { formatFriendlyDate, formatTimeOfDay } from "@/utils/format-date";
 import { routes } from "@/utils/routes";
 import { Button } from "@vellumai/design-library/components/button";
-import { Input } from "@vellumai/design-library/components/input";
+import { Input, Textarea } from "@vellumai/design-library/components/input";
 import { Tag } from "@vellumai/design-library/components/tag";
 
 /** What someone types to replace an assistant that is still here. */
@@ -45,11 +46,18 @@ interface Backup {
   ownerId: string | null;
   /** When it was made, or its filename for one chosen by hand. */
   label: string;
+  /** Set once it has opened an encrypted backup. */
+  recoveryKey?: string;
+}
+
+function isEncrypted({ path }: Backup): boolean {
+  return path.endsWith(".vbundle.enc");
 }
 
 /** `target` is the assistant to replace, or null to add a new one. */
 type Step =
   | { at: "pick" }
+  | { at: "enter-key"; backup: Backup }
   | { at: "choose-target"; backup: Backup }
   | { at: "confirm"; backup: Backup; target: string | null }
   | { at: "restoring"; backup: Backup }
@@ -107,6 +115,10 @@ export function RestoreScreen() {
   const pickAgain = () => setStep({ at: "pick" });
 
   const pick = (backup: Backup) => {
+    if (isEncrypted(backup) && !backup.recoveryKey) {
+      setStep({ at: "enter-key", backup });
+      return;
+    }
     const owner = backup.ownerId && getLockfileAssistant(backup.ownerId);
     if (owner) {
       setStep({ at: "confirm", backup, target: owner.assistantId });
@@ -122,6 +134,7 @@ export function RestoreScreen() {
     const result = await restoreBackupHost(
       backup.path,
       target ?? undefined,
+      backup.recoveryKey,
     ).catch((error: unknown) => ({ ok: false as const, error: String(error) }));
     if (!result.ok) {
       setStep({ at: "failed", backup, target, error: result.error });
@@ -139,6 +152,14 @@ export function RestoreScreen() {
           running={running}
           onPick={pick}
           onBack={() => void navigate(routes.welcome, SETUP_NAVIGATE)}
+        />
+      );
+    case "enter-key":
+      return (
+        <EnterRecoveryKey
+          backup={step.backup}
+          onOpened={(recoveryKey) => pick({ ...step.backup, recoveryKey })}
+          onBack={pickAgain}
         />
       );
     case "choose-target":
@@ -327,7 +348,7 @@ function PickBackup({
       <input
         ref={fileInput}
         type="file"
-        accept=".vbundle"
+        accept=".vbundle,.enc"
         className="hidden"
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -339,6 +360,69 @@ function PickBackup({
         }}
       />
       <Back onClick={onBack} />
+    </Screen>
+  );
+}
+
+function EnterRecoveryKey({
+  backup,
+  onOpened,
+  onBack,
+}: {
+  backup: Backup;
+  onOpened: (recoveryKey: string) => void;
+  onBack: () => void;
+}) {
+  const { t } = useTranslation("onboarding");
+  const [typed, setTyped] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const check = async () => {
+    setChecking(true);
+    const result = await checkRecoveryKeyHost(backup.path, typed).catch(
+      (err: unknown) => ({ ok: false as const, error: String(err) }),
+    );
+    setChecking(false);
+    if (result.ok && result.opens) {
+      onOpened(typed);
+      return;
+    }
+    setError(result.ok ? t("restoreScreen.keyWrong") : result.error);
+  };
+
+  return (
+    <Screen
+      title={t("restoreScreen.keyTitle")}
+      body={t("restoreScreen.keyBody")}
+    >
+      <Textarea
+        fullWidth
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        rows={3}
+        className="resize-none font-mono"
+        label={t("restoreScreen.keyLabel")}
+        placeholder={t("restoreScreen.keyPlaceholder")}
+        errorText={error}
+        disabled={checking}
+        value={typed}
+        onChange={(event) => {
+          setTyped(event.target.value);
+          setError(null);
+        }}
+      />
+      <Button
+        variant="primary"
+        size="large"
+        fullWidth
+        disabled={checking || !typed.trim()}
+        onClick={() => void check()}
+      >
+        {checking ? t("restoreScreen.keyChecking") : t("actions.continue")}
+      </Button>
+      <Back onClick={onBack} disabled={checking} />
     </Screen>
   );
 }
@@ -534,7 +618,13 @@ function Row({
   );
 }
 
-function Back({ onClick }: { onClick: () => void }) {
+function Back({
+  onClick,
+  disabled,
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+}) {
   const { t } = useTranslation("onboarding");
   return (
     <Button
@@ -542,6 +632,7 @@ function Back({ onClick }: { onClick: () => void }) {
       size="compact"
       className="mt-1 self-center text-[var(--content-tertiary)]"
       leftIcon={<ArrowLeft />}
+      disabled={disabled}
       onClick={onClick}
     >
       {t("actions.back")}

@@ -17,7 +17,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { open, rename, stat, unlink } from "node:fs/promises";
-import { Readable } from "node:stream";
+import { Readable, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 import { BACKUP_FILE_MODE } from "./backup-lock.js";
@@ -39,6 +39,9 @@ const KEY_LENGTH = 32;
 // Helpers
 // ---------------------------------------------------------------------------
 
+/** The key is wrong or incomplete, or the backup is damaged. */
+class UnopenedBackupError extends Error {}
+
 function assertKey(key: Buffer): void {
   if (key.length !== KEY_LENGTH) {
     throw new Error("Backup encryption key must be 32 bytes");
@@ -52,7 +55,7 @@ function assertKey(key: Buffer): void {
 export function parseRecoveryKey(text: string): Buffer {
   const hex = text.replace(/[\s-]/g, "");
   if (!/^[0-9a-f]{64}$/i.test(hex)) {
-    throw new Error(
+    throw new UnopenedBackupError(
       "That isn't a complete recovery key. It has 64 characters, using only 0 to 9 and A to F.",
     );
   }
@@ -135,16 +138,16 @@ export async function encryptFile(
 // ---------------------------------------------------------------------------
 
 /**
- * Stream-decrypt `inputPath` to `outputPath`. Expects the on-disk format
- * produced by `encryptFile`: `[IV][ciphertext][auth tag]`.
+ * Stream-decrypt `inputPath` into an output. Expects the on-disk format produced
+ * by `encryptFile`: `[IV][ciphertext][auth tag]`. Only the end of the file
+ * proves the key and the content, so nothing written counts until this returns.
  *
  * Reads the IV and auth tag via positional reads, then streams only the
- * ciphertext body through the decipher. Atomic tmp + rename semantics, so
- * `outputPath` only ever holds a backup that was proven whole.
+ * ciphertext body through the decipher.
  */
-export async function decryptFile(
+async function decryptInto(
   inputPath: string,
-  outputPath: string,
+  createOutput: () => Writable,
   key: Buffer,
 ): Promise<void> {
   assertKey(key);
@@ -153,7 +156,9 @@ export async function decryptFile(
   const totalSize = info.size;
   const minSize = ENCRYPTED_HEADER_SIZE + GCM_TAG_SIZE;
   if (totalSize < minSize) {
-    throw new Error("The backup is damaged: the file is incomplete.");
+    throw new UnopenedBackupError(
+      "The backup is damaged: the file is incomplete.",
+    );
   }
 
   // Read IV (first 12 bytes) and auth tag (last 16 bytes) via positional reads.
@@ -174,27 +179,61 @@ export async function decryptFile(
   const ciphertextEnd = totalSize - GCM_TAG_SIZE - 1; // createReadStream end is inclusive
   const hasCiphertext = ciphertextEnd >= ciphertextStart;
 
-  const tmp = tempPath(outputPath);
-  const writeStream = createWriteStream(tmp, { mode: BACKUP_FILE_MODE });
+  const ciphertextStream = hasCiphertext
+    ? createReadStream(inputPath, {
+        start: ciphertextStart,
+        end: ciphertextEnd,
+      })
+    : Readable.from([]);
 
   try {
-    const ciphertextStream = hasCiphertext
-      ? createReadStream(inputPath, {
-          start: ciphertextStart,
-          end: ciphertextEnd,
-        })
-      : Readable.from([]);
-
     // pipeline consumes the ciphertext, pushes it through the decipher, and
-    // calls decipher.final() at the end — which is where auth tag verification
+    // calls decipher.final() at the end, which is where auth tag verification
     // happens. A bad tag surfaces here as a thrown error.
-    await pipeline(ciphertextStream, decipher, writeStream);
+    await pipeline(ciphertextStream, decipher, createOutput());
+  } catch (err) {
+    if (isFilesystemError(err)) throw err;
+    throw new UnopenedBackupError(
+      "The recovery key is wrong, or the backup is damaged.",
+    );
+  }
+}
 
+/**
+ * Stream-decrypt `inputPath` to `outputPath`. Atomic tmp + rename semantics, so
+ * `outputPath` only ever holds a backup that was proven whole.
+ */
+export async function decryptFile(
+  inputPath: string,
+  outputPath: string,
+  key: Buffer,
+): Promise<void> {
+  const tmp = tempPath(outputPath);
+  try {
+    await decryptInto(
+      inputPath,
+      () => createWriteStream(tmp, { mode: BACKUP_FILE_MODE }),
+      key,
+    );
     await rename(tmp, outputPath);
   } catch (err) {
-    writeStream.destroy();
     await safeUnlink(tmp);
-    if (isFilesystemError(err)) throw err;
-    throw new Error("The recovery key is wrong, or the backup is damaged.");
+    throw err;
+  }
+}
+
+/** Whether the recovery key someone typed opens a backup. Writes nothing. */
+export async function opensBackup(
+  path: string,
+  recoveryKey: string,
+): Promise<boolean> {
+  const discard = () =>
+    new Writable({ write: (_chunk, _encoding, done) => done() });
+  try {
+    await decryptInto(path, discard, parseRecoveryKey(recoveryKey));
+    return true;
+  } catch (err) {
+    if (err instanceof UnopenedBackupError) return false;
+    throw err;
   }
 }

@@ -55,8 +55,7 @@ function listCliBackups(dir: string): LocalBackup[] {
 
 /**
  * Every backup on this computer that the app can restore, newest first: the
- * ones assistants make on their own, and the ones the CLI makes. Encrypted ones
- * are left out, because the app can't ask for their recovery key.
+ * ones assistants make on their own, and the ones the CLI makes.
  */
 export function listLocalBackups(
   automaticDir = join(getDefaultBackupRootDir(), "local"),
@@ -70,7 +69,5 @@ export function listLocalBackups(
         listAutomaticBackups(join(automaticDir, name), name),
       ),
     ...listCliBackups(cliDir),
-  ]
-    .filter(({ path }) => path.endsWith(".vbundle"))
-    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }

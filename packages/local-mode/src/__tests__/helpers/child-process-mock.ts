@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { mock } from "bun:test";
 
 /**
@@ -6,6 +7,7 @@ import { mock } from "bun:test";
  * emitting `"close"` / `"error"` on the instance and `"data"` on its streams.
  */
 export class FakeChild extends EventEmitter {
+  stdin = new PassThrough();
   stdout = new EventEmitter();
   stderr = new EventEmitter();
   kill = mock(() => true);

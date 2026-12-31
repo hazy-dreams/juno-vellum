@@ -45,6 +45,21 @@ test("without one, restores into a new assistant and returns its id", async () =
   expect(spawnedArgs).toEqual([["restore", "--new", "--from", "/b/a.vbundle"]]);
 });
 
+test("hands the recovery key to the CLI without putting it in its arguments", async () => {
+  const result = runRestore(
+    invocation,
+    "/b/a.vbundle.enc",
+    "alpha",
+    "the\n-key",
+  );
+  lastChild.emit("close", 0);
+
+  expect(await result).toEqual({ ok: true, assistantId: "alpha" });
+  expect(lastChild.stdin.read()?.toString()).toBe("the-key");
+  expect(lastChild.stdin.writableEnded).toBe(true);
+  expect(spawnedArgs.flat()).not.toContain("the-key");
+});
+
 test("a failure returns the whole error, without the progress before it", async () => {
   const result = runRestore(invocation, "/b/a.vbundle", "alpha");
   lastChild.stdout.emit("data", Buffer.from("Importing backup data...\n"));

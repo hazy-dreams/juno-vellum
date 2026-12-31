@@ -1,6 +1,7 @@
 import type {
   LocalAssistantStatusResult,
   LocalBackup,
+  LocalCheckRecoveryKeyResult,
   LocalListDevicesResult,
   LocalPairedDeviceRecord,
   LocalPairingFailure,
@@ -666,13 +667,31 @@ export async function listBackupsHost(): Promise<LocalBackup[]> {
   return (await window.vellum?.localMode.listBackups?.()) ?? [];
 }
 
+/** Whether `recoveryKey` opens the encrypted backup at `path`. */
+export async function checkRecoveryKeyHost(
+  path: string,
+  recoveryKey: string,
+): Promise<LocalCheckRecoveryKeyResult> {
+  return (
+    (await window.vellum?.localMode.checkRecoveryKey?.(path, recoveryKey)) ?? {
+      ok: false,
+      error: "Encrypted backups are not supported by this app version",
+    }
+  );
+}
+
 /** Restore the backup at `path` over `assistantId`, or as a new assistant. */
 export async function restoreBackupHost(
   path: string,
   assistantId?: string,
+  recoveryKey?: string,
 ): Promise<LocalRestoreBackupResult> {
   return (
-    (await window.vellum?.localMode.restoreBackup?.(path, assistantId)) ?? {
+    (await window.vellum?.localMode.restoreBackup?.(
+      path,
+      assistantId,
+      recoveryKey,
+    )) ?? {
       ok: false,
       error: "Restoring is not supported by this app version",
     }

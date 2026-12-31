@@ -1,5 +1,6 @@
 import { isAbsolute } from "node:path";
 
+import { opensBackup } from "@vellumai/environments/backup-crypt";
 import { z } from "zod";
 
 import {
@@ -36,6 +37,7 @@ import {
   type WakeOptions,
 } from "@vellumai/local-mode";
 import type {
+  LocalCheckRecoveryKeyResult,
   LocalListDevicesResult,
   LocalPairingPollResult,
   LocalPairingStartResult,
@@ -282,6 +284,7 @@ let restoring = false;
 async function restoreBackup(
   backupPath: string,
   assistantId?: string,
+  recoveryKey?: string,
 ): Promise<LocalRestoreBackupResult> {
   if (restoring) {
     return { ok: false, error: "Another restore is already in progress." };
@@ -294,12 +297,23 @@ async function restoreBackup(
   if (assistantId) busyLocalAssistantIds.add(assistantId);
   try {
     const invocation = await requireRuntime().cli.resolveInvocation();
-    return await runRestore(invocation, backupPath, assistantId);
+    return await runRestore(invocation, backupPath, assistantId, recoveryKey);
   } catch (err) {
     return { ok: false, error: (err as Error).message };
   } finally {
     restoring = false;
     if (assistantId) busyLocalAssistantIds.delete(assistantId);
+  }
+}
+
+async function checkRecoveryKey(
+  backupPath: string,
+  recoveryKey: string,
+): Promise<LocalCheckRecoveryKeyResult> {
+  try {
+    return { ok: true, opens: await opensBackup(backupPath, recoveryKey) };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
   }
 }
 
@@ -393,8 +407,12 @@ const upgradeArgs = z.tuple([
     .optional(),
 ]);
 
+const backupPathArg = z
+  .string()
+  .refine((path) => isAbsolute(path) && /\.vbundle(\.enc)?$/i.test(path));
 const restoreBackupArgs = z.tuple([
-  z.string().refine((path) => isAbsolute(path) && /\.vbundle$/i.test(path)),
+  backupPathArg,
+  z.string().min(1).optional(),
   z.string().min(1).optional(),
 ]);
 
@@ -665,9 +683,16 @@ export const installLocalMode = (): void => {
   ipc("vellum:localMode:listBackups", z.tuple([]), () => listLocalBackups());
 
   ipc(
+    "vellum:localMode:checkRecoveryKey",
+    z.tuple([backupPathArg, z.string()]),
+    ([backupPath, recoveryKey]) => checkRecoveryKey(backupPath, recoveryKey),
+  );
+
+  ipc(
     "vellum:localMode:restoreBackup",
     restoreBackupArgs,
-    ([backupPath, assistantId]) => restoreBackup(backupPath, assistantId),
+    ([backupPath, assistantId, recoveryKey]) =>
+      restoreBackup(backupPath, assistantId, recoveryKey),
   );
 
   ipc("vellum:localMode:status", assistantIdArgs, ([assistantId]) => {

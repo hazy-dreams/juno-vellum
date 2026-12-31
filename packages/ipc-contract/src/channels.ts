@@ -112,6 +112,8 @@ export const LOCAL_MODE_SLEEP = "vellum:localMode:sleep";
 export const LOCAL_MODE_WAKE = "vellum:localMode:wake";
 export const LOCAL_MODE_UPGRADE = "vellum:localMode:upgrade";
 export const LOCAL_MODE_LIST_BACKUPS = "vellum:localMode:listBackups";
+export const LOCAL_MODE_CHECK_RECOVERY_KEY =
+  "vellum:localMode:checkRecoveryKey";
 export const LOCAL_MODE_RESTORE_BACKUP = "vellum:localMode:restoreBackup";
 export const LOCAL_MODE_STATUS = "vellum:localMode:status";
 export const LOCAL_MODE_GUARDIAN_TOKEN = "vellum:localMode:guardianToken";

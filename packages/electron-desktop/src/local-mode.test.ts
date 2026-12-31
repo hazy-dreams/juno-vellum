@@ -10,6 +10,7 @@ import {
 } from "bun:test";
 import fs from "node:fs";
 import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import os from "node:os";
 import path from "node:path";
 import type { IpcHandle } from "./ipc";
@@ -26,6 +27,7 @@ const handle: IpcHandle = (channel, schema, fn): void => {
 };
 
 class FakeChild extends EventEmitter {
+  stdin = new PassThrough();
   stdout = new EventEmitter();
   stderr = new EventEmitter();
   kill = mock(() => true);
@@ -1330,7 +1332,7 @@ describe("vellum:localMode:restoreBackup handler", () => {
   });
 
   test("accepts only an absolute path to a backup", () => {
-    for (const file of ["a.vbundle", "/b/a.vbundle.enc", "--yes"]) {
+    for (const file of ["a.vbundle", "/b/a.vbundle.txt", "--yes"]) {
       expect(() => restoreBackup(file, "asst-active")).toThrow();
     }
     expect(spawnArgs).toHaveLength(0);

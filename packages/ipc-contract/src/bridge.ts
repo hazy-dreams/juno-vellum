@@ -116,6 +116,9 @@ export interface LocalBackup {
 export type LocalRestoreBackupResult =
   { ok: true; assistantId: string } | { ok: false; error: string };
 
+export type LocalCheckRecoveryKeyResult =
+  { ok: true; opens: boolean } | { ok: false; error: string };
+
 export type ElectronHostOS = "macos" | "windows" | "linux";
 
 /**
@@ -493,13 +496,20 @@ export interface VellumBridge {
     ): Promise<{ ok: boolean; version?: string; error?: string }>;
     /** The backups on this computer that can be restored, newest first. */
     listBackups(): Promise<LocalBackup[]>;
+    /** Whether `recoveryKey` opens the encrypted backup at `path`. */
+    checkRecoveryKey(
+      path: string,
+      recoveryKey: string,
+    ): Promise<LocalCheckRecoveryKeyResult>;
     /**
      * Restore the backup at `path`. It replaces everything `assistantId` has
-     * now, so ask first. Without an id it becomes a new assistant.
+     * now, so ask first. Without an id it becomes a new assistant. An encrypted
+     * backup needs its recovery key.
      */
     restoreBackup(
       path: string,
       assistantId?: string,
+      recoveryKey?: string,
     ): Promise<LocalRestoreBackupResult>;
     status(assistantId: string): Promise<LocalAssistantStatusResult>;
     guardianToken(

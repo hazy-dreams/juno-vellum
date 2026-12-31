@@ -15,9 +15,15 @@ import { useLockfileStore } from "@/stores/lockfile-store";
 
 import { RestoreScreen } from "./restore-screen";
 
-const restoreBackup = mock(async (_path: string, assistantId?: string) => ({
+const restoreBackup = mock(
+  async (_path: string, assistantId?: string, _recoveryKey?: string) => ({
+    ok: true as const,
+    assistantId: assistantId ?? "vellum-new-fox",
+  }),
+);
+const checkRecoveryKey = mock(async (_path: string, recoveryKey: string) => ({
   ok: true as const,
-  assistantId: assistantId ?? "vellum-new-fox",
+  opens: recoveryKey === "right-key",
 }));
 let backups: LocalBackup[] = [];
 
@@ -52,6 +58,7 @@ beforeEach(() => {
     paths: { getPathForFile: (file: File) => `/downloads/${file.name}` },
     localMode: {
       listBackups: async () => backups,
+      checkRecoveryKey,
       restoreBackup,
       readLockfile: async () => lockfile,
       status: async () => ({ ok: true, state: "healthy" }),
@@ -80,7 +87,9 @@ test("replaces an assistant only once the exact phrase is typed", async () => {
   fireEvent.change(phrase, { target: { value: "restore_my_assistant" } });
   fireEvent.click(replace);
   await screen.findByText("Juno is back");
-  expect(restoreBackup.mock.calls).toEqual([["/backups/juno.vbundle", "juno"]]);
+  expect(restoreBackup.mock.calls).toEqual([
+    ["/backups/juno.vbundle", "juno", undefined],
+  ]);
 });
 
 test("a backup whose assistant is gone becomes a new one", async () => {
@@ -91,7 +100,7 @@ test("a backup whose assistant is gone becomes a new one", async () => {
 
   await screen.findByText("Your assistant is back");
   expect(restoreBackup.mock.calls).toEqual([
-    ["/backups/retired.vbundle", undefined],
+    ["/backups/retired.vbundle", undefined, undefined],
   ]);
 });
 
@@ -107,4 +116,31 @@ test("a chosen file never picks an assistant to replace on its own", async () =>
   fireEvent.click(screen.getByText("Juno"));
   await waitFor(() => screen.getByText("Replace Juno?"));
   expect(restoreBackup).not.toHaveBeenCalled();
+});
+
+test("a locked backup goes no further until its key opens it", async () => {
+  backups = [{ ...backupOf("retired"), path: "/backups/retired.vbundle.enc" }];
+  renderScreen();
+  fireEvent.click(await screen.findByText("retired"));
+
+  const key = screen.getByRole("textbox");
+  fireEvent.change(key, { target: { value: "wrong-key" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  // Going back mid-check would jump forward again once the check is done.
+  expect(screen.getByRole("button", { name: "Back" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  await screen.findByText(
+    "The key doesn't open this backup, please try a different one.",
+  );
+  expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
+
+  fireEvent.change(key, { target: { value: "right-key" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+  await screen.findByText("Your assistant is back");
+  expect(restoreBackup.mock.calls).toEqual([
+    ["/backups/retired.vbundle.enc", undefined, "right-key"],
+  ]);
 });

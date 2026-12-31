@@ -147,18 +147,22 @@ function setInteractiveTerminal(): void {
 function restoreTerminal(): void {
   Object.defineProperty(process.stdin, "isTTY", {
     configurable: true,
+    writable: true,
     value: originalStdinIsTTY,
   });
   Object.defineProperty(process.stdout, "isTTY", {
     configurable: true,
+    writable: true,
     value: originalStdoutIsTTY,
   });
   Object.defineProperty(process.stdin, "isRaw", {
     configurable: true,
+    writable: true,
     value: originalStdinIsRaw,
   });
   Object.defineProperty(process.stdin, "setRawMode", {
     configurable: true,
+    writable: true,
     value: originalSetRawMode,
   });
   process.stdout.write = originalStdoutWrite;

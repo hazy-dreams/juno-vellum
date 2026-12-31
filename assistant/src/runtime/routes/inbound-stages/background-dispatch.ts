@@ -20,7 +20,10 @@ import {
 import { isConversationBusyError } from "../../../daemon/conversation-messaging.js";
 import { findConversation } from "../../../daemon/conversation-registry.js";
 import type { TrustContext } from "../../../daemon/trust-context-types.js";
-import { trackWaitingChannelTurn } from "../../../daemon/waiting-channel-turns.js";
+import {
+  nextArrival,
+  trackWaitingChannelTurn,
+} from "../../../daemon/waiting-channel-turns.js";
 import { MESSAGE_KEYS, negotiateLocale, t } from "../../../i18n/index.js";
 import type { ProviderMessageMetadata } from "../../../messaging/provider-message-metadata.js";
 import {
@@ -138,6 +141,8 @@ export interface BackgroundProcessingParams {
    * later turn is still waiting).
    */
   isSenderMessage?: boolean;
+  /** When the message arrived (`nextArrival`). Defaults to now. */
+  arrival?: number;
   /** Explicit idempotency key for this turn's persisted row. */
   clientMessageId?: string;
   /** Persist the triggering row without indexing it. */
@@ -186,6 +191,7 @@ export function processChannelMessageInBackground(
     channelInbound,
     slackReactionRowMeta,
     isSenderMessage,
+    arrival = nextArrival(),
     clientMessageId,
     skipUserMessageIndexing,
     onTurnLostToBusy,
@@ -352,6 +358,7 @@ export function processChannelMessageInBackground(
           ...(clientMessageId ? { clientMessageId } : {}),
           ...(skipUserMessageIndexing ? { skipUserMessageIndexing } : {}),
           onEvent: observeAgentEvent,
+          arrival,
           ...(turnProgress
             ? { onUserMessagePersisted: turnProgress.startTurn }
             : {}),

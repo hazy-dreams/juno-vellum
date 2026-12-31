@@ -44,7 +44,13 @@ import {
 import { getDiskPressureStatus } from "../../daemon/disk-pressure-guard.js";
 import { classifyDiskPressureTurnPolicy } from "../../daemon/disk-pressure-policy.js";
 import { processMessage } from "../../daemon/process-message.js";
+import { isStopMessage, stopRunningWork } from "../../daemon/stop-message.js";
 import type { TrustContext } from "../../daemon/trust-context-types.js";
+import {
+  mayCutTurnShort,
+  nextArrival,
+  recordStop,
+} from "../../daemon/waiting-channel-turns.js";
 import {
   getEmailWakeConversationId,
   wakeForEmail,
@@ -334,6 +340,7 @@ async function routeChannelInbound(
   // principal type required) before this handler runs. The exchange JWT
   // itself proves gateway origin.
 
+  const arrival = nextArrival();
   const assistantId = DAEMON_INTERNAL_ASSISTANT_ID;
   const approvalCopyGenerator = createApprovalCopyGenerator();
   const approvalConversationGenerator = createApprovalConversationGenerator();
@@ -877,6 +884,7 @@ async function routeChannelInbound(
       sourceMessageId,
       sourceThreadId: channelThreadId,
       conversationId: emailWakeConversationId,
+      receivedAt: arrival,
     },
   );
 
@@ -1235,23 +1243,44 @@ async function routeChannelInbound(
     ? (resolvePollVote(body.callbackData) ?? body.callbackData)
     : undefined;
 
+  // ── Stop ──
+  const isStop =
+    !result.duplicate &&
+    !hasAttachments &&
+    !hasCallbackData &&
+    isStopMessage(trimmedContent);
+  if (isStop) {
+    // Before the running turn is cancelled, which lets the next one start.
+    recordStop(result.conversationId, trustCtx, arrival);
+  }
+  const stoppedTurn =
+    isStop &&
+    mayCutTurnShort(
+      trustCtx,
+      findConversation(result.conversationId)?.getTurnOrRestingTrust(),
+    ) &&
+    stopRunningWork(result.conversationId);
+
   // ── Guardian reply router ──
-  const guardianReplyResult = await handleGuardianReplyIntercept({
-    isDuplicate: result.duplicate,
-    trimmedContent,
-    hasCallbackData,
-    callbackData,
-    rawSenderId,
-    canonicalSenderId,
-    sourceChannel,
-    conversationExternalId,
-    conversationId: result.conversationId,
-    eventId: result.eventId,
-    replyCallbackUrl,
-    trustClass: trustCtx.trustClass,
-    guardianPrincipalId: trustCtx.guardianPrincipalId,
-    approvalConversationGenerator,
-  });
+  // A stop that ended a turn is about that turn, so it answers no approval.
+  const guardianReplyResult = stoppedTurn
+    ? { response: null, skipApprovalInterception: true }
+    : await handleGuardianReplyIntercept({
+        isDuplicate: result.duplicate,
+        trimmedContent,
+        hasCallbackData,
+        callbackData,
+        rawSenderId,
+        canonicalSenderId,
+        sourceChannel,
+        conversationExternalId,
+        conversationId: result.conversationId,
+        eventId: result.eventId,
+        replyCallbackUrl,
+        trustClass: trustCtx.trustClass,
+        guardianPrincipalId: trustCtx.guardianPrincipalId,
+        approvalConversationGenerator,
+      });
   if (guardianReplyResult.response) {
     return guardianReplyResult.response;
   }
@@ -1681,6 +1710,7 @@ async function routeChannelInbound(
         conversationId: result.conversationId,
         eventId: result.eventId,
         isSenderMessage: true,
+        arrival,
         content: contentForProcessing,
         displayContent: displayContentForProcessing,
         attachmentIds: hasAttachments ? attachmentIds : undefined,

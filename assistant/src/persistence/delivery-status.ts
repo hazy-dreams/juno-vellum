@@ -280,6 +280,7 @@ export function getRetryableEvents(limit = 20): Array<{
   conversationId: string;
   processingAttempts: number;
   rawPayload: string | null;
+  createdAt: number;
 }> {
   const db = getDb();
   const now = Date.now();
@@ -289,6 +290,7 @@ export function getRetryableEvents(limit = 20): Array<{
       conversationId: channelInboundEvents.conversationId,
       processingAttempts: channelInboundEvents.processingAttempts,
       rawPayload: channelInboundEvents.rawPayload,
+      createdAt: channelInboundEvents.createdAt,
     })
     .from(channelInboundEvents)
     .where(

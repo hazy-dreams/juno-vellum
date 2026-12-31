@@ -101,6 +101,14 @@ describe("Conversation.claimCompactionNotice", () => {
     expect(conversation.claimCompactionNotice()).toBe(false);
   });
 
+  test("is false once the turn that is compacting was stopped", () => {
+    const conversation = conversationCompacting(async () => {});
+    conversation.abortController = new AbortController();
+    conversation.emitActivityState("thinking", "context_compacting");
+    conversation.abortController.abort();
+    expect(conversation.claimCompactionNotice()).toBe(false);
+  });
+
   test("is false once a turn that compacted moves on", () => {
     const conversation = conversationCompacting(async () => {});
     conversation.emitActivityState("thinking", "context_compacting");

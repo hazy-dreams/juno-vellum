@@ -60,6 +60,11 @@ export interface RecordInboundOptions {
    * resolving from its own address would mint a second one.
    */
   conversationId?: string;
+  /**
+   * When the message arrived, if that was before now: audio is transcribed
+   * before its event is recorded.
+   */
+  receivedAt?: number;
 }
 
 const SLACK_LEGACY_THREAD_EVIDENCE_BATCH_SIZE = 50;
@@ -609,7 +614,7 @@ export function recordInbound(
         sourceMessageId: options?.sourceMessageId ?? null,
         conversationId: mapping.conversationId,
         deliveryStatus: "pending",
-        createdAt: now,
+        createdAt: options?.receivedAt ?? now,
         updatedAt: now,
       })
       .run();

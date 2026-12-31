@@ -2921,10 +2921,14 @@ export class Conversation {
 
   /**
    * Whether to tell a sender that the conversation is compacting. True once per
-   * compaction, so several messages in a row get one notice.
+   * compaction, so several messages in a row get one notice, and never for one
+   * that was just stopped.
    */
   claimCompactionNotice(): boolean {
-    if (this.compaction !== "running") {
+    if (
+      this.compaction !== "running" ||
+      this.abortController?.signal.aborted === true
+    ) {
       return false;
     }
     this.compaction = "announced";

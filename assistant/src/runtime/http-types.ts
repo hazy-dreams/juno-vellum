@@ -92,6 +92,8 @@ export interface RuntimeMessageConversationOptions {
   displayContent?: string;
   /** Optional callback to receive real-time agent loop events (text deltas, tool starts, etc.). */
   onEvent?: (msg: AssistantEvent) => void;
+  /** When a channel message arrived (`nextArrival`), so a later stop covers it. */
+  arrival?: number;
   /**
    * Optional LLM call-site identifier. Channel ingress and other inbound paths
    * may pass this so the daemon's per-call provider config picks up the right

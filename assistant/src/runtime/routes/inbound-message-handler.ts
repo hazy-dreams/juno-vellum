@@ -44,7 +44,12 @@ import {
 import { getDiskPressureStatus } from "../../daemon/disk-pressure-guard.js";
 import { classifyDiskPressureTurnPolicy } from "../../daemon/disk-pressure-policy.js";
 import { processMessage } from "../../daemon/process-message.js";
-import { isStopMessage, stopRunningWork } from "../../daemon/stop-message.js";
+import {
+  isStopMessage,
+  nextArrival,
+  recordStop,
+  stopRunningWork,
+} from "../../daemon/stop-message.js";
 import type { TrustContext } from "../../daemon/trust-context-types.js";
 import { mayCutTurnShort } from "../../daemon/waiting-channel-turns.js";
 import {
@@ -336,6 +341,7 @@ async function routeChannelInbound(
   // principal type required) before this handler runs. The exchange JWT
   // itself proves gateway origin.
 
+  const arrival = nextArrival();
   const assistantId = DAEMON_INTERNAL_ASSISTANT_ID;
   const approvalCopyGenerator = createApprovalCopyGenerator();
   const approvalConversationGenerator = createApprovalConversationGenerator();
@@ -1243,6 +1249,10 @@ async function routeChannelInbound(
     !hasAttachments &&
     !hasCallbackData &&
     isStopMessage(trimmedContent);
+  if (isStop) {
+    // Before the running turn is cancelled, which lets the next one start.
+    recordStop(result.conversationId, trustCtx, arrival);
+  }
   const stoppedTurn =
     isStop &&
     mayCutTurnShort(
@@ -1700,7 +1710,7 @@ async function routeChannelInbound(
         conversationId: result.conversationId,
         eventId: result.eventId,
         isSenderMessage: true,
-        isStop,
+        arrival,
         content: contentForProcessing,
         displayContent: displayContentForProcessing,
         attachmentIds: hasAttachments ? attachmentIds : undefined,

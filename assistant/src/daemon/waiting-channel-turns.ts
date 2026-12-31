@@ -12,8 +12,6 @@ interface WaitingChannelTurn {
   trust: TrustContext;
   /** A message the sender wrote, not one such as a reaction. */
   isSenderMessage: boolean;
-  /** The message asks to stop whatever was asked before it. */
-  isStop?: boolean;
 }
 
 /** Per conversation, in the order the turns will run. */
@@ -48,17 +46,6 @@ export function mayCutTurnShort(
   return (
     sender.trustClass === "guardian" ||
     sameTrustIdentity(sender, runningTurnTrust)
-  );
-}
-
-/** Whether a stop that applies to the running turn arrived behind it. */
-export function isStopWaiting(
-  conversationId: string,
-  runningTurnTrust: TrustContext | undefined,
-): boolean {
-  return [...(waitingTurns.get(conversationId) ?? [])].some(
-    (turn) =>
-      turn.isStop === true && mayCutTurnShort(turn.trust, runningTurnTrust),
   );
 }
 

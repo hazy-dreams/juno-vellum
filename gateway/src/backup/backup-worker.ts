@@ -4,7 +4,8 @@
  * Drives the backup pipeline on a configurable interval. On each tick:
  * 1. Read backup config from workspace config.json
  * 2. Check whether enough time has passed since the last successful run
- * 3. Call the daemon's /v1/migrations/export to get a plaintext .vbundle
+ * 3. Call the daemon's /v1/migrations/export to get a plaintext .vbundle,
+ *    handing it the contacts and permissions to include
  * 4. Write the plaintext archive to the local backup directory
  * 5. Encrypt + mirror to offsite destinations (key never leaves this process)
  * 6. Apply retention to all pools
@@ -34,6 +35,7 @@ import { fetchImpl } from "../fetch.js";
 import { isPlatformMode } from "../feature-flag-resolver.js";
 import { getLogger } from "../logger.js";
 import { getGatewaySecurityDir } from "../paths.js";
+import { exportRequestBody } from "./access-data.js";
 import { ensureBackupKey } from "./backup-key.js";
 import type { SnapshotEntry } from "./list-snapshots.js";
 import { pruneLocalSnapshots, writeLocalSnapshot } from "./local-writer.js";
@@ -243,7 +245,7 @@ async function performBackup(
           Authorization: `Bearer ${serviceToken}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ description: "Gateway backup worker" }),
+        body: await exportRequestBody(),
         signal: controller.signal,
         timeout: false,
       },

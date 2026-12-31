@@ -14,6 +14,7 @@ import { unlockBackup } from "@vellumai/environments/backup-lock";
 import { BACKUP_OWNER_ENV } from "@vellumai/environments/backups-dir";
 import { z } from "zod";
 
+import { initGatewayDb, resetGatewayDb } from "../db/connection.js";
 import type { FetchInit } from "../fetch.js";
 
 let root: string;
@@ -46,7 +47,8 @@ const ListSchema = z.object({
   }),
 });
 
-beforeEach(() => {
+beforeEach(async () => {
+  await initGatewayDb();
   root = mkdtempSync(join(tmpdir(), "backup-routes-"));
   localDir = join(root, "local");
   offsiteDir = join(root, "offsite");
@@ -81,12 +83,13 @@ beforeEach(() => {
         body: text && JSON.parse(text),
         timeout: init?.timeout,
       };
-      return new Response("bundle");
+      return Response.json({ restoredFiles: 1 });
     },
   }));
 });
 
 afterEach(() => {
+  resetGatewayDb();
   mock.restore();
   delete process.env[BACKUP_OWNER_ENV];
   if (originalDataHome === undefined) {

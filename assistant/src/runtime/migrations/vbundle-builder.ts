@@ -44,7 +44,11 @@ import {
   bundleCredentialFiles,
 } from "./bundle-credentials.js";
 import type { VBundleOriginMode } from "./origin-mode.js";
-import { isAtOrUnder, MACHINE_STATE_PATHS } from "./vbundle-import-policy.js";
+import {
+  GATEWAY_DATA_ARCHIVE_PATH,
+  isAtOrUnder,
+  MACHINE_STATE_PATHS,
+} from "./vbundle-import-policy.js";
 import {
   MANIFEST_MAX_BYTES,
   MANIFEST_MAX_ENTRIES,
@@ -1128,6 +1132,8 @@ export interface StreamExportVBundleOptions extends BuildExportVBundleOptions {
    * while SQLite writes to it can capture a half-applied checkpoint.
    */
   snapshotDatabases?: (dir: string) => Promise<ReadonlyMap<string, string>>;
+  /** Data the gateway wants in the bundle, kept as it is. */
+  gatewayData?: string;
 }
 
 /**
@@ -1168,6 +1174,7 @@ async function streamExport(
     snapshotDatabases,
     workspaceDir,
     credentials,
+    gatewayData,
   } = options;
 
   const snapshots = await snapshotDatabases?.(workDir);
@@ -1228,12 +1235,20 @@ async function streamExport(
     });
   }
 
-  // Build in-memory entries for credentials (not disk-backed)
+  // Build in-memory entries for what isn't in the workspace
   const inMemoryEntries: InMemoryEntry[] = [];
   if (credentials?.length) {
     for (const { path, data } of bundleCredentialFiles(credentials)) {
       inMemoryEntries.push({ archivePath: path, data, size: data.length });
     }
+  }
+  if (gatewayData !== undefined) {
+    const data = new TextEncoder().encode(gatewayData);
+    inMemoryEntries.push({
+      archivePath: GATEWAY_DATA_ARCHIVE_PATH,
+      data,
+      size: data.length,
+    });
   }
 
   const contents: ManifestFileEntryType[] = [];

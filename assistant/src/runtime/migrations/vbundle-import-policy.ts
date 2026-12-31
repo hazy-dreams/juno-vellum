@@ -16,6 +16,20 @@ export const CONFIG_ARCHIVE_PATHS: ReadonlySet<string> = new Set([
   "config/settings.json",
 ]);
 
+/**
+ * Contacts and permissions, which the gateway owns. The assistant only carries
+ * them: it puts in what the gateway sends and gives back what it finds.
+ */
+export const GATEWAY_DATA_ARCHIVE_PATH = "gateway/data.json";
+
+/** Whether an entry is restored somewhere else than the workspace. */
+export function isOutsideWorkspace(archivePath: string): boolean {
+  return (
+    archivePath.startsWith("credentials/") ||
+    archivePath === GATEWAY_DATA_ARCHIVE_PATH
+  );
+}
+
 export const CREDENTIAL_METADATA_ARCHIVE_PATH =
   "workspace/data/credentials/metadata.json";
 

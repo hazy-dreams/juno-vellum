@@ -38,6 +38,8 @@ export interface RestoreResult {
   restoredFiles: number;
   /** Absent when the backup holds no saved logins. */
   credentialsImported?: CredentialImportSummary;
+  /** Contacts and permissions, which the gateway takes out and restores. */
+  gatewayData?: string;
 }
 
 export interface VerifyResult {
@@ -90,6 +92,7 @@ export async function restoreFromSnapshot(
     manifest: result.report.manifest,
     restoredFiles: result.report.summary.total_files,
     ...(credentialsImported ? { credentialsImported } : {}),
+    gatewayData: result.gatewayData,
   };
 }
 

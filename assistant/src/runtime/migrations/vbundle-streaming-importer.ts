@@ -59,11 +59,12 @@ import {
 } from "./bundle-credentials.js";
 import type { PathResolver } from "./vbundle-import-analyzer.js";
 import * as policy from "./vbundle-import-policy.js";
-import type {
-  ImportCommitReport,
-  ImportCommitResult,
-  ImportedFileReport,
-  ImportFileAction,
+import {
+  decodeGatewayData,
+  type ImportCommitReport,
+  type ImportCommitResult,
+  type ImportedFileReport,
+  type ImportFileAction,
 } from "./vbundle-importer.js";
 import { mergeMetadataPreservingVellum } from "./vbundle-metadata-merge.js";
 import {
@@ -271,10 +272,10 @@ async function runStreamCommitImport(
   const importedFiles: ImportedFileReport[] = [];
   const warnings: string[] = [];
   const seen = new Set<string>();
-  // Credential bodies are small (API keys / tokens) — safe to buffer in
+  // Saved logins, contacts and permissions are small, so safe to buffer in
   // memory. They intentionally never touch disk: DefaultPathResolver returns
-  // null for `credentials/*`, and CES is the only consumer.
-  const credentialFiles = new Map<string, Uint8Array>();
+  // null for them, and only CES and the gateway take them.
+  const bufferedFiles = new Map<string, Uint8Array>();
   // Track whether the bundle contains at least one `workspace/*` entry that
   // resolves to a real disk path. The atomic swap path (which wipes anything
   // outside WORKSPACE_PRESERVE_PATHS) is only safe to take when this is
@@ -668,8 +669,8 @@ async function runStreamCommitImport(
       }
       totalBytesStreamed += declaredSize;
 
-      if (archivePath.startsWith("credentials/")) {
-        // Credentials are hash-verified against the manifest but collected
+      if (policy.isOutsideWorkspace(archivePath)) {
+        // These are hash-verified against the manifest but collected
         // in memory rather than written to disk. DefaultPathResolver
         // deliberately returns null for these paths.
         const buffered = await collectHashVerified(entry.body, {
@@ -677,7 +678,7 @@ async function runStreamCommitImport(
           size: expectedEntry.size,
           archivePath,
         });
-        credentialFiles.set(archivePath, buffered);
+        bufferedFiles.set(archivePath, buffered);
         seen.add(archivePath);
         onProgress?.({
           archivePath,
@@ -966,7 +967,10 @@ async function runStreamCommitImport(
   // live workspace one by one with backup-before-overwrite semantics.
   // -------------------------------------------------------------------------
 
-  const bufferedCredentials = readBundleCredentials(credentialFiles);
+  const bufferedCredentials = readBundleCredentials(bufferedFiles);
+  const gatewayData = decodeGatewayData(
+    bufferedFiles.get(policy.GATEWAY_DATA_ARCHIVE_PATH),
+  );
 
   // Empty result: no writable entries, no staged legacy files. Skip both
   // commit paths — nothing can alter the live workspace. This matches
@@ -989,7 +993,7 @@ async function runStreamCommitImport(
     }
 
     const report = buildReport(manifest, importedFiles, warnings);
-    return { ok: true, report };
+    return { ok: true, report, gatewayData };
   }
 
   // Legacy-only bundle: we have files staged under the temp workspace but
@@ -1059,7 +1063,7 @@ async function runStreamCommitImport(
     }
 
     const report = buildReport(manifest, importedFiles, warnings);
-    return { ok: true, report };
+    return { ok: true, report, gatewayData };
   }
 
   // Atomic swap path for workspace/*-carrying bundles.
@@ -1354,7 +1358,7 @@ async function runStreamCommitImport(
   });
 
   const report = buildReport(manifest, importedFiles, warnings);
-  return { ok: true, report };
+  return { ok: true, report, gatewayData };
 }
 
 // ---------------------------------------------------------------------------

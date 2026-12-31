@@ -85,7 +85,12 @@ export interface ImportCommitReport {
 }
 
 export type ImportCommitResult =
-  | { ok: true; report: ImportCommitReport }
+  | {
+      ok: true;
+      report: ImportCommitReport;
+      /** The gateway's data from the bundle, to be given back to it. */
+      gatewayData?: string;
+    }
   | {
       ok: false;
       reason: "validation_failed";
@@ -322,9 +327,9 @@ export function commitImport(options: ImportCommitOptions): ImportCommitResult {
   let backupsCreated = 0;
 
   for (const fileEntry of manifest.contents) {
-    // Credential entries are handled separately by extractCredentialsFromBundle()
-    // in bundle-credential-import.ts — skip them silently without warnings or skip counts.
-    if (fileEntry.path.startsWith("credentials/")) {
+    // Saved logins (extractCredentialsFromBundle) and the gateway's data are
+    // handled separately, so skip them without warnings or skip counts.
+    if (policy.isOutsideWorkspace(fileEntry.path)) {
       continue;
     }
 
@@ -767,12 +772,24 @@ export function commitImport(options: ImportCommitOptions): ImportCommitResult {
     warnings,
   };
 
-  return { ok: true, report };
+  return {
+    ok: true,
+    report,
+    gatewayData: decodeGatewayData(
+      entryMap.get(policy.GATEWAY_DATA_ARCHIVE_PATH)?.data,
+    ),
+  };
 }
 
 // ---------------------------------------------------------------------------
-// Credential extraction
+// Data restored outside the workspace
 // ---------------------------------------------------------------------------
+
+export function decodeGatewayData(
+  data: Uint8Array | undefined,
+): string | undefined {
+  return data && new TextDecoder().decode(data);
+}
 
 /**
  * Extract the logins a validated bundle carries, limited to the entries its

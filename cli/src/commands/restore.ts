@@ -69,8 +69,8 @@ restore runs, the opened backup is kept in a private temporary folder.
 
 Without --new, the backup replaces the data of an existing assistant, after
 asking for confirmation. The replaced data can't be brought back. A local
-assistant is started first if it is stopped, and restarted afterwards. Its ID,
-contacts, approvals and paired devices are kept.
+assistant is started first if it is stopped, and restarted afterwards. Its ID
+and paired devices are kept.
 
 With --new, a new local assistant is created and the backup is restored into it.
 Existing assistants are left alone. If the restore fails, the new assistant is
@@ -236,7 +236,7 @@ async function confirmReplacement(
   yes: boolean,
 ): Promise<boolean> {
   console.log(
-    `This replaces the chats, memory, files and settings of ${formatAssistantReference(entry)} with the backup. They can't be brought back.`,
+    `This replaces the chats, memory, files, settings, contacts and permissions of ${formatAssistantReference(entry)} with the backup. They can't be brought back.`,
   );
   if (yes) return true;
   console.log(

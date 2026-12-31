@@ -17,7 +17,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { defaultV1Options } from "../../runtime/migrations/__tests__/v1-test-helpers.js";
-import { buildVBundle } from "../../runtime/migrations/vbundle-builder.js";
+import {
+  buildVBundle,
+  streamExportVBundle,
+} from "../../runtime/migrations/vbundle-builder.js";
 import { DefaultPathResolver } from "../../runtime/migrations/vbundle-import-analyzer.js";
 import type { ManifestType } from "../../runtime/migrations/vbundle-validator.js";
 import {
@@ -195,6 +198,26 @@ describe("restoreFromSnapshot", () => {
       recursive: true,
     }).map(String);
     expect(names.some((name) => name.includes("openai_api_key"))).toBe(false);
+  });
+
+  test("the gateway's data comes back out of a backup and never lands on disk", async () => {
+    const source = join(TEST_DIR, "source");
+    mkdirSync(join(source, "data", "db"), { recursive: true });
+    writeFileSync(join(source, "data", "db", "assistant.db"), "");
+    writeFileSync(join(source, "hello.txt"), "hello");
+    const gatewayData = JSON.stringify({ contacts: ["Zoë"] });
+    const { tempPath } = await streamExportVBundle({
+      ...defaultV1Options(),
+      workspaceDir: source,
+      gatewayData,
+    });
+    const workspace = makeWorkspace();
+
+    const result = await restoreFromSnapshot(tempPath, workspace);
+
+    expect(result.gatewayData).toBe(gatewayData);
+    expect(readdirSync(workspace.workspaceDir)).toContain("hello.txt");
+    expect(readdirSync(workspace.workspaceDir)).not.toContain("gateway");
   });
 
   test("a file that is not a backup leaves the workspace alone", async () => {

@@ -18,6 +18,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
+import { initGatewayDb, resetGatewayDb } from "../db/connection.js";
+
 let localDir: string;
 
 /**
@@ -55,6 +57,7 @@ function stalledBodyResponse(): Response {
 }
 
 beforeEach(async () => {
+  await initGatewayDb();
   localDir = await mkdtemp(join(tmpdir(), "backup-worker-timeout-"));
 
   mock.module("../config-file-utils.js", () => ({
@@ -88,6 +91,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  resetGatewayDb();
   mock.restore();
   await rm(localDir, { recursive: true, force: true });
 });

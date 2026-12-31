@@ -17,18 +17,34 @@ mock.module("../messaging/providers/slack/backfill.js", () => ({
   backfillThreadWindowPage: async () => ({ messages: [], hasMore: false }),
 }));
 
+/** What transcribing a voice message waits for. */
+let transcription: Promise<void> = Promise.resolve();
+mock.module("../runtime/routes/inbound-stages/transcribe-audio.js", () => ({
+  tryTranscribeAudioAttachments: () =>
+    transcription.then(() => ({ status: "no_audio" })),
+}));
+
 import type { TrustVerdict } from "@vellumai/gateway-client";
 
 import type { Conversation } from "../daemon/conversation.js";
+import { CONVERSATION_BUSY_MESSAGE } from "../daemon/conversation-messaging.js";
 import {
   clearConversations,
   setConversation,
 } from "../daemon/conversation-registry.js";
 import { isStopMessage, stopRunningWork } from "../daemon/stop-message.js";
 import type { TrustContext } from "../daemon/trust-context-types.js";
+import {
+  nextArrival,
+  recordStop,
+  wasStoppedSince,
+} from "../daemon/waiting-channel-turns.js";
+import { uploadAttachment } from "../persistence/attachments-store.js";
 import { getDb } from "../persistence/db-connection.js";
 import { initializeDb } from "../persistence/db-init.js";
 import { messages } from "../persistence/schema/index.js";
+import { sweepFailedEvents } from "../runtime/channel-retry-sweep.js";
+import type { MessageProcessor } from "../runtime/http-types.js";
 import type { AbortReason } from "../util/abort-reasons.js";
 import {
   handleChannelInbound,
@@ -79,7 +95,11 @@ function fakeConversation(trust?: TrustContext) {
 
 let sent = 0;
 let channel: "telegram" | "slack";
-function text(content: string, trustClass: TrustVerdict["trustClass"]) {
+function text(
+  content: string,
+  trustClass: TrustVerdict["trustClass"],
+  attachmentIds?: string[],
+) {
   sent += 1;
   const sender = trustClass === "guardian" ? "user-1" : "user-2";
   return handleChannelInbound(
@@ -95,6 +115,7 @@ function text(content: string, trustClass: TrustVerdict["trustClass"]) {
         conversationExternalId: "chat-123",
         externalMessageId: `msg-${sent}`,
         content,
+        attachmentIds,
         actorExternalId: sender,
         replyCallbackUrl: `https://gateway.test/deliver/${channel}`,
         sourceMetadata: {
@@ -159,6 +180,22 @@ describe("stopRunningWork", () => {
   });
 });
 
+describe("stops recorded out of order", () => {
+  test("the latest one counts", () => {
+    const sender = {
+      sourceChannel: "telegram",
+      trustClass: "guardian",
+    } as TrustContext;
+    const firstStop = nextArrival();
+    const message = nextArrival();
+    const secondStop = nextArrival();
+    recordStop("out-of-order", sender, secondStop);
+    recordStop("out-of-order", sender, firstStop);
+    expect(wasStoppedSince("out-of-order", sender, message)).toBe(true);
+    expect(wasStoppedSince("out-of-order", sender, nextArrival())).toBe(false);
+  });
+});
+
 describe("a stop sent from a chat", () => {
   const guardian = {
     sourceChannel: "telegram",
@@ -168,6 +205,10 @@ describe("a stop sent from a chat", () => {
   let conversationId: string;
   /** What each turn was asked, and whether it was stopped before it worked. */
   let turns: Array<{ content: string; stopped: boolean }>;
+  /** Runs one turn, for a live message or a retried one. */
+  let runTurn: MessageProcessor;
+  /** The next turn loses the conversation to other work and is retried. */
+  let losesLock: boolean;
   /** What a turn waits for before its message is saved. */
   let saving: Promise<void>;
 
@@ -189,8 +230,13 @@ describe("a stop sent from a chat", () => {
     clearConversations();
     turns = [];
     fake = fakeConversation(guardian);
-    setAdapterProcessMessage(async (id, content, options) => {
+    losesLock = false;
+    runTurn = async (id, content, options) => {
       conversationId = id;
+      if (losesLock) {
+        losesLock = false;
+        throw new Error(CONVERSATION_BUSY_MESSAGE);
+      }
       await saving;
       const messageId = `row-${turns.length}-${sent}`;
       getDb()
@@ -204,11 +250,14 @@ describe("a stop sent from a chat", () => {
         })
         .run();
       fake.start();
-      options?.onUserMessagePersisted?.(messageId);
-      turns.push({ content, stopped: !fake.conversation.isProcessing() });
+      const { arrival, trustContext } = options!;
+      // `processMessage` acts on this; its own tests cover how.
+      const stopped = wasStoppedSince(id, trustContext!, arrival!);
+      turns.push({ content, stopped });
       fake.finish();
       return { messageId };
-    });
+    };
+    setAdapterProcessMessage(runTurn);
     await text("hello", "guardian");
     await settle();
     setConversation(
@@ -289,6 +338,58 @@ describe("a stop sent from a chat", () => {
     expect(turns).toEqual([
       { content: "also buy milk", stopped: true },
       { content: "stop", stopped: false },
+    ]);
+  });
+
+  const retry = async () => {
+    getDb().run("UPDATE channel_inbound_events SET retry_after = 0");
+    await sweepFailedEvents(runTurn);
+  };
+
+  test("covers an earlier message that is waiting for a retry", async () => {
+    fake.finish();
+    losesLock = true;
+    await text("also buy milk", "guardian");
+    await settle();
+    await text("stop", "guardian");
+    await settle();
+    await retry();
+    expect(turns).toEqual([
+      { content: "stop", stopped: false },
+      { content: "also buy milk", stopped: true },
+    ]);
+  });
+
+  test("covers a retried voice message still transcribing at the stop", async () => {
+    fake.finish();
+    const { id } = await uploadAttachment("memo.ogg", "audio/ogg", "AAAA");
+    const transcribed = Promise.withResolvers<void>();
+    transcription = transcribed.promise;
+    const memo = text("also buy milk", "guardian", [id]);
+    await settle();
+    await text("stop", "guardian");
+    await settle();
+    losesLock = true;
+    transcribed.resolve();
+    await memo;
+    await settle();
+    await retry();
+    expect(turns).toEqual([
+      { content: "stop", stopped: false },
+      { content: "also buy milk", stopped: true },
+    ]);
+  });
+
+  test("a retried message sent after the stop is worked on", async () => {
+    await text("stop", "guardian");
+    await settle();
+    losesLock = true;
+    await text("buy milk instead", "guardian");
+    await settle();
+    await retry();
+    expect(turns).toEqual([
+      { content: "stop", stopped: false },
+      { content: "buy milk instead", stopped: false },
     ]);
   });
 

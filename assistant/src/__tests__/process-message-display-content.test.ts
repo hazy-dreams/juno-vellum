@@ -13,7 +13,7 @@ let activeConversation: unknown;
 type TestSlashResolution =
   | { kind: "passthrough"; content: string }
   | { kind: "unknown"; message: string }
-  | { kind: "compact" };
+  | { kind: "compact" | "clean" };
 
 let resolveSlashForTest: (
   content: string,
@@ -149,6 +149,7 @@ import type { MessageQueue } from "../daemon/conversation-queue-manager.js";
 import type { UserMessageAttachment } from "../daemon/message-protocol.js";
 import { processMessage } from "../daemon/process-message.js";
 import type { TrustContext } from "../daemon/trust-context-types.js";
+import { nextArrival, recordStop } from "../daemon/waiting-channel-turns.js";
 import type { Message } from "../providers/types.js";
 
 function makeTestConversation() {
@@ -251,6 +252,12 @@ function makeTestConversation() {
         ...options,
         requestId: options.requestId ?? "req-display-content",
       }),
+    forceClean: mock(async () => ({
+      reason: "nothing to clean",
+      estimatedInputTokens: 10,
+      maxInputTokens: 100,
+    })),
+    abort: mock((_reason: unknown) => {}),
     runAgentLoop,
     updateClient: () => {},
     getCurrentSender: () => undefined,
@@ -608,5 +615,69 @@ describe("processMessage author", () => {
     );
     expect(addMessageCalls[1]!.role).toBe("assistant");
     expect(addMessageCalls[1]!.metadata?.provenanceContactId).toBeUndefined();
+  });
+});
+
+describe("processMessage after a stop", () => {
+  const sender: TrustContext = {
+    sourceChannel: "slack",
+    trustClass: "guardian",
+  };
+
+  beforeEach(() => {
+    addMessageCalls.length = 0;
+  });
+
+  /** Runs a message that arrived before or after its sender's stop. */
+  const run = async (
+    kind: "passthrough" | "compact" | "clean",
+    arrived: "before" | "after",
+  ) => {
+    resolveSlashForTest = (content) =>
+      kind === "passthrough" ? { kind, content } : { kind };
+    const conversation = makeTestConversation();
+    activeConversation = conversation;
+    const conversationId = `stopped-${kind}-${arrived}`;
+    const early = nextArrival();
+    recordStop(conversationId, sender, nextArrival());
+    await processMessage(conversationId, "do the thing", {
+      trustContext: sender,
+      arrival: arrived === "before" ? early : nextArrival(),
+    });
+    expect(addMessageCalls[0]!.role).toBe("user");
+    return conversation;
+  };
+
+  test("an earlier message is saved and its turn starts cancelled", async () => {
+    const conversation = await run("passthrough", "before");
+    expect(conversation.abort.mock.calls).toEqual([
+      [expect.objectContaining({ kind: "user_cancel" })],
+    ]);
+    expect(conversation.abort.mock.invocationCallOrder[0]).toBeLessThan(
+      conversation.runAgentLoop.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  test("a later message runs as usual", async () => {
+    const conversation = await run("passthrough", "after");
+    expect(conversation.abort).not.toHaveBeenCalled();
+    expect(conversation.runAgentLoop).toHaveBeenCalledTimes(1);
+  });
+
+  test("an earlier /compact or /clean is saved and does nothing", async () => {
+    const compact = await run("compact", "before");
+    expect(compact.forceCompact).not.toHaveBeenCalled();
+    expect(addMessageCalls).toHaveLength(1);
+    addMessageCalls.length = 0;
+    const clean = await run("clean", "before");
+    expect(clean.forceClean).not.toHaveBeenCalled();
+    expect(addMessageCalls).toHaveLength(1);
+  });
+
+  test("a later /compact or /clean runs as usual", async () => {
+    const compact = await run("compact", "after");
+    expect(compact.forceCompact).toHaveBeenCalledTimes(1);
+    const clean = await run("clean", "after");
+    expect(clean.forceClean).toHaveBeenCalledTimes(1);
   });
 });

@@ -563,6 +563,7 @@ export async function sweepFailedEvents(
       isInteractive:
         resolveRoutingStateFromRuntime(trustContext).promptWaitingAllowed,
       onEvent: observeAgentEvent,
+      arrival: event.createdAt,
       sourceChannel,
       sourceInterface,
       ...(prepared.displayContent !== undefined

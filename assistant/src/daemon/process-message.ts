@@ -36,6 +36,7 @@ import {
   readTurnFailure,
   type TurnFailure,
 } from "../telemetry/turn-outcome.js";
+import { createAbortReason } from "../util/abort-reasons.js";
 import { getLogger } from "../util/logger.js";
 import type { Conversation } from "./conversation.js";
 import {
@@ -71,6 +72,7 @@ import {
 import { actorAuthorProvenance } from "./message-provenance.js";
 import type { SubagentToolGateMode } from "./tool-setup-types.js";
 import { restingTrust, type TrustContext } from "./trust-context-types.js";
+import { wasStoppedSince } from "./waiting-channel-turns.js";
 
 const log = getLogger("process-message");
 
@@ -85,6 +87,11 @@ type ProcessMessageOptions = ConversationCreateOptions & {
   onEvent?: (msg: AssistantEvent) => void;
   /** Called with the persisted user row's id before the agent loop runs. */
   onUserMessagePersisted?: (messageId: string) => void;
+  /**
+   * When this channel message arrived (`nextArrival`). If its sender or the
+   * guardian sent a stop after that, the message is saved but not worked on.
+   */
+  arrival?: number;
   /** IDs of user-uploaded attachments to resolve and include in the turn. */
   attachmentIds?: string[];
   /** Originating channel (e.g. "slack", "telegram"). Defaults to "vellum". */
@@ -330,6 +337,7 @@ async function prepareConversationForMessage(
     sourceChannel,
     sourceInterface,
     onEvent: _onEvent,
+    arrival: _arrival,
     cronRunId: _cronRunId,
     requestOrigin: _requestOrigin,
     allowedTools: _allowedTools,
@@ -496,6 +504,11 @@ export async function processMessage(
     options,
   );
   const emitEvent = buildEventEmitter(options?.onEvent);
+  // Every branch below that does work asks this once its message is saved.
+  const isStopped = (): boolean =>
+    options?.trustContext !== undefined &&
+    options.arrival !== undefined &&
+    wasStoppedSince(conversationId, options.trustContext, options.arrival);
 
   const serverInterfaceCtx = conversation.getTurnInterfaceContext();
   const slashContext = buildSlashContextForContent(content, {
@@ -666,6 +679,10 @@ export async function processMessage(
       { metadata: compactUserMeta },
     );
     conversation.getMessages().push(cleanMsg);
+    if (isStopped()) {
+      publishConversationMessagesChanged(conversationId);
+      return { messageId: persisted.id };
+    }
 
     conversation.emitActivityState("thinking", "context_compacting");
     const result = await conversation.forceCompact();
@@ -726,6 +743,10 @@ export async function processMessage(
       { metadata: cleanUserMeta },
     );
     conversation.getMessages().push(cleanMsg);
+    if (isStopped()) {
+      publishConversationMessagesChanged(conversationId);
+      return { messageId: persisted.id };
+    }
 
     const result = await conversation.forceClean();
     const responseText = formatCleanResult(result);
@@ -780,6 +801,12 @@ export async function processMessage(
   }
 
   options?.onUserMessagePersisted?.(messageId);
+  if (isStopped()) {
+    // The agent loop still runs, so it releases the turn it finds cancelled.
+    conversation.abort(
+      createAbortReason("user_cancel", "processMessage", conversationId),
+    );
+  }
   const restoreToolScope = applyTurnToolAllowlist(conversation, options);
   try {
     await conversation.runAgentLoop(resolvedContent, messageId, {
@@ -819,7 +846,7 @@ export async function processMessage(
 export async function processMessageInBackground(
   conversationId: string,
   content: string,
-  options?: ProcessMessageOptions,
+  options?: Omit<ProcessMessageOptions, "arrival">,
 ): Promise<{ messageId: string }> {
   assertDbMigrationsReadyForTurn();
 

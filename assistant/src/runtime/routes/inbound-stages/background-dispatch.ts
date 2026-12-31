@@ -19,13 +19,11 @@ import {
 } from "../../../contacts/guardian-delivery-reader.js";
 import { isConversationBusyError } from "../../../daemon/conversation-messaging.js";
 import { findConversation } from "../../../daemon/conversation-registry.js";
+import type { TrustContext } from "../../../daemon/trust-context-types.js";
 import {
   nextArrival,
-  stopRunningWork,
-  wasStoppedSince,
-} from "../../../daemon/stop-message.js";
-import type { TrustContext } from "../../../daemon/trust-context-types.js";
-import { trackWaitingChannelTurn } from "../../../daemon/waiting-channel-turns.js";
+  trackWaitingChannelTurn,
+} from "../../../daemon/waiting-channel-turns.js";
 import { MESSAGE_KEYS, negotiateLocale, t } from "../../../i18n/index.js";
 import type { ProviderMessageMetadata } from "../../../messaging/provider-message-metadata.js";
 import {
@@ -360,13 +358,10 @@ export function processChannelMessageInBackground(
           ...(clientMessageId ? { clientMessageId } : {}),
           ...(skipUserMessageIndexing ? { skipUserMessageIndexing } : {}),
           onEvent: observeAgentEvent,
-          onUserMessagePersisted: (messageId) => {
-            turnProgress?.startTurn(messageId);
-            if (wasStoppedSince(conversationId, trustCtx, arrival)) {
-              // Its message is saved and the model has not been called yet.
-              stopRunningWork(conversationId);
-            }
-          },
+          arrival,
+          ...(turnProgress
+            ? { onUserMessagePersisted: turnProgress.startTurn }
+            : {}),
           sourceChannel,
           sourceInterface,
         });

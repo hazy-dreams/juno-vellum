@@ -44,14 +44,13 @@ import {
 import { getDiskPressureStatus } from "../../daemon/disk-pressure-guard.js";
 import { classifyDiskPressureTurnPolicy } from "../../daemon/disk-pressure-policy.js";
 import { processMessage } from "../../daemon/process-message.js";
+import { isStopMessage, stopRunningWork } from "../../daemon/stop-message.js";
+import type { TrustContext } from "../../daemon/trust-context-types.js";
 import {
-  isStopMessage,
+  mayCutTurnShort,
   nextArrival,
   recordStop,
-  stopRunningWork,
-} from "../../daemon/stop-message.js";
-import type { TrustContext } from "../../daemon/trust-context-types.js";
-import { mayCutTurnShort } from "../../daemon/waiting-channel-turns.js";
+} from "../../daemon/waiting-channel-turns.js";
 import {
   getEmailWakeConversationId,
   wakeForEmail,
@@ -885,6 +884,7 @@ async function routeChannelInbound(
       sourceMessageId,
       sourceThreadId: channelThreadId,
       conversationId: emailWakeConversationId,
+      receivedAt: arrival,
     },
   );
 

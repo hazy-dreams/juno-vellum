@@ -970,8 +970,8 @@
       "label": "Strict",
       "description": "Always ask before acting. No actions are auto-approved."
     },
-    "conservative": {
-      "label": "Conservative",
+    "cautious": {
+      "label": "Cautious",
       "description": "Auto-approve low-risk actions, like web searches and reading and writing files in its own workspace."
     },
     "relaxed": {

@@ -13,53 +13,43 @@ import type { AssistantPermissionsThresholdsGetResponse } from "@/generated/gate
 export type RiskThreshold =
   AssistantPermissionsThresholdsGetResponse["interactive"];
 
+type PresetId = "strict" | "cautious" | "relaxed" | "fullAccess";
+
+/** `labelKey` and `descriptionKey` live in the `common` catalog. */
 export interface ThresholdPreset {
-  id: string;
-  label: string;
-  labelKey: string;
+  id: PresetId;
+  labelKey: `thresholdPresets.${PresetId}.label`;
   riskThreshold: RiskThreshold;
-  description: string;
-  descriptionKey: string;
+  descriptionKey: `thresholdPresets.${PresetId}.description`;
   icon: LucideIcon;
 }
 
 export const THRESHOLD_PRESETS: ThresholdPreset[] = [
   {
     id: "strict",
-    label: "Strict",
     labelKey: "thresholdPresets.strict.label",
     riskThreshold: "none",
-    description: "Always ask before acting. No actions are auto-approved.",
     descriptionKey: "thresholdPresets.strict.description",
     icon: Lock,
   },
   {
-    id: "conservative",
-    label: "Conservative",
-    labelKey: "thresholdPresets.conservative.label",
+    id: "cautious",
+    labelKey: "thresholdPresets.cautious.label",
     riskThreshold: "low",
-    description:
-      "Auto-approve low-risk actions, like web searches and reading and writing files in its own workspace.",
-    descriptionKey: "thresholdPresets.conservative.description",
+    descriptionKey: "thresholdPresets.cautious.description",
     icon: ShieldCheck,
   },
   {
     id: "relaxed",
-    label: "Relaxed",
     labelKey: "thresholdPresets.relaxed.label",
     riskThreshold: "medium",
-    description:
-      "Auto-approve low and medium-risk actions, like changing files outside its own workspace.",
     descriptionKey: "thresholdPresets.relaxed.description",
     icon: Shield,
   },
   {
     id: "fullAccess",
-    label: "Full access",
     labelKey: "thresholdPresets.fullAccess.label",
     riskThreshold: "high",
-    description:
-      "Auto-approve all actions, including high-risk and unrecognized commands. Your assistant will never ask for permission.",
     descriptionKey: "thresholdPresets.fullAccess.description",
     icon: ShieldOff,
   },
@@ -75,10 +65,8 @@ export function presetFromThreshold(threshold: string): ThresholdPreset {
  * set an explicit override or clear the existing one (falling back to the
  * global interactive threshold).
  *
- * Matches the macOS ComposerThresholdPicker logic: the "Conservative" option
- * in the composer means "no override / use whatever the global setting is",
- * so any preset whose riskThreshold matches the global interactive threshold
- * triggers a clear, not a set.
+ * Any preset whose riskThreshold matches the global interactive threshold
+ * means "no override", so it triggers a clear, not a set.
  */
 export function overrideAction(
   preset: ThresholdPreset,

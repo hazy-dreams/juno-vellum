@@ -7,7 +7,10 @@ import {
 } from "@/domains/channels/slack-channel-overrides";
 import { useTranslation } from "@/i18n";
 import { TierDot } from "@/domains/channels/components/tier-picker";
-import type { RiskThreshold } from "@/utils/threshold-presets";
+import {
+  presetFromThreshold,
+  type RiskThreshold,
+} from "@/utils/threshold-presets";
 
 /**
  * One line per level, all on the single lookup-depth axis: how much the
@@ -22,11 +25,11 @@ import type { RiskThreshold } from "@/utils/threshold-presets";
  * (`assistant/src/tools/tool-approval-handler.ts` → `isChannelLiftable`): only
  * non-executing side effects in the assistant's own workspace (reads, public
  * `web_fetch`, and ordinary in-workspace file writes). "Saving files in its
- * own workspace" is the wording the global Conservative preset already uses
- * (`utils/threshold-presets.ts`), so both surfaces name the delegated work the
- * same way; the workspace scope is what keeps it from reading as document
- * authoring, since the document tools run on the host and stay on the
- * capability floor.
+ * own workspace" is the wording the global Cautious preset already uses
+ * (`thresholdPresets` in the `common` catalog), so both surfaces name the
+ * delegated work the same way; the workspace scope is what keeps it from
+ * reading as document authoring, since the document tools run on the host and
+ * stay on the capability floor.
  *
  * The capability floor (code, the owner's computer or accounts, unvetted
  * skills always escalate) needs no inventory here: "asks before anything
@@ -48,7 +51,7 @@ export interface SlackChannelTierLegendProps {
 }
 
 /**
- * Always-visible Assistant Access key in the default-access card footer: only
+ * Always-visible permissions key in the default-access card footer: only
  * the levels themselves, each name over its {@link tierDescription} line,
  * which carries the full meaning. No heading and no scope line: the rows
  * above the footer already establish what is being picked, and the "applies
@@ -59,7 +62,7 @@ export interface SlackChannelTierLegendProps {
  * is marked "· default", matching the per-row picker so the two read
  * together.
  *
- * The key lists levels most-permissive-first (Conservative before Strict) so
+ * The key lists levels most-permissive-first (Cautious before Strict) so
  * the usual default reads first; the picker menu keeps preset order, which is
  * fine because each key entry names its level.
  */
@@ -67,6 +70,7 @@ export function SlackChannelTierLegend({
   defaultTier,
 }: SlackChannelTierLegendProps) {
   const { t } = useTranslation("channels");
+  const { t: tCommon } = useTranslation("common");
   const shownDefault = channelTierBehavesAs(defaultTier ?? undefined) ?? null;
   const legendTiers = [...CHANNEL_TIER_VALUES].reverse();
   return (
@@ -79,7 +83,7 @@ export function SlackChannelTierLegend({
               <span className="flex items-center gap-1.5">
                 <TierDot color={meta.dotColor} />
                 <Typography as="span" variant="body-small-emphasised">
-                  {meta.label}
+                  {tCommon(presetFromThreshold(tier).labelKey)}
                 </Typography>
                 {tier === shownDefault ? (
                   <Typography

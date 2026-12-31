@@ -9,7 +9,10 @@ import {
   channelTierBehavesAs,
 } from "@/domains/channels/slack-channel-overrides";
 import { useTranslation } from "@/i18n";
-import type { RiskThreshold } from "@/utils/threshold-presets";
+import {
+  presetFromThreshold,
+  type RiskThreshold,
+} from "@/utils/threshold-presets";
 
 /**
  * Menu value for the explicit "Default" entry shown while the default is
@@ -49,7 +52,7 @@ export interface TierPickerProps {
 }
 
 /**
- * The compact Assistant Access picker shared by the per-channel rows and the
+ * The compact Permissions picker shared by the per-channel rows and the
  * channel-type default rows.
  *
  * The menu carries a leading "Default" entry that clears this scope's cell,
@@ -80,12 +83,13 @@ export function TierPicker({
   "aria-label": ariaLabel,
 }: TierPickerProps) {
   const { t } = useTranslation("channels");
+  const { t: tCommon } = useTranslation("common");
   const effectiveTier = channelTierBehavesAs(tier ?? defaultTier ?? undefined);
   const shownDefault = channelTierBehavesAs(defaultTier ?? undefined) ?? null;
   const options: SelectOption<TierOptionValue>[] = CHANNEL_TIER_VALUES.map(
     (value) => ({
       value,
-      label: CAPABILITY_TIER_META[value].label,
+      label: tCommon(presetFromThreshold(value).labelKey),
       icon: <TierDot color={CAPABILITY_TIER_META[value].dotColor} />,
       suffix:
         value === shownDefault ? (

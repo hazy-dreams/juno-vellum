@@ -7,9 +7,9 @@ import {
   type TierPickerProps,
 } from "@/domains/channels/components/tier-picker";
 
-// CHANNEL_TIER_VALUES preset labels: "none" is Strict, "low" is Conservative.
+// CHANNEL_TIER_VALUES preset labels: "none" is Strict, "low" is Cautious.
 const STRICT = "Strict";
-const CONSERVATIVE = "Conservative";
+const CAUTIOUS = "Cautious";
 
 function renderPicker(props: Partial<TierPickerProps> = {}) {
   const onTierChange = mock((_tier: string) => {});
@@ -20,7 +20,7 @@ function renderPicker(props: Partial<TierPickerProps> = {}) {
       defaultTier={null}
       onTierChange={onTierChange}
       onReset={onReset}
-      aria-label="Assistant Access in #general"
+      aria-label="Permissions in #general"
       {...props}
     />,
   );
@@ -56,9 +56,7 @@ describe("TierPicker with a resolved default", () => {
     renderPicker({ defaultTier: "low" });
     const options = openMenu();
     expect(options).toHaveLength(3);
-    expect(optionLabeled(options, CONSERVATIVE).textContent).toContain(
-      "default",
-    );
+    expect(optionLabeled(options, CAUTIOUS).textContent).toContain("default");
     // Offered even with the default resolved. Radix reports no selection
     // when the chosen value already matches the shown one, so this row is
     // the only way to clear a cell pinned to the default's own level.
@@ -68,7 +66,7 @@ describe("TierPicker with a resolved default", () => {
   });
 
   test("a cell pinned to the default's own level can still be cleared", () => {
-    // The state with no way out otherwise: the trigger shows Conservative
+    // The state with no way out otherwise: the trigger shows Cautious
     // either way, so re-picking it reports nothing.
     const { onTierChange, onReset } = renderPicker({
       tier: "low",
@@ -84,7 +82,7 @@ describe("TierPicker with a resolved default", () => {
       tier: "none",
       defaultTier: "low",
     });
-    fireEvent.click(optionLabeled(openMenu(), CONSERVATIVE));
+    fireEvent.click(optionLabeled(openMenu(), CAUTIOUS));
     expect(onReset).toHaveBeenCalledTimes(1);
     expect(onTierChange).not.toHaveBeenCalled();
   });
@@ -99,15 +97,13 @@ describe("TierPicker with a resolved default", () => {
   test("a medium default collapses to the level it behaves as", () => {
     const { onTierChange, onReset } = renderPicker({ defaultTier: "medium" });
     const options = openMenu();
-    expect(optionLabeled(options, CONSERVATIVE).textContent).toContain(
-      "default",
-    );
+    expect(optionLabeled(options, CAUTIOUS).textContent).toContain("default");
 
     // A selection matching the displayed level is not reported, so neither
     // callback runs. Nothing is lost here: the cell is already absent, so a
     // reset would clear nothing. "Default" covers the case where a cell does
     // exist.
-    fireEvent.click(optionLabeled(options, CONSERVATIVE));
+    fireEvent.click(optionLabeled(options, CAUTIOUS));
     expect(onReset).not.toHaveBeenCalled();
     expect(onTierChange).not.toHaveBeenCalled();
   });
@@ -152,7 +148,7 @@ describe("TierPicker with an unresolved default (defaultTier null)", () => {
     // that means "follow the default" without guessing at whether the
     // unresolved default matches this level.
     const { onTierChange, onReset } = renderPicker({ tier: "low" });
-    fireEvent.click(optionLabeled(openMenu(), CONSERVATIVE));
+    fireEvent.click(optionLabeled(openMenu(), CAUTIOUS));
     expect(onTierChange).not.toHaveBeenCalled();
     expect(onReset).not.toHaveBeenCalled();
   });

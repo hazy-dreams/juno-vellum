@@ -76,19 +76,7 @@
     "subtitle": "此聯絡人無需徵求您同意即可執行的最高風險動作。",
     "inheritLabel": "繼承預設值",
     "inheritDescription": "此聯絡人將遵循房間和信任等級設定。",
-    "saveFailed": "更新權限失敗",
-    "preset": {
-      "none": "嚴格",
-      "low": "保守",
-      "medium": "寬鬆",
-      "high": "完全存取"
-    },
-    "description": {
-      "none": "執行動作前一律詢問。不自動核准任何動作。",
-      "low": "自動核准低風險動作，例如網路搜尋以及在其工作區中讀寫檔案。",
-      "medium": "自動核准低風險和中等風險動作，例如變更其工作區之外的檔案。",
-      "high": "自動核准所有動作，包括高風險和無法辨識的指令。您的助理將永遠不會要求權限。"
-    }
+    "saveFailed": "更新權限失敗"
   },
   "guardianDetailView": {
     "namePlaceholder": "您的名稱",

@@ -77,9 +77,9 @@
     }
   },
   "slackChannelTypeDefaults": {
-    "heading": "Acceso predeterminado",
+    "heading": "Permisos predeterminados",
     "subtitle": "Cuánto hace {assistant} por su cuenta, según el tipo de conversación. Cada canal puede anular esto más abajo, y las <trustRules>Reglas de confianza</trustRules> afinan cuándo pregunta.",
-    "bucketAria": "Acceso predeterminado del asistente para {bucket}"
+    "bucketAria": "Permisos predeterminados para {bucket}"
   },
   "tierPicker": {
     "defaultSuffix": "predeterminado",
@@ -89,7 +89,7 @@
     "defaultMarker": "· predeterminado"
   },
   "slackChannelSection": {
-    "overridesLoadFailed": "No se pudieron cargar los ajustes de acceso. Estos controles seguirán desactivados hasta que se carguen. Prueba a volver a abrir esta página.",
+    "overridesLoadFailed": "No se pudieron cargar los ajustes de permisos. Estos controles seguirán desactivados hasta que se carguen. Prueba a volver a abrir esta página.",
     "perChannelOverrides": "Anulaciones por canal"
   },
   "slackThreadBehavior": {
@@ -109,7 +109,7 @@
     "searchAria": "Buscar canales",
     "filterGroupAria": "Filtrar canales por tipo",
     "noMatches": "Ningún canal coincide.",
-    "accessAria": "Acceso del asistente en {channel}",
+    "accessAria": "Permisos en {channel}",
     "filterAll": "{count, plural, one {Todos (#)} other {Todos (#)}}",
     "filterPublic": "{count, plural, one {Público (#)} other {Públicos (#)}}",
     "filterPrivate": "{count, plural, one {Privado (#)} other {Privados (#)}}"

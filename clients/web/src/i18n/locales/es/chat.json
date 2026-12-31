@@ -2174,7 +2174,7 @@
     "allModes": "Todos los modelos · {count}",
     "newMode": "Nuevo",
     "noModes": "No hay modelos disponibles.",
-    "autonomyTitle": "Autonomía",
+    "permissionsTitle": "Permisos",
     "modeTitle": "Modelo",
     "loading": "Cargando",
     "more": "Más ({count})",
@@ -2182,28 +2182,16 @@
     "preferencesFailed": "No se pudieron guardar tus preferencias. Inténtalo de nuevo.",
     "saveFailed": "No se pudo guardar este ajuste. Inténtalo de nuevo.",
     "preferencesUnavailable": "Preferencias no disponibles. Inténtalo cuando vuelva la conexión.",
-    "updateRequired": "Actualiza tu asistente para sincronizar preferencias y elegir autonomía antes del primer mensaje.",
+    "updateRequired": "Actualiza tu asistente para sincronizar preferencias y elegir permisos antes del primer mensaje.",
     "camera": "Cámara",
     "photos": "Fotos",
     "files": "Archivos",
     "attach": "Adjuntar archivos",
-    "autonomy": {
-      "none": {
-        "label": "Estricto",
-        "hint": "Pregunta antes de actuar."
-      },
-      "low": {
-        "label": "Cauteloso",
-        "hint": "Realiza tareas y ediciones de bajo riesgo."
-      },
-      "medium": {
-        "label": "Relajado",
-        "hint": "Pregunta antes de acciones de mayor riesgo."
-      },
-      "high": {
-        "label": "Sin supervisión",
-        "hint": "Aprueba dentro de los límites de acceso."
-      }
+    "permissionHints": {
+      "none": "Pregunta antes de actuar.",
+      "low": "Realiza tareas y ediciones de bajo riesgo.",
+      "medium": "Pregunta antes de acciones de mayor riesgo.",
+      "high": "Actúa sin preguntarte."
     },
     "allModelsLink": "Todos los modelos ({count})",
     "allModelsList": "Todos los modelos",

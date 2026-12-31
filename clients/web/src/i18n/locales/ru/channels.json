@@ -77,9 +77,9 @@
     }
   },
   "slackChannelTypeDefaults": {
-    "heading": "Доступ по умолчанию",
+    "heading": "Разрешения по умолчанию",
     "subtitle": "Насколько самостоятельно действует {assistant} в зависимости от типа диалога. Отдельные каналы могут переопределить это ниже, а <trustRules>правила доверия</trustRules> уточняют, когда спрашивать.",
-    "bucketAria": "Доступ ассистента по умолчанию для {bucket}"
+    "bucketAria": "Разрешения по умолчанию для {bucket}"
   },
   "tierPicker": {
     "defaultSuffix": "по умолчанию",
@@ -89,7 +89,7 @@
     "defaultMarker": "· по умолчанию"
   },
   "slackChannelSection": {
-    "overridesLoadFailed": "Не удалось загрузить настройки доступа. Эти элементы останутся недоступны, пока данные не загрузятся. Повторите открытие страницы.",
+    "overridesLoadFailed": "Не удалось загрузить настройки разрешений. Эти элементы останутся недоступны, пока данные не загрузятся. Повторите открытие страницы.",
     "perChannelOverrides": "Переопределения по каналам"
   },
   "slackThreadBehavior": {
@@ -109,7 +109,7 @@
     "searchAria": "Поиск каналов",
     "filterGroupAria": "Фильтр каналов по типу",
     "noMatches": "Нет подходящих каналов.",
-    "accessAria": "Доступ ассистента в {channel}",
+    "accessAria": "Разрешения в {channel}",
     "filterAll": "{count, plural, one {Все (#)} few {Все (#)} many {Все (#)} other {Все (#)}}",
     "filterPublic": "{count, plural, one {Открытые (#)} few {Открытые (#)} many {Открытые (#)} other {Открытые (#)}}",
     "filterPrivate": "{count, plural, one {Закрытые (#)} few {Закрытые (#)} many {Закрытые (#)} other {Закрытые (#)}}"

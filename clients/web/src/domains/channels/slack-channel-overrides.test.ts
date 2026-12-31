@@ -22,19 +22,11 @@ describe("tier ↔ preset parity", () => {
   // Everything a channel cell can delegate classifies low-risk, so the higher
   // levels would advertise a gradient the runtime does not make. The full list
   // stays available for the global picker and for when that set grows.
-  test("a channel offers Strict and Conservative, in preset order", () => {
+  test("a channel offers Strict and Cautious, in preset order", () => {
     expect(CHANNEL_TIER_VALUES).toEqual(["none", "low"]);
     expect(
       CHANNEL_TIER_VALUES.every((t) => CAPABILITY_TIER_VALUES.includes(t)),
     ).toBe(true);
-  });
-
-  test("labels come from the matching global preset — no redefined names", () => {
-    for (const preset of THRESHOLD_PRESETS) {
-      expect(CAPABILITY_TIER_META[preset.riskThreshold].label).toBe(
-        preset.label,
-      );
-    }
   });
 });
 
@@ -67,7 +59,7 @@ describe("channelTierBehavesAs", () => {
     expect(channelTierBehavesAs("high")).toBe("low");
   });
 
-  test("strict and conservative are themselves; absent stays absent", () => {
+  test("strict and cautious are themselves; absent stays absent", () => {
     expect(channelTierBehavesAs("none")).toBe("none");
     expect(channelTierBehavesAs("low")).toBe("low");
     expect(channelTierBehavesAs(undefined)).toBeUndefined();

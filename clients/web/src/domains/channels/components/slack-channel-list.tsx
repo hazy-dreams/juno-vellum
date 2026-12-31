@@ -164,7 +164,7 @@ const EMPTY_PENDING_IDS: ReadonlySet<string> = new Set();
 
 /**
  * Presence channel list for the Slack sub-tab: every Slack channel the
- * assistant is a member of, each with an inline Assistant Access picker
+ * assistant is a member of, each with an inline Permissions picker
  * ({@link TierPicker}) that names the effective level and marks the one it
  * inherits. Search and the kind chips narrow the list client-side; the
  * membership filter itself is server-side (`?memberOnly=true`) with no toggle.

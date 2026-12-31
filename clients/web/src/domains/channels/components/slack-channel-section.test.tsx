@@ -104,15 +104,15 @@ function renderSection() {
 function defaultPickers(): HTMLElement[] {
   return [
     screen.queryByRole("combobox", {
-      name: "Default Assistant Access for Channels",
+      name: "Default permissions for Channels",
     }),
     screen.queryByRole("combobox", {
-      name: "Default Assistant Access for Direct messages",
+      name: "Default permissions for Direct messages",
     }),
   ].filter((el): el is HTMLElement => el !== null);
 }
 
-const ERROR_COPY = /Couldn’t load access settings/;
+const ERROR_COPY = /Couldn’t load permission settings/;
 
 beforeEach(() => {
   controller = healthyController();

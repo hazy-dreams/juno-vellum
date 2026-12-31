@@ -2240,7 +2240,7 @@
     "allModes": "All models · {count}",
     "newMode": "New",
     "noModes": "No models available.",
-    "autonomyTitle": "Autonomy",
+    "permissionsTitle": "Permissions",
     "modeTitle": "Model",
     "loading": "Loading",
     "more": "More ({count})",
@@ -2248,28 +2248,16 @@
     "preferencesFailed": "Could not save your preferences. Please try again.",
     "saveFailed": "Could not save this setting. Please try again.",
     "preferencesUnavailable": "Preferences are unavailable. Try again when the connection returns.",
-    "updateRequired": "Update your assistant to sync preferences and choose autonomy before the first message.",
+    "updateRequired": "Update your assistant to sync preferences and choose permissions before the first message.",
     "camera": "Camera",
     "photos": "Photos",
     "files": "Files",
     "attach": "Attach files",
-    "autonomy": {
-      "none": {
-        "label": "Strict",
-        "hint": "Asks before taking action."
-      },
-      "low": {
-        "label": "Cautious",
-        "hint": "Handles low-risk work and edits."
-      },
-      "medium": {
-        "label": "Relaxed",
-        "hint": "Asks before higher-risk actions."
-      },
-      "high": {
-        "label": "Hands-off",
-        "hint": "Auto-approves within access limits."
-      }
+    "permissionHints": {
+      "none": "Asks before taking action.",
+      "low": "Handles low-risk work and edits.",
+      "medium": "Asks before higher-risk actions.",
+      "high": "Acts without asking you."
     },
     "allModelsLink": "All models ({count})",
     "allModelsList": "All models",

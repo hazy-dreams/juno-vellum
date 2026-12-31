@@ -20,41 +20,6 @@ function isStoredThreshold(value: unknown): value is StoredThreshold {
   );
 }
 
-function presetLabel(
-  t: ReturnType<typeof useTranslation<"contacts">>["t"],
-  threshold: StoredThreshold,
-): string {
-  switch (threshold) {
-    case "none":
-      return t("contactPermissions.preset.none");
-    case "low":
-      return t("contactPermissions.preset.low");
-    case "medium":
-      return t("contactPermissions.preset.medium");
-    case "high":
-      return t("contactPermissions.preset.high");
-  }
-}
-
-function thresholdDescription(
-  t: ReturnType<typeof useTranslation<"contacts">>["t"],
-  threshold: StoredThreshold | null,
-): string {
-  if (threshold === null) {
-    return t("contactPermissions.inheritDescription");
-  }
-  switch (threshold) {
-    case "none":
-      return t("contactPermissions.description.none");
-    case "low":
-      return t("contactPermissions.description.low");
-    case "medium":
-      return t("contactPermissions.description.medium");
-    case "high":
-      return t("contactPermissions.description.high");
-  }
-}
-
 export function canEditContactPermissions(
   contact: Pick<ContactPayload, "role" | "channels">,
 ): boolean {
@@ -76,6 +41,7 @@ export function ContactPermissionsSection({
   ) => void;
 }) {
   const { t } = useTranslation("contacts");
+  const { t: tCommon } = useTranslation("common");
   const storedThreshold = isStoredThreshold(contact.autoApproveThreshold)
     ? contact.autoApproveThreshold
     : null;
@@ -116,7 +82,7 @@ export function ContactPermissionsSection({
                 const Icon = preset.icon;
                 return {
                   value: preset.id,
-                  label: presetLabel(t, preset.riskThreshold),
+                  label: tCommon(preset.labelKey),
                   icon: <Icon className="h-3.5 w-3.5" />,
                 };
               }),
@@ -124,7 +90,9 @@ export function ContactPermissionsSection({
           />
         </div>
         <p className="text-body-small-default text-[var(--content-tertiary)]">
-          {thresholdDescription(t, storedThreshold)}
+          {selectedPreset
+            ? tCommon(selectedPreset.descriptionKey)
+            : t("contactPermissions.inheritDescription")}
         </p>
       </div>
     </DetailCard>

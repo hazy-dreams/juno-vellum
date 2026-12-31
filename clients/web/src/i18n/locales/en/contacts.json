@@ -76,19 +76,7 @@
     "subtitle": "Highest risk this contact can take without asking you.",
     "inheritLabel": "Inherit default",
     "inheritDescription": "Follow room and trust-class settings for this contact.",
-    "saveFailed": "Failed to update permissions",
-    "preset": {
-      "none": "Strict",
-      "low": "Conservative",
-      "medium": "Relaxed",
-      "high": "Full access"
-    },
-    "description": {
-      "none": "Always ask before acting. No actions are auto-approved.",
-      "low": "Auto-approve low-risk actions, like web searches and reading and writing files in its own workspace.",
-      "medium": "Auto-approve low and medium-risk actions, like changing files outside its own workspace.",
-      "high": "Auto-approve all actions, including high-risk and unrecognized commands. Your assistant will never ask for permission."
-    }
+    "saveFailed": "Failed to update permissions"
   },
   "guardianDetailView": {
     "namePlaceholder": "Your name",

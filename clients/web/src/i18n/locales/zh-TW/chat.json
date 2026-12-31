@@ -2240,7 +2240,7 @@
     "allModes": "所有模型 · {count}",
     "newMode": "新增",
     "noModes": "沒有可用模型。",
-    "autonomyTitle": "自主程度",
+    "permissionsTitle": "權限",
     "modeTitle": "模型",
     "loading": "載入中",
     "more": "更多（{count}）",
@@ -2248,28 +2248,16 @@
     "preferencesFailed": "無法儲存偏好設定。請重試。",
     "saveFailed": "無法儲存此設定。請重試。",
     "preferencesUnavailable": "偏好設定暫時無法使用。連線恢復後請重試。",
-    "updateRequired": "更新助理以同步偏好設定，並在第一則訊息前選擇自主程度。",
+    "updateRequired": "更新助理以同步偏好設定，並在第一則訊息前選擇權限。",
     "camera": "相機",
     "photos": "照片",
     "files": "檔案",
     "attach": "新增附件",
-    "autonomy": {
-      "none": {
-        "label": "嚴格",
-        "hint": "操作前先詢問。"
-      },
-      "low": {
-        "label": "謹慎",
-        "hint": "處理低風險工作和編輯。"
-      },
-      "medium": {
-        "label": "寬鬆",
-        "hint": "高風險操作前會詢問。"
-      },
-      "high": {
-        "label": "免確認",
-        "hint": "在存取權限範圍內自動核准。"
-      }
+    "permissionHints": {
+      "none": "操作前先詢問。",
+      "low": "處理低風險工作和編輯。",
+      "medium": "高風險操作前會詢問。",
+      "high": "無需詢問您即可執行操作。"
     },
     "allModelsLink": "所有模型（{count}）",
     "allModelsList": "所有模型",

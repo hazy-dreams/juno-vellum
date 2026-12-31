@@ -1,5 +1,5 @@
 /**
- * Per-channel Assistant Access model for the Slack channel list's
+ * Per-channel permissions model for the Slack channel list's
  * expandable rows. The tier is the only per-room knob, and the list is
  * rooms only (channels and group DMs): admission — who can reach the
  * assistant — is a channel-type concern handled by the trust floors, and
@@ -7,7 +7,7 @@
  * territory, so 1:1 DMs carry no room settings.
  *
  * The tier axis is not its own vocabulary: a channel tier IS a
- * {@link RiskThreshold}, the same value the global Assistant Access
+ * {@link RiskThreshold}, the same value the global Permissions
  * presets ({@link THRESHOLD_PRESETS}) read and write, and it carries the
  * same preset name everywhere it appears. This module adds only the
  * channel-surface presentation (picker sublabels, badge tones).
@@ -19,7 +19,6 @@
 import type { TagTone } from "@vellumai/design-library/components/tag";
 
 import {
-  presetFromThreshold,
   THRESHOLD_PRESETS,
   type RiskThreshold,
 } from "@/utils/threshold-presets";
@@ -61,8 +60,6 @@ export function channelTierBehavesAs(
 }
 
 interface CapabilityTierMeta {
-  /** Preset name, straight from the matching global Assistant Access preset. */
-  label: string;
   /**
    * Short qualifier shown as the picker option's tooltip. Frames how much the
    * assistant does on its own before checking with the owner: reads/answers
@@ -81,25 +78,21 @@ interface CapabilityTierMeta {
 
 export const CAPABILITY_TIER_META: Record<RiskThreshold, CapabilityTierMeta> = {
   none: {
-    label: presetFromThreshold("none").label,
     sublabel: "asks every time",
     tone: "negative",
     dotColor: "var(--system-negative-strong)",
   },
   low: {
-    label: presetFromThreshold("low").label,
     sublabel: "safe lookups",
     tone: "warning",
     dotColor: "var(--system-mid-strong)",
   },
   medium: {
-    label: presetFromThreshold("medium").label,
     sublabel: "broader lookups",
     tone: "info",
     dotColor: "var(--system-info-strong)",
   },
   high: {
-    label: presetFromThreshold("high").label,
     sublabel: "any lookup",
     tone: "positive",
     dotColor: "var(--system-positive-strong)",

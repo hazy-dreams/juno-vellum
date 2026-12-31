@@ -24,7 +24,7 @@ export interface SlackChannelSectionProps {
 /**
  * Data container for the Slack sub-tab. When access controls are supported the
  * primary card maps each conversation type (Channels, Direct messages) to its
- * default Assistant Access level, and the per-channel presence list lives in a
+ * default permission level, and the per-channel presence list lives in a
  * single "Per-channel overrides" card below it that expands in place — the card
  * header is the toggle, so there's no bare trigger stacked on a second card.
  * Individual channels matter less than the type default, so they start

@@ -2,29 +2,29 @@
 
 Assessment date: September 29, 2026. Implementation branch: `codex/composer-configuration-ui`.
 
-The UI follows the supplied Composer Config Final handoff, with concise copy that describes the existing permission behavior. The HTML handoff is a design reference, not production code. Its source specifies the layout; the real components are verified in Storybook. The plus menu shows the current settings; the composer has no separate autonomy or model controls.
+The UI follows the supplied Composer Config Final handoff, with concise copy that describes the existing permission behavior. The HTML handoff is a design reference, not production code. Its source specifies the layout; the real components are verified in Storybook. The plus menu shows the current settings; the composer has no separate permission or model controls.
 
 ## User experience
 
-- A single plus button opens attachments, Autonomy, and Model.
-- Both settings start as collapsed summary rows with the category first, such as Model · Balanced and Autonomy · Relaxed. Expanding either closes the other. The headings keep the selected profile, and each profile uses the same hint in both states.
+- A single plus button opens attachments, Permissions, and Model.
+- Both settings start as collapsed summary rows with the category first, such as Model · Balanced and Permissions · Relaxed. Expanding either closes the other. The headings keep the selected profile, and each profile uses the same hint in both states.
 - The desktop popover is 400px wide while collapsed and 480px while expanded, constrained by the viewport. Attachment access stays above the settings.
-- The mobile bottom sheet has Camera, Photos, and Files tiles. Autonomy uses four icon segments; Model uses five outlined favorite cards and More in a three-column grid.
+- The mobile bottom sheet has Camera, Photos, and Files tiles. Permissions uses four icon segments; Model uses five outlined favorite cards and More in a three-column grid.
 - All models replaces the settings content with Built-in and Custom sections, Back, and New. There is no search field. The list scrolls and fades at the bottom. On mobile, this transition preserves the sheet's height.
 - Selecting a model from the full list returns to the expanded Model section and includes it in the five favorites. Existing visible choices keep their order.
-- The selected autonomy and model appear in the menu summary rows, with no duplicate controls in the composer or visibility toggle.
-- Autonomy choices, including Hands-off, apply directly without an extra confirmation.
+- The selected permission level and model appear in the menu summary rows, with no duplicate controls in the composer or visibility toggle.
+- Permission choices, including Full access, apply directly without an extra confirmation.
 
 ## Copy and permissions
 
-| Autonomy  | Hint                                | Existing threshold |
-| --------- | ----------------------------------- | ------------------ |
-| Strict    | Asks before taking action.          | `none`             |
-| Cautious  | Handles low-risk work and edits.    | `low`              |
-| Relaxed   | Asks before higher-risk actions.    | `medium`           |
-| Hands-off | Auto-approves within access limits. | `high`             |
+| Permissions | Hint                             | Existing threshold |
+| ----------- | -------------------------------- | ------------------ |
+| Strict      | Asks before taking action.       | `none`             |
+| Cautious    | Handles low-risk work and edits. | `low`              |
+| Relaxed     | Asks before higher-risk actions. | `medium`           |
+| Full access | Acts without asking you.         | `high`             |
 
-These labels describe existing risk thresholds. Strict requires approval for actions; approved actions can still change things. Cautious can perform low-risk edits. Hands-off retains identity, host-access, operating-system, and capability boundaries. The UI introduces no new enforcement policy and does not reset existing users' thresholds. Permission-controls-v2 paths must not expose thresholds that they do not honor.
+These labels describe existing risk thresholds. Strict requires approval for actions; approved actions can still change things. Cautious can perform low-risk edits. Full access retains identity, host-access, operating-system, and capability boundaries. The UI introduces no new enforcement policy and does not reset existing users' thresholds. Permission-controls-v2 paths must not expose thresholds that they do not honor.
 
 | Model     | Hint                             |
 | --------- | -------------------------------- |
@@ -59,7 +59,7 @@ Preference writes publish the generic `sync_changed` invalidation tag `assistant
 
 ## Verification and remaining rollout work
 
-Storybook renders the real shared surfaces for all seven handoff states: desktop collapsed, desktop expanded, desktop All models, mobile collapsed, mobile Autonomy, mobile Model, and mobile All models. Additional examples cover narrow phones, both themes, loading, older assistants, custom favorites, stable selection order, direct Hands-off selection, and closed desktop/mobile composers. Stories open the menu through its trigger and share the app's input-modality tracking. The popover interaction checks pointer and keyboard focus styling; the mobile list interaction checks that the sheet height stays constant.
+Storybook renders the real shared surfaces for all seven handoff states: desktop collapsed, desktop expanded, desktop All models, mobile collapsed, mobile Permissions, mobile Model, and mobile All models. Additional examples cover narrow phones, both themes, loading, older assistants, custom favorites, stable selection order, direct Full access selection, and closed desktop/mobile composers. Stories open the menu through its trigger and share the app's input-modality tracking. The popover interaction checks pointer and keyboard focus styling; the mobile list interaction checks that the sheet height stays constant.
 
 Focused tests cover section expansion, selection, model grouping, creation, Back/Escape behavior, preference identity isolation, favorites, draft promotion, selection races, session changes, first-message wiring, native picker lifetime, and resource invalidation. Run frontend/backend type checks and the production Storybook build when the relevant code changes.
 

@@ -159,21 +159,25 @@ describe("createProcessUsageTracker", () => {
   });
 
   test("only allowlisted worker scripts get a worker label", () => {
-    // GIVEN the real schedule worker and a user script shaped like a worker
+    // GIVEN the real monitoring worker and a user script shaped like a worker
     const tracker = createProcessUsageTracker({ procRoot });
-    const schedule = ["bun", "run", "/app/assistant/src/schedule/worker.ts"];
+    const monitoring = [
+      "bun",
+      "run",
+      "/app/assistant/src/monitoring/worker.ts",
+    ];
     const lookalike = ["bun", "run", "/home/me/acme-payroll-worker.ts"];
-    writeProcess(60, "bun", 0, { cmdline: schedule });
+    writeProcess(60, "bun", 0, { cmdline: monitoring });
     writeProcess(61, "bun", 0, { cmdline: lookalike });
     tracker.sample(0, DAEMON);
-    writeProcess(60, "bun", 20, { cmdline: schedule });
+    writeProcess(60, "bun", 20, { cmdline: monitoring });
     writeProcess(61, "bun", 10, { cmdline: lookalike });
 
     // WHEN they are reported
     const names = tracker.sample(1_000, DAEMON)!.map((p) => p.name);
 
     // THEN the look-alike falls back to the kernel comm
-    expect(names).toEqual(["schedule-worker", "bun"]);
+    expect(names).toEqual(["monitoring-worker", "bun"]);
   });
 
   test("an idle process holding the most memory is still reported", () => {

@@ -163,6 +163,7 @@ import { convertPinnedSubscriptionProfilesToChatgptMigration } from "./162-conve
 import { retireDefaultProfilesMigration } from "./163-retire-default-profiles.js";
 import { removeCompactionAgentCallsiteMigration } from "./164-remove-compaction-agent-callsite.js";
 import { removeHeartbeatScheduleSettingsMigration } from "./165-remove-heartbeat-schedule-settings.js";
+import { removeScheduleWorkerPidMigration } from "./166-remove-schedule-worker-pid.js";
 import { migrateToWorkspaceVolumeMigration } from "./migrate-to-workspace-volume.js";
 import type { WorkspaceMigration } from "./types.js";
 
@@ -341,4 +342,5 @@ export const WORKSPACE_MIGRATIONS: WorkspaceMigration[] = [
   retireDefaultProfilesMigration,
   removeCompactionAgentCallsiteMigration,
   removeHeartbeatScheduleSettingsMigration,
+  removeScheduleWorkerPidMigration,
 ];

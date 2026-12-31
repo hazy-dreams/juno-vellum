@@ -1,7 +1,7 @@
 /**
  * Process-role signal: whether this OS process is the main assistant daemon or
  * something else (a sidecar worker — the resource monitor, memory jobs worker,
- * schedule worker, route host — the CLI, a test, …).
+ * route host — the CLI, a test, …).
  *
  * The daemon owns the singletons real clients connect to — the event hub and
  * its SSE fan-out chief among them. Any other process runs its own disjoint

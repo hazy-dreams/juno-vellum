@@ -99,6 +99,7 @@ async function shutdown(): Promise<void> {
   forceTimer.unref();
 
   stopHeartbeatService();
+  stopScheduler();
 
   // Stop the periodic consent-cache refresh (a daemon-owned interval).
   await stopConsentRefresh();
@@ -165,7 +166,6 @@ async function shutdown(): Promise<void> {
 
   await stopRuntimeHttpServer();
   await browserManager.closeAllPages();
-  stopScheduler();
 
   // The memory jobs worker process is SIGTERM'd by the memory plugin's own
   // `shutdown` hook (fired via runHook(HOOKS.SHUTDOWN) above), which owns that

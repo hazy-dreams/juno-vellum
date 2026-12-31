@@ -45,7 +45,6 @@ const BAILOUT = /if\s*\(\s*shuttingDown\s*\)\s*\{\s*return;/;
  * declare (and order) its work-start.
  */
 const WORK_START_MARKERS: Record<string, string> = {
-  "schedule/worker.ts": "void tick()",
   "monitoring/worker.ts": "startResourceSampler(",
   "plugins/defaults/memory/worker.ts": "startMemoryJobsWorkerLoop(",
   // The route host begins serving when it attaches the connection handler.
@@ -58,7 +57,6 @@ const WORK_START_MARKERS: Record<string, string> = {
  * they carry no plugin surface.
  */
 const CONVERSATION_RUNNING_ENTRYPOINTS: ReadonlySet<string> = new Set([
-  "schedule/worker.ts",
   "plugins/defaults/memory/worker.ts",
 ]);
 

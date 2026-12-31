@@ -1,11 +1,15 @@
 /**
- * `runDueSchedulesOnce` — the schedule worker's tick — claims and executes
- * every due schedule across modes. Schedule execution is owned by the schedule
- * worker process; the daemon's own scheduler tick runs only watchers and
- * sequences.
+ * `runDueSchedulesOnce` claims and executes every due schedule across modes.
  */
 
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
@@ -48,22 +52,34 @@ mock.module("../notifications/emit-signal.js", () => ({
 // tests run ungated. Lets a test arm the lease BETWEEN the claim-site check
 // and the per-job re-check, which no real interleaving can do determinstically.
 let quiesceAnswers: boolean[] = [];
+/** Runs at the next check, for events that land while a job is being claimed. */
+let onNextQuiesceCheck: (() => void) | null = null;
 const realLifecycleQuiesce =
   await import("../persistence/lifecycle-quiesce.js");
 mock.module("../persistence/lifecycle-quiesce.js", () => ({
   ...realLifecycleQuiesce,
-  isLifecycleQuiesced: () => quiesceAnswers.shift() ?? false,
+  isLifecycleQuiesced: () => {
+    const event = onNextQuiesceCheck;
+    onNextQuiesceCheck = null;
+    event?.();
+    return quiesceAnswers.shift() ?? false;
+  },
 }));
 
 import { getDb } from "../persistence/db-connection.js";
 import { initializeDb } from "../persistence/db-init.js";
 import { isPluginDirActivated } from "../plugins/mtime-cache.js";
 import {
+  claimDueSchedules,
   createSchedule,
-  deferClaimedSchedule,
+  releaseClaim,
   upsertDeclaredSchedule,
 } from "../schedule/schedule-store.js";
-import { runDueSchedulesOnce } from "../schedule/scheduler.js";
+import {
+  runDueSchedulesOnce,
+  startScheduler,
+  stopScheduler,
+} from "../schedule/scheduler.js";
 import { getWorkspacePluginsDir } from "../util/platform.js";
 import { setOverridesForTesting } from "./feature-flag-test-helpers.js";
 
@@ -77,6 +93,7 @@ function rawDb(): import("bun:sqlite").Database {
 beforeEach(() => {
   mockEmitNotificationSignal.mockClear();
   quiesceAnswers = [];
+  onNextQuiesceCheck = null;
   const db = getDb();
   db.run("DELETE FROM cron_runs");
   db.run("DELETE FROM cron_jobs");
@@ -107,7 +124,7 @@ function runsFor(jobId: string): Array<{ status: string }> {
     .all(jobId) as Array<{ status: string }>;
 }
 
-describe("runDueSchedulesOnce (the schedule worker's tick)", () => {
+describe("runDueSchedulesOnce", () => {
   test("claims and executes due schedules across modes", async () => {
     const { script } = await createDueScriptAndNotifyJobs();
 
@@ -142,7 +159,7 @@ describe("runDueSchedulesOnce (the schedule worker's tick)", () => {
     expect(row.enabled).toBe(0);
   });
 
-  test("a lease armed between claim and start defers the job back to the queue", async () => {
+  test("a lease armed between claim and start puts the job back in the queue", async () => {
     const oneShot = await createSchedule({
       name: "Deferred notify",
       cronExpression: null,
@@ -160,41 +177,63 @@ describe("runDueSchedulesOnce (the schedule worker's tick)", () => {
     expect(result.skipped).toBe(1);
     expect(result.completed).toBe(0);
     // Nothing executed and nothing was lost: no notification fired, and the
-    // one-shot is back in the queue with a near-future retry time.
+    // one-shot is due again.
     expect(mockEmitNotificationSignal).not.toHaveBeenCalled();
     const row = rawDb()
       .query("SELECT status, next_run_at FROM cron_jobs WHERE id = ?")
       .get(oneShot.id) as { status: string; next_run_at: number };
     expect(row.status).toBe("active");
-    expect(row.next_run_at).toBeGreaterThan(Date.now());
+    expect(row.next_run_at).toBe(oneShot.nextRunAt);
   });
 
-  test("deferClaimedSchedule restores an exhausted recurring claim", async () => {
-    const recurring = await createSchedule({
+  test("a shutdown that lands during the claim puts the job back", async () => {
+    const oneShot = await createSchedule({
+      name: "Notify at shutdown",
+      cronExpression: null,
+      message: "ping",
+      mode: "notify",
+      nextRunAt: Date.now() - 1000,
+    });
+
+    onNextQuiesceCheck = stopScheduler;
+    try {
+      const result = await runDueSchedulesOnce();
+
+      expect(result.claimed).toBe(1);
+      expect(result.skipped).toBe(1);
+      expect(mockEmitNotificationSignal).not.toHaveBeenCalled();
+      const row = rawDb()
+        .query("SELECT status FROM cron_jobs WHERE id = ?")
+        .get(oneShot.id) as { status: string };
+      expect(row.status).toBe("active");
+    } finally {
+      startScheduler().stop();
+    }
+  });
+
+  test("releaseClaim restores the last run of a bounded schedule", async () => {
+    const { id } = await createSchedule({
       name: "Bounded recurring",
-      cronExpression: "* * * * *",
+      cronExpression: "DTSTART:20200101T090000Z\nRRULE:FREQ=DAILY",
+      syntax: "rrule",
       message: "final occurrence",
       mode: "notify",
     });
-    // A bounded recurring schedule's FINAL occurrence is claimed by
-    // exhausting the job: enabled = false, nextRunAt = 0.
     rawDb().run(
-      "UPDATE cron_jobs SET enabled = 0, next_run_at = 0 WHERE id = ?",
-      [recurring.id],
+      "UPDATE cron_jobs SET next_run_at = ?, cron_expression = cron_expression || ';COUNT=1' WHERE id = ?",
+      [Date.now() - 1000, id],
     );
+    const row = () =>
+      rawDb()
+        .query("SELECT enabled, next_run_at FROM cron_jobs WHERE id = ?")
+        .get(id);
+    const before = row();
 
-    await deferClaimedSchedule(recurring.id, Date.now() + 30_000);
+    const [claimed] = await claimDueSchedules(Date.now());
+    expect(row()).toEqual({ enabled: 0, next_run_at: 0 });
+    await releaseClaim(claimed!);
 
-    const row = rawDb()
-      .query("SELECT enabled, next_run_at, status FROM cron_jobs WHERE id = ?")
-      .get(recurring.id) as {
-      enabled: number;
-      next_run_at: number;
-      status: string;
-    };
-    expect(row.enabled).toBe(1);
-    expect(row.next_run_at).toBeGreaterThan(Date.now());
-    expect(row.status).toBe("active");
+    expect(row()).toEqual(before);
   });
 
   test("records an error run and schedules a retry when a script fails", async () => {
@@ -345,10 +384,7 @@ describe("fire-time source-availability gate", () => {
 
   test("executes an armed sourced row even though no plugin is activated in this process", async () => {
     const job = await seedDueSourcedScript();
-    // The tick runs in the schedule worker, which activates no plugins, so the
-    // activation ledger is empty here. The gate must therefore read the disk
-    // alone: reading activation would skip every plugin schedule. Arming is
-    // the daemon-side reconciler's call.
+    // The gate reads the disk alone. Arming is the reconciler's call.
     expect(isPluginDirActivated(pluginDir)).toBe(false);
 
     const result = await runDueSchedulesOnce();
@@ -410,5 +446,79 @@ describe("fire-time source-availability gate", () => {
       .all(job.id) as Array<{ status: string }>;
     expect(runs).toHaveLength(1);
     expect(runs[0].status).toBe("ok");
+  });
+});
+
+describe("jobs running side by side", () => {
+  /** A script job that marks its start and runs until `gate` exists. */
+  async function createGatedJob(name: string, gate: string) {
+    return createSchedule({
+      name,
+      cronExpression: "* * * * *",
+      message: name,
+      mode: "script",
+      script: `echo x >> "${gate}-${name}"; until [ -e "${gate}" ]; do sleep 0.02; done`,
+    });
+  }
+
+  const makeAllDue = () =>
+    rawDb().run("UPDATE cron_jobs SET next_run_at = ?", [Date.now() - 1000]);
+
+  async function waitUntil(done: () => boolean) {
+    for (let i = 0; i < 250 && !done(); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(done()).toBe(true);
+  }
+
+  test("a job that is due again while it runs doesn't start twice", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "schedules-"));
+    const gate = join(dir, "open");
+    await createGatedJob("job", gate);
+    try {
+      makeAllDue();
+      const first = runDueSchedulesOnce();
+      await waitUntil(() => existsSync(`${gate}-job`));
+
+      makeAllDue();
+      expect((await runDueSchedulesOnce()).claimed).toBe(0);
+
+      writeFileSync(gate, "");
+      expect((await first).completed).toBe(1);
+    } finally {
+      writeFileSync(gate, "");
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("runs 8 at once and the rest once there is room", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "schedules-"));
+    const gate = join(dir, "open");
+    const names = Array.from({ length: 10 }, (_, i) => `job${i}`);
+    for (const name of names) {
+      await createGatedJob(name, gate);
+    }
+    const started = () => names.filter((n) => existsSync(`${gate}-${n}`));
+
+    try {
+      makeAllDue();
+      const first = runDueSchedulesOnce();
+      await waitUntil(() => started().length === 8);
+
+      // Every job is due again, including the 8 still running.
+      makeAllDue();
+      expect((await runDueSchedulesOnce()).claimed).toBe(0);
+      expect(started()).toHaveLength(8);
+
+      writeFileSync(gate, "");
+      expect((await first).completed).toBe(8);
+
+      while (started().length < names.length) {
+        expect((await runDueSchedulesOnce()).claimed).toBeGreaterThan(0);
+      }
+    } finally {
+      writeFileSync(gate, "");
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

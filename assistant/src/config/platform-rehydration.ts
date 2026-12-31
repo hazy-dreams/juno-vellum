@@ -4,7 +4,7 @@
  * These overrides (`setPlatformBaseUrl` and the platform ID setters in
  * `config/env.ts`) are normally only populated at runtime by the secret-routes
  * handlers when the platform pushes values. Any standalone process that talks
- * to the platform — the daemon and the schedule worker — must rehydrate them
+ * to the platform — the daemon included — must rehydrate them
  * before its first request, otherwise `getPlatformBaseUrl()` falls back to the
  * environment default (e.g. dev-platform) while the credential store holds the
  * real production values, and requests are sent to the wrong environment.

@@ -731,8 +731,6 @@ export async function runDaemon(): Promise<void> {
     log.error({ err }, "Subagent rehydration failed — continuing startup");
   }
 
-  startScheduler();
-
   // One-time, self-healing backfill of existing messages into the Qdrant
   // lexical index (`messages_lexical`) on upgrade, so message-content search
   // never opens onto an empty index. Enqueue-only and checkpoint-guarded — the
@@ -778,6 +776,8 @@ export async function runDaemon(): Promise<void> {
   void startEmbeddingRuntimeManager();
 
   startHeartbeatService();
+  // After the tools are up, so the first jobs have them.
+  startScheduler();
 
   // The critical startup await-chain has completed and the daemon can serve
   // requests, so latch readiness before logging "Daemon started". Any fatal

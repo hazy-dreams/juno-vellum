@@ -461,6 +461,7 @@ describe("schedule result notification wiring", () => {
                   return {
                     waitForIdle: async () => true,
                     isProcessing: () => false,
+                    hasUnansweredMessages: () => false,
                   } as unknown as Conversation;
                 },
               },

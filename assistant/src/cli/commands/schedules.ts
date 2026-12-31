@@ -9,7 +9,6 @@ import { registerCommand } from "../lib/register-command.js";
 import { log } from "../logger.js";
 import { writeOutput } from "../output.js";
 import { schedulesHelp } from "./schedules.help.js";
-import { registerSchedulesWorkerCommand } from "./schedules-worker.js";
 
 interface ScheduleRecord {
   id: string;
@@ -797,8 +796,6 @@ export function registerSchedulesCommand(program: Command): void {
           log.info(`Executed schedule: ${scheduleId}`);
         },
       );
-
-      registerSchedulesWorkerCommand(schedules);
     },
   });
 }

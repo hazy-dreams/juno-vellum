@@ -6,9 +6,6 @@ switch (worker) {
   case "monitoring":
     await import("./monitoring/worker.js");
     break;
-  case "schedule":
-    await import("./schedule/worker.js");
-    break;
   case "memory":
     await (
       await import("./plugins/defaults/worker-entrypoints.js")

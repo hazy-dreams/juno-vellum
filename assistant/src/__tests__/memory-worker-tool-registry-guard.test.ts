@@ -4,7 +4,7 @@
  * The standalone memory jobs worker (`src/plugins/defaults/memory/worker.ts`) hosts real agent
  * conversations — retrospective and consolidation passes, plus any subagents
  * they spawn — and those conversations resolve their tool surface from that
- * process's registry. The daemon and the schedule worker populate the
+ * process's registry. The daemon populates the
  * registry at startup via `initializeTools()`; the memory worker must do the
  * same or every tool a pass is granted (including `remember`, the point of a
  * retrospective) errors as "Unknown tool".

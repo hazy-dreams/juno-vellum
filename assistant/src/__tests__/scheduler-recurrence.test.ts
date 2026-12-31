@@ -47,14 +47,17 @@ mock.module("../daemon/process-message.js", () => ({
 
 // Notify-mode firings go through `emitNotificationSignal`; capture them.
 const notifySignalCalls: Array<Record<string, unknown>> = [];
+let onNotifySignal: () => Promise<void> = async () => {};
 mock.module("../notifications/emit-signal.js", () => ({
   emitNotificationSignal: async (payload: Record<string, unknown>) => {
     notifySignalCalls.push(payload);
+    await onNotifySignal();
   },
 }));
 
 import { getDb } from "../persistence/db-connection.js";
 import { initializeDb } from "../persistence/db-init.js";
+import { recoverStaleSchedules } from "../schedule/schedule-recovery.js";
 import {
   createSchedule,
   getSchedule,
@@ -611,6 +614,29 @@ describe("scheduler RRULE execution", () => {
     expect(after!.nextRunAt).toBeGreaterThan(Date.now() - 5000);
     // Status should still be "active" (not "fired")
     expect(after!.status).toBe("active");
+  });
+
+  test("a recurring notification cut off while it sends is retried soon", async () => {
+    const { id } = await createSchedule({
+      name: "Daily reminder",
+      cronExpression: "0 9 * * *",
+      message: "Reminder",
+      mode: "notify",
+    });
+    forceScheduleDue(id);
+    let retryAt = Infinity;
+    // Recovery is what the next start runs after a crash at this point.
+    onNotifySignal = async () => {
+      await recoverStaleSchedules();
+      retryAt = getSchedule(id)!.nextRunAt;
+    };
+    try {
+      await runDueSchedulesOnce();
+    } finally {
+      onNotifySignal = async () => {};
+    }
+
+    expect(retryAt).toBeLessThan(Date.now() + 5 * 60_000);
   });
 
   test("one-shot notify mode passes routing intent and hints to notifier", async () => {

@@ -62,6 +62,7 @@ export async function runIdleCompaction(now = Date.now()): Promise<string[]> {
     }
     settledAt.set(row.id, lastMessageAt);
     try {
+      conversation.emitActivityState("thinking", "context_compacting");
       const result = await conversation.forceCompact();
       log.info(
         {
@@ -76,6 +77,7 @@ export async function runIdleCompaction(now = Date.now()): Promise<string[]> {
         compacted.push(row.id);
       }
     } finally {
+      conversation.emitActivityState("idle", "message_complete");
       conversation.releaseProcessing(owner);
       void conversation.kickDrainQueue("loop_complete", "idle_compaction");
     }

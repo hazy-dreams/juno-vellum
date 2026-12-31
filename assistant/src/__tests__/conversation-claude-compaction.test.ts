@@ -56,6 +56,59 @@ describe("Conversation.forceCompact", () => {
   });
 });
 
+describe("Conversation.claimCompactionNotice", () => {
+  /** A real conversation's activity and compaction code over stubbed work. */
+  function conversationCompacting(run: (self: Conversation) => Promise<void>) {
+    const self: Conversation = Object.assign(
+      Object.create(Conversation.prototype),
+      {
+        messages: history,
+        activityVersion: 0,
+        compaction: "none",
+        emit: () => {},
+        codexContextTokens: () => 1,
+        emitContextWindowUsage: () => {},
+        compactCodexSession: async () => {
+          await run(self);
+          return { compacted: false };
+        },
+      },
+    );
+    return self;
+  }
+
+  test("is true once per compaction and never outside one", async () => {
+    const claims: boolean[] = [];
+    const conversation = conversationCompacting(async (self) => {
+      claims.push(self.claimCompactionNotice(), self.claimCompactionNotice());
+    });
+    expect(conversation.claimCompactionNotice()).toBe(false);
+
+    for (let pass = 0; pass < 2; pass++) {
+      conversation.emitActivityState("thinking", "context_compacting");
+      await conversation.forceCompact();
+      expect(conversation.claimCompactionNotice()).toBe(false);
+    }
+    expect(claims).toEqual([true, false, true, false]);
+  });
+
+  test("is false after a compaction that failed", async () => {
+    const conversation = conversationCompacting(async () => {
+      throw new Error("summary failed");
+    });
+    conversation.emitActivityState("thinking", "context_compacting");
+    await expect(conversation.forceCompact()).rejects.toThrow("summary failed");
+    expect(conversation.claimCompactionNotice()).toBe(false);
+  });
+
+  test("is false once a turn that compacted moves on", () => {
+    const conversation = conversationCompacting(async () => {});
+    conversation.emitActivityState("thinking", "context_compacting");
+    conversation.emitActivityState("thinking", "thinking_delta");
+    expect(conversation.claimCompactionNotice()).toBe(false);
+  });
+});
+
 describe("Conversation.compactClaudeSession", () => {
   test("leaves conversations on other models to Vellum's compactor", async () => {
     const self = {

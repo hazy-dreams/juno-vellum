@@ -1011,6 +1011,8 @@ export class Conversation {
   /** @internal */ activityVersion = 0;
   /** Last emitted activity state message, retained for replay on SSE reconnection. */
   /** @internal */ lastActivityStateMsg: AssistantEvent | null = null;
+  /** `announced` once someone waiting on the running compaction was told. */
+  private compaction: "none" | "running" | "announced" = "none";
   /** Set by the agent loop to track confirmation outcomes for persistence. */
   onConfirmationOutcome?: (
     requestId: string,
@@ -2909,7 +2911,24 @@ export class Conversation {
       ...(statusText ? { statusText } : {}),
     } as AssistantEvent;
     this.lastActivityStateMsg = msg;
+    if (reason !== "context_compacting") {
+      this.compaction = "none";
+    } else if (this.compaction === "none") {
+      this.compaction = "running";
+    }
     this.emit(msg);
+  }
+
+  /**
+   * Whether to tell a sender that the conversation is compacting. True once per
+   * compaction, so several messages in a row get one notice.
+   */
+  claimCompactionNotice(): boolean {
+    if (this.compaction !== "running") {
+      return false;
+    }
+    this.compaction = "announced";
+    return true;
   }
 
   /**
@@ -3025,7 +3044,13 @@ export class Conversation {
   ): Promise<ContextWindowResult> {
     const before =
       this.codexContextTokens() ?? (await this.calculateTokens(this.messages));
-    const result = await run();
+    let result: ContextWindowResult;
+    try {
+      result = await run();
+    } finally {
+      // Not every caller reports another activity state when it is done.
+      this.compaction = "none";
+    }
     // A no-op leaves the context unchanged, so before === after.
     const after = result.compacted
       ? (this.codexContextTokens() ??

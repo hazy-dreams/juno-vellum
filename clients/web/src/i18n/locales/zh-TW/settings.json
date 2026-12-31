@@ -1,21 +1,4 @@
 {
-  "accessConsentSetting": {
-    "description": "啟用後，Vellum 員工將能存取您的助理及其資料以進行偵錯。建議您保持此功能關閉，僅在需要 Vellum 支援團隊協助調查問題時暫時開啟。",
-    "expireAgain": "24 小時後到期",
-    "expiresAt": "員工存取將於{when}結束。",
-    "extend": "延長 24 小時",
-    "keepOn": "保持開啟，直到我關閉",
-    "loadError": "無法載入同意設定。",
-    "loginNotice": "登入 Vellum 平台以管理管理員資料存取權。",
-    "staysOn": "員工存取將保持開啟，直到您關閉為止。",
-    "title": "允許員工存取",
-    "toastDisabled": "管理員資料存取已停用。",
-    "toastEnabled": "管理員資料存取已啟用。",
-    "toastExpiring": "管理員資料存取將在 24 小時後結束。",
-    "toastExtended": "管理員資料存取已延長。",
-    "toastKeptOn": "管理員資料存取將保持開啟，直到您關閉為止。",
-    "toastUpdateFailed": "無法更新記錄存取同意。"
-  },
   "advisorProfileRow": {
     "chooseProfilePlaceholder": "選擇設定檔…",
     "description": "當您的助理想要檢查方案或審查自己的工作時，它會諮詢此設定檔以獲得第二意見。",
@@ -424,10 +407,6 @@
     "loadFailedToast": "載入助理資訊失敗",
     "loading": "正在載入助理資訊...",
     "noAssistant": "未找到助理。孵化一個助理以存取偵錯控制項。",
-    "onboardingClearedToast": "新手引導標記已清除。",
-    "replay": "重播",
-    "replayDescription": "清除本地新手引導標記，並重新體驗隱私 → 孵化畫面。您現有的助理將會保留。",
-    "replayTitle": "重播新手引導（僅限 Vellum）",
     "restartDescription": "重新啟動助理機器。重新啟動期間將暫時無法使用。",
     "restartTitle": "重新啟動助理",
     "subtitle": "重新啟動您的助理，或進入復原模式以連接到偵錯終端機。",
@@ -1795,16 +1774,6 @@
     "setUpTag": "設定",
     "signInTag": "登入",
     "soleProviderHint": "僅 {name} 提供此模型。"
-  },
-  "previewUiChannel": {
-    "description": "在目前瀏覽器中載入此應用程式的預覽版本。你的助理不受影響。",
-    "offAriaLabel": "預覽版介面已關閉",
-    "onAriaLabel": "預覽版介面已開啟",
-    "runningPreview": "目前運行：預覽版本 {version}",
-    "runningStable": "目前運行：穩定版本 {version}",
-    "title": "預覽版介面",
-    "unavailableHint": "目前未提供預覽版本，因此此瀏覽器仍在使用穩定版本。可在開發者工具中刪除 vellum_preview Cookie 以重設。",
-    "versionUnknown": "未知"
   },
   "toneLab": {
     "title": "音效實驗室",

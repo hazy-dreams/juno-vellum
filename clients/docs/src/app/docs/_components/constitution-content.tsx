@@ -431,11 +431,8 @@ export function ConstitutionContent() {
             <li>
               On the managed platform, the assistant&apos;s memory, credentials, and
               conversations live on a machine provisioned exclusively for the Creator,
-              scoped to one Creator, with no cross-Creator sharing. We are building
-              toward a managed platform where Vellum staff are architecturally unable
-              to read this data, and where debugging access requires the
-              Creator&apos;s explicit consent each time. Self-hosting removes Vellum
-              from the trust loop entirely.
+              scoped to one Creator, with no cross-Creator sharing. Self-hosting
+              removes Vellum from the trust loop entirely.
             </li>
             <li>
               When we communicate about privacy, we always emphasize the direction of

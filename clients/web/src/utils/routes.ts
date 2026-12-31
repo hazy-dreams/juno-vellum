@@ -10,13 +10,11 @@
  * are values, not constants — do NOT rewrite those through this module.
  */
 
-import { isElectron } from "@/runtime/is-electron";
 import { WWW_DOMAIN } from "@/utils/domains";
 
 const r = <const T extends string>(path: T): T => path;
 
 const dyn = (parent: string, id: string): string => `${parent}/${id}`;
-const LOCAL_ADMIN_ORIGIN = "http://localhost:3000";
 const SETTINGS_USAGE_PATH = r("/assistant/settings/usage");
 
 /**
@@ -293,10 +291,6 @@ export const routes = {
     systemEvents: r("/assistant/settings/system-events"),
   },
 
-  admin: {
-    root: r("/admin"),
-  },
-
   docs: {
     hostingOptions: r("/docs/hosting-options"),
     pairADevice: r("/docs/hosting-options/pair-a-device"),
@@ -533,18 +527,4 @@ export function legalUrl(
 /** Full external URL for a docs page hosted on the marketing site. */
 export function docsUrl(path: string): string {
   return `https://${WWW_DOMAIN}${path}`;
-}
-
-/** URL for the platform-hosted admin UI. */
-export function adminUrl(): string {
-  if (isElectron()) {
-    const config = (
-      window as unknown as { __VELLUM_CONFIG__?: { webUrl?: string } }
-    ).__VELLUM_CONFIG__;
-    return `${config?.webUrl ?? window.location.origin}${routes.admin.root}`;
-  }
-  if (import.meta.env.DEV) {
-    return `${LOCAL_ADMIN_ORIGIN}${routes.admin.root}`;
-  }
-  return routes.admin.root;
 }

@@ -577,7 +577,6 @@
   "shareFeedbackModal": {
     "aboutDiagnosticsAria": "關於診斷資訊",
     "addFiles": "新增檔案",
-    "adminOnlyHint": "僅限管理員 - 在本機建立診斷封存檔並下載，而非提交意見回饋或通知 Slack。",
     "attachments": "附件",
     "cancel": "取消",
     "category": "類別",
@@ -586,6 +585,7 @@
     "downloadDiagnostics": "直接下載診斷資訊",
     "downloadDiagnosticsAria": "直接下載診斷資訊",
     "downloadDiagnosticsButton": "下載診斷資訊",
+    "downloadDiagnosticsHint": "在此裝置上建立診斷封存檔並下載，而非提交意見回饋。",
     "dropFiles": "拖曳檔案以附加…",
     "email": "電子郵件",
     "featureTip": "提示：在我們的 <roadmapLink>公開藍圖</roadmapLink> 上為功能投票",

@@ -34,7 +34,6 @@ const PLATFORM_USER: AuthUser = {
   id: "user-uuid-1",
   username: "ada",
   email: "ada@example.com",
-  isStaff: false,
   firstName: "Ada",
   lastName: "L",
 };
@@ -44,7 +43,6 @@ const LOCAL_USER: AuthUser = {
   id: "gateway-local",
   username: "local",
   email: null,
-  isStaff: false,
   firstName: "",
   lastName: "",
 };

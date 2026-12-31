@@ -130,7 +130,6 @@ beforeEach(() => {
       id: "account-1",
       username: "user1",
       email: "user@example.com",
-      isStaff: false,
       firstName: "Example",
       lastName: "User",
     },

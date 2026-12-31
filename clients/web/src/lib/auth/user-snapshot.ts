@@ -44,7 +44,6 @@ export function readUserSnapshot(): AuthUser | null {
       id: typeof parsed.id === "string" ? parsed.id : null,
       username: typeof parsed.username === "string" ? parsed.username : null,
       email: typeof parsed.email === "string" ? parsed.email : null,
-      isStaff: parsed.isStaff === true,
       firstName: typeof parsed.firstName === "string" ? parsed.firstName : "",
       lastName: typeof parsed.lastName === "string" ? parsed.lastName : "",
     };

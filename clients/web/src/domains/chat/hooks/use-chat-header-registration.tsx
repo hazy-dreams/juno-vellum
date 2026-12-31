@@ -39,8 +39,8 @@ import type { Conversation } from "@/types/conversation-types";
 
 export interface UseChatHeaderRegistrationOptions {
   assetsRefreshKey: number;
-  /** Forks through the latest persisted message. Omitted unless the viewer
-   *  passes the staff + `fork-from-message` gate, which drops the menu item. */
+  /** Forks through the latest persisted message. Omitted unless
+   *  `useCanUseInternalThreadActions` allows it, which drops the menu item. */
   handleForkConversationFromMenu?: () => void;
   handleOpenInNewWindow: (conversation: Conversation) => void;
   handleInspectConversation: (conversation: Conversation) => void;

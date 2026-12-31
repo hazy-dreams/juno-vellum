@@ -1456,7 +1456,6 @@
     "enableAria": "Activar {name} para este chat"
   },
   "preferencesMenu": {
-    "admin": "Admin",
     "preferences": "Preferencias",
     "settings": "Ajustes",
     "shareFeedback": "Compartir comentarios"

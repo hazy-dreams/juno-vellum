@@ -10,7 +10,6 @@ import { ApiError } from "@/utils/api-errors";
 const feedbackRequests: unknown[] = [];
 let capacitorPlatform: "web" | "ios" | "android" = "web";
 let rejectAndroidFeedbackClient = false;
-let staffUser = false;
 const downloadedFiles: File[] = [];
 
 mock.module("@/runtime/native-file", () => ({
@@ -45,7 +44,7 @@ mock.module("@capacitor/core", () => ({
 mock.module("@/stores/auth-store", () => ({
   useAuthStore: {
     use: {
-      user: () => (staffUser ? { isStaff: true, email: null } : null),
+      user: () => null,
     },
   },
 }));
@@ -58,7 +57,6 @@ afterEach(() => {
   feedbackRequests.length = 0;
   capacitorPlatform = "web";
   rejectAndroidFeedbackClient = false;
-  staffUser = false;
   downloadedFiles.length = 0;
   delete (window as unknown as { _vellumDebug?: unknown })._vellumDebug;
   delete (window as unknown as { vellum?: unknown }).vellum;
@@ -97,7 +95,6 @@ async function submitAndGetLogsText(
 
 describe("ShareFeedbackModal", () => {
   test("includes the asset snapshot in the direct diagnostic download", async () => {
-    staffUser = true;
     const client = new QueryClient();
     client.setQueryData(
       attachmentsGetInfiniteQueryKey({

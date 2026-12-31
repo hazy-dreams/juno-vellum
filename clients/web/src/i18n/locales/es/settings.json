@@ -1,21 +1,4 @@
 {
-  "accessConsentSetting": {
-    "description": "Cuando está activado, el personal de Vellum podrá acceder a tu asistente y a sus datos con fines de depuración. Se recomienda dejarlo desactivado y activarlo solo temporalmente si necesitas ayuda de Soporte de Vellum para investigar un problema.",
-    "expireAgain": "Caducar en 24 horas",
-    "expiresAt": "El acceso del personal termina {when}.",
-    "extend": "Extender 24 horas",
-    "keepOn": "Mantener activado hasta que lo desactive",
-    "loadError": "No se pudo cargar la configuración de consentimiento.",
-    "loginNotice": "Inicia sesión en la plataforma de Vellum para gestionar el acceso de administración a los datos.",
-    "staysOn": "El acceso del personal permanece activado hasta que lo desactives.",
-    "title": "Permitir acceso del personal",
-    "toastDisabled": "Acceso de administración a los datos desactivado.",
-    "toastEnabled": "Acceso de administración a los datos activado.",
-    "toastExpiring": "El acceso de administración a los datos terminará en 24 horas.",
-    "toastExtended": "Acceso de administración a los datos extendido.",
-    "toastKeptOn": "El acceso de administración a los datos permanecerá activado hasta que lo desactives.",
-    "toastUpdateFailed": "No se pudo actualizar el consentimiento de acceso a los registros."
-  },
   "advisorProfileRow": {
     "chooseProfilePlaceholder": "Elegir perfil…",
     "description": "El perfil que tu asistente consulta para una segunda opinión cuando quiere revisar un plan o su propio trabajo.",
@@ -424,10 +407,6 @@
     "loadFailedToast": "No se pudo cargar la información del asistente",
     "loading": "Cargando información del asistente...",
     "noAssistant": "No se encontró ningún asistente. Crea un asistente para acceder a los controles de depuración.",
-    "onboardingClearedToast": "Indicadores de incorporación borrados.",
-    "replay": "Repetir",
-    "replayDescription": "Borra los indicadores locales de incorporación y vuelve a recorrer las pantallas de privacidad → creación. Tu asistente existente se conserva.",
-    "replayTitle": "Repetir incorporación (solo Vellum)",
     "restartDescription": "Reinicia la máquina del asistente. Estará brevemente no disponible durante el reinicio.",
     "restartTitle": "Reiniciar asistente",
     "subtitle": "Reinicia tu asistente o entra en modo de recuperación para conectar al terminal de depuración.",

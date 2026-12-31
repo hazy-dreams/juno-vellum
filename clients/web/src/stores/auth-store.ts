@@ -112,7 +112,6 @@ export interface AuthUser {
   id: string | null;
   username: string | null;
   email: string | null;
-  isStaff: boolean;
   firstName: string;
   lastName: string;
 }
@@ -121,7 +120,6 @@ interface RawSessionUser {
   id?: string;
   username?: string;
   email?: string;
-  is_staff?: boolean;
   first_name?: string;
   last_name?: string;
 }
@@ -139,7 +137,6 @@ function toAuthUser(raw: RawSessionUser | null): AuthUser | null {
     id: resolveUserId(raw),
     username: raw.username ?? null,
     email: raw.email ?? null,
-    isStaff: raw.is_staff ?? false,
     firstName: raw.first_name ?? "",
     lastName: raw.last_name ?? "",
   };
@@ -184,7 +181,6 @@ const GATEWAY_LOCAL_USER: AuthUser = {
   id: "gateway-local",
   username: "local",
   email: null,
-  isStaff: false,
   firstName: "Local",
   lastName: "User",
 };

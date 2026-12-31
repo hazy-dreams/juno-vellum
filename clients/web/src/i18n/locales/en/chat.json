@@ -1511,7 +1511,6 @@
     "enableAria": "Enable {name} for this chat"
   },
   "preferencesMenu": {
-    "admin": "Admin",
     "preferences": "Preferences",
     "settings": "Settings",
     "shareFeedback": "Share Feedback"

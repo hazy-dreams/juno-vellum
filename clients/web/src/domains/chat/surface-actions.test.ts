@@ -82,7 +82,6 @@ describe("handleSurfaceAction — first-run scope funnel event", () => {
         id: "user-42",
         username: null,
         email: null,
-        isStaff: false,
         firstName: "",
         lastName: "",
       },

@@ -84,7 +84,6 @@ beforeEach(() => {
       id: "user-123",
       username: null,
       email: null,
-      isStaff: false,
       firstName: "",
       lastName: "",
     },

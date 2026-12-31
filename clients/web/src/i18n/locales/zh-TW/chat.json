@@ -1494,7 +1494,6 @@
     "enableAria": "啟用此聊天中的 {name}"
   },
   "preferencesMenu": {
-    "admin": "管理員",
     "preferences": "偏好設定",
     "settings": "設定",
     "shareFeedback": "分享意見回饋"

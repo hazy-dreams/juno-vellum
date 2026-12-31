@@ -104,7 +104,6 @@ function signIn(userId = "user-1"): void {
       id: userId,
       username: null,
       email: null,
-      isStaff: false,
       firstName: "",
       lastName: "",
     },

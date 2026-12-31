@@ -241,7 +241,6 @@ function signInToPlatform(): void {
       id: "user-1",
       username: null,
       email: null,
-      isStaff: false,
       firstName: "",
       lastName: "",
     },

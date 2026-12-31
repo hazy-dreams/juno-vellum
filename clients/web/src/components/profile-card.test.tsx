@@ -109,9 +109,9 @@ const { ProfileCard } = await import("@/components/profile-card");
 // ---------------------------------------------------------------------------
 
 function makeAssistant(overrides: Partial<Assistant> = {}): Assistant {
-  // OSS Assistant type carries a few more fields than the platform type
-  // (release_channel, access_consented). Populate the union of both so the
-  // fixture stays type-safe if either generator regenerates.
+  // OSS Assistant type carries a field the platform type lacks
+  // (release_channel). Populate the union of both so the fixture stays
+  // type-safe if either generator regenerates.
   return {
     id: "asst-1",
     name: "My Assistant",
@@ -128,7 +128,6 @@ function makeAssistant(overrides: Partial<Assistant> = {}): Assistant {
     maintenance_mode: { enabled: false, debug_pod_name: null },
     is_local: false,
     ingress_url: null,
-    access_consented: false,
     handle: null,
     ...overrides,
   } as Assistant;

@@ -11,7 +11,7 @@
  * Losing access drops the applied overrides and leaves the persisted switch
  * and the slider values alone. Writing the switch off instead would erase the
  * preference on every launch, because access reads false during boot until the
- * session and the flags land.
+ * flags land.
  *
  * The account is watched from here too. A tuning session belongs to whoever
  * ran it, so the preference is dropped when a different account signs in.
@@ -26,37 +26,17 @@
  * sessions that have no panel on screen.
  */
 
-import { isVellumStaff } from "@/lib/auth/staff";
 import { syncFrameGateDebugOptions } from "@/lib/camera/frame-gate-debug";
-import { useAuthStore, type AuthUser } from "@/stores/auth-store";
+import { useAuthStore } from "@/stores/auth-store";
 import {
   useCameraGateDebugStore,
   watchCameraGateDebugStorage,
 } from "@/stores/camera-gate-debug-store";
 import { useClientFeatureFlagStore } from "@/stores/client-feature-flag-store";
 
-/**
- * Whether a session may reach the readout.
- *
- * Two signals, and the flag is not redundant with the staff check. A local
- * gateway session has no platform identity and is never staff, and a local
- * session is exactly where the gate gets tuned: a developer with a webcam and
- * a dev server. The flag is what lets that session in without widening who
- * counts as staff.
- */
-export function cameraGateHudAvailable(
-  user: AuthUser | null,
-  flagged: boolean,
-): boolean {
-  return isVellumStaff(user) || flagged;
-}
-
-/** The same answer read outside React, for the subscriptions below. */
+/** Whether this session may reach the readout, for the subscriptions below. */
 function availableNow(): boolean {
-  return cameraGateHudAvailable(
-    useAuthStore.getState().user,
-    useClientFeatureFlagStore.getState().cameraGateDebugHud === true,
-  );
+  return useClientFeatureFlagStore.getState().cameraGateDebugHud === true;
 }
 
 /**
@@ -70,9 +50,7 @@ function availableNow(): boolean {
  *
  * A window with no user is not an account change. Boot before the session
  * resolves, a token refresh, and an expired session all sit in one, and
- * dropping the preference there would cost the user their tuning every launch
- * for no gain: with no identity there is no access, so the thresholds already
- * stop reaching the gate.
+ * dropping the preference there would cost the user their tuning every launch.
  */
 function claimForCurrentUser(): void {
   const userId = useAuthStore.getState().user?.id ?? null;

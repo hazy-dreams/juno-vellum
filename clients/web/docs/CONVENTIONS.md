@@ -1279,7 +1279,7 @@ if (gate === "disabled") return <PlatformLoginNotice />;
 return `<Navigate replace />` to a reasonable sibling route — a
 bookmark or shared link to that page should land somewhere sensible
 on a self-hosted assistant. When a *section component* inside a mixed
-page (e.g. `AccessConsentSetting` inside `privacy-page.tsx`) is
+page (e.g. `RecoveryModeControls` inside `debug-controls-panel.tsx`) is
 gated, return `null` and let the parent page render the rest.
 
 The decision is "is the **active assistant** self-hosted?" — not "is the

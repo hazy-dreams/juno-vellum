@@ -2116,9 +2116,6 @@ components:
           description: The user ID.
           example: e3e70682-c209-4cac-a29f-6fbed82c07cd
           type: string
-        is_staff:
-          description: Whether or not the user is a staff member.
-          type: boolean
         last_name:
           description: The user's last name, populated from the social provider (e.g.
             Apple, Google) name claim on signup. Absent when no name claim was returned.
@@ -2132,7 +2129,6 @@ components:
       - display
       - has_usable_password
       - username
-      - is_staff
       type: object
     UserSessionsConfiguration:
       description: 'Configuration of the Django `allauth.usersessions` app.

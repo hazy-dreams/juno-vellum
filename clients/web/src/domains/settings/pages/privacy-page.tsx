@@ -8,12 +8,10 @@ import {
   useShareAnalytics,
   useShareDiagnostics,
 } from "@/domains/onboarding/prefs";
-import { AccessConsentSetting } from "@/domains/settings/components/access-consent-setting";
 import { BiometricSettingsCard } from "@/domains/settings/components/biometric-settings-card";
 import { MediaEmbedsCard } from "@/domains/settings/components/media-embeds-card";
 import { RiskToleranceSettings } from "@/domains/settings/components/risk-tolerance-settings";
 import { TrustRules } from "@/domains/settings/components/trust-rules/trust-rules";
-import { usePlatformGate } from "@/hooks/use-platform-gate";
 import { Trans, useTranslation } from "@/i18n";
 import {
   useAuthStore,
@@ -44,9 +42,6 @@ function Divider() {
 
 export function PrivacyPage() {
   const { t } = useTranslation("settings");
-  // The standard gate, matching `AccessConsentSetting`, so the divider
-  // shows exactly when that row does.
-  const platformGate = usePlatformGate();
   // The Share toggles control telemetry (browser Sentry, daemon analytics) that
   // only runs with a probe-confirmed live platform session, so gate both the
   // visibility and the consent write on it — matching `sentry-control.ts`. A
@@ -142,13 +137,6 @@ export function PrivacyPage() {
               <Divider />
             </>
           )}
-          <AccessConsentSetting />
-          {/*
-            `AccessConsentSetting` returns null when gated. Hide the
-            trailing divider in that case so we don't render two adjacent
-            dividers around a missing row.
-          */}
-          {platformGate !== "gated" && <Divider />}
           <div>
             <label
               htmlFor="llm-log-retention"

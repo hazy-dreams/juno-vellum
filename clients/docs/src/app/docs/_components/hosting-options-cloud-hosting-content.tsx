@@ -184,11 +184,6 @@ export function HostingOptionsCloudHostingContent() {
           </p>
           <ul className="mb-4 list-disc space-y-2 pl-6 text-stone-600 dark:text-stone-400">
             <li>
-              Vellum staff access to your account is restricted to
-              operational purposes (incident response, abuse prevention)
-              and is logged.
-            </li>
-            <li>
               Outbound traffic to AI model providers, channel platforms
               (Telegram, Slack, etc.), and the services your assistant
               calls follows the published terms of those providers. Your

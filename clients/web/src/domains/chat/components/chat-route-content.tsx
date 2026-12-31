@@ -202,8 +202,8 @@ export interface ChatMainPanelProps {
   handleEditQueueTail: () => void;
 
   // Conversation secondary actions (orchestration dependency)
-  /** Forks through a message. Omitted unless the viewer passes the
-   *  staff + `fork-from-message` gate, which hides the hover action. */
+  /** Forks through a message. Omitted unless
+   *  `useCanUseInternalThreadActions` allows it, which hides the hover action. */
   handleForkConversation?: (throughMessageId: string) => Promise<void>;
   /** Opens the "Summarize up to here" confirm dialog for a message. */
   onSummarizeUpToHere?: (messageId: string) => void;

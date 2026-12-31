@@ -58,12 +58,10 @@ let assistantStub: { assistantId: string | undefined } = {
 
 interface AuthUserStub {
   email: string | null;
-  isStaff: boolean;
 }
 
 let authUserStub: AuthUserStub | null = {
-  email: "dev@vellum.ai",
-  isStaff: false,
+  email: "dev@example.com",
 };
 let sessionInitializingStub = false;
 let internalActionsFlagStub = true;
@@ -207,7 +205,7 @@ beforeEach(() => {
   paramsStub = { conversationId: "conv-default" };
   searchParamsMap = new Map();
   assistantStub = { assistantId: "asst-1" };
-  authUserStub = { email: "dev@vellum.ai", isStaff: false };
+  authUserStub = { email: "dev@example.com" };
   sessionInitializingStub = false;
   // Hydrated, flag-on baseline: most tests exercise the allowed branch;
   // gating tests flip the flag keys off to reach the denial branch.
@@ -261,9 +259,9 @@ describe("InspectPage — gating", () => {
   });
 
   test("allows identity-less sessions when the flag is on", () => {
-    // Local-gateway sessions carry no email or staff bit; the flag is the
-    // sole gate, so they qualify like any platform session.
-    authUserStub = { email: null, isStaff: false };
+    // Local-gateway sessions carry no email; the flag is the sole
+    // gate, so they qualify like any platform session.
+    authUserStub = { email: null };
     paramsStub = { conversationId: "conv-abc" };
     contextStub = {
       data: {

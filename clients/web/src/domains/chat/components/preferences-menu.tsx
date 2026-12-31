@@ -5,7 +5,6 @@ import {
   List,
   MessageSquareText,
   Settings as SettingsIcon,
-  Shield,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -29,10 +28,9 @@ import { useTouchMobile } from "@/hooks/use-touch-mobile";
 import { usePlatformGate } from "@/hooks/use-platform-gate";
 import { prefetchRoute } from "@/lib/prefetch-route";
 import { isElectron } from "@/runtime/is-electron";
-import { useAuthStore, useIsAuthenticated } from "@/stores/auth-store";
-import { openUrl } from "@/runtime/browser";
+import { useIsAuthenticated } from "@/stores/auth-store";
 import { emitActivationEvent } from "@/utils/activation-telemetry";
-import { adminUrl, routes } from "@/utils/routes";
+import { routes } from "@/utils/routes";
 
 import { SIDEBAR_PILL_GAP_CLASSES } from "@/components/sidebar-nav-geometry";
 import { useTranslation } from "@/i18n";
@@ -230,7 +228,6 @@ function PreferencesMenuContent({
   const { t } = useTranslation("chat");
   const { t: tActivation } = useTranslation("activation");
   const navigate = useNavigate();
-  const user = useAuthStore.use.user();
   const platformGate = usePlatformGate();
   /* The Inspiration List entry rides the same gate as every other activation
      surface, resolved in the one place that owns it. */
@@ -263,17 +260,6 @@ function PreferencesMenuContent({
           }}
         />
       )}
-
-      {user?.isStaff ? (
-        <PanelItem
-          icon={Shield}
-          label={t("preferencesMenu.admin")}
-          onSelect={() => {
-            onClose();
-            void openUrl(adminUrl());
-          }}
-        />
-      ) : null}
 
       {/*
         Settings is intentionally last: the popover anchors side="top", so

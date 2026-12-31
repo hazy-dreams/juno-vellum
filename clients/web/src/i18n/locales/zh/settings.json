@@ -1,21 +1,4 @@
 {
-  "accessConsentSetting": {
-    "description": "启用后，Vellum 员工将能够访问您的助手及其数据以进行调试。建议您保持此功能关闭，仅在需要 Vellum 支持团队协助调查问题时暂时开启。",
-    "expireAgain": "24 小时后到期",
-    "expiresAt": "员工访问将于{when}结束。",
-    "extend": "延长 24 小时",
-    "keepOn": "保持开启，直到我关闭",
-    "loadError": "未能加载同意设置。",
-    "loginNotice": "登录 Vellum 平台以管理管理员数据访问权限。",
-    "staysOn": "员工访问将保持开启，直到您关闭为止。",
-    "title": "允许员工访问",
-    "toastDisabled": "管理员数据访问已禁用。",
-    "toastEnabled": "管理员数据访问已启用。",
-    "toastExpiring": "管理员数据访问将在 24 小时后结束。",
-    "toastExtended": "管理员数据访问已延长。",
-    "toastKeptOn": "管理员数据访问将保持开启，直到您关闭为止。",
-    "toastUpdateFailed": "未能更新日志访问同意。"
-  },
   "advisorProfileRow": {
     "chooseProfilePlaceholder": "选择配置文件…",
     "description": "当您的助手想要检查计划或审查自己的工作时，它会咨询此配置文件以获取第二意见。",
@@ -424,10 +407,6 @@
     "loadFailedToast": "加载助手信息失败",
     "loading": "正在加载助手信息...",
     "noAssistant": "未找到助手。孵化一个助手以访问调试控制。",
-    "onboardingClearedToast": "新手引导标记已清除。",
-    "replay": "重播",
-    "replayDescription": "清除本地新手引导标记，并重新体验隐私 → 孵化屏幕。您现有的助手将保留。",
-    "replayTitle": "重播新手引导（仅限 Vellum）",
     "restartDescription": "重启助手机器。重启期间它将暂时不可用。",
     "restartTitle": "重启助手",
     "subtitle": "重启您的助手，或进入恢复模式以连接到调试终端。",
@@ -1795,16 +1774,6 @@
     "setUpTag": "设置",
     "signInTag": "登录",
     "soleProviderHint": "仅 {name} 提供此模型。"
-  },
-  "previewUiChannel": {
-    "description": "在当前浏览器中加载本应用的预览版本。你的助理不会受到影响。",
-    "offAriaLabel": "预览版界面已关闭",
-    "onAriaLabel": "预览版界面已开启",
-    "runningPreview": "当前运行：预览版本 {version}",
-    "runningStable": "当前运行：稳定版本 {version}",
-    "title": "预览版界面",
-    "unavailableHint": "当前未提供预览版本，因此本浏览器仍在使用稳定版本。可在开发者工具中删除 vellum_preview Cookie 以重置。",
-    "versionUnknown": "未知"
   },
   "toneLab": {
     "title": "音效实验室",

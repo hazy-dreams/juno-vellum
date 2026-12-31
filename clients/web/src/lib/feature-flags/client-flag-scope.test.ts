@@ -39,7 +39,6 @@ function signIn(userId: string) {
       id: userId,
       username: null,
       email: null,
-      isStaff: false,
       firstName: "",
       lastName: "",
     },

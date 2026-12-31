@@ -68,7 +68,6 @@ import {
   syncFrameGateDebugOptions,
 } from "@/lib/camera/frame-gate-debug";
 import { useAssistantIdentityStore } from "@/stores/assistant-identity-store";
-import { useAuthStore, type AuthUser } from "@/stores/auth-store";
 import { useCameraGateDebugStore } from "@/stores/camera-gate-debug-store";
 import { useClientFeatureFlagStore } from "@/stores/client-feature-flag-store";
 import { useConversationStore } from "@/stores/conversation-store";
@@ -3915,18 +3914,7 @@ describe("VoiceRoom: camera", () => {
  * put it on screen.
  */
 describe("VoiceRoom: the frame gate's tuning readout", () => {
-  const STAFF_USER: AuthUser = {
-    kind: "platform",
-    id: "user-1",
-    username: "staffer",
-    email: "staffer@example.com",
-    isStaff: true,
-    firstName: "Staff",
-    lastName: "Member",
-  };
-
   const hud = () => screen.queryByTestId("frame-gate-hud");
-  const initialAuth = useAuthStore.getState();
   const realRequestAnimationFrame = globalThis.requestAnimationFrame;
   let pendingFrames: Array<() => void> = [];
 
@@ -3936,7 +3924,7 @@ describe("VoiceRoom: the frame gate's tuning readout", () => {
       pendingFrames.push(() => callback(0));
       return pendingFrames.length;
     }) as typeof globalThis.requestAnimationFrame;
-    useAuthStore.setState({ user: STAFF_USER });
+    useClientFeatureFlagStore.setState({ cameraGateDebugHud: true });
   });
 
   afterEach(() => {
@@ -3945,7 +3933,7 @@ describe("VoiceRoom: the frame gate's tuning readout", () => {
     restoreMediaDevices();
     useCameraGateDebugStore.getState().setHudEnabled(false);
     syncFrameGateDebugOptions(false, defaultFrameGateOverrides());
-    useAuthStore.setState(initialAuth, true);
+    useClientFeatureFlagStore.setState({ cameraGateDebugHud: false });
   });
 
   /**
@@ -4023,7 +4011,7 @@ describe("VoiceRoom: the frame gate's tuning readout", () => {
   test("stays absent over a native preview with the readout off", async () => {
     await openCamera({ readout: false, native: true });
 
-    // The readout is a staff instrument, and an ordinary call must not carry a
+    // The readout is a tuning instrument, and an ordinary call must not carry a
     // panel over the frame. Mounting for either viewfinder widened where the
     // panel can appear, so this is the term left holding it back.
     judgeOneFrame();

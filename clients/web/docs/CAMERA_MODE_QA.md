@@ -104,11 +104,11 @@ scrim.
       one has no name for. Changing a preference in the older build moves it on
       screen for that session and still does not write. Roll forward and
       everything the newer build stored is intact.
-- [ ] The readout row appears only where the readout does. On a staff or
-      flagged session the panel has two rows; on an ordinary session it has one.
+- [ ] The readout row appears only where the readout does. On a flagged
+      session the panel has two rows; on an ordinary session it has one.
       This panel is the only place the readout is switched on and off, so check
       Settings, Debug, General carries no row for it.
-- [ ] The readout is a strip on a phone. On a staff or flagged session, switch
+- [ ] The readout is a strip on a phone. On a flagged session, switch
       the frame gate readout on with the camera up. What appears under the
       chrome band is one slim glass row: the verdict and three small meters,
       never the full card. It clears the whole band above it: the view-options
@@ -433,7 +433,7 @@ answers nothing here.
       options open, one Escape closes the panel and leaves the room up; a second
       minimizes the room.
 - [ ] The readout is a card here, and it changes width with the window. On a
-      staff or flagged session with the readout on, the full card is parked
+      flagged session with the readout on, the full card is parked
       under the chrome band with every slider on it. Narrow the browser window
       past the mobile breakpoint: the card is replaced by the strip. Widen it
       again and the card comes back, with the thresholds where they were left.

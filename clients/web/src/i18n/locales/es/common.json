@@ -578,7 +578,6 @@
   "shareFeedbackModal": {
     "aboutDiagnosticsAria": "Acerca de los diagnósticos",
     "addFiles": "Añadir archivos",
-    "adminOnlyHint": "Solo para administradores: crea el archivo de diagnósticos en local y lo descarga en lugar de enviar comentarios o notificar a Slack.",
     "attachments": "Adjuntos",
     "cancel": "Cancelar",
     "category": "Categoría",
@@ -587,6 +586,7 @@
     "downloadDiagnostics": "Descargar diagnósticos directamente",
     "downloadDiagnosticsAria": "Descargar diagnósticos directamente",
     "downloadDiagnosticsButton": "Descargar diagnósticos",
+    "downloadDiagnosticsHint": "Crea el archivo de diagnósticos en este dispositivo y lo descarga en lugar de enviar comentarios.",
     "dropFiles": "Suelta archivos para adjuntarlos…",
     "email": "Correo electrónico",
     "featureTip": "Consejo: vota funciones en nuestro <roadmapLink>roadmap público</roadmapLink>",

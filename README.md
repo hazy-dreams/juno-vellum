@@ -102,7 +102,7 @@ Checked means built and released. The designs are in the linked issues, and the 
 
 - [ ] **[Restore from the app, always](https://github.com/hazy-dreams/juno-vellum/issues/85):** pick a backup and restore it, even when the assistant is gone. The assistant can't open backups by accident
 - [ ] **[Backups in Google Drive](https://github.com/hazy-dreams/juno-vellum/issues/11):** an encrypted copy away from the machine, with a restore that has been tested
-- [ ] **[Vellum's cloud, removed](https://github.com/hazy-dreams/juno-vellum/issues/5):** account login, billing, [staff access](https://github.com/hazy-dreams/juno-vellum/issues/6) and [usage reporting](https://github.com/hazy-dreams/juno-vellum/issues/4)
+- [ ] **[Vellum's cloud, removed](https://github.com/hazy-dreams/juno-vellum/issues/5):** account login, billing and [usage reporting](https://github.com/hazy-dreams/juno-vellum/issues/4)
 - [ ] **[No connections to Vellum's servers](https://github.com/hazy-dreams/juno-vellum/issues/15):** and a test that keeps new ones out
 - [ ] **[Pins that stay put](https://github.com/hazy-dreams/juno-vellum/issues/39):** a pinned chat goes to the top of its own list
 - [ ] **[Main chat](https://github.com/hazy-dreams/juno-vellum/issues/40):** shared by the app and iMessage, and hands work off by default

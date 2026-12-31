@@ -703,7 +703,6 @@ export function ShareFeedbackModal({
   const queryClient = useQueryClient();
   const authUser = useAuthStore.use.user();
   const authEmail = authUser?.email;
-  const isStaff = authUser?.isStaff ?? false;
   const titleId = useId();
   const overlayRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -743,9 +742,9 @@ export function ShareFeedbackModal({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [includeConversation, setIncludeConversation] = useState(false);
-  // Admin-only: build the diagnostics archive locally and download it
-  // instead of submitting feedback (which notifies Slack).
-  const [adminDownloadMode, setAdminDownloadMode] = useState(false);
+  // Build the diagnostics archive locally and download it instead of
+  // submitting feedback.
+  const [downloadMode, setDownloadMode] = useState(false);
 
   const mutation = useMutation(feedbackCreateMutation());
   const [isBuildingLogs, setIsBuildingLogs] = useState(false);
@@ -773,7 +772,7 @@ export function ShareFeedbackModal({
     setLogTimeRange("past_hour");
     setAttachments([]);
     setIncludeConversation(false);
-    setAdminDownloadMode(false);
+    setDownloadMode(false);
     setSubmitError(null);
     setIsBuildingLogs(false);
     mutation.reset();
@@ -1065,25 +1064,23 @@ export function ShareFeedbackModal({
         <div
           className={`flex flex-col gap-3.5 overflow-y-auto pt-4 ${isSubmitting ? "pointer-events-none opacity-60" : ""}`}
         >
-          {isStaff && (
-            <div className="flex flex-col gap-1.5 rounded-lg border border-[var(--border-base)] bg-[var(--surface-base)] px-3 py-2.5">
-              <label className="flex cursor-pointer items-center gap-3">
-                <Toggle
-                  checked={adminDownloadMode}
-                  onChange={() => setAdminDownloadMode((v) => !v)}
-                  aria-label={t("shareFeedbackModal.downloadDiagnosticsAria")}
-                />
-                <span className="text-body-medium-lighter text-[var(--content-default)]">
-                  {t("shareFeedbackModal.downloadDiagnostics")}
-                </span>
-              </label>
-              <span className="text-body-small-default text-[var(--content-secondary)]">
-                {t("shareFeedbackModal.adminOnlyHint")}
+          <div className="flex flex-col gap-1.5 rounded-lg border border-[var(--border-base)] bg-[var(--surface-base)] px-3 py-2.5">
+            <label className="flex cursor-pointer items-center gap-3">
+              <Toggle
+                checked={downloadMode}
+                onChange={() => setDownloadMode((v) => !v)}
+                aria-label={t("shareFeedbackModal.downloadDiagnosticsAria")}
+              />
+              <span className="text-body-medium-lighter text-[var(--content-default)]">
+                {t("shareFeedbackModal.downloadDiagnostics")}
               </span>
-            </div>
-          )}
+            </label>
+            <span className="text-body-small-default text-[var(--content-secondary)]">
+              {t("shareFeedbackModal.downloadDiagnosticsHint")}
+            </span>
+          </div>
 
-          {adminDownloadMode ? (
+          {downloadMode ? (
             <div className="flex items-center gap-3">
               <span className="text-body-medium-lighter text-[var(--content-default)]">
                 {t("shareFeedbackModal.timeRange")}
@@ -1286,7 +1283,7 @@ export function ShareFeedbackModal({
           {isSubmitting ? (
             <span className="inline-flex items-center gap-2 text-body-medium-lighter text-[var(--content-secondary)]">
               <Loader2 className="h-4 w-4 animate-spin" />
-              {adminDownloadMode
+              {downloadMode
                 ? t("shareFeedbackModal.preparingDiagnostics")
                 : t("shareFeedbackModal.sendingFeedback")}
             </span>
@@ -1295,7 +1292,7 @@ export function ShareFeedbackModal({
               <Button variant="ghost" onClick={onClose}>
                 {t("shareFeedbackModal.cancel")}
               </Button>
-              {adminDownloadMode ? (
+              {downloadMode ? (
                 <Button
                   variant="primary"
                   leftIcon={<Download />}

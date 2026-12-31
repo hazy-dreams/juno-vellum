@@ -42,8 +42,8 @@ import {
   type FrameGateDebugSurface,
 } from "@/lib/camera/frame-gate-debug";
 import { setupCameraGateHudAccessSync } from "@/lib/camera/frame-gate-debug-access";
-import { useAuthStore, type AuthUser } from "@/stores/auth-store";
 import { useCameraGateDebugStore } from "@/stores/camera-gate-debug-store";
+import { useClientFeatureFlagStore } from "@/stores/client-feature-flag-store";
 
 /** Whether the window is narrow enough to have no room for the card. */
 const isMobileRef = { value: false };
@@ -55,28 +55,7 @@ mock.module("@/hooks/use-is-mobile", (): typeof UseIsMobileModule => ({
 
 const { FrameGateHud } = await import("@/domains/chat/frame-gate-hud");
 
-const STAFF_USER: AuthUser = {
-  kind: "platform",
-  id: "user-1",
-  username: "staffer",
-  email: "staffer@vellum.ai",
-  isStaff: true,
-  firstName: "Staff",
-  lastName: "Member",
-};
-
-const LOCAL_USER: AuthUser = {
-  kind: "local",
-  id: "gateway-local",
-  username: null,
-  email: null,
-  isStaff: false,
-  firstName: "",
-  lastName: "",
-};
-
 const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
-const initialAuthState = useAuthStore.getState();
 const initialDebugState = useCameraGateDebugStore.getState();
 
 let pendingFrames: Array<() => void> = [];
@@ -131,7 +110,7 @@ beforeEach(() => {
     pendingFrames.push(() => callback(0));
     return pendingFrames.length;
   }) as typeof globalThis.requestAnimationFrame;
-  useAuthStore.setState({ user: STAFF_USER });
+  useClientFeatureFlagStore.setState({ cameraGateDebugHud: true });
   useCameraGateDebugStore.setState(
     { ...initialDebugState, overrides: defaultFrameGateOverrides() },
     true,
@@ -152,13 +131,13 @@ afterEach(() => {
     true,
   );
   syncFrameGateDebugOptions(false, defaultFrameGateOverrides());
-  useAuthStore.setState(initialAuthState, true);
+  useClientFeatureFlagStore.setState({ cameraGateDebugHud: false });
   globalThis.requestAnimationFrame = originalRequestAnimationFrame;
 });
 
 describe("FrameGateHud gating", () => {
-  test("renders nothing for a session that is neither staff nor flagged", () => {
-    useAuthStore.setState({ user: LOCAL_USER });
+  test("renders nothing for a session without the flag", () => {
+    useClientFeatureFlagStore.setState({ cameraGateDebugHud: false });
     judge("voice", "novel", true);
 
     render(<FrameGateHud surface="voice" />);

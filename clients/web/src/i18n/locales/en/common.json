@@ -577,7 +577,6 @@
   "shareFeedbackModal": {
     "aboutDiagnosticsAria": "About diagnostics",
     "addFiles": "Add files",
-    "adminOnlyHint": "Admin only - builds the diagnostics archive locally and downloads it instead of submitting feedback or notifying Slack.",
     "attachments": "Attachments",
     "cancel": "Cancel",
     "category": "Category",
@@ -586,6 +585,7 @@
     "downloadDiagnostics": "Download diagnostics directly",
     "downloadDiagnosticsAria": "Download diagnostics directly",
     "downloadDiagnosticsButton": "Download diagnostics",
+    "downloadDiagnosticsHint": "Builds the diagnostics archive on this device and downloads it instead of sending feedback.",
     "dropFiles": "Drop files to attach…",
     "email": "Email",
     "featureTip": "Tip: Vote on features on our <roadmapLink>public roadmap</roadmapLink>",

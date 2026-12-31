@@ -183,9 +183,16 @@ async function waitUntilReady(
 }
 
 /** The import drops the current data for good, so it is never done by accident. */
-async function confirmReplacement(entry: AssistantEntry): Promise<boolean> {
+async function confirmReplacement(
+  entry: AssistantEntry,
+  yes: boolean,
+): Promise<boolean> {
   console.log(
-    `This replaces the chats, memory, files and settings of ${formatAssistantReference(entry)} with the backup. They can't be brought back.\nTo keep a copy, cancel and run: vellum backup ${JSON.stringify(entry.assistantId)}`,
+    `This replaces the chats, memory, files and settings of ${formatAssistantReference(entry)} with the backup. They can't be brought back.`,
+  );
+  if (yes) return true;
+  console.log(
+    `To keep a copy, cancel and run: vellum backup ${JSON.stringify(entry.assistantId)}`,
   );
   if (!canPromptForConfirmation()) {
     throw new Error(
@@ -383,7 +390,7 @@ export async function restore(): Promise<void> {
     );
   }
 
-  if (!dryRun && !yes && !(await confirmReplacement(entry))) {
+  if (!dryRun && !(await confirmReplacement(entry, yes))) {
     console.log("Restore cancelled.");
     process.exit(1);
   }

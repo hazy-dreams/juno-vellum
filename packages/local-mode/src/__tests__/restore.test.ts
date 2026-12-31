@@ -46,7 +46,12 @@ test("without one, restores into a new assistant and returns its id", async () =
 });
 
 test("hands the recovery key to the CLI without putting it in its arguments", async () => {
-  const result = runRestore(invocation, "/b/a.vbundle.enc", "alpha", "the-key");
+  const result = runRestore(
+    invocation,
+    "/b/a.vbundle.enc",
+    "alpha",
+    "the\n-key",
+  );
   lastChild.emit("close", 0);
 
   expect(await result).toEqual({ ok: true, assistantId: "alpha" });

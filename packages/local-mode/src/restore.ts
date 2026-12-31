@@ -34,7 +34,8 @@ export function runRestore(
 
     // Closed early when the CLI stops before reading it, and says why itself.
     child.stdin.on("error", () => {});
-    child.stdin.end(recoveryKey);
+    // The CLI reads one line, and a pasted key can have line breaks in it.
+    child.stdin.end(recoveryKey?.replace(/\s/g, ""));
 
     let stdout = "";
     let stderr = "";

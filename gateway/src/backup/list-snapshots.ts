@@ -10,7 +10,10 @@ import { readdir, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { deleteBackup } from "@vellumai/environments/backup-lock";
-import { parseBackupTimestamp } from "@vellumai/environments/backups-dir";
+import {
+  isEncryptedBackup,
+  parseBackupTimestamp,
+} from "@vellumai/environments/backups-dir";
 
 export interface SnapshotEntry {
   path: string;
@@ -57,7 +60,7 @@ export async function listSnapshotsInDir(
       filename: name,
       createdAt,
       sizeBytes: stats.size,
-      encrypted: name.endsWith(".vbundle.enc"),
+      encrypted: isEncryptedBackup(name),
     });
   }
 

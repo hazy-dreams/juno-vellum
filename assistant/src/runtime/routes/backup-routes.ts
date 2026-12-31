@@ -16,10 +16,7 @@
  * backups in. This prevents a caller from coaxing the
  * daemon into restoring an arbitrary file via a symlink escape.
  *
- * The backup decryption key is only loaded when the target file is a
- * `.vbundle.enc` (encrypted) bundle. Plaintext `.vbundle` files never touch
- * the key material, which means plaintext-only installs never create the
- * key file as a side effect of list/restore/verify.
+ * Encrypted `.vbundle.enc` files are refused: only their owner has the key.
  */
 
 import { promises as fs } from "node:fs";
@@ -28,6 +25,7 @@ import { dirname, sep } from "node:path";
 import {
   getBackupsDir,
   getOwnBackupsDir,
+  isEncryptedBackup,
   listOwnBackups,
 } from "@vellumai/environments/backups-dir";
 import { z } from "zod";
@@ -144,15 +142,11 @@ function backupTimes(
   };
 }
 
-/**
- * Reject encrypted snapshots — decryption has moved to the gateway (ATL-397).
- * The assistant daemon no longer has access to the backup key.
- */
+/** The assistant has no access to the key, so it can't open encrypted ones. */
 function rejectIfEncrypted(snapshotPath: string): void {
-  if (snapshotPath.endsWith(".vbundle.enc")) {
+  if (isEncryptedBackup(snapshotPath)) {
     throw new BadRequestError(
-      "Encrypted snapshot restore/verify must go through the gateway, " +
-        "which owns the backup key. Use the gateway's backup endpoints instead.",
+      "This backup is encrypted. Restore it with `vellum restore`, which asks for its recovery key.",
     );
   }
 }

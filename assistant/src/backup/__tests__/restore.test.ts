@@ -108,17 +108,6 @@ describe("verifySnapshot", () => {
     expect(result.manifest?.contents.length).toBe(3);
   });
 
-  test("encrypted path is rejected with a gateway redirect error", async () => {
-    // Write a dummy file with .vbundle.enc extension — the content doesn't
-    // matter because the rejection is based purely on file extension.
-    const encPath = join(TEST_DIR, "plain.vbundle.enc");
-    writeFileSync(encPath, "dummy encrypted content");
-
-    const result = await verifySnapshot(encPath);
-    expect(result.valid).toBe(false);
-    expect(result.error).toMatch(/gateway/i);
-  });
-
   test("corrupt manifest: returns valid:false with the validation error", async () => {
     // Build a valid bundle, then tamper bytes in the middle
     const { archive } = buildVBundle({
@@ -163,15 +152,6 @@ describe("restoreFromSnapshot", () => {
     ).toBe("hello world");
     expect(existsSync(join(workspace.workspaceDir, "live.txt"))).toBe(false);
     expect(readFileSync(path).equals(before)).toBe(true);
-  });
-
-  test("encrypted path is rejected with a gateway redirect error", async () => {
-    const encPath = join(TEST_DIR, "plain.vbundle.enc");
-    writeFileSync(encPath, "dummy encrypted content");
-
-    await expect(restoreFromSnapshot(encPath, makeWorkspace())).rejects.toThrow(
-      /gateway/i,
-    );
   });
 
   test("saved logins go back into the credential store, not the workspace", async () => {

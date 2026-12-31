@@ -17,20 +17,20 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { open, rename, stat, unlink } from "node:fs/promises";
-import { Readable, Writable } from "node:stream";
+import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-import { BACKUP_FILE_MODE } from "@vellumai/environments/backup-lock";
+import { BACKUP_FILE_MODE } from "./backup-lock.js";
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
 /** Size of the AES-GCM initialization vector prefix, in bytes. */
-export const ENCRYPTED_HEADER_SIZE = 12;
+const ENCRYPTED_HEADER_SIZE = 12;
 
 /** Size of the AES-GCM authentication tag suffix, in bytes. */
-export const GCM_TAG_SIZE = 16;
+const GCM_TAG_SIZE = 16;
 
 const ALGORITHM = "aes-256-gcm";
 const KEY_LENGTH = 32;
@@ -45,6 +45,20 @@ function assertKey(key: Buffer): void {
   }
 }
 
+/**
+ * Reads the recovery key its owner saved: the 32-byte key as 64 hex digits.
+ * Spaces, line breaks and dashes are ignored, so it can be shown in groups.
+ */
+export function parseRecoveryKey(text: string): Buffer {
+  const hex = text.replace(/[\s-]/g, "");
+  if (!/^[0-9a-f]{64}$/i.test(hex)) {
+    throw new Error(
+      "That isn't a complete recovery key. It has 64 characters, using only 0 to 9 and A to F.",
+    );
+  }
+  return Buffer.from(hex, "hex");
+}
+
 async function safeUnlink(path: string): Promise<void> {
   try {
     await unlink(path);
@@ -55,6 +69,12 @@ async function safeUnlink(path: string): Promise<void> {
 
 function tempPath(outputPath: string): string {
   return `${outputPath}.tmp.${process.pid}.${randomBytes(4).toString("hex")}`;
+}
+
+function isFilesystemError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const code = (err as { code?: unknown }).code;
+  return typeof code === "string" && /^E[A-Z]+$/.test(code);
 }
 
 // ---------------------------------------------------------------------------
@@ -119,7 +139,8 @@ export async function encryptFile(
  * produced by `encryptFile`: `[IV][ciphertext][auth tag]`.
  *
  * Reads the IV and auth tag via positional reads, then streams only the
- * ciphertext body through the decipher. Atomic tmp + rename semantics.
+ * ciphertext body through the decipher. Atomic tmp + rename semantics, so
+ * `outputPath` only ever holds a backup that was proven whole.
  */
 export async function decryptFile(
   inputPath: string,
@@ -132,9 +153,7 @@ export async function decryptFile(
   const totalSize = info.size;
   const minSize = ENCRYPTED_HEADER_SIZE + GCM_TAG_SIZE;
   if (totalSize < minSize) {
-    throw new Error(
-      `Encrypted file is too small: ${totalSize} bytes (need at least ${minSize})`,
-    );
+    throw new Error("The backup is damaged: the file is incomplete.");
   }
 
   // Read IV (first 12 bytes) and auth tag (last 16 bytes) via positional reads.
@@ -175,79 +194,7 @@ export async function decryptFile(
   } catch (err) {
     writeStream.destroy();
     await safeUnlink(tmp);
-    throw err;
+    if (isFilesystemError(err)) throw err;
+    throw new Error("The recovery key is wrong, or the backup is damaged.");
   }
-}
-
-// ---------------------------------------------------------------------------
-// Verify
-// ---------------------------------------------------------------------------
-
-/**
- * Verify that `path` is a valid AES-256-GCM encrypted bundle for `key`.
- *
- * Streams the ciphertext through the decipher into a null sink and relies on
- * `decipher.final()` to either succeed (tag matches) or throw (tamper / wrong
- * key). No scratch file is written, so a full or read-only tmpdir cannot
- * cause a healthy backup to be reported as invalid.
- *
- * Returns `true` if the bundle authenticates, `false` on a cryptographic
- * failure (bad auth tag, wrong key, truncated/short input). Filesystem errors
- * on the *source* file (ENOENT, EACCES, EIO, …) are rethrown so callers can
- * distinguish tamper from transient I/O.
- */
-export async function verifyEncryptedFile(
-  path: string,
-  key: Buffer,
-): Promise<boolean> {
-  assertKey(key);
-
-  const info = await stat(path);
-  const totalSize = info.size;
-  const minSize = ENCRYPTED_HEADER_SIZE + GCM_TAG_SIZE;
-  if (totalSize < minSize) {
-    return false;
-  }
-
-  const iv = Buffer.alloc(ENCRYPTED_HEADER_SIZE);
-  const tag = Buffer.alloc(GCM_TAG_SIZE);
-  const fh = await open(path, "r");
-  try {
-    await fh.read(iv, 0, ENCRYPTED_HEADER_SIZE, 0);
-    await fh.read(tag, 0, GCM_TAG_SIZE, totalSize - GCM_TAG_SIZE);
-  } finally {
-    await fh.close();
-  }
-
-  const decipher = createDecipheriv(ALGORITHM, key, iv);
-  decipher.setAuthTag(tag);
-
-  const ciphertextStart = ENCRYPTED_HEADER_SIZE;
-  const ciphertextEnd = totalSize - GCM_TAG_SIZE - 1;
-  const hasCiphertext = ciphertextEnd >= ciphertextStart;
-  const ciphertextStream = hasCiphertext
-    ? createReadStream(path, { start: ciphertextStart, end: ciphertextEnd })
-    : Readable.from([]);
-
-  const nullSink = new Writable({
-    write(_chunk, _encoding, cb) {
-      cb();
-    },
-  });
-
-  try {
-    await pipeline(ciphertextStream, decipher, nullSink);
-    return true;
-  } catch (err) {
-    if (isFilesystemError(err)) {
-      throw err;
-    }
-    return false;
-  }
-}
-
-function isFilesystemError(err: unknown): boolean {
-  if (!err || typeof err !== "object") return false;
-  const code = (err as { code?: unknown }).code;
-  return typeof code === "string" && /^E[A-Z]+$/.test(code);
 }

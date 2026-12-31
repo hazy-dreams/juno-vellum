@@ -570,7 +570,7 @@ describe("handleBackupRestore", () => {
     }
   });
 
-  test("encrypted .vbundle.enc is rejected with gateway redirect error", async () => {
+  test("an encrypted backup is refused", async () => {
     const snapshotPath = writeBackupFile(
       LOCAL_DIR,
       "backup-20260411-100000.vbundle.enc",
@@ -593,7 +593,7 @@ describe("handleBackupRestore", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(RouteError);
       expect((err as RouteError).statusCode).toBe(400);
-      expect((err as RouteError).message).toMatch(/gateway/i);
+      expect((err as RouteError).message).toMatch(/recovery key/);
     }
     expect(lastRestoreArgs).toBeNull();
   });
@@ -792,7 +792,7 @@ describe("handleBackupVerify", () => {
     expect(result.valid).toBe(true);
   });
 
-  test("encrypted bundle is rejected with gateway redirect error", async () => {
+  test("an encrypted backup is refused", async () => {
     const snapshotPath = writeBackupFile(
       LOCAL_DIR,
       "backup-20260411-100000.vbundle.enc",
@@ -815,7 +815,7 @@ describe("handleBackupVerify", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(RouteError);
       expect((err as RouteError).statusCode).toBe(400);
-      expect((err as RouteError).message).toMatch(/gateway/i);
+      expect((err as RouteError).message).toMatch(/recovery key/);
     }
   });
 

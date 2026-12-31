@@ -519,8 +519,9 @@ Persisted in job rows; unknown types either throw or get silently drained.
   `pkb_compaction`, `rebuild_index`, `backfill`, `delete_qdrant_vectors`,
   `sweep_orphaned_graph_node_points`
 - All-tier embedding: `embed_graph_node`, `graph_trigger_embed`,
-  `embed_segment`, `embed_summary`, `embed_media`, `embed_attachment`,
-  `embed_message`, `embed_message_catch_up`
+  `embed_segment`, `embed_summary`, `embed_media`, `embed_attachment`
+- Message search by meaning (all tiers): `embed_message`,
+  `reconcile_message_embeddings`
 - Retired, still in the union: `memory_v3_consolidate`,
   `memory_v3_index_maintenance`, `memory_v3_edge_learning` (v3-rip casualties —
   handlers removed) and `conversation_analyze` — never enqueued, but they stay
@@ -603,10 +604,8 @@ failure record and the section re-embed high-water:
   `pkb_filing_last_run`, `pkb_compaction_last_run`,
   `graph_bootstrap:*`, `memory:backfill:*`
 - `retro_sweep:last_run` — retrospective sweep cadence
-- `dense:messages:{last_created_at,last_id}`
-  (`persistence/embeddings/messages-dense-index.ts`'s
-  `MESSAGES_DENSE_CURSOR_KEYS`): how far `embed_message_catch_up` has walked.
-  Losing it repeats the walk, which skips messages that already have vectors
+- `message_embeddings:last_reconcile`: `reconcile_message_embeddings` cadence.
+  Losing it runs the comparison early, which only embeds what differs
 
 ### On-disk / vector-store names
 

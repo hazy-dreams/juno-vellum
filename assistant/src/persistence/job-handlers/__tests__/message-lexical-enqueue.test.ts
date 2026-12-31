@@ -102,6 +102,7 @@ describe("lexical enqueues with memory enabled", () => {
     enqueueDeleteMessageLexical("msg-2");
     await flush();
     expect(jobCount("index_message_lexical")).toBe(1);
+    expect(jobCount("embed_message")).toBe(1);
     expect(jobCount("purge_conversation_lexical")).toBe(1);
     expect(jobCount("delete_message_lexical")).toBe(1);
     expect(deleteByConversationCalls).toEqual([]);
@@ -117,6 +118,8 @@ describe("lexical enqueues with memory DISABLED — unchanged", () => {
     enqueueDeleteMessageLexical("msg-10");
     await flush();
     expect(jobCount("index_message_lexical")).toBe(1);
+    // Search by meaning is a memory feature, unlike word search.
+    expect(jobCount("embed_message")).toBe(0);
     expect(jobCount("purge_conversation_lexical")).toBe(1);
     expect(jobCount("delete_message_lexical")).toBe(1);
     expect(deleteByConversationCalls).toEqual([]);

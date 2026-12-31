@@ -1,54 +1,66 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
-let points: Array<{ score: number; payload: Record<string, unknown> }> = [];
-let collectionExists = true;
-let cursorWhenCreated: unknown;
-let deleted: unknown[] = [];
+interface StoredPoint {
+  id: string;
+  payload: Record<string, unknown>;
+}
+
+let ranked: Array<StoredPoint & { score: number }> = [];
+/** The points in the collection, or null while it does not exist. */
+let collection: StoredPoint[] | null = [];
+
+function existing(): StoredPoint[] {
+  if (!collection) {
+    throw Object.assign(new Error("Not Found"), { status: 404 });
+  }
+  return collection;
+}
 
 mock.module("@qdrant/js-client-rest", () => ({
   QdrantClient: class {
     async query(_name: string, { limit }: { limit: number }) {
-      return { points: points.slice(0, limit) };
+      existing();
+      return { points: ranked.slice(0, limit) };
     }
-    async collectionExists() {
-      return { exists: collectionExists };
+    async scroll(
+      _name: string,
+      { limit, offset }: { limit: number; offset?: string },
+    ) {
+      const points = existing();
+      const start = points.findIndex(({ id }) => id === offset);
+      const from = Math.max(start, 0);
+      return {
+        points: points.slice(from, from + limit),
+        next_page_offset: points[from + limit]?.id ?? null,
+      };
     }
     async createCollection() {
-      collectionExists = true;
-      cursorWhenCreated = readMessageCursorCheckpoint(
-        ...MESSAGES_DENSE_CURSOR_KEYS,
-      );
+      collection = [];
     }
     async createPayloadIndex() {}
-    async upsert() {
-      if (!collectionExists) {
-        throw Object.assign(new Error("Not Found"), { status: 404 });
-      }
+    async upsert(_name: string, { points }: { points: StoredPoint[] }) {
+      existing().push(...points);
     }
-    async delete(_name: string, { filter }: { filter: { must: unknown } }) {
-      deleted.push(filter.must);
+    async delete() {
+      existing();
     }
   },
 }));
 
 import {
-  readMessageCursorCheckpoint,
-  writeMessageCursorCheckpoint,
-} from "../../checkpoints.js";
-import { initializeDb } from "../../db-init.js";
-import {
-  MESSAGES_DENSE_CURSOR_KEYS,
   MESSAGES_DENSE_MODEL,
   MessagesDenseIndex,
 } from "../messages-dense-index.js";
 
-await initializeDb();
-
 const index = new MessagesDenseIndex("http://qdrant.invalid", false);
 const { minScore, minLead, backgroundRank } = MESSAGES_DENSE_MODEL;
 
-function point(messageId: string, score: number, piece = 0) {
-  return { score, payload: { message_id: messageId, piece } };
+function point(messageId: string, score: number) {
+  return {
+    id: `${messageId}-point`,
+    score,
+    payload: { message_id: messageId },
+  };
 }
 
 /** Enough equally close pieces to fill the background. */
@@ -59,86 +71,66 @@ function crowd(score: number) {
 }
 
 async function matches(): Promise<string[]> {
-  const hits = await index.search([], "current");
-  return hits.map((hit) => `${hit.messageId}#${hit.piece}`);
+  return (await index.search([], "current")).map((hit) => hit.messageId);
 }
 
 beforeEach(() => {
-  points = [];
-  collectionExists = true;
-  deleted = [];
+  ranked = [];
+  collection = [];
 });
 
 describe("what counts as a match", () => {
   test("nothing under the minimum score", async () => {
-    points = [point("near", minScore + 0.01), point("far", minScore - 0.01)];
-    expect(await matches()).toEqual(["near#0"]);
+    ranked = [point("near", minScore + 0.01), point("far", minScore - 0.01)];
+    expect(await matches()).toEqual(["near"]);
   });
 
   test("nothing when every piece is about as close", async () => {
-    points = crowd(minScore + 0.1);
+    ranked = crowd(minScore + 0.1);
     expect(await matches()).toEqual([]);
   });
 
   test("only what stands out from the crowd", async () => {
     const background = minScore + 0.05;
-    points = [
+    ranked = [
       point("clear", background + minLead + 0.01),
       point("almost", background + minLead - 0.01),
       ...crowd(background),
     ];
-    expect(await matches()).toEqual(["clear#0"]);
+    expect(await matches()).toEqual(["clear"]);
   });
 
   test("nothing from a point it can't read", async () => {
-    points = [
-      { score: minScore + 0.1, payload: { message_id: "no-piece" } },
+    ranked = [
+      { id: "damaged", score: minScore + 0.1, payload: {} },
       point("good", minScore + 0.05),
     ];
-    expect(await matches()).toEqual(["good#0"]);
-  });
-
-  test("a message once, at its closest piece", async () => {
-    points = [
-      point("long", minScore + 0.1, 3),
-      point("long", minScore + 0.05, 1),
-    ];
-    expect(await matches()).toEqual(["long#3"]);
+    expect(await matches()).toEqual(["good"]);
   });
 });
 
-test("only the catch-up walk creates the collection, from the beginning", async () => {
-  writeMessageCursorCheckpoint(...MESSAGES_DENSE_CURSOR_KEYS, {
-    createdAt: 5,
-    messageId: "m5",
-  });
-  collectionExists = false;
-
-  expect(await index.replaceMessage("m6", "c1", [[1, 0]])).toBe(false);
-  expect(collectionExists).toBe(false);
-
-  await index.ensureCollection();
-  expect(cursorWhenCreated).toEqual({ createdAt: 0, messageId: "" });
-  expect(await index.replaceMessage("m6", "c1", [[1, 0]])).toBe(true);
+test("every stored point is read, past the first page", async () => {
+  collection = Array.from({ length: 2500 }, (_, i) => ({
+    id: `p${i}`,
+    payload: { message_id: `m${i % 1250}` },
+  }));
+  const stored = await index.storedPointIds();
+  expect(stored.size).toBe(1250);
+  expect([...stored.get("m1249")!]).toEqual(["p1249", "p2499"]);
 });
 
-test.each([
-  ["behind", 3, { createdAt: 3, messageId: "" }],
-  ["at", 5, { createdAt: 5, messageId: "" }],
-  ["ahead of", 7, { createdAt: 5, messageId: "m5" }],
-])(
-  "a dropped message %s the catch-up position is still to come",
-  async (_where, createdAt, expected) => {
-    writeMessageCursorCheckpoint(...MESSAGES_DENSE_CURSOR_KEYS, {
-      createdAt: 5,
-      messageId: "m5",
-    });
-    await index.dropUntilCatchUp({ id: "changed", createdAt });
-    expect(deleted).toEqual([
-      [{ key: "message_id", match: { value: "changed" } }],
-    ]);
-    expect(readMessageCursorCheckpoint(...MESSAGES_DENSE_CURSOR_KEYS)).toEqual(
-      expected,
-    );
-  },
-);
+test("a missing collection reads as empty until the first write creates it", async () => {
+  collection = null;
+  expect(await index.storedPointIds()).toEqual(new Map());
+  expect(await matches()).toEqual([]);
+  await index.deletePoints(["p1"]);
+  await index.deleteByConversation("c1");
+  expect(collection).toBeNull();
+
+  await index.upsertPoints({ id: "m1", conversationId: "c1" }, [
+    { id: "p1", vector: [1, 0] },
+  ]);
+  expect(await index.storedPointIds()).toEqual(
+    new Map([["m1", new Set(["p1"])]]),
+  );
+});

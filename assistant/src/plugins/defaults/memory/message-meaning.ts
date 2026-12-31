@@ -3,6 +3,12 @@
  * that keep the vectors current, and the lookup recall runs beside its word
  * search.
  *
+ * Each vector's id is made from the text behind it, so whether a message is up
+ * to date is read off the index itself. `embed_message` brings one message in
+ * line right after it changes. `reconcile_message_embeddings` compares every
+ * message with the index and queues the ones that differ, whatever the reason.
+ * Search ignores vectors whose text the message no longer has.
+ *
  * Only what the user said and what the assistant finally answered is embedded.
  * Tool calls and results, notes written between them, background
  * conversations and automated prompts stay out, because they outnumber real
@@ -10,10 +16,6 @@
  */
 
 import type { AssistantConfig } from "../../../config/types.js";
-import {
-  readMessageCursorCheckpoint,
-  writeMessageCursorCheckpoint,
-} from "../../../persistence/checkpoints.js";
 import { parseMessageMetadata } from "../../../persistence/conversation-crud.js";
 import {
   isEchoSuppressedUserMessage,
@@ -22,17 +24,16 @@ import {
   isSystemCardMetadata,
 } from "../../../persistence/conversation-types.js";
 import { selectEmbeddingBackend } from "../../../persistence/embeddings/embedding-backend.js";
+import type { EmbeddingBackend } from "../../../persistence/embeddings/embedding-types.js";
 import {
   getMessagesDenseIndex,
-  type MessageDenseHit,
-  MESSAGES_DENSE_CURSOR_KEYS,
+  messagePiecePointId,
   MESSAGES_DENSE_MODEL,
 } from "../../../persistence/embeddings/messages-dense-index.js";
 import { withQdrantBreaker } from "../../../persistence/embeddings/qdrant-circuit-breaker.js";
 import { asString } from "../../../persistence/job-utils.js";
 import {
   enqueueMemoryJob,
-  hasActiveJobOfType,
   isMemoryEnabled,
   type MemoryJob,
 } from "../../../persistence/jobs-store.js";
@@ -46,7 +47,6 @@ import {
   parseExternalContentEnvelope,
   type WrapOptions,
 } from "../../../security/untrusted-content.js";
-import { embedWithBackend } from "./embeddings.js";
 import { getLogger } from "./logging.js";
 import { segmentText } from "./segmenter.js";
 
@@ -59,8 +59,14 @@ const PIECE_OVERLAP_TOKENS = 60;
 /** Shorter pieces ("ok do it") match almost any question. */
 const MIN_PIECE_CHARS = 50;
 
-/** Messages the catch-up job reads before it hands over to a new job. */
-const CATCH_UP_BATCH = 100;
+/** Messages read at a time while comparing them with the index. */
+const RECONCILE_BATCH = 500;
+
+/**
+ * Time between the messages a comparison queues. The first one queues every
+ * message there is, and spacing them out lets other jobs run in between.
+ */
+const RECONCILE_SPACING_MS = 250;
 
 const TOOL_BLOCK_TYPES: ReadonlySet<string> = new Set([
   "tool_use",
@@ -131,160 +137,126 @@ export function meaningPieces(message: MessageText): MeaningPiece[] {
   });
 }
 
-async function isSupportedModelSelected(
-  config: AssistantConfig,
-): Promise<boolean> {
-  const { backend } = await selectEmbeddingBackend(config);
-  return (
-    backend?.provider === MESSAGES_DENSE_MODEL.provider &&
-    backend.model === MESSAGES_DENSE_MODEL.model
-  );
-}
-
-/**
- * Embed on this machine only, at this index's own vector size. The configured
- * provider can be `auto`, which sends the text to a cloud model when the local
- * one fails, and the configured size belongs to the memory collections, which
- * can still hold another model's vectors.
- */
-async function embedTexts(
-  config: AssistantConfig,
-  texts: string[],
-): Promise<number[][]> {
-  const { vectors } = await embedWithBackend(
-    {
-      ...config,
-      memory: {
-        ...config.memory,
-        embeddings: {
-          ...config.memory.embeddings,
-          provider: MESSAGES_DENSE_MODEL.provider,
-          localModel: MESSAGES_DENSE_MODEL.model,
-        },
-        qdrant: {
-          ...config.memory.qdrant,
-          vectorSize: MESSAGES_DENSE_MODEL.dimensions,
-        },
-      },
-    },
-    texts,
-  );
-  return vectors;
-}
-
-/**
- * Bring one message's vectors in line with its row. Embedding takes long
- * enough for the message to be edited or deleted meanwhile, and that change's
- * own job may already have run, so the row is read again after the write until
- * the two agree. Returns false when there is no collection to write to.
- */
-async function syncMessage(
+/** The pieces the index should hold for a message, by point id. */
+function piecesByPointId(
   messageId: string,
-  config: AssistantConfig,
-): Promise<boolean> {
-  const index = getMessagesDenseIndex(config);
-  let row = userConversationMessage(messageId);
-  for (;;) {
-    const written = row;
-    const texts = written ? meaningPieces(written).map((p) => p.text) : [];
-    const vectors = texts.length > 0 ? await embedTexts(config, texts) : [];
-    if (written) {
-      const stored = await withQdrantBreaker(() =>
-        index.replaceMessage(messageId, written.conversationId, vectors),
-      );
-      if (!stored) {
-        return false;
-      }
-    } else {
-      await withQdrantBreaker(() => index.deleteByMessageId(messageId));
-    }
-    row = userConversationMessage(messageId);
-    if (
-      row?.content === written?.content &&
-      row?.metadata === written?.metadata
-    ) {
-      return true;
-    }
-  }
+  message: MessageText | null,
+): Map<string, MeaningPiece> {
+  return new Map(
+    (message ? meaningPieces(message) : []).map((piece) => [
+      messagePiecePointId(messageId, piece.text),
+      piece,
+    ]),
+  );
 }
 
 /**
- * The `embed_message` job: runs for each message saved or changed. While
- * another model is selected, the message leaves the index instead.
+ * The model on this machine, or null while another one is selected. It is
+ * called directly because the shared embedding path can send text to a cloud
+ * model when this one fails.
  */
+async function localModel(
+  config: AssistantConfig,
+): Promise<EmbeddingBackend | null> {
+  const { backend } = await selectEmbeddingBackend(config);
+  return backend?.provider === MESSAGES_DENSE_MODEL.provider &&
+    backend.model === MESSAGES_DENSE_MODEL.model
+    ? backend
+    : null;
+}
+
+/** The `embed_message` job: bring one message's vectors in line with its row. */
 export async function embedMessageJob(
   job: MemoryJob,
   config: AssistantConfig,
 ): Promise<void> {
   const messageId = asString(job.payload.messageId);
-  if (!messageId) {
+  const model = await localModel(config);
+  if (!messageId || !model) {
     return;
   }
-  if (!(await isSupportedModelSelected(config))) {
-    const row = userConversationMessage(messageId);
-    if (row) {
-      await withQdrantBreaker(() =>
-        getMessagesDenseIndex(config).dropUntilCatchUp(row),
-      );
-    }
-    return;
+  const index = getMessagesDenseIndex(config);
+  const stored =
+    (await withQdrantBreaker(() => index.storedPointIds(messageId))).get(
+      messageId,
+    ) ?? new Set<string>();
+  const row = userConversationMessage(messageId);
+  const wanted = piecesByPointId(messageId, row);
+
+  const missing = [...wanted].filter(([id]) => !stored.has(id));
+  if (row && missing.length > 0) {
+    const vectors = await model.embed(missing.map(([, piece]) => piece.text));
+    await withQdrantBreaker(() =>
+      index.upsertPoints(
+        row,
+        missing.map(([id], i) => ({ id, vector: vectors[i] })),
+      ),
+    );
   }
-  if (!(await syncMessage(messageId, config))) {
-    enqueueMessageCatchUp();
+  const outdated = [...stored].filter((id) => !wanted.has(id));
+  if (outdated.length > 0) {
+    await withQdrantBreaker(() => index.deletePoints(outdated));
   }
 }
 
 /**
- * The `embed_message_catch_up` job: walks `messages` from where the last walk
- * stopped and embeds what has no vectors yet. That covers messages from before
- * this index existed or was recreated, and any whose own job never finished.
+ * The `reconcile_message_embeddings` job: queue `embed_message` for every
+ * message whose stored vectors are not the ones it should have.
  */
-export async function embedMessageCatchUpJob(
+export async function reconcileMessageEmbeddingsJob(
   config: AssistantConfig,
 ): Promise<void> {
-  if (!(await isSupportedModelSelected(config))) {
+  const model = await localModel(config);
+  if (!model) {
     return;
   }
-  const index = getMessagesDenseIndex(config);
-  await withQdrantBreaker(() => index.ensureCollection());
+  // A model that cannot run would fail every job queued below.
+  await model.embed(["ready"]);
 
-  const cursor = readMessageCursorCheckpoint(...MESSAGES_DENSE_CURSOR_KEYS);
-  const batch = userConversationMessagesAfter(cursor, CATCH_UP_BATCH);
-  const last = batch.at(-1);
-  if (!last) {
-    return;
-  }
-
-  const wanted = batch.filter((row) => meaningPieces(row).length > 0);
   const stored = await withQdrantBreaker(() =>
-    index.storedMessageIds(wanted.map((row) => row.id)),
+    getMessagesDenseIndex(config).storedPointIds(),
   );
-  for (const row of wanted) {
-    if (!stored.has(row.id) && !(await syncMessage(row.id, config))) {
-      // The collection went away mid-walk. The next job creates it again and
-      // starts over, so this position must not be saved.
-      enqueueMemoryJob("embed_message_catch_up", {});
-      return;
+  const differing: string[] = [];
+  let after = { createdAt: 0, messageId: "" };
+  for (;;) {
+    const batch = userConversationMessagesAfter(after, RECONCILE_BATCH);
+    for (const row of batch) {
+      const wanted = piecesByPointId(row.id, row);
+      const ids = stored.get(row.id) ?? new Set<string>();
+      stored.delete(row.id);
+      if (ids.size !== wanted.size || [...ids].some((id) => !wanted.has(id))) {
+        differing.push(row.id);
+      }
     }
+    const last = batch.at(-1);
+    if (!last || batch.length < RECONCILE_BATCH) {
+      break;
+    }
+    after = { createdAt: last.createdAt, messageId: last.id };
+    // Let the worker's other jobs run between batches.
+    await Bun.sleep(0);
   }
-  if (!isMemoryEnabled()) {
-    // Messages dropped since memory went off can be in this batch, and saving
-    // the position would skip them.
-    return;
-  }
-  writeMessageCursorCheckpoint(...MESSAGES_DENSE_CURSOR_KEYS, {
-    createdAt: last.createdAt,
-    messageId: last.id,
+  // What is left belongs to messages that are gone or no longer searchable.
+  differing.push(...stored.keys());
+
+  const now = Date.now();
+  differing.forEach((messageId, i) => {
+    enqueueMemoryJob(
+      "embed_message",
+      { messageId },
+      now + i * RECONCILE_SPACING_MS,
+    );
   });
-  if (batch.length === CATCH_UP_BATCH) {
-    enqueueMemoryJob("embed_message_catch_up", {});
+  if (differing.length > 0) {
+    log.info({ messages: differing.length }, "Queued messages to embed");
   }
 }
 
-export function enqueueMessageCatchUp(): void {
-  if (isMemoryEnabled() && !hasActiveJobOfType("embed_message_catch_up")) {
-    enqueueMemoryJob("embed_message_catch_up", {});
-  }
+export interface MeaningMatch {
+  messageId: string;
+  score: number;
+  /** The part of the message that matched. */
+  piece: MeaningPiece;
 }
 
 /**
@@ -295,16 +267,29 @@ export async function searchMessagesByMeaning(
   config: AssistantConfig,
   query: string,
   excludedConversationId: string,
-): Promise<MessageDenseHit[]> {
+): Promise<MeaningMatch[]> {
   try {
-    if (!isMemoryEnabled() || !(await isSupportedModelSelected(config))) {
+    const model = isMemoryEnabled() ? await localModel(config) : null;
+    if (!model) {
       return [];
     }
-    const [vector] = await embedTexts(config, [query]);
-    return await getMessagesDenseIndex(config).search(
+    const [vector] = await model.embed([query]);
+    const hits = await getMessagesDenseIndex(config).search(
       vector,
       excludedConversationId,
     );
+    const matches = new Map<string, MeaningMatch>();
+    for (const { messageId, pointId, score } of hits) {
+      if (matches.has(messageId)) {
+        continue;
+      }
+      const row = userConversationMessage(messageId);
+      const piece = piecesByPointId(messageId, row).get(pointId);
+      if (piece) {
+        matches.set(messageId, { messageId, score, piece });
+      }
+    }
+    return [...matches.values()];
   } catch (err) {
     log.warn({ err }, "Message search by meaning failed");
     return [];

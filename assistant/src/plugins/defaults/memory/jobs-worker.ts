@@ -411,6 +411,7 @@ export async function runMemoryJobsOnce(
     }
     maybeEnqueueGraphMaintenanceJobs(config);
     maybeEnqueueRetrospectiveSweepJob(config);
+    maybeEnqueueMessageReconcileJob(config);
     if (memoryEnabled) {
       await maybeRunDbMaintenance();
       await maybeRunPassiveWalCheckpoint();
@@ -481,6 +482,7 @@ export async function runMemoryJobsOnce(
   }
   maybeEnqueueGraphMaintenanceJobs(config);
   maybeEnqueueRetrospectiveSweepJob(config);
+  maybeEnqueueMessageReconcileJob(config);
   await maybeRunDbMaintenance();
   await maybeRunPassiveWalCheckpoint();
   return slowProcessed + fastProcessed + embedProcessed;
@@ -976,6 +978,34 @@ export function maybeEnqueueRetrospectiveSweepJob(
   enqueueMemoryJob("memory_retrospective_sweep", {});
   setMemoryCheckpoint(RETROSPECTIVE_SWEEP_CHECKPOINT, String(nowMs));
   return true;
+}
+
+/** When messages were last compared with their vectors, in epoch ms. */
+export const MESSAGE_RECONCILE_CHECKPOINT = "message_embeddings:last_reconcile";
+
+const MESSAGE_RECONCILE_INTERVAL_MS = 60 * 60 * 1000;
+
+/**
+ * Enqueue the hourly `reconcile_message_embeddings` job. It uses no LLM, so
+ * with no checkpoint it is due right away. While messages from the last
+ * comparison are still being embedded it waits, since it would queue them
+ * again.
+ */
+export function maybeEnqueueMessageReconcileJob(
+  config: AssistantConfig,
+  nowMs = Date.now(),
+): void {
+  const lastRun = Number(getMemoryCheckpoint(MESSAGE_RECONCILE_CHECKPOINT));
+  if (
+    !isMemoryEnabled(config) ||
+    nowMs - lastRun < MESSAGE_RECONCILE_INTERVAL_MS ||
+    hasActiveJobOfType("reconcile_message_embeddings") ||
+    hasActiveJobOfType("embed_message")
+  ) {
+    return;
+  }
+  enqueueMemoryJob("reconcile_message_embeddings", {});
+  setMemoryCheckpoint(MESSAGE_RECONCILE_CHECKPOINT, String(nowMs));
 }
 
 /**

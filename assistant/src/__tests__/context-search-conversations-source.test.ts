@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
 import { writeSlackMetadata } from "../messaging/providers/slack/message-metadata.js";
-import type { MessageDenseHit } from "../persistence/embeddings/messages-dense-index.js";
 import type { MessageLexicalSearchResult } from "../persistence/embeddings/messages-lexical-index.js";
+import type { MeaningMatch } from "../plugins/defaults/memory/message-meaning.js";
 
 // Mutable stand-in for the Qdrant lexical candidate helper. The source treats
 // a thrown lookup as "no candidates" (logged, empty evidence), so the throwing
@@ -36,11 +36,9 @@ mock.module("../persistence/conversation-search-lexical.js", () => ({
   },
 }));
 
-let meaningHits: MessageDenseHit[] = [];
-const actualMeaning =
-  await import("../plugins/defaults/memory/message-meaning.js");
+const SOFA = "The sofa arrives at the end of the week.";
+let meaningHits: MeaningMatch[] = [];
 mock.module("../plugins/defaults/memory/message-meaning.js", () => ({
-  ...actualMeaning,
   searchMessagesByMeaning: async () => meaningHits,
 }));
 
@@ -321,22 +319,17 @@ describe("searchConversationSource (qdrant lexical index)", () => {
       source: "subagent",
       content: "The sofa arrives at the end of the week.",
     });
-    const pieces = actualMeaning.meaningPieces({
-      role: "assistant",
-      content,
-      metadata: null,
-    });
     lexicalMockImpl = async () => [
       { messageId: byWords.message.id, score: 0.9 },
     ];
     meaningHits = [
-      { messageId: subagent.message.id, piece: 0, score: 0.85 },
+      { messageId: subagent.message.id, piece: { text: SOFA }, score: 0.85 },
       {
         messageId: byMeaning.message.id,
-        piece: pieces.length - 1,
+        piece: { text: SOFA },
         score: 0.8,
       },
-      { messageId: byWords.message.id, piece: 0, score: 0.75 },
+      { messageId: byWords.message.id, piece: { text: SOFA }, score: 0.75 },
     ];
 
     const { evidence } = await searchConversationSource(
@@ -350,11 +343,7 @@ describe("searchConversationSource (qdrant lexical index)", () => {
       "Living room",
     ]);
     expect(evidence[1]?.score).toBe(0.8);
-    // The filler repeats, so the piece has to be shown by position. Finding it
-    // again by its text would land on the start of the message.
-    expect(evidence[1]?.excerpt).toContain(
-      "The sofa arrives at the end of the week.",
-    );
+    expect(evidence[1]?.excerpt).toBe(SOFA);
   });
 
   test("query words in the title don't hide the piece that matched by meaning", async () => {
@@ -363,14 +352,9 @@ describe("searchConversationSource (qdrant lexical index)", () => {
       title: "Couch delivery",
       content,
     });
-    const pieces = actualMeaning.meaningPieces({
-      role: "assistant",
-      content,
-      metadata: null,
-    });
     lexicalMockImpl = async () => [];
     meaningHits = [
-      { messageId: message.id, piece: pieces.length - 1, score: 0.8 },
+      { messageId: message.id, piece: { text: SOFA }, score: 0.8 },
     ];
 
     const { evidence } = await searchConversationSource(
@@ -393,7 +377,9 @@ describe("searchConversationSource (qdrant lexical index)", () => {
       }),
     });
     lexicalMockImpl = async () => [];
-    meaningHits = [{ messageId: message.id, piece: 0, score: 0.8 }];
+    meaningHits = [
+      { messageId: message.id, piece: { text: SOFA }, score: 0.8 },
+    ];
 
     const { evidence } = await searchConversationSource(
       "couch delivery",

@@ -53,7 +53,6 @@ import { recordWatchdogEvent } from "../../../telemetry/watchdog-events-store.js
 import { resolveQdrantUrl } from "./embeddings.js";
 import { startMemoryJobsWorker } from "./jobs-worker.js";
 import { getLogger } from "./logging.js";
-import { enqueueMessageCatchUp } from "./message-meaning.js";
 import { getWorkspaceDir } from "./paths.js";
 // ---- substrate (v2+v3) ---- the only tier-owned static import group here;
 // the v1 steps reach their modules through dynamic `./v1/*` imports so the
@@ -274,12 +273,6 @@ export async function runMemoryStartup(config: AssistantConfig): Promise<void> {
   // populated before the worker's first claim.
   log.info("Daemon startup: starting memory worker");
   startMemoryJobsWorker();
-
-  try {
-    enqueueMessageCatchUp();
-  } catch (err) {
-    log.warn({ err }, "Failed to enqueue message catch-up, continuing");
-  }
 
   // Seed capability graph nodes (new memory graph system). All-tier, not v1:
   // `refreshSkillCapabilityMemories` seeds both the graph nodes the

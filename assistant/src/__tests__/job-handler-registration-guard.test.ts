@@ -39,7 +39,7 @@ const MEMORY_JOB_TYPES = [
   "pkb_filing",
   "pkb_compaction",
   "embed_message",
-  "embed_message_catch_up",
+  "reconcile_message_embeddings",
 ].sort();
 
 /**

@@ -15,7 +15,7 @@ import {
 } from "../../../../../security/untrusted-content.js";
 import { getLogger } from "../../logging.js";
 import {
-  meaningPieces,
+  type MeaningPiece,
   searchMessagesByMeaning,
 } from "../../message-meaning.js";
 import type { RecallSearchContext, RecallSearchResult } from "../types.js";
@@ -297,15 +297,14 @@ function searchByIds(
 async function buildRecallExcerpt(
   row: ConversationEvidenceRow,
   query: string,
-  piece?: number,
+  piece?: MeaningPiece,
 ): Promise<string> {
-  const match = piece === undefined ? undefined : meaningPieces(row)[piece];
-  const external = match?.external ?? outsideSlackSender(row);
-  if (match && !external) {
-    return match.text;
+  const external = piece?.external ?? outsideSlackSender(row);
+  if (piece && !external) {
+    return piece.text;
   }
   const excerpt = await buildMessageExcerpt(
-    match ? JSON.stringify([{ type: "text", text: match.text }]) : row.content,
+    piece ? JSON.stringify([{ type: "text", text: piece.text }]) : row.content,
     query,
   );
   if (

@@ -1,47 +1,48 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
-/** What the index holds: the text behind each vector, by message. */
-const stored = new Map<string, string[]>();
+/** What the index holds, by point id. */
+const stored = new Map<string, { messageId: string; text: string }>();
+let ranked: Array<{ messageId: string; text: string; score: number }> = [];
 let embedded: string[] = [];
-let collectionExists = true;
-let selectedModel = "Xenova/bge-small-en-v1.5";
-let asked: Array<{ provider: string; vectorSize: number }> = [];
-let duringEmbed: () => void = () => {};
+let selected = { provider: "local", model: "Xenova/bge-small-en-v1.5" };
+let modelWorks = true;
 
 const actualDenseIndex =
   await import("../../../../persistence/embeddings/messages-dense-index.js");
+const { messagePiecePointId } = actualDenseIndex;
 mock.module(
   "../../../../persistence/embeddings/messages-dense-index.js",
   () => ({
     ...actualDenseIndex,
     getMessagesDenseIndex: () => ({
-      ensureCollection: async () => {
-        if (!collectionExists) {
-          collectionExists = true;
-          resetMessageCursorCheckpoint(
-            ...actualDenseIndex.MESSAGES_DENSE_CURSOR_KEYS,
-          );
+      storedPointIds: async (only?: string) => {
+        const ids = new Map<string, Set<string>>();
+        for (const [id, { messageId }] of stored) {
+          if (only === undefined || only === messageId) {
+            ids.set(messageId, (ids.get(messageId) ?? new Set()).add(id));
+          }
+        }
+        return ids;
+      },
+      upsertPoints: async (
+        message: { id: string },
+        points: Array<{ id: string; vector: string }>,
+      ) => {
+        for (const { id, vector } of points) {
+          stored.set(id, { messageId: message.id, text: vector });
         }
       },
-      search: async () => [{ messageId: "m1", piece: 0, score: 0.8 }],
-      storedMessageIds: async (ids: string[]) =>
-        new Set(ids.filter((id) => stored.has(id))),
-      replaceMessage: async (id: string, _conv: string, texts: string[]) => {
-        if (!collectionExists) {
-          return false;
-        }
-        if (texts.length > 0) {
-          stored.set(id, texts);
-        } else {
+      deletePoints: async (ids: string[]) => {
+        for (const id of ids) {
           stored.delete(id);
         }
-        return true;
       },
-      deleteByMessageId: async (id: string) => {
-        stored.delete(id);
-      },
-      dropUntilCatchUp:
-        actualDenseIndex.MessagesDenseIndex.prototype.dropUntilCatchUp,
+      search: async () =>
+        ranked.map(({ messageId, text, score }) => ({
+          messageId,
+          pointId: messagePiecePointId(messageId, text),
+          score,
+        })),
     }),
   }),
 );
@@ -51,16 +52,20 @@ const actualBackend =
 mock.module("../../../../persistence/embeddings/embedding-backend.js", () => ({
   ...actualBackend,
   selectEmbeddingBackend: async () => ({
-    backend: { provider: "local", model: selectedModel },
+    backend: {
+      ...selected,
+      // Each "vector" is the text itself, so the tests can see what is stored.
+      embed: async (texts: string[]) => {
+        if (!modelWorks) {
+          throw new Error("model stopped");
+        }
+        embedded.push(...texts);
+        return texts;
+      },
+    },
   }),
-  embedWithBackend: async (config: AssistantConfig, texts: string[]) => {
-    asked.push({
-      provider: config.memory.embeddings.provider,
-      vectorSize: config.memory.qdrant.vectorSize,
-    });
-    duringEmbed();
-    embedded.push(...texts);
-    return { vectors: texts };
+  embedWithBackend: async () => {
+    throw new Error("the shared path can send text to a cloud model");
   },
 }));
 
@@ -70,22 +75,15 @@ import {
   loadRawConfig,
   saveRawConfig,
 } from "../../../../config/loader.js";
-import type { AssistantConfig } from "../../../../config/types.js";
-import {
-  deleteMemoryCheckpoint,
-  resetMessageCursorCheckpoint,
-} from "../../../../persistence/checkpoints.js";
 import { getDb, getMemoryDb } from "../../../../persistence/db-connection.js";
 import { initializeDb } from "../../../../persistence/db-init.js";
-import {
-  hasActiveJobOfType,
-  type MemoryJob,
-} from "../../../../persistence/jobs-store.js";
+import type { MemoryJob } from "../../../../persistence/jobs-store.js";
 import { rawRun } from "../../../../persistence/raw-query.js";
+import { memoryJobs } from "../../../../persistence/schema/index.js";
 import {
-  embedMessageCatchUpJob,
   embedMessageJob,
   meaningPieces,
+  reconcileMessageEmbeddingsJob,
   searchMessagesByMeaning,
 } from "../message-meaning.js";
 
@@ -127,6 +125,15 @@ function addMessage(
   );
 }
 
+function edit(id: string, content: string): void {
+  rawRun(
+    "test:edit",
+    "UPDATE messages SET content = ? WHERE id = ?",
+    content,
+    id,
+  );
+}
+
 function embed(messageId: string): Promise<void> {
   return embedMessageJob(
     { payload: { messageId } } as unknown as MemoryJob,
@@ -134,19 +141,36 @@ function embed(messageId: string): Promise<void> {
   );
 }
 
+function storedTexts(messageId: string): string[] {
+  return [...stored.values()]
+    .filter((point) => point.messageId === messageId)
+    .map((point) => point.text);
+}
+
+/** Compare everything, and return the messages that were queued. */
+async function reconcile(): Promise<string[]> {
+  getMemoryDb()!.delete(memoryJobs).run();
+  await reconcileMessageEmbeddingsJob(DEFAULT_CONFIG);
+  return queuedJobs().map((job) => JSON.parse(job.payload).messageId);
+}
+
+function queuedJobs() {
+  return getMemoryDb()!
+    .select()
+    .from(memoryJobs)
+    .all()
+    .sort((a, b) => a.runAfter - b.runAfter);
+}
+
 beforeEach(() => {
   getDb().run("DELETE FROM messages");
   getDb().run("DELETE FROM conversations");
-  getMemoryDb()!.run("DELETE FROM memory_jobs");
-  for (const key of actualDenseIndex.MESSAGES_DENSE_CURSOR_KEYS) {
-    deleteMemoryCheckpoint(key);
-  }
+  getMemoryDb()!.delete(memoryJobs).run();
   stored.clear();
+  ranked = [];
   embedded = [];
-  collectionExists = true;
-  selectedModel = "Xenova/bge-small-en-v1.5";
-  asked = [];
-  duringEmbed = () => {};
+  selected = { provider: "local", model: "Xenova/bge-small-en-v1.5" };
+  modelWorks = true;
   addConversation("chat");
 });
 
@@ -208,139 +232,76 @@ describe("what is embedded from a message", () => {
   });
 });
 
-describe("keeping vectors in line with the message", () => {
-  test("an edit while embedding wins", async () => {
-    addMessage("m1", SOFA);
-    duringEmbed = () => {
-      duringEmbed = () => {};
-      rawRun("test:edit", "UPDATE messages SET content = ?", LAMP);
-    };
-    await embed("m1");
-    expect(stored.get("m1")).toEqual([LAMP]);
-  });
+describe("embedding one message", () => {
+  const filler = `${LAMP} `.repeat(40);
 
-  test("a message deleted while embedding leaves nothing behind", async () => {
-    addMessage("m1", SOFA);
-    duringEmbed = () => {
-      rawRun("test:delete", "DELETE FROM messages");
-    };
+  test("an edit only embeds the part that changed", async () => {
+    addMessage("m1", `${filler}\n\n${SOFA}`);
     await embed("m1");
-    expect(embedded).toEqual([SOFA]);
-    expect(stored.size).toBe(0);
-  });
+    const before = storedTexts("m1");
+    expect(before.length).toBeGreaterThan(1);
 
-  test("message text stays on this machine, whatever main memory uses", async () => {
-    addMessage("m1", SOFA);
-    await embedMessageJob(
-      { payload: { messageId: "m1" } } as unknown as MemoryJob,
-      {
-        ...DEFAULT_CONFIG,
-        memory: {
-          ...DEFAULT_CONFIG.memory,
-          embeddings: { ...DEFAULT_CONFIG.memory.embeddings, provider: "auto" },
-          qdrant: { ...DEFAULT_CONFIG.memory.qdrant, vectorSize: 1536 },
-        },
-      },
+    embedded = [];
+    edit("m1", `${filler}\n\n${SOFA} The door is wide enough.`);
+    await embed("m1");
+
+    expect(embedded.length).toBeLessThan(before.length);
+    expect(storedTexts("m1").sort()).toEqual(
+      meaningPieces({
+        role: "user",
+        content: `${filler}\n\n${SOFA} The door is wide enough.`,
+        metadata: null,
+      })
+        .map((piece) => piece.text)
+        .sort(),
     );
-    expect(embedded).toEqual([SOFA]);
-    expect(asked).toEqual([{ provider: "local", vectorSize: 384 }]);
+  });
+
+  test("a deleted message leaves nothing behind", async () => {
+    addMessage("m1", SOFA);
+    addMessage("m2", SOFA);
+    await embed("m1");
+    await embed("m2");
+    rawRun("test:delete", "DELETE FROM messages WHERE id = 'm1'");
+    await embed("m1");
+    expect(storedTexts("m1")).toEqual([]);
+    expect(storedTexts("m2")).toEqual([SOFA]);
   });
 });
 
-describe("catching up on older messages", () => {
-  test("continues after a failure, without embedding anything twice", async () => {
-    for (let i = 0; i < 150; i++) {
+describe("comparing the index with the messages", () => {
+  test("queues every message that differs, and nothing else", async () => {
+    for (const id of ["same", "edited", "deleted", "lost", "half"]) {
+      addMessage(id, `${SOFA} ${id}`);
+      await embed(id);
+    }
+    edit("edited", LAMP);
+    rawRun("test:delete", "DELETE FROM messages WHERE id = 'deleted'");
+    stored.delete(messagePiecePointId("lost", `${SOFA} lost`));
+    stored.set("extra-point", { messageId: "half", text: LAMP });
+    addMessage("never-embedded", SOFA);
+    addMessage("too-short", "ok do it");
+
+    const differing = ["deleted", "edited", "half", "lost", "never-embedded"];
+    expect((await reconcile()).sort()).toEqual(differing);
+
+    for (const id of differing) {
+      await embed(id);
+    }
+    expect(await reconcile()).toEqual([]);
+  });
+
+  test("covers every message, and spaces out the work", async () => {
+    for (let i = 0; i < 1100; i++) {
       // Pairs share a timestamp, so the walk has to order by id as well.
-      addMessage(`m${String(i).padStart(3, "0")}`, `${SOFA} Note ${i}.`, {
+      addMessage(`m${String(i).padStart(4, "0")}`, SOFA, {
         createdAt: 1 + Math.floor(i / 2),
       });
     }
-    duringEmbed = () => {
-      if (embedded.length === 120) {
-        duringEmbed = () => {};
-        throw new Error("model stopped");
-      }
-    };
-
-    await embedMessageCatchUpJob(DEFAULT_CONFIG);
-    await expect(embedMessageCatchUpJob(DEFAULT_CONFIG)).rejects.toThrow(
-      "model stopped",
-    );
-    await embedMessageCatchUpJob(DEFAULT_CONFIG);
-
-    expect(stored.size).toBe(150);
-    expect(embedded).toHaveLength(150);
-  });
-
-  test("a message saved while the collection is missing starts a new walk", async () => {
-    addMessage("older", SOFA, { createdAt: 1 });
-    addMessage("newer", LAMP, { createdAt: 2 });
-    await embedMessageCatchUpJob(DEFAULT_CONFIG);
-    stored.clear();
-    collectionExists = false;
-
-    await embed("newer");
-    expect(hasActiveJobOfType("embed_message_catch_up")).toBe(true);
-    await embedMessageCatchUpJob(DEFAULT_CONFIG);
-
-    expect([...stored.keys()].sort()).toEqual(["newer", "older"]);
-  });
-
-  test("a walk that loses the collection starts over", async () => {
-    addMessage("m1", SOFA, { createdAt: 1 });
-    addMessage("m2", LAMP, { createdAt: 2 });
-    duringEmbed = () => {
-      if (embedded.length === 1) {
-        duringEmbed = () => {};
-        stored.clear();
-        collectionExists = false;
-      }
-    };
-
-    await embedMessageCatchUpJob(DEFAULT_CONFIG);
-    expect(hasActiveJobOfType("embed_message_catch_up")).toBe(true);
-    await embedMessageCatchUpJob(DEFAULT_CONFIG);
-
-    expect([...stored.keys()].sort()).toEqual(["m1", "m2"]);
-  });
-
-  test("an edit made while another model is selected is picked up later", async () => {
-    addMessage("edited", SOFA, { createdAt: 1 });
-    addMessage("newer", SOFA, { createdAt: 2 });
-    await embedMessageCatchUpJob(DEFAULT_CONFIG);
-
-    selectedModel = "another-model";
-    rawRun(
-      "test:edit",
-      "UPDATE messages SET content = ? WHERE id = 'edited'",
-      LAMP,
-    );
-    await embed("edited");
-    expect([...stored.keys()]).toEqual(["newer"]);
-
-    selectedModel = "Xenova/bge-small-en-v1.5";
-    await embedMessageCatchUpJob(DEFAULT_CONFIG);
-    expect(stored.get("edited")).toEqual([LAMP]);
-    expect(embedded).toEqual([SOFA, SOFA, LAMP]);
-  });
-
-  test("a walk that memory was turned off during is repeated", async () => {
-    addMessage("m1", SOFA, { createdAt: 1 });
-    const raw = loadRawConfig();
-    try {
-      duringEmbed = () => {
-        saveRawConfig({ ...raw, memory: { enabled: false } });
-        invalidateConfigCache();
-      };
-      await embedMessageCatchUpJob(DEFAULT_CONFIG);
-    } finally {
-      saveRawConfig(raw);
-      invalidateConfigCache();
-    }
-    stored.clear();
-    duringEmbed = () => {};
-    await embedMessageCatchUpJob(DEFAULT_CONFIG);
-    expect(stored.get("m1")).toEqual([SOFA]);
+    expect(new Set(await reconcile()).size).toBe(1100);
+    const jobs = queuedJobs();
+    expect(jobs).toHaveLength(1100);
+    expect(jobs.at(-1)!.runAfter - jobs[0].runAfter).toBeGreaterThan(60_000);
   });
 
   test("only finished messages in chats with the user", async () => {
@@ -353,24 +314,81 @@ describe("catching up on older messages", () => {
     addMessage("subagent-1", SOFA, { conversationId: "subagent" });
     addMessage("unfinished", SOFA, { finalized: 0 });
 
-    await embedMessageCatchUpJob(DEFAULT_CONFIG);
+    expect((await reconcile()).sort()).toEqual(["chat-1", "imported-1"]);
+  });
 
-    expect([...stored.keys()].sort()).toEqual(["chat-1", "imported-1"]);
+  test("queues nothing for a model that can't run", async () => {
+    addMessage("m1", SOFA);
+    modelWorks = false;
+    await expect(reconcile()).rejects.toThrow("model stopped");
+    expect(queuedJobs()).toEqual([]);
   });
 });
 
-test("nothing is embedded for a search while memory is off", async () => {
+test.each([
+  { provider: "local", model: "another-model" },
+  { provider: "openai", model: "Xenova/bge-small-en-v1.5" },
+])("no text goes to $provider $model", async (other) => {
+  addMessage("m1", SOFA);
+  await embed("m1");
+  edit("m1", LAMP);
+  embedded = [];
+  ranked = [{ messageId: "m1", text: LAMP, score: 0.8 }];
+
+  selected = other;
+  await embed("m1");
+  expect(await reconcile()).toEqual([]);
+  expect(await searchMessagesByMeaning(DEFAULT_CONFIG, "lamp", "now")).toEqual(
+    [],
+  );
+  expect(embedded).toEqual([]);
+
+  selected = { provider: "local", model: "Xenova/bge-small-en-v1.5" };
+  expect(await reconcile()).toEqual(["m1"]);
+});
+
+describe("searching", () => {
   const search = () =>
     searchMessagesByMeaning(DEFAULT_CONFIG, "couch delivery", "current");
-  const raw = loadRawConfig();
-  try {
-    saveRawConfig({ ...raw, memory: { enabled: false } });
-    invalidateConfigCache();
-    expect(await search()).toEqual([]);
-    expect(embedded).toEqual([]);
-  } finally {
-    saveRawConfig(raw);
-    invalidateConfigCache();
-  }
-  expect(await search()).toHaveLength(1);
+
+  test("ignores text a message no longer has", async () => {
+    addMessage("edited", SOFA);
+    ranked = [
+      { messageId: "edited", text: LAMP, score: 0.9 },
+      { messageId: "deleted", text: LAMP, score: 0.85 },
+      { messageId: "edited", text: SOFA, score: 0.8 },
+    ];
+    expect(await search()).toEqual([
+      { messageId: "edited", score: 0.8, piece: { text: SOFA } },
+    ]);
+  });
+
+  test("returns a message once, at its closest part", async () => {
+    const content = `${`${LAMP} `.repeat(40)}\n\n${SOFA}`;
+    addMessage("long", content);
+    const pieces = meaningPieces({ role: "user", content, metadata: null });
+    const [first, last] = [pieces[0].text, pieces.at(-1)!.text];
+    ranked = [
+      { messageId: "long", text: last, score: 0.9 },
+      { messageId: "long", text: first, score: 0.8 },
+    ];
+    expect(await search()).toEqual([
+      { messageId: "long", score: 0.9, piece: { text: last } },
+    ]);
+  });
+
+  test("embeds nothing while memory is off", async () => {
+    const raw = loadRawConfig();
+    try {
+      saveRawConfig({ ...raw, memory: { enabled: false } });
+      invalidateConfigCache();
+      await search();
+      expect(embedded).toEqual([]);
+    } finally {
+      saveRawConfig(raw);
+      invalidateConfigCache();
+    }
+    await search();
+    expect(embedded).toEqual(["couch delivery"]);
+  });
 });

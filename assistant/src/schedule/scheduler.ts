@@ -605,17 +605,16 @@ async function deferJob(
 }
 
 async function runClaimedSchedule(job: ScheduleJob): Promise<ScheduleOutcome> {
-  // Lease re-check per claimed job: a lease armed between the batch claim
-  // and this job's start returns the job to the queue untouched instead of
-  // starting work the drain snapshot cannot see — notify mode especially,
-  // which emits before any run row exists.
-  if (isLifecycleQuiesced()) {
+  // Claiming takes time, so check again before starting: a shutdown or a
+  // quiesce lease that landed meanwhile puts the job back in the queue. Notify
+  // mode especially, which emits before any run row exists.
+  if (stopping || isLifecycleQuiesced()) {
     try {
       await deferClaimedSchedule(job.id, Date.now() + QUIESCE_DEFER_MS);
     } catch (err) {
       log.warn(
         { err, jobId: job.id },
-        "Failed to defer claimed schedule under quiesce",
+        "Failed to put a claimed schedule back before a stop",
       );
     }
     return "skipped";

@@ -52,11 +52,18 @@ mock.module("../notifications/emit-signal.js", () => ({
 // tests run ungated. Lets a test arm the lease BETWEEN the claim-site check
 // and the per-job re-check, which no real interleaving can do determinstically.
 let quiesceAnswers: boolean[] = [];
+/** Runs at the next check, for events that land while a job is being claimed. */
+let onNextQuiesceCheck: (() => void) | null = null;
 const realLifecycleQuiesce =
   await import("../persistence/lifecycle-quiesce.js");
 mock.module("../persistence/lifecycle-quiesce.js", () => ({
   ...realLifecycleQuiesce,
-  isLifecycleQuiesced: () => quiesceAnswers.shift() ?? false,
+  isLifecycleQuiesced: () => {
+    const event = onNextQuiesceCheck;
+    onNextQuiesceCheck = null;
+    event?.();
+    return quiesceAnswers.shift() ?? false;
+  },
 }));
 
 import { getDb } from "../persistence/db-connection.js";
@@ -67,7 +74,11 @@ import {
   deferClaimedSchedule,
   upsertDeclaredSchedule,
 } from "../schedule/schedule-store.js";
-import { runDueSchedulesOnce } from "../schedule/scheduler.js";
+import {
+  runDueSchedulesOnce,
+  startScheduler,
+  stopScheduler,
+} from "../schedule/scheduler.js";
 import { getWorkspacePluginsDir } from "../util/platform.js";
 import { setOverridesForTesting } from "./feature-flag-test-helpers.js";
 
@@ -81,6 +92,7 @@ function rawDb(): import("bun:sqlite").Database {
 beforeEach(() => {
   mockEmitNotificationSignal.mockClear();
   quiesceAnswers = [];
+  onNextQuiesceCheck = null;
   const db = getDb();
   db.run("DELETE FROM cron_runs");
   db.run("DELETE FROM cron_jobs");
@@ -171,6 +183,31 @@ describe("runDueSchedulesOnce", () => {
       .get(oneShot.id) as { status: string; next_run_at: number };
     expect(row.status).toBe("active");
     expect(row.next_run_at).toBeGreaterThan(Date.now());
+  });
+
+  test("a shutdown that lands during the claim puts the job back", async () => {
+    const oneShot = await createSchedule({
+      name: "Notify at shutdown",
+      cronExpression: null,
+      message: "ping",
+      mode: "notify",
+      nextRunAt: Date.now() - 1000,
+    });
+
+    onNextQuiesceCheck = stopScheduler;
+    try {
+      const result = await runDueSchedulesOnce();
+
+      expect(result.claimed).toBe(1);
+      expect(result.skipped).toBe(1);
+      expect(mockEmitNotificationSignal).not.toHaveBeenCalled();
+      const row = rawDb()
+        .query("SELECT status FROM cron_jobs WHERE id = ?")
+        .get(oneShot.id) as { status: string };
+      expect(row.status).toBe("active");
+    } finally {
+      startScheduler().stop();
+    }
   });
 
   test("deferClaimedSchedule restores an exhausted recurring claim", async () => {

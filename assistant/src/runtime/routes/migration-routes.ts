@@ -288,6 +288,13 @@ async function buildExportManifestInputs(): Promise<ExportManifestInputs> {
 }
 
 /**
+ * The gateway puts its contacts and permissions in every export request, and
+ * takes them out of the answer to an import. Clients never see or send them,
+ * so the API docs leave the field out.
+ */
+const MigrationExportBody = z.object({ gatewayData: z.string().optional() });
+
+/**
  * POST /v1/migrations/export
  *
  * Exports the assistant's real data as a .vbundle archive. The archive
@@ -304,11 +311,11 @@ async function buildExportManifestInputs(): Promise<ExportManifestInputs> {
  *
  * Auth: Requires settings.write scope. Allowed for actor, svc_gateway, svc_daemon, local.
  */
-export async function handleMigrationExport(
-  _args: RouteHandlerArgs,
-): Promise<RouteResponse> {
-  // The legacy `description` field is no longer carried on the v1
-  // manifest. Older clients still POST it; we silently ignore it.
+export async function handleMigrationExport({
+  body,
+}: RouteHandlerArgs): Promise<RouteResponse> {
+  // Older clients still POST a `description`, which is ignored.
+  const { gatewayData } = MigrationExportBody.parse(body ?? {});
   let cleanup: (() => Promise<void>) | undefined;
 
   try {
@@ -374,6 +381,7 @@ export async function handleMigrationExport(
       ...manifestInputs,
       secretsRedacted,
       credentials,
+      gatewayData,
       snapshotDatabases: snapshotDbsForExport,
     });
 
@@ -662,7 +670,7 @@ export async function handleMigrationImport(
     // not be fully compatible with this daemon's schema.
     appendNewerMigrationWarningsIfAny(result.report);
 
-    return importCommitSuccessResult(result.report, credentialsImported);
+    return importCommitSuccessResult(result, credentialsImported);
   } catch (err) {
     // Preserve typed RouteError instances (e.g. UnprocessableEntityError for
     // version_incompatible). Only wrap genuinely unexpected errors as 500
@@ -724,7 +732,7 @@ async function handleMigrationImportFromPath(
 
     await reconcileVellumMetadataFromCes(result.report);
     appendNewerMigrationWarningsIfAny(result.report);
-    return importCommitSuccessResult(result.report, credentialsImported);
+    return importCommitSuccessResult(result, credentialsImported);
   } catch (err) {
     if (err instanceof RouteError) {
       throw err;
@@ -844,11 +852,8 @@ function appendNewerMigrationWarningsIfAny(report: ImportCommitReport): void {
   }
 }
 
-/**
- * Build a success result from an ImportCommitReport.
- */
 function importCommitSuccessResult(
-  report: ImportCommitReport,
+  { report, gatewayData }: Extract<ImportCommitResult, { ok: true }>,
   credentialsImported: CredentialImportSummary | undefined,
 ): unknown {
   if (credentialsImported?.failed) {
@@ -859,6 +864,7 @@ function importCommitSuccessResult(
   return {
     ...report,
     ...(credentialsImported ? { credentialsImported } : {}),
+    gatewayData,
   };
 }
 

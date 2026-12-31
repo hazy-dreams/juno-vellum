@@ -19,7 +19,10 @@ import { join, resolve } from "node:path";
 
 import { resolveGuardianPersonaPath } from "../../prompts/persona-resolver.js";
 import { getLogger } from "../../util/logger.js";
-import { isIgnoredArchivePath } from "./vbundle-import-policy.js";
+import {
+  isIgnoredArchivePath,
+  isOutsideWorkspace,
+} from "./vbundle-import-policy.js";
 import type { ManifestType } from "./vbundle-validator.js";
 
 const log = getLogger("vbundle-import-analyzer");
@@ -114,8 +117,8 @@ export class DefaultPathResolver implements PathResolver {
   ) {}
 
   resolve(archivePath: string): string | null {
-    // Skip credential entries — handled separately by the credential import step
-    if (archivePath.startsWith("credentials/")) {
+    // Handled separately: saved logins, contacts and permissions
+    if (isOutsideWorkspace(archivePath)) {
       return null;
     }
 
@@ -258,9 +261,9 @@ export function analyzeImport(
   for (const fileEntry of manifest.contents) {
     const diskPath = pathResolver.resolve(fileEntry.path);
 
-    // Credential entries are handled separately by the credential import
-    // step — skip them without flagging as unknown/conflict.
-    if (fileEntry.path.startsWith("credentials/")) {
+    // Saved logins, contacts and permissions are handled separately, so skip
+    // them without flagging as unknown/conflict.
+    if (isOutsideWorkspace(fileEntry.path)) {
       files.push({
         path: fileEntry.path,
         action: "skip",

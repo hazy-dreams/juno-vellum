@@ -25,6 +25,7 @@ import { mintServiceToken } from "../auth/token-exchange.js";
 import { readConfigFileOrEmpty } from "../config-file-utils.js";
 import { fetchImpl } from "../fetch.js";
 import { getLogger } from "../logger.js";
+import { restoreAccessDataFrom } from "./access-data.js";
 import { listSnapshotsInDir, type SnapshotEntry } from "./list-snapshots.js";
 import { getLocalBackupsDir } from "./paths.js";
 import { createSnapshotNow } from "./backup-worker.js";
@@ -204,11 +205,12 @@ export function createBackupSnapshotHandler(deps: BackupRouteDeps) {
 }
 
 /**
- * POST /v1/backups/restore: forward to the daemon, which owns the workspace.
+ * POST /v1/backups/restore: forward to the daemon, which owns the workspace,
+ * then restore the contacts and permissions it found in the backup.
  */
 export function createRestoreBackupHandler(deps: BackupRouteDeps) {
-  return function handleRestoreBackup(req: Request): Promise<Response> {
-    return proxyForwardToResponse(req, {
+  return async function handleRestoreBackup(req: Request): Promise<Response> {
+    const response = await proxyForwardToResponse(req, {
       baseUrl: deps.assistantRuntimeBaseUrl,
       path: "/v1/backups/restore",
       serviceToken: mintServiceToken(),
@@ -216,5 +218,6 @@ export function createRestoreBackupHandler(deps: BackupRouteDeps) {
       // Without this the runtime gives up after 5 minutes regardless.
       fetchImpl: (input, init) => fetchImpl(input, { ...init, timeout: false }),
     });
+    return restoreAccessDataFrom(response);
   };
 }

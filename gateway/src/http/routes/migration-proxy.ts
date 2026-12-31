@@ -37,6 +37,11 @@ import {
 import { z } from "zod";
 
 import { mintServiceToken } from "../../auth/token-exchange.js";
+import {
+  exportRequestBody,
+  restoreAccessData,
+  restoreAccessDataFrom,
+} from "../../backup/access-data.js";
 import type { GatewayConfig } from "../../config.js";
 import { fetchImpl } from "../../fetch.js";
 import { getLogger } from "../../logger.js";
@@ -64,7 +69,14 @@ export function createMigrationExportProxyHandler(config: GatewayConfig) {
   return async function handleMigrationExport(req: Request): Promise<Response> {
     const start = performance.now();
 
-    const response = await proxyForwardToResponse(req, {
+    const headers = new Headers(req.headers);
+    headers.set("content-type", "application/json");
+    const exportRequest = new Request(req.url, {
+      method: "POST",
+      headers,
+      body: await exportRequestBody(),
+    });
+    const response = await proxyForwardToResponse(exportRequest, {
       baseUrl: config.assistantRuntimeBaseUrl,
       path: "/v1/migrations/export",
       serviceToken: mintServiceToken(),
@@ -294,7 +306,14 @@ async function runUpstreamImport(args: {
         );
         return;
       }
-      markJobComplete(jobId, response.status, parsed);
+      let result: unknown;
+      try {
+        result = await restoreAccessData(parsed);
+      } catch (err) {
+        markJobFailed(jobId, response.status, errMessage(err));
+        return;
+      }
+      markJobComplete(jobId, response.status, result);
       log.info(
         { jobId, status: response.status, duration },
         "Migration import async: completed",
@@ -389,10 +408,9 @@ function errMessage(err: unknown): string {
 }
 
 /**
- * Sync path: raw-bytes imports (octet-stream / multipart). Unchanged from
- * the previous implementation — the request body IS the bundle, so there's
- * no benefit to running it async (the caller's upload has to stay open
- * anyway).
+ * Sync path: raw-bytes imports (octet-stream / multipart). The request body IS
+ * the bundle, so there's no benefit to running it async (the caller's upload
+ * has to stay open anyway).
  */
 async function handleSyncBytesImport(
   req: Request,
@@ -400,13 +418,15 @@ async function handleSyncBytesImport(
 ): Promise<Response> {
   const start = performance.now();
 
-  const response = await proxyForwardToResponse(req, {
-    baseUrl: config.assistantRuntimeBaseUrl,
-    path: "/v1/migrations/import",
-    serviceToken: mintServiceToken(),
-    timeoutMs: MIGRATION_TIMEOUT_MS,
-    fetchImpl,
-  });
+  const response = await restoreAccessDataFrom(
+    await proxyForwardToResponse(req, {
+      baseUrl: config.assistantRuntimeBaseUrl,
+      path: "/v1/migrations/import",
+      serviceToken: mintServiceToken(),
+      timeoutMs: MIGRATION_TIMEOUT_MS,
+      fetchImpl,
+    }),
+  );
 
   const duration = Math.round(performance.now() - start);
 

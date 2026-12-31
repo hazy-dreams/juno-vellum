@@ -3,6 +3,7 @@ import { join } from "path";
 
 import {
   getDaemonPidPath,
+  getGatewayPidPath,
   loadAllAssistantsAcrossEnvs,
   type AssistantEntry,
 } from "./assistant-config.js";
@@ -123,7 +124,7 @@ export function getKnownPidsFromAssistants(
       const vellumDir = join(entry.resources.instanceDir, ".vellum");
       const candidates = [
         getDaemonPidPath(entry.resources),
-        join(vellumDir, "gateway.pid"),
+        getGatewayPidPath(entry.resources),
         join(vellumDir, "workspace", "data", "qdrant", "qdrant.pid"),
         join(vellumDir, "workspace", "embed-worker.pid"),
       ];

@@ -75,6 +75,8 @@ Use `resolveProcessState()` from `lib/process.ts` when checking whether a daemon
 
 Reserve `isProcessAlive()` for teardown paths (`sleep`, `retire`) where you need to kill a process regardless of its health.
 
+The CLI starts these processes, so it may read their PID files. Get the paths from `getDaemonPidPath()` and `getGatewayPidPath()` in `lib/assistant-config`, never by building them in a command.
+
 ## Docker Volume Management
 
 The CLI creates and manages six per-instance Docker volumes with strict per-service access boundaries (least-privilege at the container level).

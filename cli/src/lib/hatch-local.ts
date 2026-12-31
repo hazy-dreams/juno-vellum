@@ -225,6 +225,7 @@ export async function hatchLocal(
       }
 
       if (
+        setupProviderCredentials &&
         !apiKeyCheck.hasKey &&
         !pickedProvider &&
         !process.env.VELLUM_DESKTOP_APP

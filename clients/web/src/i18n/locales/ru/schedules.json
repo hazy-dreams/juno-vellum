@@ -66,6 +66,27 @@
     "enabled": "Включено",
     "disabled": "Выключено"
   },
+  "schedulePermissions": {
+    "tab": "Разрешения",
+    "fullAccess": "Полный доступ, как в чате.",
+    "runsScript": "Запускает один скрипт. Ассистент не участвует.",
+    "onlyNotifies": "Только отправляет вам уведомление.",
+    "none": "Не может использовать инструменты.",
+    "scripts": "Скрипты",
+    "memory": "Память",
+    "web": "Интернет",
+    "files": "Файлы",
+    "other": "Другое",
+    "searchMemory": "Поиск в памяти",
+    "saveMemory": "Сохранение в память",
+    "searchWeb": "Поиск в интернете",
+    "readPage": "Чтение страницы",
+    "listFiles": "Просмотр списка файлов",
+    "readFiles": "Чтение файлов",
+    "editFiles": "Изменение файлов",
+    "createFiles": "Создание файлов",
+    "runAnyCommand": "Выполнение любых команд"
+  },
   "systemTaskDetail": {
     "openMemorySettings": "Открыть настройки Памяти",
     "turnOnMemory": "Включить Память",

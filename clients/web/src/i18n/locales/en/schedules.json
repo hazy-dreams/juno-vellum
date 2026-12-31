@@ -67,6 +67,27 @@
     "enabled": "Enabled",
     "disabled": "Disabled"
   },
+  "schedulePermissions": {
+    "tab": "Permissions",
+    "fullAccess": "Full access, the same as in a chat.",
+    "runsScript": "Runs one script. The assistant isn't involved.",
+    "onlyNotifies": "Only sends you a notification.",
+    "none": "Can't use any tools.",
+    "scripts": "Scripts",
+    "memory": "Memory",
+    "web": "Web",
+    "files": "Files",
+    "other": "Other",
+    "searchMemory": "Search memory",
+    "saveMemory": "Save to memory",
+    "searchWeb": "Search the web",
+    "readPage": "Read a page",
+    "listFiles": "List files",
+    "readFiles": "Read files",
+    "editFiles": "Edit files",
+    "createFiles": "Create files",
+    "runAnyCommand": "Run any command"
+  },
   "systemTaskDetail": {
     "openMemorySettings": "Open Memory settings",
     "turnOnMemory": "Turn on Memory",

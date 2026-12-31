@@ -722,6 +722,9 @@ export async function updateSchedule(
       updates.capabilities == null
         ? null
         : JSON.stringify(updates.capabilities);
+  } else if (updates.mode !== undefined && updates.mode !== existing.mode) {
+    // Granted for the old mode. A workflow would run what it lists unasked.
+    set.capabilitiesJson = null;
   }
   if (updates.maxRetries !== undefined) {
     set.maxRetries = updates.maxRetries;

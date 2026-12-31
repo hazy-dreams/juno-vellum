@@ -137,6 +137,11 @@ export function SkillsReferenceScheduleContent() {
               existing schedules cost. Proactive mode uses your chat&rsquo;s
               model instead
             </li>
+            <li>
+              A proactive schedule can be limited to the tools and scripts it
+              needs. Open the schedule and choose Permissions to see what it can
+              use
+            </li>
           </ul>
         </section>
 

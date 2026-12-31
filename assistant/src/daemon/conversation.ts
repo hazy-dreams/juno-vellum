@@ -426,6 +426,12 @@ export class Conversation {
   /** @internal */ preactivatedSkillIds?: string[];
   /** @internal */ subagentAllowedTools?: Set<string>;
   /**
+   * When set, `bash` runs only these scripts. Set and restored alongside the
+   * allowlist by `scopeWakeAllowedTools`.
+   * @internal
+   */
+  subagentAllowedScripts?: readonly string[];
+  /**
    * When true, side-effecting tools are refused for this subagent regardless of
    * trust class (the read-only background continuation). Enforced in the tool
    * executor gate and filtered off the model's wire tool surface.

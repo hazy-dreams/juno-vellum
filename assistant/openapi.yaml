@@ -29712,6 +29712,24 @@ paths:
                           type:
                             - string
                             - "null"
+                        permissions:
+                          anyOf:
+                            - type: object
+                              properties:
+                                tools:
+                                  type: array
+                                  items:
+                                    type: string
+                                scripts:
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - tools
+                                - scripts
+                              additionalProperties: false
+                            - type: "null"
+                          description: The tools and scripts a run may use; null when it has full access or doesn't involve the assistant
                         sourceKey:
                           description:
                             Plugin declaration this schedule mirrors (plugin:<pluginName>/<scheduleName>); null for user-created
@@ -29775,6 +29793,7 @@ paths:
                         - reuseConversation
                         - wakeConversationId
                         - workflowName
+                        - permissions
                         - sourceKey
                         - userEnabled
                         - disarmReason
@@ -29964,6 +29983,24 @@ paths:
                         type:
                           - string
                           - "null"
+                      permissions:
+                        anyOf:
+                          - type: object
+                            properties:
+                              tools:
+                                type: array
+                                items:
+                                  type: string
+                              scripts:
+                                type: array
+                                items:
+                                  type: string
+                            required:
+                              - tools
+                              - scripts
+                            additionalProperties: false
+                          - type: "null"
+                        description: The tools and scripts a run may use; null when it has full access or doesn't involve the assistant
                       sourceKey:
                         description:
                           Plugin declaration this schedule mirrors (plugin:<pluginName>/<scheduleName>); null for user-created
@@ -30027,6 +30064,7 @@ paths:
                       - reuseConversation
                       - wakeConversationId
                       - workflowName
+                      - permissions
                       - sourceKey
                       - userEnabled
                       - disarmReason
@@ -30168,6 +30206,24 @@ paths:
                           type:
                             - string
                             - "null"
+                        permissions:
+                          anyOf:
+                            - type: object
+                              properties:
+                                tools:
+                                  type: array
+                                  items:
+                                    type: string
+                                scripts:
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - tools
+                                - scripts
+                              additionalProperties: false
+                            - type: "null"
+                          description: The tools and scripts a run may use; null when it has full access or doesn't involve the assistant
                         sourceKey:
                           description:
                             Plugin declaration this schedule mirrors (plugin:<pluginName>/<scheduleName>); null for user-created
@@ -30231,6 +30287,7 @@ paths:
                         - reuseConversation
                         - wakeConversationId
                         - workflowName
+                        - permissions
                         - sourceKey
                         - userEnabled
                         - disarmReason
@@ -30369,6 +30426,24 @@ paths:
                         type:
                           - string
                           - "null"
+                      permissions:
+                        anyOf:
+                          - type: object
+                            properties:
+                              tools:
+                                type: array
+                                items:
+                                  type: string
+                              scripts:
+                                type: array
+                                items:
+                                  type: string
+                            required:
+                              - tools
+                              - scripts
+                            additionalProperties: false
+                          - type: "null"
+                        description: The tools and scripts a run may use; null when it has full access or doesn't involve the assistant
                       sourceKey:
                         description:
                           Plugin declaration this schedule mirrors (plugin:<pluginName>/<scheduleName>); null for user-created
@@ -30432,6 +30507,7 @@ paths:
                       - reuseConversation
                       - wakeConversationId
                       - workflowName
+                      - permissions
                       - sourceKey
                       - userEnabled
                       - disarmReason
@@ -30630,6 +30706,24 @@ paths:
                           type:
                             - string
                             - "null"
+                        permissions:
+                          anyOf:
+                            - type: object
+                              properties:
+                                tools:
+                                  type: array
+                                  items:
+                                    type: string
+                                scripts:
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - tools
+                                - scripts
+                              additionalProperties: false
+                            - type: "null"
+                          description: The tools and scripts a run may use; null when it has full access or doesn't involve the assistant
                         sourceKey:
                           description:
                             Plugin declaration this schedule mirrors (plugin:<pluginName>/<scheduleName>); null for user-created
@@ -30693,6 +30787,7 @@ paths:
                         - reuseConversation
                         - wakeConversationId
                         - workflowName
+                        - permissions
                         - sourceKey
                         - userEnabled
                         - disarmReason
@@ -30834,6 +30929,24 @@ paths:
                           type:
                             - string
                             - "null"
+                        permissions:
+                          anyOf:
+                            - type: object
+                              properties:
+                                tools:
+                                  type: array
+                                  items:
+                                    type: string
+                                scripts:
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - tools
+                                - scripts
+                              additionalProperties: false
+                            - type: "null"
+                          description: The tools and scripts a run may use; null when it has full access or doesn't involve the assistant
                         sourceKey:
                           description:
                             Plugin declaration this schedule mirrors (plugin:<pluginName>/<scheduleName>); null for user-created
@@ -30897,6 +31010,7 @@ paths:
                         - reuseConversation
                         - wakeConversationId
                         - workflowName
+                        - permissions
                         - sourceKey
                         - userEnabled
                         - disarmReason
@@ -31042,6 +31156,24 @@ paths:
                           type:
                             - string
                             - "null"
+                        permissions:
+                          anyOf:
+                            - type: object
+                              properties:
+                                tools:
+                                  type: array
+                                  items:
+                                    type: string
+                                scripts:
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - tools
+                                - scripts
+                              additionalProperties: false
+                            - type: "null"
+                          description: The tools and scripts a run may use; null when it has full access or doesn't involve the assistant
                         sourceKey:
                           description:
                             Plugin declaration this schedule mirrors (plugin:<pluginName>/<scheduleName>); null for user-created
@@ -31105,6 +31237,7 @@ paths:
                         - reuseConversation
                         - wakeConversationId
                         - workflowName
+                        - permissions
                         - sourceKey
                         - userEnabled
                         - disarmReason
@@ -31385,6 +31518,24 @@ paths:
                           type:
                             - string
                             - "null"
+                        permissions:
+                          anyOf:
+                            - type: object
+                              properties:
+                                tools:
+                                  type: array
+                                  items:
+                                    type: string
+                                scripts:
+                                  type: array
+                                  items:
+                                    type: string
+                              required:
+                                - tools
+                                - scripts
+                              additionalProperties: false
+                            - type: "null"
+                          description: The tools and scripts a run may use; null when it has full access or doesn't involve the assistant
                         sourceKey:
                           description:
                             Plugin declaration this schedule mirrors (plugin:<pluginName>/<scheduleName>); null for user-created
@@ -31448,6 +31599,7 @@ paths:
                         - reuseConversation
                         - wakeConversationId
                         - workflowName
+                        - permissions
                         - sourceKey
                         - userEnabled
                         - disarmReason

@@ -39,6 +39,7 @@ export function makeSchedule(overrides: Partial<Schedule> = {}): Schedule {
     reuseConversation: false,
     wakeConversationId: null,
     workflowName: null,
+    permissions: null,
     sourceKey: null,
     userEnabled: null,
     disarmReason: null,

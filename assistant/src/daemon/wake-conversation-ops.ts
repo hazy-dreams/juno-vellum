@@ -362,6 +362,11 @@ export async function persistWakeTriggerMessage(
  * with it.
  */
 export interface WakeToolScopeOptions {
+  /**
+   * Scripts the wake may run through `bash`. Adds `bash` to the allowlist for
+   * these alone, unless the allowlist already has all of it.
+   */
+  allowedScripts?: readonly string[];
   /** How the allowlist is enforced; see {@link SubagentToolGateMode}. */
   gateMode?: SubagentToolGateMode;
   /**
@@ -400,6 +405,7 @@ export function scopeWakeAllowedTools(
   conversation: Conversation,
   tools: ReadonlySet<string>,
   {
+    allowedScripts = [],
     gateMode = "wire",
     toolContextPin,
     preactivateSkillIds,
@@ -408,6 +414,7 @@ export function scopeWakeAllowedTools(
   }: WakeToolScopeOptions = {},
 ): () => void {
   const previous = conversation.subagentAllowedTools;
+  const previousScripts = conversation.subagentAllowedScripts;
   const previousGateMode = conversation.subagentToolGateMode;
   const previousToolContextPin = conversation.toolContextPin;
   const previousRequestOrigin = conversation.currentTurnRequestOrigin;
@@ -415,7 +422,13 @@ export function scopeWakeAllowedTools(
   const previousWireToolReplay = conversation.wireToolReplay;
   const previousDelegateIndependentTasksReplay =
     conversation.delegateIndependentTasksReplay;
-  conversation.setSubagentAllowedTools(new Set(tools));
+  const onlyScripts = allowedScripts.length > 0 && !tools.has("bash");
+  conversation.setSubagentAllowedTools(
+    new Set(onlyScripts ? [...tools, "bash"] : tools),
+  );
+  conversation.subagentAllowedScripts = onlyScripts
+    ? allowedScripts
+    : undefined;
   conversation.subagentToolGateMode = gateMode;
   conversation.toolContextPin = toolContextPin;
   conversation.wireToolReplay = wireToolDefinitions;
@@ -428,6 +441,7 @@ export function scopeWakeAllowedTools(
   }
   return () => {
     conversation.setSubagentAllowedTools(previous);
+    conversation.subagentAllowedScripts = previousScripts;
     conversation.subagentToolGateMode = previousGateMode;
     conversation.toolContextPin = previousToolContextPin;
     conversation.currentTurnRequestOrigin = previousRequestOrigin;

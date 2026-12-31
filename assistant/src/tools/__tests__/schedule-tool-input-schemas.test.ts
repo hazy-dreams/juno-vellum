@@ -52,6 +52,7 @@ const CASES: {
       mode: "bespoke VALID_MODES check owns the error semantics",
       routing_intent: "bespoke VALID_ROUTING_INTENTS check owns the error",
       workflow_name: "typeof-guarded null fallback (non-string clears)",
+      capabilities: "proactivePermissionsSchema is the validation authority",
       workflow_args: "workflow runtime accepts any JSON value as args",
     },
     nullableAtRuntime: ["timezone", "script", "routing_hints"],

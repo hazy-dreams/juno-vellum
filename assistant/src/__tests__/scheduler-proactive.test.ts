@@ -26,6 +26,8 @@ mock.module("../runtime/agent-wake.js", () => ({
 
 const { createConversation } =
   await import("../persistence/conversation-crud.js");
+const { recordConversationToolSurface } =
+  await import("../persistence/conversation-tool-surface.js");
 const { getDb } = await import("../persistence/db-connection.js");
 const { initializeDb } = await import("../persistence/db-init.js");
 const { upsertBinding } =
@@ -39,7 +41,7 @@ const { runDueSchedulesOnce } = await import("../schedule/scheduler.js");
 await initializeDb();
 
 async function createDueJob(
-  overrides: { maxRetries?: number; inferenceProfile?: string } = {},
+  overrides: Partial<Parameters<typeof createSchedule>[0]> = {},
 ) {
   const job = await createSchedule({
     name: "Morning briefing",
@@ -103,6 +105,38 @@ describe("a schedule in proactive mode", () => {
     });
     expect(wakes[0]!.forceOverrideProfile).toBeUndefined();
     expect(wakes[0]!.hint).toStartWith("Write the briefing.\n\nIt is ");
+  });
+
+  test("has full access unless its permissions are limited", async () => {
+    await createDueJob();
+    await runDueSchedulesOnce();
+    expect(wakes[0]!.allowedTools).toBeUndefined();
+
+    const { id } = await createDueJob({
+      capabilities: { tools: ["recall"], scripts: ["scripts/read-mail"] },
+    });
+    recordConversationToolSurface(MAIN, {
+      tools: [],
+      delegateIndependentTasks: true,
+    });
+    await runDueSchedulesOnce();
+    const limits = {
+      allowedTools: ["recall"],
+      allowedScripts: ["scripts/read-mail"],
+      toolGateMode: "execution",
+      // Keeps the system prompt the user's own turns have cached.
+      delegateIndependentTasks: true,
+    };
+    expect(wakes[1]).toMatchObject(limits);
+
+    await runNow(id);
+    expect(wakes[2]).toMatchObject(limits);
+  });
+
+  test("may use nothing when its permissions can't be read", async () => {
+    await createDueJob({ capabilities: { tools: "recall" } });
+    await runDueSchedulesOnce();
+    expect(wakes[0]).toMatchObject({ allowedTools: [], allowedScripts: [] });
   });
 
   test("isn't started while the main conversation is in use", async () => {

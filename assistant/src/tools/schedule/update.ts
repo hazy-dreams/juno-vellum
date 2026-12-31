@@ -5,6 +5,7 @@ import {
   formatScheduleInferenceProfile,
   validateScheduleInferenceProfile,
 } from "../../schedule/inference-profile.js";
+import { parseNewProactivePermissions } from "../../schedule/proactive-permissions.js";
 import { validateRruleSetLines } from "../../schedule/recurrence-engine.js";
 import {
   detectScheduleSyntax,
@@ -59,10 +60,11 @@ const VALID_ROUTING_INTENTS: RoutingIntent[] = [
  * - `timeout_ms` / `group` advertise null (it reverts to the default), and
  *   `inference_profile` advertises null (it re-pins to the current default);
  *   the executor's bespoke handling stays.
- * - `mode`, `routing_intent`, `workflow_name`, and `workflow_args` are
- *   deliberately UNDECLARED (loose passthrough): the first two keep bespoke
+ * - `mode`, `routing_intent`, `workflow_name`, `workflow_args`, and
+ *   `capabilities` are deliberately UNDECLARED (loose passthrough): the first two keep bespoke
  *   `VALID_*` errors; `workflow_name` has bespoke coercion semantics in the
- *   resolution below; `workflow_args` accepts any JSON value.
+ *   resolution below; `workflow_args` accepts any JSON value;
+ *   `capabilities` has its own schema.
  */
 export const scheduleUpdateInputSchema = z.looseObject({
   job_id: nullAsOmitted(z.string()),
@@ -180,6 +182,24 @@ export async function executeScheduleUpdate(
   }
   if (input.workflow_args !== undefined) {
     updates.workflowArgs = input.workflow_args;
+  }
+
+  if (input.capabilities !== undefined) {
+    if ((updates.mode ?? existing?.mode) !== "proactive") {
+      return {
+        content: "Error: capabilities can only be changed in proactive mode",
+        isError: true,
+      };
+    }
+    try {
+      updates.capabilities =
+        input.capabilities === null
+          ? null
+          : parseNewProactivePermissions(input.capabilities);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return { content: `Error: invalid capabilities: ${msg}`, isError: true };
+    }
   }
 
   // Routing intent validation and pass-through
@@ -382,6 +402,7 @@ export async function executeScheduleUpdate(
             timeoutMs?: number | null;
             workflowName?: string | null;
             workflowArgs?: unknown;
+            capabilities?: unknown;
             inferenceProfile?: string | null;
           },
           writeOpts,

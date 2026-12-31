@@ -3,6 +3,7 @@ import { z } from "zod";
 import { resolveCapabilities } from "../../runtime/capabilities.js";
 import { validateScheduleInferenceProfile } from "../../schedule/inference-profile.js";
 import { formatIntegrationSummary } from "../../schedule/integration-status.js";
+import { parseNewProactivePermissions } from "../../schedule/proactive-permissions.js";
 import { validateRruleSetLines } from "../../schedule/recurrence-engine.js";
 import { normalizeScheduleSyntax } from "../../schedule/recurrence-types.js";
 import { validateScriptTimeoutMs } from "../../schedule/run-script.js";
@@ -123,8 +124,7 @@ export async function executeScheduleCreate(
   const workflowArgs = input.workflow_args;
   const inferenceProfile = parsed.inference_profile;
 
-  // Validated workflow capability manifest, resolved only for workflow mode.
-  // Left null for non-workflow modes so `createSchedule` persists no manifest.
+  // What the runs may use, for the two modes that can be limited.
   let capabilities: unknown = null;
 
   if (timeoutMs !== undefined) {
@@ -220,6 +220,17 @@ export async function executeScheduleCreate(
         content: "Error: message is required and must be a string",
         isError: true,
       };
+    }
+    if (mode === "proactive" && input.capabilities != null) {
+      try {
+        capabilities = parseNewProactivePermissions(input.capabilities);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return {
+          content: `Error: invalid capabilities: ${msg}`,
+          isError: true,
+        };
+      }
     }
   }
 

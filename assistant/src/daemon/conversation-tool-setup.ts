@@ -55,6 +55,7 @@ import {
 } from "../tools/schema-transforms.js";
 import { augmentSkillExecuteError } from "../tools/skills/execute.js";
 import { resolveSkillExecuteInvocation } from "../tools/skills/resolve-execute-invocation.js";
+import { isAllowedScriptCall } from "../tools/terminal/script-call.js";
 import { resolveToolInvocationAlias } from "../tools/tool-name-aliases.js";
 import type {
   ProxyApprovalCallback,
@@ -283,6 +284,7 @@ export function createToolExecutor(
 
   const rejectNonAllowlistedTool = (
     toolName: string,
+    toolInput: Record<string, unknown>,
   ): ToolExecutionResult | null => {
     // A read-only subagent refuses any consequential tool (core side-effects,
     // host execution, or a non-low-risk skill/MCP/plugin tool) regardless of
@@ -309,12 +311,20 @@ export function createToolExecutor(
     if (ctx.subagentToolGateMode !== "execution") {
       return null;
     }
-    if (!allowlist || allowlist.has(toolName)) {
+    const scripts = ctx.subagentAllowedScripts;
+    const isRefusedCommand =
+      toolName === "bash" &&
+      scripts !== undefined &&
+      !isAllowedScriptCall(toolInput, scripts);
+    if (!allowlist || (allowlist.has(toolName) && !isRefusedCommand)) {
       return null;
     }
     const allowed = [...allowlist].sort().join(", ");
+    const scriptRule = scripts
+      ? ` Its bash runs only these scripts, one per call, with plain or quoted arguments and nothing else in the command: ${scripts.join(", ")}.`
+      : "";
     return {
-      content: `This background pass may only use: ${allowed}.`,
+      content: `This background pass may only use: ${allowed}.${scriptRule}`,
       isError: true,
     };
   };
@@ -404,7 +414,7 @@ export function createToolExecutor(
     // the interception below, mirroring how wire mode gates the underlying
     // tool, not the wrapper.
     if (executionName !== "skill_execute") {
-      const rejection = rejectNonAllowlistedTool(executionName);
+      const rejection = rejectNonAllowlistedTool(executionName, executionInput);
       if (rejection) {
         return rejection;
       }
@@ -595,7 +605,7 @@ export function createToolExecutor(
       // Gate the resolved inner tool, not the skill_execute wrapper — the
       // wrapper is dispatch indirection, mirroring how wire mode gates the
       // underlying tool via the executor's allowedToolNames check.
-      const innerRejection = rejectNonAllowlistedTool(toolName);
+      const innerRejection = rejectNonAllowlistedTool(toolName, toolInput);
       if (innerRejection) {
         return innerRejection;
       }

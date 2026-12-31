@@ -199,7 +199,8 @@ async function waitUntilReady(
 /**
  * Runs `restoreFrom` on a backup that can be read as it is. An encrypted one is
  * opened into a temporary copy first, which holds the saved logins in plain
- * text, so it is deleted even when the restore is interrupted.
+ * text, so it is deleted however the restore ends. Some steps end the process
+ * themselves, which skips `finally`.
  */
 async function withReadableBackup(
   fromPath: string,
@@ -214,10 +215,8 @@ async function withReadableBackup(
   const dir = mkdtempSync(join(tmpdir(), "vellum-restore-"));
   const removeCopy = () => rmSync(dir, { recursive: true, force: true });
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
-  const onSignal = () => {
-    removeCopy();
-    process.exit(1);
-  };
+  const onSignal = () => process.exit(1);
+  process.once("exit", removeCopy);
   for (const signal of signals) process.once(signal, onSignal);
   try {
     console.log("Opening the backup...");
@@ -226,6 +225,7 @@ async function withReadableBackup(
     await restoreFrom(readablePath);
   } finally {
     for (const signal of signals) process.off(signal, onSignal);
+    process.off("exit", removeCopy);
     removeCopy();
   }
 }

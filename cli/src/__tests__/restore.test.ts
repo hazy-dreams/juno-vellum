@@ -165,7 +165,7 @@ describe("vellum restore", () => {
 
     async function runWithKey(key: string, ...args: string[]): Promise<void> {
       const stdin = new PassThrough();
-      stdin.end(`${key}\n`);
+      stdin.end(key);
       Object.defineProperty(process, "stdin", {
         value: stdin,
         configurable: true,

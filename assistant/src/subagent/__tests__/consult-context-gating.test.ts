@@ -22,7 +22,7 @@ mock.module("../../daemon/trust-context.js", () => ({
   },
 }));
 mock.module("../../daemon/now-scratchpad.js", () => ({
-  readNowScratchpad: () => "NOW-CONTENT",
+  readNowScratchpad: () => ({ text: "NOW-CONTENT" }),
 }));
 mock.module("../../config/loader.js", () => ({
   getConfig: () => ({

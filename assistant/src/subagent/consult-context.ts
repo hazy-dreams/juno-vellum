@@ -303,7 +303,7 @@ async function buildWorkspaceSection(
       if (getConfig().memory.retrieval.scratchpadInjection.enabled) {
         const now = readNowScratchpad();
         if (now) {
-          parts.push(`NOW.md scratchpad:\n${truncate(now, 2000)}`);
+          parts.push(`NOW.md scratchpad:\n${truncate(now.text, 2000)}`);
         }
       }
     } catch {

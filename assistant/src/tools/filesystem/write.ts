@@ -3,6 +3,7 @@ import { join, resolve, sep } from "node:path";
 import { z } from "zod";
 
 import { getAppsDir } from "../../apps/app-store.js";
+import { findConversationOrSubagent } from "../../daemon/conversation-registry.js";
 import { RiskLevel } from "../../permissions/types.js";
 import { enqueuePkbIndexJob } from "../../plugins/defaults/memory/v1/jobs/embed-pkb-file.js";
 import { getLogger } from "../../util/logger.js";
@@ -126,8 +127,12 @@ export const fileWriteTool = {
       }
     }
 
-    const ops = new FileSystemOps((path, opts) =>
-      sandboxPolicyWithHostFallback(path, context.workingDir, opts),
+    const ops = new FileSystemOps(
+      (path, opts) =>
+        sandboxPolicyWithHostFallback(path, context.workingDir, opts),
+      {
+        views: findConversationOrSubagent(context.conversationId)?.fileViews,
+      },
     );
 
     throwIfCancelled(context);

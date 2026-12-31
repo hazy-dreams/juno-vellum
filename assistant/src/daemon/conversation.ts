@@ -120,6 +120,7 @@ import { getSubagentManager } from "../subagent/index.js";
 import type { SubagentState } from "../subagent/types.js";
 import { ToolExecutor } from "../tools/executor.js";
 import { getAllToolDefinitions } from "../tools/registry.js";
+import { FileViews } from "../tools/shared/filesystem/file-views.js";
 import type { OnboardingContext } from "../types/onboarding-context.js";
 import type { AbortReason } from "../util/abort-reasons.js";
 import { UserError } from "../util/errors.js";
@@ -868,6 +869,7 @@ export class Conversation {
     string,
     { actionId: string; data?: Record<string, unknown> }
   >();
+  /** @internal */ readonly fileViews = new FileViews();
   /** @internal */ surfaceState = new Map<string, SurfaceStateEntry>();
   /** @internal */ surfaceUndoStacks = new Map<string, string[]>();
   /** @internal */ accumulatedSurfaceState = new Map<

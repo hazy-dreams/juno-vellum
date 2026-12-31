@@ -52,6 +52,7 @@ import type { Conversation } from "../../daemon/conversation.js";
 import {
   classifyInterruptEligibility,
   interruptRunningTurn,
+  mayInterruptRunningTurn,
 } from "../../daemon/conversation-interrupt.js";
 import {
   isConversationBusyError,
@@ -93,6 +94,7 @@ import type {
   HostProxyTransportMetadata,
   NonHostProxyTransportMetadata,
 } from "../../daemon/message-types/conversations.js";
+import { isStopMessage, stopRunningWork } from "../../daemon/stop-message.js";
 import type { TrustContext } from "../../daemon/trust-context-types.js";
 import { startAfterTurnFinalization } from "../../daemon/turn-finalization.js";
 import {
@@ -3205,6 +3207,12 @@ export async function handleSendMessage(
     };
   }
 
+  const isStop =
+    body.hidden !== true &&
+    !hasAttachments &&
+    isStopMessage(contentAfterScan) &&
+    mayInterruptRunningTurn(conversation, sourceActorPrincipalId);
+
   if (conversation.isProcessing()) {
     // The narrowest form of the same retransmission problem, and it has to be
     // checked ahead of the row lookup below: a turn arms its abort controller
@@ -3264,6 +3272,10 @@ export async function handleSendMessage(
         messageId: duplicateMessageId,
         conversationId: mapping.conversationId,
       };
+    }
+
+    if (isStop && stopRunningWork(mapping.conversationId)) {
+      return queueSend(contentAfterScan);
     }
 
     const interruptOptions = {
@@ -3379,6 +3391,9 @@ export async function handleSendMessage(
     };
   }
 
+  if (isStop) {
+    stopRunningWork(mapping.conversationId);
+  }
   return completeSend();
 }
 

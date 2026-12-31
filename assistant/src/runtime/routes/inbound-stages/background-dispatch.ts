@@ -18,8 +18,12 @@ import {
   guardianForChannel,
 } from "../../../contacts/guardian-delivery-reader.js";
 import { isConversationBusyError } from "../../../daemon/conversation-messaging.js";
+import { stopRunningWork } from "../../../daemon/stop-message.js";
 import type { TrustContext } from "../../../daemon/trust-context-types.js";
-import { trackWaitingChannelTurn } from "../../../daemon/waiting-channel-turns.js";
+import {
+  isStopWaiting,
+  trackWaitingChannelTurn,
+} from "../../../daemon/waiting-channel-turns.js";
 import { negotiateLocale } from "../../../i18n/index.js";
 import type { ProviderMessageMetadata } from "../../../messaging/provider-message-metadata.js";
 import {
@@ -137,6 +141,11 @@ export interface BackgroundProcessingParams {
    * later turn is still waiting).
    */
   isSenderMessage?: boolean;
+  /**
+   * The message asks to stop. Messages still waiting ahead of it are kept in
+   * the conversation but not worked on.
+   */
+  isStop?: boolean;
   /** Explicit idempotency key for this turn's persisted row. */
   clientMessageId?: string;
   /** Persist the triggering row without indexing it. */
@@ -185,6 +194,7 @@ export function processChannelMessageInBackground(
     channelInbound,
     slackReactionRowMeta,
     isSenderMessage,
+    isStop,
     clientMessageId,
     skipUserMessageIndexing,
     onTurnLostToBusy,
@@ -214,6 +224,7 @@ export function processChannelMessageInBackground(
   const stopWaiting = trackWaitingChannelTurn(conversationId, {
     trust: trustCtx,
     isSenderMessage: isSenderMessage === true,
+    isStop,
   });
 
   // Defer the whole turn + delivery until the conversation's processing lock is
@@ -333,9 +344,12 @@ export function processChannelMessageInBackground(
           ...(clientMessageId ? { clientMessageId } : {}),
           ...(skipUserMessageIndexing ? { skipUserMessageIndexing } : {}),
           onEvent: observeAgentEvent,
-          ...(turnProgress
-            ? { onUserMessagePersisted: turnProgress.startTurn }
-            : {}),
+          onUserMessagePersisted: (messageId) => {
+            turnProgress?.startTurn(messageId);
+            if (isStopWaiting(conversationId, trustCtx)) {
+              stopRunningWork(conversationId);
+            }
+          },
           sourceChannel,
           sourceInterface,
         });

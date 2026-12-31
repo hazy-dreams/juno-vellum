@@ -92,6 +92,8 @@ export interface RuntimeMessageConversationOptions {
   displayContent?: string;
   /** Optional callback to receive real-time agent loop events (text deltas, tool starts, etc.). */
   onEvent?: (msg: AssistantEvent) => void;
+  /** Called with the user row's id once it is saved, before the turn starts. */
+  onUserMessagePersisted?: (messageId: string) => void;
   /**
    * Optional LLM call-site identifier. Channel ingress and other inbound paths
    * may pass this so the daemon's per-call provider config picks up the right

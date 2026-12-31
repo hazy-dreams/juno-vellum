@@ -12,6 +12,8 @@ interface WaitingChannelTurn {
   trust: TrustContext;
   /** A message the sender wrote, not one such as a reaction. */
   isSenderMessage: boolean;
+  /** The message asks to stop whatever was asked before it. */
+  isStop?: boolean;
 }
 
 /** Per conversation, in the order the turns will run. */
@@ -35,20 +37,41 @@ export function trackWaitingChannelTurn(
 }
 
 /**
- * Whether a waiting message may cut the running turn short. The guardian's and
- * the turn's own requester's may. Anyone else's waits for the turn to finish,
- * because the turn that follows runs as them and could not resume the work.
- * Turns run in arrival order, so a message behind someone else's waits too.
+ * Whether this sender may cut the running turn short. The guardian and the
+ * turn's own requester may. Anyone else waits for the turn to finish, because
+ * the turn that follows runs as them and could not resume the work.
+ */
+export function mayCutTurnShort(
+  sender: TrustContext,
+  runningTurnTrust: TrustContext | undefined,
+): boolean {
+  return (
+    sender.trustClass === "guardian" ||
+    sameTrustIdentity(sender, runningTurnTrust)
+  );
+}
+
+/** Whether a stop that applies to the running turn arrived behind it. */
+export function isStopWaiting(
+  conversationId: string,
+  runningTurnTrust: TrustContext | undefined,
+): boolean {
+  return [...(waitingTurns.get(conversationId) ?? [])].some(
+    (turn) =>
+      turn.isStop === true && mayCutTurnShort(turn.trust, runningTurnTrust),
+  );
+}
+
+/**
+ * Whether a waiting message may take over from the running turn. Turns run in
+ * arrival order, so a message behind one that may not waits too.
  */
 export function waitingChannelTurnMayTakeOver(
   conversationId: string,
   runningTurnTrust: TrustContext | undefined,
 ): boolean {
   for (const turn of waitingTurns.get(conversationId) ?? []) {
-    if (
-      turn.trust.trustClass !== "guardian" &&
-      !sameTrustIdentity(turn.trust, runningTurnTrust)
-    ) {
+    if (!mayCutTurnShort(turn.trust, runningTurnTrust)) {
       return false;
     }
     if (turn.isSenderMessage) {

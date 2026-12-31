@@ -986,6 +986,41 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
     await stopServer();
   });
 
+  test("a stop ends the running turn at once and is queued to be answered", async () => {
+    const abort = mock((_reason: { kind: string }) => {});
+    const conversation = Object.assign(makeHangingConversation(), {
+      abortController: new AbortController(),
+      abort,
+    });
+    await startServer(() => conversation);
+    const send = async (content: string) => {
+      const res = await fetch(messagesUrl(), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
+        body: JSON.stringify({
+          conversationKey: "conv-stop",
+          content,
+          sourceChannel: "vellum",
+          interface: "macos",
+        }),
+      });
+      return (await res.json()) as { accepted: boolean; queued?: boolean };
+    };
+
+    await send("First");
+    await new Promise((r) => setTimeout(r, 30));
+    await send("Second");
+    expect(abort).not.toHaveBeenCalled();
+
+    const stopped = await send("stop");
+    expect(abort.mock.calls.map(([reason]) => reason.kind)).toEqual([
+      "user_cancel",
+    ]);
+    expect(stopped).toMatchObject({ accepted: true, queued: true });
+
+    await stopServer();
+  });
+
   // ── Validation ──────────────────────────────────────────────────────
 
   test("returns 400 when sourceChannel is missing", async () => {

@@ -50,6 +50,7 @@ const enqueued: string[] = [];
 const drainKicks: string[] = [];
 
 const fakeConversation = {
+  abortController: new AbortController(),
   isProcessing: () => conversationProcessing,
   enqueueMessage: ({ content }: { content: string }) => {
     enqueued.push(content);
@@ -78,8 +79,17 @@ mock.module("../daemon/process-message.js", () => ({
   resolveTurnInterface: (i: string) => i,
 }));
 
+const cancelled: string[] = [];
 mock.module("../daemon/handlers/conversations.js", () => ({
+  cancelGeneration: (conversationId: string) => {
+    cancelled.push(conversationId);
+    return true;
+  },
   supersedePendingInteractionsOnEnqueue: () => {},
+}));
+
+mock.module("../daemon/conversation-registry.js", () => ({
+  findConversation: () => fakeConversation,
 }));
 
 mock.module("../persistence/conversation-key-store.js", () => ({
@@ -142,6 +152,7 @@ beforeEach(() => {
   interruptGate = Promise.resolve();
   conversationProcessing = false;
   processingAfterInterrupt = null;
+  cancelled.length = 0;
   enqueued.length = 0;
   drainKicks.length = 0;
   backgroundDispatches.length = 0;
@@ -162,6 +173,16 @@ describe("CLI signal send after an interrupt", () => {
 
     expect(backgroundDispatches).toEqual(["run it"]);
     expect(enqueued).toEqual([]);
+  });
+
+  test("a stop cancels the running turn and is queued to be answered", async () => {
+    conversationProcessing = true;
+
+    await sendSignal("stop");
+
+    expect(cancelled).toEqual(["conv-1"]);
+    expect(enqueued).toEqual(["stop"]);
+    expect(backgroundDispatches).toEqual([]);
   });
 
   test("queues on `busy` even though the conversation now reads idle", async () => {

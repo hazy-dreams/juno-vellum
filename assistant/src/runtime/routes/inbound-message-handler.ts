@@ -44,7 +44,9 @@ import {
 import { getDiskPressureStatus } from "../../daemon/disk-pressure-guard.js";
 import { classifyDiskPressureTurnPolicy } from "../../daemon/disk-pressure-policy.js";
 import { processMessage } from "../../daemon/process-message.js";
+import { isStopMessage, stopRunningWork } from "../../daemon/stop-message.js";
 import type { TrustContext } from "../../daemon/trust-context-types.js";
+import { mayCutTurnShort } from "../../daemon/waiting-channel-turns.js";
 import {
   getEmailWakeConversationId,
   wakeForEmail,
@@ -1235,23 +1237,40 @@ async function routeChannelInbound(
     ? (resolvePollVote(body.callbackData) ?? body.callbackData)
     : undefined;
 
+  // ── Stop ──
+  const isStop =
+    !result.duplicate &&
+    !hasAttachments &&
+    !hasCallbackData &&
+    isStopMessage(trimmedContent);
+  const stoppedTurn =
+    isStop &&
+    mayCutTurnShort(
+      trustCtx,
+      findConversation(result.conversationId)?.getTurnOrRestingTrust(),
+    ) &&
+    stopRunningWork(result.conversationId);
+
   // ── Guardian reply router ──
-  const guardianReplyResult = await handleGuardianReplyIntercept({
-    isDuplicate: result.duplicate,
-    trimmedContent,
-    hasCallbackData,
-    callbackData,
-    rawSenderId,
-    canonicalSenderId,
-    sourceChannel,
-    conversationExternalId,
-    conversationId: result.conversationId,
-    eventId: result.eventId,
-    replyCallbackUrl,
-    trustClass: trustCtx.trustClass,
-    guardianPrincipalId: trustCtx.guardianPrincipalId,
-    approvalConversationGenerator,
-  });
+  // A stop that ended a turn is about that turn, so it answers no approval.
+  const guardianReplyResult = stoppedTurn
+    ? { response: null, skipApprovalInterception: true }
+    : await handleGuardianReplyIntercept({
+        isDuplicate: result.duplicate,
+        trimmedContent,
+        hasCallbackData,
+        callbackData,
+        rawSenderId,
+        canonicalSenderId,
+        sourceChannel,
+        conversationExternalId,
+        conversationId: result.conversationId,
+        eventId: result.eventId,
+        replyCallbackUrl,
+        trustClass: trustCtx.trustClass,
+        guardianPrincipalId: trustCtx.guardianPrincipalId,
+        approvalConversationGenerator,
+      });
   if (guardianReplyResult.response) {
     return guardianReplyResult.response;
   }
@@ -1681,6 +1700,7 @@ async function routeChannelInbound(
         conversationId: result.conversationId,
         eventId: result.eventId,
         isSenderMessage: true,
+        isStop,
         content: contentForProcessing,
         displayContent: displayContentForProcessing,
         attachmentIds: hasAttachments ? attachmentIds : undefined,

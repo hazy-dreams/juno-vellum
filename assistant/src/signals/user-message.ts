@@ -31,6 +31,7 @@ import {
   resolveTurnChannel,
   resolveTurnInterface,
 } from "../daemon/process-message.js";
+import { isStopMessage, stopRunningWork } from "../daemon/stop-message.js";
 import { startAfterTurnFinalization } from "../daemon/turn-finalization.js";
 import {
   uploadFileBackedAttachment,
@@ -220,6 +221,16 @@ async function dispatchUserMessage(params: {
       throw err;
     }
   };
+
+  // The CLI carries no actor principal, so it is the guardian and may always
+  // stop the turn. The queue runs the message once that turn lets go.
+  if (
+    resolvedAttachments.length === 0 &&
+    isStopMessage(params.content) &&
+    stopRunningWork(conversationId)
+  ) {
+    return queueSignalMessage();
+  }
 
   if (conversation.isProcessing()) {
     // Under `interrupt-on-send` this message stops the turn in flight and takes

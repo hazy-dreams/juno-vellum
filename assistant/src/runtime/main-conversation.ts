@@ -17,7 +17,8 @@ import {
 const MAIN_CHANNEL = "imessage";
 
 const REPLY_RULE =
-  "Only your last message here is sent. To say nothing, reply with only <no_response/>.";
+  "Only your last message here is sent. To say nothing, reply with only <no_response/>. " +
+  "Do the work yourself before that message: helpers and background commands report back after this run is over.";
 
 /** The conversation the user's own iMessage chat is in, if they have one. */
 export async function findMainConversationId(): Promise<string | null> {

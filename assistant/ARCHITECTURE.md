@@ -896,7 +896,7 @@ Readiness, eligibility, restart behavior, and the gateway snapshot boundary are 
 
 ## Heartbeats
 
-`src/heartbeat/heartbeat-service.ts` wakes the assistant in the main conversation once it has been quiet for `heartbeat.quietMinutes`. The main conversation is the one bound to the guardian's own iMessage chat. The wake runs in that conversation with its full history and gets only the text of `HEARTBEAT.md`, the time, and the rule for staying silent (`src/runtime/main-conversation.ts`).
+`src/heartbeat/heartbeat-service.ts` wakes the assistant in the main conversation once it has been quiet for `heartbeat.quietMinutes`. The main conversation is the one bound to the guardian's own iMessage chat. The wake runs in that conversation with its full history and gets only the text of `HEARTBEAT.md`, the time, and the rules for its reply (`src/runtime/main-conversation.ts`).
 
 - **When it is due** is worked out on every check from the conversation's last message and past runs, so nothing is scheduled. It waits for running turns, subagents and pending wakes.
 - **One per user message:** `heartbeat_runs.user_message_id` is unique and written before the wake starts, so a restart neither repeats nor skips one. A run started by hand has no user message.

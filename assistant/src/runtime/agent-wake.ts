@@ -2040,8 +2040,9 @@ export async function wakeAgentForOpportunity(
       producedToolCalls = names.length > 0;
       const replied = endsWithReply(tailMessages);
       ending.messageTookOver =
-        pauseReason === "handoff" ||
-        (replied && conversation.canHandoffAtCheckpoint());
+        opts.discardUnlessReply === true &&
+        (pauseReason === "handoff" ||
+          (replied && conversation.canHandoffAtCheckpoint()));
       const producedOutput = opts.discardUnlessReply
         ? replied &&
           !wakeAbortController.signal.aborted &&

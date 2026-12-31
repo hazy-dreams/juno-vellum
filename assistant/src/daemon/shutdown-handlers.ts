@@ -23,6 +23,7 @@ import { getSubagentManager } from "../subagent/index.js";
 import { stopUsageTelemetryReporter } from "../telemetry/usage-telemetry-reporter.js";
 import { browserManager } from "../tools/browser/browser-manager.js";
 import { getLogger } from "../util/logger.js";
+import { stopStartedWorkers } from "../util/worker-process.js";
 import { APP_VERSION } from "../version.js";
 import { getEnrichmentService } from "../workspace/commit-message-enrichment-service.js";
 import { commitAllPendingWorkspaceChanges } from "../workspace/heartbeat-service.js";
@@ -183,6 +184,8 @@ async function shutdown(): Promise<void> {
     log.warn({ err }, "MCP server manager shutdown failed (non-fatal)");
   }
 
+  const workersStopped = stopStartedWorkers();
+
   // Local embedding backends own an ONNX worker subprocess each. Nothing else
   // reaps them, so without this they outlive the daemon holding ~570 MB apiece
   // until the next boot happens to reclaim them (JARVIS-1125).
@@ -191,6 +194,8 @@ async function shutdown(): Promise<void> {
   } catch (err) {
     log.warn({ err }, "Embedding backend shutdown failed (non-fatal)");
   }
+
+  await workersStopped;
 
   await stopQdrantManager();
 
@@ -298,6 +303,16 @@ function handleFatalError(err: unknown, message: string): void {
  * signals run the full graceful `shutdown()`.
  */
 export function installShutdownHandlers(): void {
+  // Background startup work spawns children before startup completes, and
+  // several paths exit without the graceful `shutdown()`: a signal or fatal
+  // error mid-boot, a failed boot, and the force-exit timer. Exit listeners
+  // are synchronous, so this only sends the signals. After a graceful
+  // shutdown there is nothing left to signal.
+  process.on("exit", () => {
+    void stopStartedWorkers();
+    void stopQdrantManager();
+  });
+
   process.on("SIGTERM", () => {
     handleShutdownSignal(
       "SIGTERM",

@@ -5,7 +5,7 @@ const stored = new Map<string, string[]>();
 let embedded: string[] = [];
 let collectionExists = true;
 let selectedModel = "Xenova/bge-small-en-v1.5";
-let providersAsked: string[] = [];
+let asked: Array<{ provider: string; vectorSize: number }> = [];
 let duringEmbed: () => void = () => {};
 
 const actualDenseIndex =
@@ -54,7 +54,10 @@ mock.module("../../../../persistence/embeddings/embedding-backend.js", () => ({
     backend: { provider: "local", model: selectedModel },
   }),
   embedWithBackend: async (config: AssistantConfig, texts: string[]) => {
-    providersAsked.push(config.memory.embeddings.provider);
+    asked.push({
+      provider: config.memory.embeddings.provider,
+      vectorSize: config.memory.qdrant.vectorSize,
+    });
     duringEmbed();
     embedded.push(...texts);
     return { vectors: texts };
@@ -142,7 +145,7 @@ beforeEach(() => {
   embedded = [];
   collectionExists = true;
   selectedModel = "Xenova/bge-small-en-v1.5";
-  providersAsked = [];
+  asked = [];
   duringEmbed = () => {};
   addConversation("chat");
 });
@@ -226,7 +229,7 @@ describe("keeping vectors in line with the message", () => {
     expect(stored.size).toBe(0);
   });
 
-  test("message text stays on this machine when the provider is auto", async () => {
+  test("message text stays on this machine, whatever main memory uses", async () => {
     addMessage("m1", SOFA);
     await embedMessageJob(
       { payload: { messageId: "m1" } } as unknown as MemoryJob,
@@ -235,11 +238,12 @@ describe("keeping vectors in line with the message", () => {
         memory: {
           ...DEFAULT_CONFIG.memory,
           embeddings: { ...DEFAULT_CONFIG.memory.embeddings, provider: "auto" },
+          qdrant: { ...DEFAULT_CONFIG.memory.qdrant, vectorSize: 1536 },
         },
       },
     );
     expect(embedded).toEqual([SOFA]);
-    expect(providersAsked).toEqual(["local"]);
+    expect(asked).toEqual([{ provider: "local", vectorSize: 384 }]);
   });
 });
 

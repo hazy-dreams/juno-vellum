@@ -142,8 +142,10 @@ async function isSupportedModelSelected(
 }
 
 /**
- * Embed on this machine only. The configured provider can be `auto`, which
- * sends the text to a cloud model when the local one fails.
+ * Embed on this machine only, at this index's own vector size. The configured
+ * provider can be `auto`, which sends the text to a cloud model when the local
+ * one fails, and the configured size belongs to the memory collections, which
+ * can still hold another model's vectors.
  */
 async function embedTexts(
   config: AssistantConfig,
@@ -158,6 +160,10 @@ async function embedTexts(
           ...config.memory.embeddings,
           provider: MESSAGES_DENSE_MODEL.provider,
           localModel: MESSAGES_DENSE_MODEL.model,
+        },
+        qdrant: {
+          ...config.memory.qdrant,
+          vectorSize: MESSAGES_DENSE_MODEL.dimensions,
         },
       },
     },

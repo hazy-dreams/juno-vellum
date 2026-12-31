@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.png" alt="Juno's Vellum" width="100%">
+  <img src="assets/banner.svg" alt="Juno's Vellum" width="100%">
 </p>
 
 <h1 align="center">Juno's Vellum</h1>

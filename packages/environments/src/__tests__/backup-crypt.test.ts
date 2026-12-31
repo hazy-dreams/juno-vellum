@@ -10,7 +10,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { decryptFile, encryptFile, parseRecoveryKey } from "../backup-crypt.js";
+import {
+  decryptFile,
+  encryptFile,
+  opensBackup,
+  parseRecoveryKey,
+} from "../backup-crypt.js";
 
 const KEY_HEX = "00112233445566778899aabbccddeeff".repeat(2);
 const KEY = Buffer.from(KEY_HEX, "hex");
@@ -41,6 +46,7 @@ describe("encrypted backups", () => {
     writeFileSync(encrypted, storedBackup(content));
 
     const written = KEY_HEX.toUpperCase().replace(/(.{4})/g, "$1-");
+    expect(await opensBackup(encrypted, ` ${written}\n`)).toBe(true);
     await decryptFile(encrypted, opened, parseRecoveryKey(` ${written}\n`));
 
     expect(readFileSync(opened).equals(content)).toBe(true);
@@ -73,17 +79,20 @@ describe("encrypted backups", () => {
       /damaged/,
     );
 
+    expect(await opensBackup(encrypted, key.toString("hex"))).toBe(false);
     expect(readdirSync(dir)).toEqual(["backup.vbundle.enc"]);
   });
 
   test("a disk problem isn't reported as a wrong key", async () => {
     await expect(decryptFile(encrypted, opened, KEY)).rejects.toThrow("ENOENT");
+    await expect(opensBackup(encrypted, KEY_HEX)).rejects.toThrow("ENOENT");
   });
 
   test.each(["", KEY_HEX.slice(1), `${KEY_HEX}0`, KEY_HEX.replace("0", "g")])(
     "refuses an incomplete recovery key: %p",
-    (text) => {
+    async (text) => {
       expect(() => parseRecoveryKey(text)).toThrow("64 characters");
+      expect(await opensBackup(encrypted, text)).toBe(false);
     },
   );
 });

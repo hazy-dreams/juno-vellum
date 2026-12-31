@@ -23,6 +23,7 @@ export {
   type LocalPairingPollResult,
   type LocalPairingStartResult,
   type LocalReadAssistantAvatarResult,
+  type LocalCheckRecoveryKeyResult,
   type LocalRestoreBackupResult,
   type LocalRevokeDeviceResult,
   type LocalUpgradeOptions,

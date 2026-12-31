@@ -24,15 +24,24 @@ test("lists every backup restore can read, newest first, with its owner", () => 
   const cli = "cli";
   const ownerless = write(automatic, "backup-20261228-080000-000.vbundle");
   const owned = write(automatic, "alpha", "backup-20261230-080000-000.vbundle");
+  const encrypted = write(
+    automatic,
+    "alpha",
+    "backup-20261231-080000-000.vbundle.enc",
+  );
   const preUpgrade = write(
     cli,
     "beta-pre-upgrade-2026-12-29T08-00-00-000Z.vbundle",
   );
-  write(automatic, "alpha", "backup-20261231-080000-000.vbundle.enc");
   write(automatic, "alpha", "backup-20261231-080000-000.vbundle.tmp");
   write(cli, "notes.txt");
 
   expect(listLocalBackups(join(root, automatic), join(root, cli))).toEqual([
+    {
+      path: encrypted,
+      assistantId: "alpha",
+      createdAt: new Date("2026-12-31T08:00:00Z"),
+    },
     {
       path: owned,
       assistantId: "alpha",

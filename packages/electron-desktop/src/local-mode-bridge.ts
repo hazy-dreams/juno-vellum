@@ -7,6 +7,8 @@ type RendererIpc = Pick<IpcRenderer, "invoke">;
 export const createLocalModeBridge = (
   ipc: RendererIpc,
 ): VellumBridge["localMode"] => ({
+  checkRecoveryKey: (path, recoveryKey) =>
+    ipc.invoke("vellum:localMode:checkRecoveryKey", path, recoveryKey),
   guardianToken: (assistantId) =>
     ipc.invoke("vellum:localMode:guardianToken", assistantId),
   hatch: (species, remote) =>
@@ -37,8 +39,13 @@ export const createLocalModeBridge = (
       assistants,
       organizationId,
     ),
-  restoreBackup: (path, assistantId) =>
-    ipc.invoke("vellum:localMode:restoreBackup", path, assistantId),
+  restoreBackup: (path, assistantId, recoveryKey) =>
+    ipc.invoke(
+      "vellum:localMode:restoreBackup",
+      path,
+      assistantId,
+      recoveryKey,
+    ),
   retire: (assistantId) => ipc.invoke("vellum:localMode:retire", assistantId),
   revokeDevice: (assistantId, hashedDeviceId) =>
     ipc.invoke("vellum:localMode:revokeDevice", assistantId, hashedDeviceId),

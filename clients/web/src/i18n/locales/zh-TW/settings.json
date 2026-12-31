@@ -1236,11 +1236,11 @@
     "backgroundTitle": "背景",
     "conversationsDescription": "當您直接與助理聊天時。",
     "conversationsTitle": "對話",
-    "description": "控制您的助理無需事先詢問即可執行的動作。每個動作都依風險等級分類 - 您的存取等級決定了哪些等級會自動核准。信任規則透過提高或降低特定動作的風險來微調此設定。",
+    "description": "控制您的助理無需事先詢問即可執行的動作。每個動作都依風險等級分類 - 您的權限等級決定了哪些等級會自動核准。信任規則透過提高或降低特定動作的風險來微調此設定。",
     "headlessDescription": "當在沒有互動式用戶端的情況下從外部觸發時。",
     "headlessTitle": "無頭",
     "loadError": "無法載入閾值設定。請檢查您的連線並重新載入。",
-    "title": "助理存取權"
+    "title": "權限"
   },
   "scheduleProfileRebase": {
     "alreadyOnProfileToast": "所有排程都已在 {profile} 上執行。",

@@ -43,12 +43,14 @@ describe("composer configuration menu", () => {
       );
       expect(screen.queryByRole("radiogroup")).toBeNull();
       const autonomy = screen.getByRole("button", {
-        name: "Autonomy",
+        name: "Permissions",
       });
       const model = screen.getByRole("button", { name: "Model" });
       expect(autonomy.getAttribute("aria-expanded")).toBe("false");
       fireEvent.click(autonomy);
-      expect(screen.getByRole("radiogroup", { name: "Autonomy" })).toBeTruthy();
+      expect(
+        screen.getByRole("radiogroup", { name: "Permissions" }),
+      ).toBeTruthy();
       fireEvent.click(model);
       expect(autonomy.getAttribute("aria-expanded")).toBe("false");
       expect(screen.getByRole("radiogroup", { name: "Model" })).toBeTruthy();
@@ -57,7 +59,7 @@ describe("composer configuration menu", () => {
     },
   );
   test.each([false, true])(
-    "Hands-off selects immediately (mobile: %s)",
+    "Full access selects immediately (mobile: %s)",
     (mobile) => {
       const configuration = composerConfigurationFixture();
       configuration.selectAutonomy = mock(async () => true);
@@ -68,12 +70,12 @@ describe("composer configuration menu", () => {
           attachments={null}
         />,
       );
-      fireEvent.click(screen.getByRole("button", { name: "Autonomy" }));
-      fireEvent.click(screen.getByRole("radio", { name: "Hands-off" }));
+      fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
+      fireEvent.click(screen.getByRole("radio", { name: "Full access" }));
       expect(configuration.selectAutonomy).toHaveBeenCalledWith("high");
       expect(configuration.selectAutonomy).toHaveBeenCalledTimes(1);
       expect(
-        screen.queryByRole("button", { name: "Use Hands-off" }),
+        screen.queryByRole("button", { name: "Use Full access" }),
       ).toBeNull();
     },
   );
@@ -95,7 +97,7 @@ describe("composer configuration menu", () => {
     expect(screen.getByRole("radiogroup", { name: "Model" })).toBeTruthy();
     expect(
       screen
-        .getByRole("button", { name: "Autonomy" })
+        .getByRole("button", { name: "Permissions" })
         .getAttribute("aria-expanded"),
     ).toBe("false");
     expect(configuration.setOpen).not.toHaveBeenCalled();

@@ -1331,11 +1331,11 @@
     "backgroundTitle": "Background",
     "conversationsDescription": "When you're chatting with your assistant directly.",
     "conversationsTitle": "Conversations",
-    "description": "Control which actions your assistant can take without asking first. Each action is classified by risk level - your access level determines which levels auto-approve. Trust Rules fine-tune this for specific actions by raising or lowering their risk.",
+    "description": "Control which actions your assistant can take without asking first. Each action is classified by risk level - your permission level determines which levels auto-approve. Trust Rules fine-tune this for specific actions by raising or lowering their risk.",
     "headlessDescription": "When triggered externally with no interactive client.",
     "headlessTitle": "Headless",
     "loadError": "Could not load threshold settings. Check your connection and reload.",
-    "title": "Assistant Access"
+    "title": "Permissions"
   },
   "scheduleProfileRebase": {
     "alreadyOnProfileToast": "Every schedule already runs on {profile}.",

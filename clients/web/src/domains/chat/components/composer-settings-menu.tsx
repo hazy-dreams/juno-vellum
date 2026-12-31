@@ -38,7 +38,7 @@ import type { useComposerAttachmentPickers } from "@/domains/chat/components/cha
 import { type ComposerConfiguration } from "@/domains/chat/hooks/use-composer-configuration";
 import {
   AUTONOMY_LEVELS,
-  AUTONOMY_COPY,
+  PERMISSION_HINTS,
   modeHint,
   type Autonomy,
 } from "@/domains/chat/utils/composer-configuration";
@@ -64,9 +64,7 @@ function AutonomyDescription({ value }: { value: Autonomy | null }) {
   const { t } = useTranslation("chat");
   return (
     <>
-      {value
-        ? t(AUTONOMY_COPY[value].hint)
-        : t("composerConfiguration.loading")}
+      {value ? t(PERMISSION_HINTS[value]) : t("composerConfiguration.loading")}
     </>
   );
 }
@@ -81,6 +79,7 @@ export function ComposerConfigurationContent({
   mobile: boolean;
 }) {
   const { t } = useTranslation("chat");
+  const { t: tCommon } = useTranslation("common");
   const [view, setView] = useState<"collapsed" | "autonomy" | "model" | "all">(
     "collapsed",
   );
@@ -92,8 +91,10 @@ export function ComposerConfigurationContent({
   const active = configuration.profiles.find(
     (entry) => entry.name === configuration.mode,
   );
+  const levelLabel = (level: Autonomy) =>
+    tCommon(presetFromThreshold(level).labelKey);
   const autonomyLabel = configuration.autonomy
-    ? t(AUTONOMY_COPY[configuration.autonomy].label)
+    ? levelLabel(configuration.autonomy)
     : t("composerConfiguration.loading");
   const available = (entry: ProfilePickerEntry) =>
     configuration.modeReady &&
@@ -247,14 +248,14 @@ export function ComposerConfigurationContent({
             >
               <Collapsible.Trigger
                 className="composer-config-summary"
-                aria-label={t("composerConfiguration.autonomyTitle")}
+                aria-label={t("composerConfiguration.permissionsTitle")}
               >
                 <span className="composer-config-icon">
                   <AutonomyIcon value={configuration.autonomy} />
                 </span>
                 <span className="composer-config-summary-text">
                   <span className="composer-config-summary-title">
-                    {t("composerConfiguration.autonomyTitle")}
+                    {t("composerConfiguration.permissionsTitle")}
                     <span className="composer-config-summary-suffix">
                       {" "}
                       · {autonomyLabel}
@@ -276,11 +277,11 @@ export function ComposerConfigurationContent({
               <Collapsible.Content>
                 <div className="composer-config-expanded">
                   <SegmentControl
-                    ariaLabel={t("composerConfiguration.autonomyTitle")}
+                    ariaLabel={t("composerConfiguration.permissionsTitle")}
                     className={`composer-config-segments${mobile ? " composer-config-autonomy-mobile" : ""}`}
                     items={AUTONOMY_LEVELS.map((level) => ({
                       value: level,
-                      label: t(AUTONOMY_COPY[level].label),
+                      label: levelLabel(level),
                       icon: mobile ? <AutonomyIcon value={level} /> : undefined,
                       disabled: !configuration.autonomyReady,
                     }))}

@@ -46,7 +46,7 @@ export interface SlackChannelTypeDefaultsProps {
   /** Trimmed assistant name with a "your assistant" fallback, for copy. */
   assistantName: string;
   /**
-   * The owner's global Assistant Access default that the "Channels" bucket falls
+   * The owner's global Permissions default that the "Channels" bucket falls
    * through to when it has no cell. `null` while the global threshold is still
    * unknown. DMs fall through to the "Channels" tier, then to this.
    */
@@ -61,8 +61,8 @@ export interface SlackChannelTypeDefaultsProps {
 }
 
 /**
- * Primary "Default access" card for the Slack sub-tab: two rows mapping a
- * conversation type (Channels, Direct messages) to its default Assistant Access
+ * Primary "Default permissions" card for the Slack sub-tab: two rows mapping a
+ * conversation type (Channels, Direct messages) to its default permission
  * level, with the always-visible tier key in the footer. Each row's picker names
  * the effective level and marks the one it inherits, exactly like the per-room
  * picker ({@link TierPicker}). Individual channels override these below.

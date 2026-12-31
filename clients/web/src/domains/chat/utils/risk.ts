@@ -66,11 +66,11 @@ export function getRiskBadgeStyle(riskLevel?: string): {
 export function getRiskToleranceHint(riskLevel?: string): string | undefined {
   switch (riskLevel?.toLowerCase()) {
     case "low":
-      return "Auto-approved at Conservative tolerance or higher";
+      return "Auto-approved at Cautious tolerance or higher";
     case "medium":
       return "Auto-approved at Relaxed tolerance or higher";
     case "high":
-      return "Auto-approved only at Full Access tolerance";
+      return "Auto-approved only at Full access tolerance";
     default:
       return undefined;
   }

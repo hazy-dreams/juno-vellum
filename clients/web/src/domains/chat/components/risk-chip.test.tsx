@@ -18,7 +18,7 @@ mock.module("@/hooks/use-hover-affordance", () => ({
 
 const { RiskChip } = await import("@/domains/chat/components/risk-chip");
 
-const HINT = "Auto-approved at Conservative tolerance or higher";
+const HINT = "Auto-approved at Cautious tolerance or higher";
 
 afterEach(() => {
   cleanup();

@@ -127,7 +127,10 @@ async function openMenu(canvasElement: HTMLElement) {
     }),
   );
 }
-async function expand(canvasElement: HTMLElement, name: "Autonomy" | "Model") {
+async function expand(
+  canvasElement: HTMLElement,
+  name: "Permissions" | "Model",
+) {
   await openMenu(canvasElement);
   await userEvent.click(page(canvasElement).getByRole("button", { name }));
 }
@@ -141,8 +144,8 @@ async function allModels(canvasElement: HTMLElement, mobile = false) {
 }
 
 export const Desktop: Story = {};
-export const DesktopAutonomyExpanded: Story = {
-  play: async ({ canvasElement }) => expand(canvasElement, "Autonomy"),
+export const DesktopPermissionsExpanded: Story = {
+  play: async ({ canvasElement }) => expand(canvasElement, "Permissions"),
 };
 export const DesktopModelExpanded: Story = {
   play: async ({ canvasElement }) => expand(canvasElement, "Model"),
@@ -155,9 +158,9 @@ export const Mobile: Story = {
   args: { mobile: true },
   globals: { viewport: { value: "sbMobile", isRotated: false } },
 };
-export const MobileAutonomyExpanded: Story = {
+export const MobilePermissionsExpanded: Story = {
   ...Mobile,
-  play: async ({ canvasElement }) => expand(canvasElement, "Autonomy"),
+  play: async ({ canvasElement }) => expand(canvasElement, "Permissions"),
 };
 export const MobileModelExpanded: Story = {
   ...Mobile,
@@ -238,7 +241,7 @@ export const PopoverInteraction: Story = {
     const pointerShadow = getComputedStyle(attach).boxShadow;
     await userEvent.tab();
     await expect(
-      page(canvasElement).getByRole("button", { name: "Autonomy" }),
+      page(canvasElement).getByRole("button", { name: "Permissions" }),
     ).toHaveFocus();
     await userEvent.tab({ shift: true });
     await expect(attach).toHaveFocus();
@@ -294,9 +297,9 @@ export const MobileClosedComposer: Story = {
 };
 export const HandsOff: Story = {
   play: async ({ canvasElement }) => {
-    await expand(canvasElement, "Autonomy");
+    await expand(canvasElement, "Permissions");
     const handsOff = page(canvasElement).getByRole("radio", {
-      name: "Hands-off",
+      name: "Full access",
     });
     await userEvent.click(handsOff);
     await expect(handsOff).toHaveAttribute("aria-checked", "true");

@@ -973,5 +973,23 @@
   },
   "assistantLifecycle": {
     "initializingTimeout": "Tu asistente está tardando más de lo esperado en iniciarse. Inténtalo de nuevo."
+  },
+  "thresholdPresets": {
+    "strict": {
+      "label": "Estricto",
+      "description": "Preguntar siempre antes de actuar. Ninguna acción se aprueba automáticamente."
+    },
+    "cautious": {
+      "label": "Cauteloso",
+      "description": "Aprobar automáticamente las acciones de bajo riesgo, como búsquedas web y leer o escribir archivos en su propio espacio de trabajo."
+    },
+    "relaxed": {
+      "label": "Relajado",
+      "description": "Aprobar automáticamente las acciones de riesgo bajo y medio, como cambiar archivos fuera de su propio espacio de trabajo."
+    },
+    "fullAccess": {
+      "label": "Acceso completo",
+      "description": "Aprobar automáticamente todas las acciones, incluidas las de alto riesgo y los comandos no reconocidos. El asistente no pedirá permiso."
+    }
   }
 }

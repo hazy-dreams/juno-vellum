@@ -76,19 +76,7 @@
     "subtitle": "此联系人无需征求您同意即可承担的最高风险。",
     "inheritLabel": "继承默认设置",
     "inheritDescription": "此联系人遵循房间和信任等级设置。",
-    "saveFailed": "更新权限失败",
-    "preset": {
-      "none": "严格",
-      "low": "保守",
-      "medium": "宽松",
-      "high": "完全访问"
-    },
-    "description": {
-      "none": "在执行操作前始终询问。不自动批准任何操作。",
-      "low": "自动批准低风险操作，例如网页搜索以及在其工作区中读写文件。",
-      "medium": "自动批准低风险和中等风险操作，例如更改其工作区之外的文件。",
-      "high": "自动批准所有操作，包括高风险和无法识别的命令。您的助手将永远不会请求权限。"
-    }
+    "saveFailed": "更新权限失败"
   },
   "guardianDetailView": {
     "namePlaceholder": "您的姓名",

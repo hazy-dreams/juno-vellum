@@ -751,7 +751,7 @@ describe("ToolDetailPanel", () => {
     expect(getByTestId("risk-badge").textContent).toBe("Low");
     // The tolerance sentence is the pill's tooltip, not standing copy.
     expect(
-      queryByText("Auto-approved at Conservative tolerance or higher"),
+      queryByText("Auto-approved at Cautious tolerance or higher"),
     ).toBeNull();
     // The classifier's rule-match string is internal jargon, never shown.
     expect(queryByText("File edit (default)")).toBeNull();

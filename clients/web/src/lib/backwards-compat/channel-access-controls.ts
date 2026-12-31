@@ -1,5 +1,5 @@
 /**
- * Backwards-compat gate: per-channel Assistant Access controls on the
+ * Backwards-compat gate: per-channel permission controls on the
  * Channels tab (tier badges, the segmented picker, the legend card).
  *
  * The surface requires the gateway's channel-permission-overrides
@@ -11,7 +11,7 @@
  * exactly two levels and shows a stored `medium`/`high` cell as the level
  * it behaves as, which is only truthful against an assistant that applies
  * the same collapse at the resolve point. Rendering it against an older
- * assistant would display Conservative for a cell that backend still
+ * assistant would display Cautious for a cell that backend still
  * treats as its raw threshold. When unsupported, the channel list renders
  * without access controls instead (read-path degrade); channels remain
  * visible and the rest of the tab works.
@@ -36,7 +36,7 @@ import { useAssistantSupports } from "./utils";
 
 export const MIN_VERSION = "0.11.0";
 
-/** Render-path gate for the Channels tab's Assistant Access controls. */
+/** Render-path gate for the Channels tab's permission controls. */
 export function useSupportsChannelAccessControls(): boolean {
   return useAssistantSupports(MIN_VERSION);
 }

@@ -86,7 +86,8 @@ export function TrustSecurityPermissionsModelContent() {
           </SectionHeading>
           <p className="mb-4 text-zinc-600">
             Your risk tolerance controls the threshold below which actions auto-approve
-            without prompting. You can configure it in Settings &gt; Permissions &amp; Privacy.
+            without prompting. Set it under Permissions in Settings &gt; Permissions &amp;
+            Privacy, or for a single chat under Permissions in the plus menu.
           </p>
           <div className="mb-4 overflow-x-auto">
             <table className="min-w-full text-sm">
@@ -115,7 +116,7 @@ export function TrustSecurityPermissionsModelContent() {
                 </tr>
                 <tr>
                   <td className="px-3 py-2">
-                    <strong>🛡️ Default</strong>
+                    <strong>🛡️ Cautious</strong>
                   </td>
                   <td className="px-3 py-2">Low-risk actions</td>
                   <td className="px-3 py-2">
@@ -144,8 +145,8 @@ export function TrustSecurityPermissionsModelContent() {
             </table>
           </div>
           <p className="mb-0 text-zinc-600">
-            The default setting is <strong>Default</strong>, which auto-approves low-risk
-            read-only operations and prompts for everything else.
+            Chats start at <strong>Relaxed</strong>, which auto-approves low and medium-risk
+            actions and prompts for high-risk ones.
           </p>
 
           <section id="per-context-thresholds" className="mt-8">
@@ -158,22 +159,22 @@ export function TrustSecurityPermissionsModelContent() {
             </p>
             <ul className="mb-4 list-disc space-y-2 pl-6 text-zinc-600">
               <li>
-                <strong>When chatting</strong> — interactive conversation sessions
-                (default: Default)
+                <strong>Conversations</strong>: when you&apos;re chatting with your assistant
+                (default: Relaxed)
               </li>
               <li>
-                <strong>Scheduled tasks</strong> — background tasks like heartbeats and
-                scheduled jobs (default: Relaxed)
+                <strong>Background</strong>: background tasks like heartbeats and
+                scheduled jobs (default: Cautious)
               </li>
               <li>
-                <strong>Automation / API</strong> — externally triggered via API or webhooks
+                <strong>Headless</strong>: externally triggered via API or webhooks
                 (default: Strict)
               </li>
             </ul>
             <p className="mb-0 text-zinc-600">
-              This lets you give your assistant more autonomy for background tasks it runs
-              on its own, while keeping tighter controls on API-triggered actions where
-              external callers are involved.
+              This lets you keep tighter controls on work your assistant does while you
+              aren&apos;t there, and on API-triggered actions where external callers are
+              involved.
             </p>
           </section>
         </section>

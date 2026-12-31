@@ -13,23 +13,11 @@ export function composerProfiles(
     (name) => (profiles[name] ? [{ name, ...profiles[name] }] : []),
   );
 }
-export const AUTONOMY_COPY = {
-  none: {
-    label: "composerConfiguration.autonomy.none.label",
-    hint: "composerConfiguration.autonomy.none.hint",
-  },
-  low: {
-    label: "composerConfiguration.autonomy.low.label",
-    hint: "composerConfiguration.autonomy.low.hint",
-  },
-  medium: {
-    label: "composerConfiguration.autonomy.medium.label",
-    hint: "composerConfiguration.autonomy.medium.hint",
-  },
-  high: {
-    label: "composerConfiguration.autonomy.high.label",
-    hint: "composerConfiguration.autonomy.high.hint",
-  },
+export const PERMISSION_HINTS = {
+  none: "composerConfiguration.permissionHints.none",
+  low: "composerConfiguration.permissionHints.low",
+  medium: "composerConfiguration.permissionHints.medium",
+  high: "composerConfiguration.permissionHints.high",
 } as const;
 export const DEFAULT_FAVORITES = [
   "auto",

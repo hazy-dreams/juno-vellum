@@ -1236,11 +1236,11 @@
     "backgroundTitle": "后台",
     "conversationsDescription": "当您直接与助手聊天时。",
     "conversationsTitle": "对话",
-    "description": "控制您的助手无需事先询问即可执行哪些操作。每个操作都按风险级别分类 - 您的访问级别决定了哪些级别会自动批准。信任规则通过提高或降低特定操作的风险来微调此设置。",
+    "description": "控制您的助手无需事先询问即可执行哪些操作。每个操作都按风险级别分类 - 您的权限级别决定了哪些级别会自动批准。信任规则通过提高或降低特定操作的风险来微调此设置。",
     "headlessDescription": "当在没有交互式客户端的情况下从外部触发时。",
     "headlessTitle": "无头",
     "loadError": "无法加载阈值设置。请检查您的连接并重新加载。",
-    "title": "助手访问权限"
+    "title": "权限"
   },
   "scheduleProfileRebase": {
     "alreadyOnProfileToast": "所有定时任务都已在 {profile} 上运行。",

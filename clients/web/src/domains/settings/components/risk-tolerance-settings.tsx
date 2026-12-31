@@ -21,16 +21,17 @@ function Divider() {
 
 export function RiskToleranceSettings() {
   const { t } = useTranslation("settings");
+  const { t: tCommon } = useTranslation("common");
   const assistantId = useActiveAssistantId();
 
   const presetOptions = useMemo(
     () =>
       THRESHOLD_PRESETS.map((p) => ({
         value: p.id,
-        label: t(p.labelKey, p.label),
+        label: tCommon(p.labelKey),
         icon: <p.icon className="h-3.5 w-3.5" />,
       })),
-    [t],
+    [tCommon],
   );
 
   const queryClient = useQueryClient();
@@ -43,7 +44,7 @@ export function RiskToleranceSettings() {
   const [interactivePresetId, setInteractivePresetId] =
     useState<string>("relaxed");
   const [autonomousPresetId, setAutonomousPresetId] =
-    useState<string>("conservative");
+    useState<string>("cautious");
   const [headlessPresetId, setHeadlessPresetId] = useState<string>("strict");
 
   const hasUserInteracted = useRef(false);
@@ -187,7 +188,7 @@ export function RiskToleranceSettings() {
           </div>
           {interactivePreset && (
             <p className="mt-2 text-body-small-default text-[var(--content-tertiary)]">
-              {t(interactivePreset.descriptionKey, interactivePreset.description)}
+              {tCommon(interactivePreset.descriptionKey)}
             </p>
           )}
         </div>
@@ -217,7 +218,7 @@ export function RiskToleranceSettings() {
               </div>
               {autonomousPreset && (
                 <p className="mt-2 text-body-small-default text-[var(--content-tertiary)]">
-                  {t(autonomousPreset.descriptionKey, autonomousPreset.description)}
+                  {tCommon(autonomousPreset.descriptionKey)}
                 </p>
               )}
             </div>
@@ -241,7 +242,7 @@ export function RiskToleranceSettings() {
               </div>
               {headlessPreset && (
                 <p className="mt-2 text-body-small-default text-[var(--content-tertiary)]">
-                  {t(headlessPreset.descriptionKey, headlessPreset.description)}
+                  {tCommon(headlessPreset.descriptionKey)}
                 </p>
               )}
             </div>

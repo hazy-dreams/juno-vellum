@@ -1257,11 +1257,11 @@
     "backgroundTitle": "Segundo plano",
     "conversationsDescription": "Cuando chateas directamente con tu asistente.",
     "conversationsTitle": "Conversaciones",
-    "description": "Controla qué acciones puede realizar tu asistente sin preguntar primero. Cada acción se clasifica por nivel de riesgo: tu nivel de acceso determina qué niveles se aprueban automáticamente. Las reglas de confianza afinan esto para acciones concretas subiendo o bajando su riesgo.",
+    "description": "Controla qué acciones puede realizar tu asistente sin preguntar primero. Cada acción se clasifica por nivel de riesgo: tu nivel de permisos determina qué niveles se aprueban automáticamente. Las reglas de confianza afinan esto para acciones concretas subiendo o bajando su riesgo.",
     "headlessDescription": "Cuando se dispara externamente sin un cliente interactivo.",
     "headlessTitle": "Sin interfaz",
     "loadError": "No se pudieron cargar los ajustes de umbral. Comprueba tu conexión y vuelve a cargar.",
-    "title": "Acceso del asistente"
+    "title": "Permisos"
   },
   "scheduleProfileRebase": {
     "alreadyOnProfileToast": "Todas las programaciones ya se ejecutan en {profile}.",

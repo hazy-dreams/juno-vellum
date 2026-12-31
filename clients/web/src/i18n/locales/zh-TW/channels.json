@@ -77,9 +77,9 @@
     }
   },
   "slackChannelTypeDefaults": {
-    "heading": "預設存取權",
+    "heading": "預設權限",
     "subtitle": "{assistant} 根據對話類型自行執行的程度。個別頻道可以在下方覆寫此設定，而 <trustRules>信任規則</trustRules> 則會微調何時進行詢問。",
-    "bucketAria": "{bucket} 的預設助理存取權"
+    "bucketAria": "{bucket} 的預設權限"
   },
   "tierPicker": {
     "defaultSuffix": "預設",
@@ -89,7 +89,7 @@
     "defaultMarker": "· 預設"
   },
   "slackChannelSection": {
-    "overridesLoadFailed": "無法載入存取設定。這些控制項在載入完成前將保持停用狀態。請嘗試重新開啟此頁面。",
+    "overridesLoadFailed": "無法載入權限設定。這些控制項在載入完成前將保持停用狀態。請嘗試重新開啟此頁面。",
     "perChannelOverrides": "每個頻道的覆寫設定"
   },
   "slackThreadBehavior": {
@@ -109,7 +109,7 @@
     "searchAria": "搜尋頻道",
     "filterGroupAria": "依類型篩選頻道",
     "noMatches": "無符合的頻道。",
-    "accessAria": "{channel} 中的助理存取權",
+    "accessAria": "{channel} 中的權限",
     "filterAll": "{count, plural, other {全部 (#)}}",
     "filterPublic": "{count, plural, other {公開 (#)}}",
     "filterPrivate": "{count, plural, other {私人 (#)}}"

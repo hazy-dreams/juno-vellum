@@ -178,7 +178,7 @@ export function DeveloperGuideSecurityContent() {
                 </tr>
                 <tr className="border-b border-zinc-100 dark:border-zinc-800">
                   <td className="py-2 pr-4"><code className="text-sm">low</code></td>
-                  <td className="py-2 pr-4">Default</td>
+                  <td className="py-2 pr-4">Cautious</td>
                   <td className="py-2">Auto-approve Low risk. Prompt for Medium and High.</td>
                 </tr>
                 <tr className="border-b border-zinc-100 dark:border-zinc-800">

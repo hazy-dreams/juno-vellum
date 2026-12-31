@@ -77,9 +77,9 @@
     }
   },
   "slackChannelTypeDefaults": {
-    "heading": "Default access",
+    "heading": "Default permissions",
     "subtitle": "How much {assistant} does on its own, by conversation type. Individual channels can override this below, and <trustRules>Trust Rules</trustRules> fine-tune when it asks.",
-    "bucketAria": "Default Assistant Access for {bucket}"
+    "bucketAria": "Default permissions for {bucket}"
   },
   "tierPicker": {
     "defaultSuffix": "default",
@@ -89,7 +89,7 @@
     "defaultMarker": "· default"
   },
   "slackChannelSection": {
-    "overridesLoadFailed": "Couldn’t load access settings. These controls stay disabled until they load. Try reopening this page.",
+    "overridesLoadFailed": "Couldn’t load permission settings. These controls stay disabled until they load. Try reopening this page.",
     "perChannelOverrides": "Per-channel overrides"
   },
   "slackThreadBehavior": {
@@ -109,7 +109,7 @@
     "searchAria": "Search channels",
     "filterGroupAria": "Filter channels by type",
     "noMatches": "No channels match.",
-    "accessAria": "Assistant Access in {channel}",
+    "accessAria": "Permissions in {channel}",
     "filterAll": "{count, plural, one {All (#)} other {All (#)}}",
     "filterPublic": "{count, plural, one {Public (#)} other {Public (#)}}",
     "filterPrivate": "{count, plural, one {Private (#)} other {Private (#)}}"

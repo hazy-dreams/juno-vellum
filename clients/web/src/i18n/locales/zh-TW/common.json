@@ -970,8 +970,8 @@
       "label": "嚴格",
       "description": "執行任何操作前均需確認。不自動批准任何操作。"
     },
-    "conservative": {
-      "label": "保守",
+    "cautious": {
+      "label": "謹慎",
       "description": "自動批准低風險操作，例如網路搜尋以及在其自身工作區中讀寫檔案。"
     },
     "relaxed": {

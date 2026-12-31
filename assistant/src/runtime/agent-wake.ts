@@ -135,6 +135,7 @@ import {
 } from "../security/untrusted-content.js";
 import { stampTurnOutcome } from "../telemetry/turn-outcome.js";
 import type { CompletedBackgroundTool } from "../tools/background-tool-registry.js";
+import { isAbortReason, isUserInterruptAbort } from "../util/abort-reasons.js";
 import { getLogger } from "../util/logger.js";
 import { safeStringSlice } from "../util/unicode.js";
 import {
@@ -464,6 +465,11 @@ export interface WakeOptions {
    * the run is dropped.
    */
   discardUnlessReply?: boolean;
+  /**
+   * With `discardUnlessReply`: keep only the reply, not the steps that led to
+   * it.
+   */
+  saveOnlyReply?: boolean;
   /** Stops the wake when aborted. */
   signal?: AbortSignal;
   /** Skip at once with reason "timeout" when the conversation is busy. */
@@ -531,6 +537,11 @@ export interface WakeResult {
    * accepts a reviewed-nothing-to-save pass only on a model-driven stop.
    */
   exitReason?: AgentLoopExitReason;
+  /**
+   * Set when a `discardUnlessReply` run was dropped because the user wrote or
+   * stopped it, as opposed to having nothing to say or failing.
+   */
+  droppedBy?: "message" | "stop";
 }
 
 /**
@@ -772,6 +783,31 @@ function endsWithReply(tailMessages: Message[]): boolean {
   );
 }
 
+interface WakeEnding {
+  /** Unset until the wake has its turn in the conversation. */
+  signal?: AbortSignal;
+  messageTookOver: boolean;
+  saved: boolean;
+}
+
+/** Whether the user ended a run before its reply was saved, and how. */
+function findWhoDropped(ending: WakeEnding): WakeResult["droppedBy"] {
+  if (ending.saved) {
+    return undefined;
+  }
+  if (!ending.signal?.aborted) {
+    return ending.messageTookOver ? "message" : undefined;
+  }
+  const { reason } = ending.signal;
+  if (!isAbortReason(reason)) {
+    return undefined;
+  }
+  if (reason.kind === "preempted_by_new_message") {
+    return "message";
+  }
+  return isUserInterruptAbort(reason) ? "stop" : undefined;
+}
+
 /**
  * Wake the agent loop on a conversation without a user message.
  *
@@ -804,6 +840,7 @@ export async function wakeAgentForOpportunity(
     startedAt: opts.backgroundToolCompletion?.startedAt,
   });
   let releaseWake: (() => Promise<void>) | undefined;
+  const ending: WakeEnding = { messageTookOver: false, saved: false };
   const executeWake = async (): Promise<WakeResult> => {
     // Snapshot the conversation's resting trust before the resolver runs, so
     // it can be restored after. The resolver leaves the wake's trust on the
@@ -973,6 +1010,7 @@ export async function wakeAgentForOpportunity(
     // check and this acquisition awaits — keep that stretch await-free so
     // the lock cannot change hands in between.
     const wakeAbortController = new AbortController();
+    ending.signal = wakeAbortController.signal;
     let processingOwner: number | null = null;
     const ownsWake = (): boolean =>
       conversation.abortController === wakeAbortController &&
@@ -1567,7 +1605,7 @@ export async function wakeAgentForOpportunity(
       // messages' events and draws them twice. Only the daemon numbers events,
       // so a wake running in a worker asks it to record the position.
       if (!tailPersistenceFailed) {
-        if (isStreamSeqStampingDisabled()) {
+        if (opts.saveOnlyReply || isStreamSeqStampingDisabled()) {
           publishConversationMessagesChanged(conversationId);
         } else {
           recordConversationPersistedSeq(conversationId, streamedSeq);
@@ -2000,10 +2038,15 @@ export async function wakeAgentForOpportunity(
       } = inspectWakeOutput(outputStart, updatedHistory);
       toolUseNames = names;
       producedToolCalls = names.length > 0;
+      const replied = endsWithReply(tailMessages);
+      ending.messageTookOver =
+        opts.discardUnlessReply === true &&
+        (pauseReason === "handoff" ||
+          (replied && conversation.canHandoffAtCheckpoint()));
       const producedOutput = opts.discardUnlessReply
-        ? endsWithReply(tailMessages) &&
+        ? replied &&
           !wakeAbortController.signal.aborted &&
-          !conversation.canHandoffAtCheckpoint()
+          !ending.messageTookOver
         : producedToolCalls || hasVisibleText;
 
       if (!producedOutput || tailMessages.length === 0) {
@@ -2068,6 +2111,13 @@ export async function wakeAgentForOpportunity(
       }
 
       tailMessageCount = tailMessages.length;
+      ending.saved = true;
+      if (opts.saveOnlyReply) {
+        // The buffered events would show clients the steps. Without them they
+        // load the reply once it is saved.
+        buffered.length = 0;
+        persistedTailIndex = tailMessages.length - 1;
+      }
 
       // Tool-free wakes (assistant text only, no tool calls) don't fire
       // any checkpoint, so we still need a one-shot transition here.
@@ -2167,7 +2217,12 @@ export async function wakeAgentForOpportunity(
     }
   };
   return runWakeSingleFlight(conversationId, () =>
-    executeWake().finally(() => releaseWake?.()),
+    executeWake()
+      .then((result) => {
+        const droppedBy = opts.discardUnlessReply && findWhoDropped(ending);
+        return droppedBy ? { ...result, droppedBy } : result;
+      })
+      .finally(() => releaseWake?.()),
   ).finally(() => {
     finishWake();
     if (opts.backgroundToolCompletion && wakeTriggerMessageId) {

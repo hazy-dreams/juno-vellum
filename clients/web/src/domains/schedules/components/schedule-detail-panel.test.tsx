@@ -257,6 +257,13 @@ describe("ScheduleDetailPanel model profile", () => {
     expect(patchCalls).toHaveLength(0);
   });
 
+  test("a proactive schedule says it uses the chat's model", async () => {
+    renderPanel({ ...BASE_SCHEDULE, mode: "proactive" } as PanelSchedule);
+    await waitFor(() => {
+      expect(renderedText()).toContain("Same as your chat");
+    });
+  });
+
   test("a workflow schedule presents no pin it does not govern", async () => {
     renderPanel({ ...BASE_SCHEDULE, mode: "workflow" } as PanelSchedule);
     await waitFor(() => {

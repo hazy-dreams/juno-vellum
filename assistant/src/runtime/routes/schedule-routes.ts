@@ -24,6 +24,7 @@ import { isDeferSchedule } from "../../schedule/defer-provenance.js";
 import { validateScheduleInferenceProfile } from "../../schedule/inference-profile.js";
 import { pluginScheduleSourceAvailable } from "../../schedule/plugin-schedule-availability.js";
 import { isPluginSchedulesEnabled } from "../../schedule/plugin-schedules-gate.js";
+import { runProactiveSchedule } from "../../schedule/proactive-schedule-run.js";
 import {
   describeRRuleExpression,
   isSingleFireRRule,
@@ -39,6 +40,7 @@ import {
   createSchedule,
   createScheduleRun,
   deleteSchedule,
+  deleteScheduleRun,
   describeCronExpression,
   getLastScheduleConversationId,
   getSchedule,
@@ -210,7 +212,14 @@ const scheduleSchema = z.object({
   createdFromConversationArchivedAt: z.number().nullable(),
   description: z.string(),
   cadenceDescription: z.string(),
-  mode: z.enum(["notify", "execute", "script", "wake", "workflow"]),
+  mode: z.enum([
+    "notify",
+    "execute",
+    "script",
+    "wake",
+    "workflow",
+    "proactive",
+  ]),
   status: z.enum(["active", "firing", "fired", "cancelled"]),
   routingIntent: z.enum(["single_channel", "multi_channel", "all_channels"]),
   quiet: z.boolean(),
@@ -550,12 +559,16 @@ async function handleCreateSchedule(body: Record<string, unknown>) {
     throw new BadRequestError("description is required");
   }
 
-  // The settings UI only exposes execute mode; `workflow` mode is reachable
-  // here (flag-gated) and via the schedule_create LLM tool. All other modes
-  // remain tool-only.
-  if (mode !== "execute" && mode !== "workflow" && mode !== "script") {
+  // The settings UI only exposes execute mode. The others are for the CLI, and
+  // `notify` and `wake` schedules can't be created here at all.
+  if (
+    mode !== "execute" &&
+    mode !== "proactive" &&
+    mode !== "workflow" &&
+    mode !== "script"
+  ) {
     throw new BadRequestError(
-      "Only 'execute', 'script', and 'workflow' modes are supported by this endpoint",
+      "Only 'execute', 'proactive', 'script', and 'workflow' modes are supported by this endpoint",
     );
   }
 
@@ -642,7 +655,7 @@ async function handleCreateSchedule(body: Record<string, unknown>) {
       name,
       description,
       message,
-      mode: "execute",
+      mode,
       enabled,
       timezone,
       expression: normalized.expression,
@@ -738,6 +751,7 @@ const VALID_MODES = [
   "script",
   "wake",
   "workflow",
+  "proactive",
 ] as const;
 const VALID_ROUTING_INTENTS = [
   "single_channel",
@@ -1306,7 +1320,7 @@ export const ROUTES: RouteDefinition[] = [
     },
     summary: "Run schedule now",
     description:
-      "Trigger an immediate execution of a schedule. A plugin-sourced schedule is rejected with a 400 when its plugin is disabled or no longer declares it. Returns 409 while a drain quiesce lease is active so run-now cannot start work the shutdown snapshot would miss.",
+      "Trigger an immediate execution of a schedule. A plugin-sourced schedule is rejected with a 400 when its plugin is disabled or no longer declares it. Returns 409 while a drain quiesce lease is active so run-now cannot start work the shutdown snapshot would miss, and while the user is using the conversation a proactive-mode schedule runs in.",
     tags: ["schedules"],
     responseBody: z.object({
       schedules: z.array(scheduleSchema).describe("Updated schedule list"),
@@ -1314,7 +1328,7 @@ export const ROUTES: RouteDefinition[] = [
     additionalResponses: {
       "409": {
         description:
-          "A drain quiesce lease is active, so run-now is not starting new work.",
+          "The assistant is shutting down, or the main conversation is in use.",
       },
     },
     handler: ({ pathParams, headers }: RouteHandlerArgs) =>
@@ -1491,6 +1505,28 @@ async function handleRunScheduleNow(
       log.warn({ err, jobId: schedule.id }, "Manual wake execution failed");
       throw new InternalError(message);
     }
+    return handleListSchedules({});
+  }
+
+  // ── Proactive mode (the assistant itself, in the main conversation) ────
+  if (schedule.mode === "proactive") {
+    const runId = await createScheduleRun(
+      schedule.id,
+      `proactive:${schedule.id}`,
+    );
+    const outcome = await runProactiveSchedule(schedule, runId);
+    if (outcome.status === "busy") {
+      await deleteScheduleRun(runId);
+      throw new ConflictError(
+        "The main conversation is in use. Try again once it is quiet.",
+      );
+    }
+    await completeScheduleRun(
+      runId,
+      outcome.status === "failed"
+        ? { status: "error", error: outcome.error }
+        : { status: "ok" },
+    );
     return handleListSchedules({});
   }
 

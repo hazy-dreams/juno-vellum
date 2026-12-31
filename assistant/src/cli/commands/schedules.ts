@@ -442,8 +442,8 @@ export function registerSchedulesCommand(program: Command): void {
             process.exitCode = 1;
             return;
           }
-          if (mode === "execute" && !opts.message) {
-            const error = "--message is required for execute mode";
+          if ((mode === "execute" || mode === "proactive") && !opts.message) {
+            const error = `--message is required for ${mode} mode`;
             if (opts.json) {
               writeOutput(cmd, { ok: false, error });
             } else {

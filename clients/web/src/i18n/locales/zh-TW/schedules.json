@@ -29,6 +29,8 @@
     "mode": "模式",
     "modelProfile": "模型設定檔",
     "modelProfileWorkflowNote": "工作流程的每個步驟都會選擇自己的模型，因此此排程沒有可變更的模型設定。",
+    "modelProfileProactiveNote": "此排程在你的 iMessage 聊天中執行，因此使用該聊天的模型。",
+    "sameAsChat": "與你的聊天相同",
     "chooseModel": "選擇模型",
     "modelChangeFailed": "變更模型失敗。",
     "costLabel": "{days, number} 天費用",

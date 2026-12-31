@@ -29,6 +29,8 @@
     "mode": "Mode",
     "modelProfile": "Model profile",
     "modelProfileWorkflowNote": "Each step of a workflow picks its own model, so this schedule has no model setting to change.",
+    "modelProfileProactiveNote": "This runs in your iMessage chat, so it uses that chat's model.",
+    "sameAsChat": "Same as your chat",
     "chooseModel": "Choose a model",
     "modelChangeFailed": "Failed to change the model.",
     "costLabel": "{days, number} Day Cost",

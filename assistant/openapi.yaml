@@ -29686,6 +29686,7 @@ paths:
                             - script
                             - wake
                             - workflow
+                            - proactive
                         status:
                           type: string
                           enum:
@@ -29937,6 +29938,7 @@ paths:
                           - script
                           - wake
                           - workflow
+                          - proactive
                       status:
                         type: string
                         enum:
@@ -30140,6 +30142,7 @@ paths:
                             - script
                             - wake
                             - workflow
+                            - proactive
                         status:
                           type: string
                           enum:
@@ -30340,6 +30343,7 @@ paths:
                           - script
                           - wake
                           - workflow
+                          - proactive
                       status:
                         type: string
                         enum:
@@ -30600,6 +30604,7 @@ paths:
                             - script
                             - wake
                             - workflow
+                            - proactive
                         status:
                           type: string
                           enum:
@@ -30803,6 +30808,7 @@ paths:
                             - script
                             - wake
                             - workflow
+                            - proactive
                         status:
                           type: string
                           enum:
@@ -30908,7 +30914,8 @@ paths:
       description:
         Trigger an immediate execution of a schedule. A plugin-sourced schedule is rejected with a 400 when its
         plugin is disabled or no longer declares it. Returns 409 while a drain quiesce lease is active so run-now cannot
-        start work the shutdown snapshot would miss.
+        start work the shutdown snapshot would miss, and while the user is using the conversation a proactive-mode
+        schedule runs in.
       tags:
         - schedules
       parameters:
@@ -31009,6 +31016,7 @@ paths:
                             - script
                             - wake
                             - workflow
+                            - proactive
                         status:
                           type: string
                           enum:
@@ -31108,7 +31116,7 @@ paths:
                   - schedules
                 additionalProperties: false
         "409":
-          description: A drain quiesce lease is active, so run-now is not starting new work.
+          description: The assistant is shutting down, or the main conversation is in use.
   /v1/schedules/{id}/runs:
     get:
       operationId: schedules_by_id_runs_get
@@ -31351,6 +31359,7 @@ paths:
                             - script
                             - wake
                             - workflow
+                            - proactive
                         status:
                           type: string
                           enum:

@@ -29,6 +29,8 @@
     "mode": "Modo",
     "modelProfile": "Perfil de modelo",
     "modelProfileWorkflowNote": "Cada paso de un flujo de trabajo elige su propio modelo, así que esta programación no tiene un modelo que cambiar.",
+    "modelProfileProactiveNote": "Se ejecuta en tu chat de iMessage, así que usa el modelo de ese chat.",
+    "sameAsChat": "El mismo que tu chat",
     "chooseModel": "Elige un modelo",
     "modelChangeFailed": "No se pudo cambiar el modelo.",
     "costLabel": "Coste de {days, number} días",

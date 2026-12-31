@@ -27,6 +27,7 @@ import {
   type BackgroundJobErrorKind,
   runBackgroundJob,
 } from "../runtime/background-job-runner.js";
+import { findMainConversationId } from "../runtime/main-conversation.js";
 import { publishConversationListChanged } from "../runtime/sync/resource-sync-events.js";
 import { runSequencesOnce } from "../sequence/engine.js";
 import { getSubagentManager } from "../subagent/index.js";
@@ -42,6 +43,7 @@ import { normalizeCapabilityManifest } from "../workflows/capabilities.js";
 import { getWorkflowRunManager } from "../workflows/run-manager.js";
 import { declarationExistsOnDisk } from "./plugin-schedule-declarations.js";
 import { isPluginSchedulesEnabled } from "./plugin-schedules-gate.js";
+import { runProactiveSchedule } from "./proactive-schedule-run.js";
 import { hasSetConstructs } from "./recurrence-engine.js";
 import { applyRetryDecision, decideRetry } from "./retry-policy.js";
 import { runScript, type ScriptResult } from "./run-script.js";
@@ -609,12 +611,15 @@ function existingConversationFor(job: ScheduleJob): string | null {
  * Whether a job could start this moment. One that can't is not claimed, so
  * nothing ever waits in a half-started state.
  */
-function isReady(job: ScheduleJob): boolean {
+async function isReady(job: ScheduleJob): Promise<boolean> {
   const usesTools = job.mode !== "notify" && job.mode !== "script";
   if (usesTools && isMcpReloading()) {
     return false;
   }
-  const conversationId = existingConversationFor(job);
+  const conversationId =
+    job.mode === "proactive"
+      ? await findMainConversationId()
+      : existingConversationFor(job);
   if (!conversationId) {
     return true;
   }
@@ -629,7 +634,7 @@ function isReady(job: ScheduleJob): boolean {
   );
 }
 
-/** Give back a job that never started. It stays due and costs no retry. */
+/** Give back a job that has to start later. It stays due and costs no retry. */
 async function giveBack(
   job: ClaimedSchedule,
   runId?: string,
@@ -836,6 +841,35 @@ async function runClaimedSchedule(
       await handleExecutionFailure({ job, errorMsg, isOneShot });
       return "failed";
     }
+  }
+
+  // ── Proactive mode (the assistant itself, in the main conversation) ──
+  if (job.mode === "proactive") {
+    log.info({ jobId: job.id, name: job.name }, "Executing proactive schedule");
+    const runId = await createScheduleRun(job.id, `proactive:${job.id}`);
+    const outcome = await runProactiveSchedule(job, runId);
+    // A run left open is repeated after the restart, so close a finished one.
+    if (stopping && outcome.status !== "done") {
+      return "skipped";
+    }
+    if (outcome.status === "busy") {
+      return await giveBack(job, runId);
+    }
+    if (outcome.status === "failed") {
+      const { error } = outcome;
+      log.warn(
+        { jobId: job.id, name: job.name, error },
+        "Proactive schedule failed",
+      );
+      await completeScheduleRun(runId, { status: "error", error });
+      await handleExecutionFailure({ job, errorMsg: error, isOneShot });
+      return "failed";
+    }
+    await completeScheduleRun(runId, { status: "ok" });
+    if (isOneShot) {
+      await completeOneShot(job.id);
+    }
+    return "completed";
   }
 
   // ── Workflow mode (trigger a saved workflow by name) ────────────

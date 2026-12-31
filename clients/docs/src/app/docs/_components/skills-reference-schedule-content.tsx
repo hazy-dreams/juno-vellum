@@ -120,10 +120,11 @@ export function SkillsReferenceScheduleContent() {
             <li>RRULE (RFC 5545) for complex recurrence patterns</li>
             <li>ISO 8601 timestamps for one-time events</li>
             <li>
-              Four modes: &ldquo;execute&rdquo; (run a task),
+              Five modes: &ldquo;execute&rdquo; (run a task),
               &ldquo;notify&rdquo; (send a notification), &ldquo;script&rdquo;
-              (run a shell command), or &ldquo;workflow&rdquo; (run a saved
-              workflow)
+              (run a shell command), &ldquo;workflow&rdquo; (run a saved
+              workflow), or &ldquo;proactive&rdquo; (the assistant does it in
+              your iMessage chat and texts you the result)
             </li>
             <li>Timezone-aware</li>
             <li>
@@ -133,7 +134,8 @@ export function SkillsReferenceScheduleContent() {
             <li>
               Each schedule is pinned to a model profile when it is created, so
               changing your default model later does not change what your
-              existing schedules cost
+              existing schedules cost. Proactive mode uses your chat&rsquo;s
+              model instead
             </li>
           </ul>
         </section>

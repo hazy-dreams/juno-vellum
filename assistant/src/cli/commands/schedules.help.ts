@@ -121,12 +121,12 @@ Examples:
         {
           flags: "-m, --message <text>",
           description:
-            "Message body sent to the assistant on each fire (required for execute mode)",
+            "Message body sent to the assistant on each fire (required for execute and proactive modes)",
         },
         {
           flags: "--mode <mode>",
           description:
-            "Schedule mode: 'execute' (default), 'script', or 'workflow'",
+            "Schedule mode: 'execute' (default), 'proactive', 'script', or 'workflow'",
         },
         {
           flags: "--script <command>",
@@ -161,8 +161,10 @@ Examples:
 Options:
   -e, --expression <expr>   Cron (e.g. '*/30 * * * *') or RRULE expression.
   -d, --description <text>  Authored description explaining what the schedule is for.
-  -m, --message <text>      Message body sent on each fire (execute mode).
-  --mode <mode>             execute (default), script, or workflow.
+  -m, --message <text>      Message body sent on each fire (execute and proactive modes).
+  --mode <mode>             execute (default), proactive, script, or workflow.
+                            proactive runs in your iMessage conversation and
+                            saves only the final message.
   --script <command>        Shell command for --mode script.
   --timeout-ms <ms>         Script timeout override in ms (--mode script).
   -t, --timezone <tz>       IANA timezone applied to the expression.
@@ -234,7 +236,7 @@ Examples:
         {
           flags: "--mode <mode>",
           description:
-            "One of: notify, execute, script, wake (wake only when the schedule already has a wake conversation target)",
+            "One of: notify, execute, proactive, script, wake (wake only when the schedule already has a wake conversation target)",
         },
         {
           flags: "--routing-intent <intent>",
@@ -297,7 +299,7 @@ Options:
   -t, --timezone <tz>       IANA timezone applied to the expression.
   -m, --message <text>      New message body sent on each fire.
   --script <command>        Shell command for script-mode schedules.
-  --mode <mode>             notify, execute, script, or wake.
+  --mode <mode>             notify, execute, proactive, script, or wake.
   --routing-intent <intent> single_channel, multi_channel, or all_channels.
   --quiet / --no-quiet      Toggle notification suppression.
   --reuse-conversation / --no-reuse-conversation

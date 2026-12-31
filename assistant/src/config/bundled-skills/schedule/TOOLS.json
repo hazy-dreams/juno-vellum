@@ -36,7 +36,7 @@
           },
           "message": {
             "type": "string",
-            "description": "The message to send to the assistant when the schedule triggers. Required for execute and notify modes."
+            "description": "The message to send to the assistant when the schedule triggers. Required for execute, proactive and notify modes."
           },
           "script": {
             "type": "string",
@@ -48,8 +48,8 @@
           },
           "mode": {
             "type": "string",
-            "enum": ["notify", "execute", "script", "workflow"],
-            "description": "Whether to notify the user, execute autonomously via LLM, run a shell command directly (script), or run a saved workflow (workflow). Defaults to \"execute\"."
+            "enum": ["notify", "execute", "script", "workflow", "proactive"],
+            "description": "Whether to notify the user, execute autonomously via LLM, run a shell command directly (script), run a saved workflow (workflow), or do it yourself in the main conversation (proactive). Defaults to \"execute\"."
           },
           "workflow_name": {
             "type": "string",
@@ -191,8 +191,8 @@
           },
           "mode": {
             "type": "string",
-            "enum": ["notify", "execute", "script", "workflow"],
-            "description": "Whether to notify the user, execute autonomously via LLM, run a shell command directly (script), or run a saved workflow (workflow)"
+            "enum": ["notify", "execute", "script", "workflow", "proactive"],
+            "description": "Whether to notify the user, execute autonomously via LLM, run a shell command directly (script), run a saved workflow (workflow), or do it yourself in the main conversation (proactive)"
           },
           "workflow_name": {
             "type": "string",

@@ -64,7 +64,8 @@ export type ScheduleMode =
   | "execute"
   | "script"
   | "wake"
-  | "workflow";
+  | "workflow"
+  | "proactive";
 export type RoutingIntent = "single_channel" | "multi_channel" | "all_channels";
 export type ScheduleStatus = "active" | "firing" | "fired" | "cancelled";
 
@@ -1128,7 +1129,7 @@ export type ClaimedSchedule = ScheduleJob & { dueAt: number };
 export async function claimDueSchedules(
   now: number,
   options: {
-    canClaim?: (job: ScheduleJob) => boolean;
+    canClaim?: (job: ScheduleJob) => boolean | Promise<boolean>;
     onClaimed?: (job: ClaimedSchedule) => void;
   } = {},
 ): Promise<ClaimedSchedule[]> {
@@ -1159,7 +1160,7 @@ export async function claimDueSchedules(
 
   const claimed: ClaimedSchedule[] = [];
   for (const row of due) {
-    if (options.canClaim && !options.canClaim(parseJobRow(row))) {
+    if (options.canClaim && !(await options.canClaim(parseJobRow(row)))) {
       continue;
     }
     const job =

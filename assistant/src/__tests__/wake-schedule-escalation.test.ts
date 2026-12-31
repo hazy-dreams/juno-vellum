@@ -159,7 +159,9 @@ describe("a non-owner cannot retarget a schedule onto a guardian conversation", 
         },
         headers: STALE_ACTOR,
       }),
-    ).rejects.toThrow(/Only 'execute', 'script', and 'workflow' modes/);
+    ).rejects.toThrow(
+      /Only 'execute', 'proactive', 'script', and 'workflow' modes/,
+    );
   });
 
   test("PATCH cannot flip an owned schedule to wake mode", async () => {

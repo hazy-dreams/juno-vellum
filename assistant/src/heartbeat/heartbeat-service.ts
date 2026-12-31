@@ -9,28 +9,23 @@
  * nothing.
  */
 import { getConfig } from "../config/loader.js";
-import { getGuardianDelivery } from "../contacts/guardian-delivery-reader.js";
 import { findConversation } from "../daemon/conversation-registry.js";
-import {
-  formatTurnTimestamp,
-  resolveTurnTimezoneContext,
-} from "../daemon/date-context.js";
+import { resolveTurnTimezoneContext } from "../daemon/date-context.js";
 import {
   checkDiskPressureBackgroundGate,
   diskPressureBackgroundSkipLogFields,
   shouldLogDiskPressureBackgroundSkip,
 } from "../daemon/disk-pressure-background-gate.js";
-import { INTERNAL_GUARDIAN_TRUST_CONTEXT } from "../daemon/trust-context.js";
 import {
   getConversation,
   getLastMessageFromUser,
 } from "../persistence/conversation-crud.js";
-import { getBindingByChannelChat } from "../persistence/external-conversation-store.js";
 import { isLifecycleQuiesced } from "../persistence/lifecycle-quiesce.js";
+import { hasPendingAgentWake } from "../runtime/agent-wake.js";
 import {
-  hasPendingAgentWake,
-  wakeAgentForOpportunity,
-} from "../runtime/agent-wake.js";
+  findMainConversationId,
+  wakeMainConversation,
+} from "../runtime/main-conversation.js";
 import { computeNextRunAt } from "../schedule/recurrence-engine.js";
 import { readTextFileSync } from "../util/fs.js";
 import { getLogger } from "../util/logger.js";
@@ -47,7 +42,6 @@ import {
 
 const log = getLogger("heartbeat");
 
-const MAIN_CHANNEL = "imessage";
 const CHECK_INTERVAL_MS = 30_000;
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -60,9 +54,6 @@ const DAYTIME_MS = 7 * HOUR_MS;
 const DAYTIME_MARGIN_MS = HOUR_MS / 2;
 /** Daily heartbeats stop this long after the user's last message. */
 const DAILY_LIMIT_MS = 7 * DAY_MS;
-
-const REPLY_RULE =
-  "Only your last message here is sent. To say nothing, reply with only <no_response/>.";
 
 interface NextHeartbeat {
   conversationId: string;
@@ -78,17 +69,6 @@ function readInstructions(): string {
   return stripCommentLines(
     readTextFileSync(getWorkspacePromptPath("HEARTBEAT.md")) ?? "",
   ).trim();
-}
-
-/** The conversation the user's own iMessage chat is in, if they have one. */
-async function findMainConversationId(): Promise<string | null> {
-  const guardians = await getGuardianDelivery({ channelTypes: [MAIN_CHANNEL] });
-  const chatId = guardians?.find(
-    (guardian) => guardian.externalChatId,
-  )?.externalChatId;
-  return chatId
-    ? (getBindingByChannelChat(MAIN_CHANNEL, chatId)?.conversationId ?? null)
-    : null;
 }
 
 /**
@@ -153,21 +133,11 @@ async function runHeartbeat(
     return false;
   }
   const timeLimit = AbortSignal.timeout(HEARTBEAT_TIME_LIMIT_MS);
-  const { userTimezone, detectedTimezone } = getConfig().ui;
-  const now = formatTurnTimestamp({
-    configuredUserTimeZone: userTimezone,
-    detectedTimezone,
-  });
   try {
-    const result = await wakeAgentForOpportunity({
+    const result = await wakeMainConversation({
       conversationId,
       source: "heartbeat",
-      hint: `${readInstructions()}\n\nIt is ${now}. ${REPLY_RULE}`,
-      hintRole: "user",
-      suppressWakeSurface: true,
-      discardUnlessReply: true,
-      clientless: true,
-      trustContext: INTERNAL_GUARDIAN_TRUST_CONTEXT,
+      instructions: readInstructions(),
       signal: timeLimit,
     });
     if (result.invoked) {

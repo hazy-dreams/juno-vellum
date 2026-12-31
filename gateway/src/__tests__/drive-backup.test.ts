@@ -30,6 +30,8 @@ let google: ReturnType<typeof Bun.serve>;
 let dropsLeft: number;
 let damageUploads: boolean;
 let requests: number;
+/** The passthrough connection each upload was started through. */
+let connections: string[];
 const originalSecurityDir = process.env.GATEWAY_SECURITY_DIR;
 const deps = () => ({ assistantRuntimeBaseUrl: google.url.origin });
 
@@ -79,7 +81,9 @@ async function fakeGoogle(req: Request): Promise<Response> {
   }
 
   if (url.pathname === "/v1/identity") return Response.json({ name: "Ada" });
-  if (url.pathname === "/v1/oauth/proxy/google/upload/drive/v3/files") {
+  const connection = url.pathname.match(/^\/v1\/oauth\/proxy\/([^/]+)\/upload/);
+  if (connection) {
+    connections.push(connection[1]!);
     // Hidden from listings until it is whole.
     const file = addFile({ ...(await req.json()), trashed: true });
     return new Response(null, {
@@ -145,6 +149,7 @@ beforeEach(() => {
   dropsLeft = 0;
   damageUploads = false;
   requests = 0;
+  connections = [];
   google = Bun.serve({
     port: 0,
     maxRequestBodySize: 2 ** 30,
@@ -215,7 +220,7 @@ async function uploadedDaysAgo(days: number): Promise<FakeFile> {
   return file;
 }
 
-test("uploads once a month and keeps the newest two its own key opens", async () => {
+test("uploads every 30 days and keeps the newest two its own key opens", async () => {
   const drive = await import("../backup/drive-backup.js");
   await turnOn();
   const otherAssistants = await uploadedDaysAgo(400);
@@ -223,7 +228,8 @@ test("uploads once a month and keeps the newest two its own key opens", async ()
   rmSync(join(root, "backup.key"));
   await turnOn();
   const oldest = await uploadedDaysAgo(60);
-  const older = await uploadedDaysAgo(30);
+  // The daily backup that checks this can run a few minutes early.
+  const older = await uploadedDaysAgo(29.9);
 
   await drive.uploadDriveBackupIfDue(deps(), snapshot(Buffer.from("new")));
   expect(oldest.trashed).toBe(true);
@@ -233,6 +239,7 @@ test("uploads once a month and keeps the newest two its own key opens", async ()
   expect(await drive.listDriveBackups(deps())).toHaveLength(2);
 
   const before = files.length;
+  files.at(-1)!.createdTime = daysAgo(29);
   await drive.uploadDriveBackupIfDue(deps(), snapshot(Buffer.from("newer")));
   expect(files).toHaveLength(before);
 });
@@ -256,6 +263,29 @@ test("a backup that arrives damaged never counts, and the next try clears it awa
   expect(backupsInDrive()).toEqual([older[1]!, files.at(-1)!]);
   expect(drive.driveUploadState().lastError).toBeNull();
 });
+
+test("changing the account stops the running upload, and the new one gets its own", async () => {
+  const drive = await import("../backup/drive-backup.js");
+  await turnOn();
+  dropsLeft = Infinity;
+  const content = snapshot(randomBytes(40 * 1024 * 1024));
+  const first = drive.uploadDriveBackupIfDue(deps(), content);
+  while (!files.at(-1)?.content.length) await Bun.sleep(5);
+
+  await drive.turnOnDriveBackups("other@example.com");
+  await first;
+  expect(drive.driveUploadState()).toEqual({
+    uploading: false,
+    progress: null,
+    lastError: null,
+  });
+  expect(backupsInDrive()).toHaveLength(0);
+
+  dropsLeft = 0;
+  await drive.uploadDriveBackupIfDue(deps(), content);
+  expect(backupsInDrive()).toHaveLength(1);
+  expect(connections).toEqual(["google", "google@other%40example.com"]);
+}, 30_000);
 
 test("nothing goes to Drive until the owner has the key and turns it on", async () => {
   const drive = await import("../backup/drive-backup.js");

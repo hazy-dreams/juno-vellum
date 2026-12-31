@@ -1,7 +1,7 @@
 /**
  * Encrypted backups in the owner's Google Drive.
  *
- * About once a month, the newest local backup is encrypted, uploaded, checked,
+ * Every 30 days, the newest local backup is encrypted, uploaded, checked,
  * and the oldest ones beyond `KEEP` go to Drive's trash. Drive itself says when
  * the last upload was, so nothing about that is stored here.
  *
@@ -11,11 +11,18 @@
  */
 
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, readFileSync } from "node:fs";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import {
+  createReadStream,
+  existsSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { encryptFile } from "@vellumai/environments/backup-crypt";
 import { z } from "zod";
@@ -33,7 +40,11 @@ import { formatBackupFilename, getBackupKeyPath } from "./paths.js";
 
 const log = getLogger("drive-backup");
 
-const UPLOAD_EVERY_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * Every 30 days. Checked after each daily backup, and those drift by minutes,
+ * so half a day less keeps the upload from slipping to day 31.
+ */
+const UPLOAD_EVERY_MS = 29.5 * 24 * 60 * 60 * 1000;
 const KEEP = 2;
 
 const SHARED_FOLDER_NAME = "Vellum backups";
@@ -71,15 +82,17 @@ export type DriveFile = z.infer<typeof FileListSchema>["files"][number];
 interface DriveDeps {
   /** Base URL of the assistant daemon (e.g. http://localhost:7821). */
   assistantRuntimeBaseUrl: string;
+  /** Stops an upload when the switch changes. */
+  signal?: AbortSignal;
 }
 
-let uploading = false;
+let running: { done: Promise<void>; stop: AbortController } | null = null;
 let progress: { sentBytes: number; totalBytes: number } | null = null;
 let lastError: string | null = null;
 
 /** The upload that is running, and why the last one failed. */
 export function driveUploadState() {
-  return { uploading, progress, lastError };
+  return { uploading: running !== null, progress, lastError };
 }
 
 // ---------------------------------------------------------------------------
@@ -105,21 +118,33 @@ export function driveBackupsAccount(): string | null {
 }
 
 export async function turnOnDriveBackups(account?: string): Promise<void> {
-  lastError = null;
-  await writeFile(switchPath(), account ?? "", { mode: 0o600 });
+  await stopUpload();
+  writeFileSync(switchPath(), account ?? "", { mode: 0o600 });
 }
 
 export async function turnOffDriveBackups(): Promise<void> {
+  await stopUpload();
+  rmSync(switchPath(), { force: true });
+}
+
+/** Before the switch changes, so an upload never moves to another account. */
+async function stopUpload(): Promise<void> {
+  running?.stop.abort();
+  await running?.done;
   lastError = null;
-  await rm(switchPath(), { force: true });
 }
 
 // ---------------------------------------------------------------------------
 // Drive requests
 // ---------------------------------------------------------------------------
 
+function requestSignal({ signal }: DriveDeps): AbortSignal {
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
 async function drive(
-  { assistantRuntimeBaseUrl }: DriveDeps,
+  deps: DriveDeps,
   path: string,
   query: Record<string, string>,
   init: { method?: string; body?: unknown } = {},
@@ -129,7 +154,7 @@ async function drive(
     ? `google@${encodeURIComponent(account)}`
     : "google";
   const response = await fetchImpl(
-    `${assistantRuntimeBaseUrl}/v1/oauth/proxy/${connection}${path}?${new URLSearchParams(query)}`,
+    `${deps.assistantRuntimeBaseUrl}/v1/oauth/proxy/${connection}${path}?${new URLSearchParams(query)}`,
     {
       method: init.method ?? "GET",
       headers: {
@@ -137,7 +162,7 @@ async function drive(
         "Content-Type": "application/json",
       },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: requestSignal(deps),
     },
   );
   if (!response.ok) throw await driveError(response);
@@ -233,7 +258,7 @@ async function readAssistantName(deps: DriveDeps): Promise<string> {
     `${deps.assistantRuntimeBaseUrl}/v1/identity`,
     {
       headers: { Authorization: `Bearer ${mintServiceToken()}` },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: requestSignal(deps),
     },
   );
   const identity = IdentitySchema.safeParse(
@@ -277,6 +302,7 @@ async function updateFile(
  * failure it asks Google how much arrived and goes on from there.
  */
 async function sendFile(
+  deps: DriveDeps,
   address: string,
   path: string,
   totalBytes: number,
@@ -286,7 +312,7 @@ async function sendFile(
       ...init,
       method: "PUT",
       redirect: "manual",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: requestSignal(deps),
       timeout: false,
     });
 
@@ -294,7 +320,8 @@ async function sendFile(
   let failures = 0;
   /** After a failure, ask how much arrived before sending more. */
   let unsure = false;
-  while (driveBackupsOn()) {
+  while (true) {
+    deps.signal?.throwIfAborted();
     progress = { sentBytes, totalBytes };
     const end = Math.min(sentBytes + CHUNK_BYTES, totalBytes);
     const response = await put(
@@ -335,11 +362,10 @@ async function sendFile(
     if (failures === MAX_FAILURES) {
       throw new Error("The connection to Google Drive kept dropping");
     }
-    await new Promise((resolve) =>
-      setTimeout(resolve, Math.min(1000 * 2 ** failures, MAX_WAIT_MS)),
-    );
+    await sleep(Math.min(1000 * 2 ** failures, MAX_WAIT_MS), undefined, {
+      signal: deps.signal,
+    });
   }
-  throw new Error("Drive backups were turned off during the upload");
 }
 
 async function sha256(path: string): Promise<string> {
@@ -381,7 +407,7 @@ async function uploadBackup(
     const address = session.headers.get("location");
     if (!address) throw new Error("Google Drive gave no upload address");
 
-    const id = await sendFile(address, path, size);
+    const id = await sendFile(deps, address, path, size);
     const response = await drive(deps, `/drive/v3/files/${id}`, {
       fields: "size,sha256Checksum",
     });
@@ -410,26 +436,34 @@ export async function uploadDriveBackupIfDue(
   deps: DriveDeps,
   snapshot: SnapshotEntry,
 ): Promise<void> {
-  if (uploading || !driveBackupsOn()) return;
-  uploading = true;
-  try {
-    const [newest] = await listDriveBackups(deps);
-    if (!newest || Date.now() - +newest.createdTime >= UPLOAD_EVERY_MS) {
-      await uploadBackup(deps, snapshot);
-      for (const old of (await listDriveBackups(deps)).slice(KEEP)) {
-        await updateFile(deps, old.id, { trashed: true });
-      }
-      log.info("Backup uploaded to Google Drive");
-    }
-    lastError = null;
-  } catch (err) {
-    log.error({ err }, "Drive backup failed");
-    // Turning it off mid-upload ends the upload, which isn't a failure.
-    if (driveBackupsOn()) {
+  if (running || !driveBackupsOn()) return;
+  const stop = new AbortController();
+  const run = async () => {
+    try {
+      await uploadIfDue({ ...deps, signal: stop.signal }, snapshot);
+      lastError = null;
+    } catch (err) {
+      if (stop.signal.aborted) return;
+      log.error({ err }, "Drive backup failed");
       lastError = err instanceof Error ? err.message : String(err);
+    } finally {
+      running = null;
+      progress = null;
     }
-  } finally {
-    uploading = false;
-    progress = null;
+  };
+  running = { done: run(), stop };
+  await running.done;
+}
+
+async function uploadIfDue(
+  deps: DriveDeps,
+  snapshot: SnapshotEntry,
+): Promise<void> {
+  const [newest] = await listDriveBackups(deps);
+  if (newest && Date.now() - +newest.createdTime < UPLOAD_EVERY_MS) return;
+  await uploadBackup(deps, snapshot);
+  for (const old of (await listDriveBackups(deps)).slice(KEEP)) {
+    await updateFile(deps, old.id, { trashed: true });
   }
+  log.info("Backup uploaded to Google Drive");
 }

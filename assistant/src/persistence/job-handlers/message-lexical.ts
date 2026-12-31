@@ -4,6 +4,7 @@ import type { AssistantConfig } from "../../config/types.js";
 import { getLogger } from "../../util/logger.js";
 import { getDb } from "../db-connection.js";
 import { generateSparseEmbedding } from "../embeddings/embedding-backend.js";
+import { getMessagesDenseIndex } from "../embeddings/messages-dense-index.js";
 import {
   getMessagesLexicalIndex,
   initMessagesLexicalIndex,
@@ -13,7 +14,11 @@ import {
 import { withQdrantBreaker } from "../embeddings/qdrant-circuit-breaker.js";
 import { resolveQdrantUrl } from "../embeddings/qdrant-client.js";
 import { asString } from "../job-utils.js";
-import { enqueueMemoryJob, type MemoryJob } from "../jobs-store.js";
+import {
+  enqueueMemoryJob,
+  isMemoryEnabled,
+  type MemoryJob,
+} from "../jobs-store.js";
 import { messages } from "../schema/index.js";
 import { projectPersistedRowText } from "../user-facing-content.js";
 
@@ -111,7 +116,7 @@ export async function indexMessageLexicalJob(
 }
 
 /**
- * Delete a conversation's points from the lexical index (the
+ * Delete a conversation's points from both message indexes (the
  * `purge_conversation_lexical` job body).
  */
 async function purgeConversationLexical(
@@ -119,11 +124,14 @@ async function purgeConversationLexical(
   config: AssistantConfig,
 ): Promise<void> {
   const index = resolveLexicalIndex(config);
-  await withQdrantBreaker(() => index.deleteByConversation(conversationId));
+  await withQdrantBreaker(async () => {
+    await index.deleteByConversation(conversationId);
+    await getMessagesDenseIndex(config).deleteByConversation(conversationId);
+  });
 }
 
 /**
- * Delete a single message's point from the lexical index (the
+ * Delete a single message's points from both message indexes (the
  * `delete_message_lexical` job body).
  */
 async function deleteMessageLexical(
@@ -131,7 +139,10 @@ async function deleteMessageLexical(
   config: AssistantConfig,
 ): Promise<void> {
   const index = resolveLexicalIndex(config);
-  await withQdrantBreaker(() => index.deleteByMessageId(messageId));
+  await withQdrantBreaker(async () => {
+    await index.deleteByMessageId(messageId);
+    await getMessagesDenseIndex(config).deleteByMessageId(messageId);
+  });
 }
 
 export async function purgeConversationLexicalJob(
@@ -170,7 +181,9 @@ export async function deleteMessageLexicalJob(
  *
  * Unconditional: message-content search is host infrastructure, so indexing
  * runs regardless of the memory feature's or memory plugin's state (the job
- * worker drains the lexical types even while memory is disabled).
+ * worker drains the lexical types even while memory is disabled). Search by
+ * meaning is a memory feature, so `embed_message` is only queued while memory
+ * is on.
  *
  * Best-effort: the enqueue is a search side effect off the message write path,
  * so a failure (e.g. the jobs database is unavailable) is swallowed and logged
@@ -184,6 +197,9 @@ export function enqueueLexicalIndexForMessage(messageId: string): void {
   }
   try {
     enqueueMemoryJob("index_message_lexical", { messageId });
+    if (isMemoryEnabled()) {
+      enqueueMemoryJob("embed_message", { messageId });
+    }
   } catch (err) {
     log.warn(
       { err, messageId },
@@ -193,7 +209,7 @@ export function enqueueLexicalIndexForMessage(messageId: string): void {
 }
 
 /**
- * Purge a deleted conversation's points from the lexical index, as a
+ * Purge a deleted conversation's points from both message indexes, as a
  * `purge_conversation_lexical` job processed off the write path (the worker
  * drains the lexical types regardless of the memory feature's state).
  *
@@ -218,7 +234,7 @@ export function enqueuePurgeConversationLexical(conversationId: string): void {
 }
 
 /**
- * Remove a deleted message's point from the lexical index, as a
+ * Remove a deleted message's points from both message indexes, as a
  * `delete_message_lexical` job. Used by single-message delete paths
  * (consolidation, undo) that remove a row without wiping the whole
  * conversation. Best-effort so message deletion never fails on an indexing
@@ -239,7 +255,7 @@ export function enqueueDeleteMessageLexical(messageId: string): void {
 }
 
 /**
- * Drop every point from the messages lexical index. Called inline (not via a
+ * Drop every point from both message indexes. Called inline (not via a
  * job) by "clear all conversations": that path deletes all rows and the
  * `memory_jobs` table itself, so there is nothing left to key a per-conversation
  * purge job on. Best-effort — a Qdrant failure is swallowed, matching the other
@@ -253,5 +269,10 @@ export async function clearMessagesLexicalIndex(
     await withQdrantBreaker(() => index.clear());
   } catch (err) {
     log.warn({ err }, "Failed to clear messages lexical index (non-fatal)");
+  }
+  try {
+    await withQdrantBreaker(() => getMessagesDenseIndex(config).clear());
+  } catch (err) {
+    log.warn({ err }, "Failed to clear messages dense index (non-fatal)");
   }
 }

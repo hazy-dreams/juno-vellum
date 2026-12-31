@@ -75,7 +75,9 @@ Everything else under the plugin root is **spine**:
   synchronous critical section), `memory-run-evidence` (readers of what a
   background memory run durably produced from its persisted messages; every
   job that gates a state transition on a verified write uses them),
-  `segmenter`, `message-media`, `worker`, `worker-control`,
+  `segmenter`, `message-meaning` (message search by meaning: what is embedded,
+  its jobs, and the lookup `context-search` runs), `message-media`,
+  `worker`, `worker-control`,
   `memory-recall-log-store`, `activation-session-store` (the onboarding
   activation rail — **not** a memory tier despite the name),
   `tail-reinjection-strip`, `task-memory-cleanup`, `conversation-memory-purge`,
@@ -518,6 +520,8 @@ Persisted in job rows; unknown types either throw or get silently drained.
   `sweep_orphaned_graph_node_points`
 - All-tier embedding: `embed_graph_node`, `graph_trigger_embed`,
   `embed_segment`, `embed_summary`, `embed_media`, `embed_attachment`
+- Message search by meaning (all tiers): `embed_message`,
+  `reconcile_message_embeddings`
 - Retired, still in the union: `memory_v3_consolidate`,
   `memory_v3_index_maintenance`, `memory_v3_edge_learning` (v3-rip casualties —
   handlers removed) and `conversation_analyze` — never enqueued, but they stay
@@ -600,15 +604,18 @@ failure record and the section re-embed high-water:
   `pkb_filing_last_run`, `pkb_compaction_last_run`,
   `graph_bootstrap:*`, `memory:backfill:*`
 - `retro_sweep:last_run` — retrospective sweep cadence
+- `message_embeddings:last_reconcile`: `reconcile_message_embeddings` cadence.
+  Losing it runs the comparison early, which only embeds what differs
 
 ### On-disk / vector-store names
 
-| Name                          | Where                                                                                                       | Why frozen                                                                                                    |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `memory_v2_concept_pages`     | `substrate/qdrant.ts` `MEMORY_V2_COLLECTION`                                                                | Qdrant collection on disk. **Duplicated** in `persistence/embeddings/embedding-identity.ts` — change neither. |
-| `memory_v3_sections`          | `v3/section-dense-store.ts` `SECTION_COLLECTION`                                                            | Qdrant collection on disk                                                                                     |
-| `.memory-v2-reembed-required` | `substrate/qdrant.ts`                                                                                       | on-disk sentinel read across upgrades                                                                         |
-| `memory/.v2-state/`           | `getConsolidationLockPath` in `substrate/consolidation-lock.ts`, `v2/migration.ts`, workspace migration 060 | persisted workspace path (consolidation lock, migration sentinel)                                             |
+| Name                               | Where                                                                                                       | Why frozen                                                                                                    |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `memory_v2_concept_pages`          | `substrate/qdrant.ts` `MEMORY_V2_COLLECTION`                                                                | Qdrant collection on disk. **Duplicated** in `persistence/embeddings/embedding-identity.ts` — change neither. |
+| `memory_v3_sections`               | `v3/section-dense-store.ts` `SECTION_COLLECTION`                                                            | Qdrant collection on disk                                                                                     |
+| `messages_dense_bge_small_en_v1_5` | `persistence/embeddings/messages-dense-index.ts` `MESSAGES_DENSE_MODEL`                                     | Qdrant collection on disk                                                                                     |
+| `.memory-v2-reembed-required`      | `substrate/qdrant.ts`                                                                                       | on-disk sentinel read across upgrades                                                                         |
+| `memory/.v2-state/`                | `getConsolidationLockPath` in `substrate/consolidation-lock.ts`, `v2/migration.ts`, workspace migration 060 | persisted workspace path (consolidation lock, migration sentinel)                                             |
 
 ### Wire-visible strings
 

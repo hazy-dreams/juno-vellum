@@ -212,6 +212,7 @@ const BASELINE: Record<string, readonly string[]> = {
     "../../../persistence/embeddings/embedding-backend.js",
     "../../../persistence/embeddings/embedding-billing-breaker.js",
     "../../../persistence/embeddings/embedding-types.js",
+    "../../../persistence/embeddings/messages-dense-index.js",
     "../../../persistence/embeddings/messages-lexical-index.js",
     "../../../persistence/embeddings/qdrant-circuit-breaker.js",
     "../../../persistence/embeddings/qdrant-client.js",
@@ -221,6 +222,7 @@ const BASELINE: Record<string, readonly string[]> = {
     "../../../persistence/job-handlers/message-lexical.js",
     "../../../persistence/job-utils.js",
     "../../../persistence/jobs-store.js",
+    "../../../persistence/message-content-file.js",
     // The retrospective cursor is a `(createdAt, id)` bound that must keep
     // working after its message row is deleted. The resolver lives beside
     // the persistence after-reads it also drives, so the plugin's
@@ -233,6 +235,7 @@ const BASELINE: Record<string, readonly string[]> = {
     "../../../persistence/message-reads.js",
     "../../../persistence/raw-query.js",
     "../../../persistence/schema/index.js",
+    "../../../persistence/user-facing-content.js",
     "../../../prompts/persona-resolver.js",
     "../../../prompts/system-prompt.js",
     "../../../runtime/actor-trust-resolver.js",
@@ -241,6 +244,7 @@ const BASELINE: Record<string, readonly string[]> = {
     "../../../runtime/capabilities.js",
     "../../../runtime/services/auto-analysis-guard.js",
     "../../../runtime/sync/resource-sync-events.js",
+    "../../../security/untrusted-content.js",
     "../../../telemetry/watchdog-events-store.js",
     "../../../tools/registry.js",
     "../../../tools/types.js",

@@ -38,6 +38,8 @@ const MEMORY_JOB_TYPES = [
   "skill_update_receipt",
   "pkb_filing",
   "pkb_compaction",
+  "embed_message",
+  "reconcile_message_embeddings",
 ].sort();
 
 /**

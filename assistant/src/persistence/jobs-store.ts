@@ -71,6 +71,8 @@ export type MemoryJobType =
   | "purge_conversation_lexical"
   | "delete_message_lexical"
   | "backfill_lexical_index"
+  | "embed_message"
+  | "reconcile_message_embeddings"
   | "skill_card_insert"
   | "skill_update_receipt"
   | "memory_retrospective"
@@ -81,6 +83,11 @@ export type MemoryJobType =
   | "memory_v3_edge_learning"
   | "conversation_analyze";
 
+/**
+ * Jobs that embed through the configured provider. The worker holds these back
+ * while that provider refuses to bill. `embed_message` is not one of them: it
+ * only runs the model on this machine.
+ */
 export const EMBED_JOB_TYPES: MemoryJobType[] = [
   "embed_segment",
   "embed_summary",

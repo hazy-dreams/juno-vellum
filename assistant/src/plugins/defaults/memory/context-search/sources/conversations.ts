@@ -10,9 +10,14 @@ import { isLexicalBackfillComplete } from "../../../../../persistence/checkpoint
 import { rawAll } from "../../../../../persistence/raw-query.js";
 import {
   parseExternalContentEnvelope,
+  type WrapOptions,
   wrapUntrustedContent,
 } from "../../../../../security/untrusted-content.js";
 import { getLogger } from "../../logging.js";
+import {
+  type MeaningPiece,
+  searchMessagesByMeaning,
+} from "../../message-meaning.js";
 import type { RecallSearchContext, RecallSearchResult } from "../types.js";
 
 const log = getLogger("recall-conversations-source");
@@ -124,22 +129,12 @@ export async function searchConversationSource(
     return { evidence: [] };
   }
 
-  // The Qdrant lexical index — the only source of conversation evidence — is
-  // populated unconditionally (host-owned message-search indexing), but until
-  // the one-time upgrade backfill has fully drained it holds only messages
-  // written since the write path went live. A qdrant read then would silently
-  // miss older content (an empty candidate set, not a throw), so the source
-  // yields no evidence instead of serving misleading partial results. The
-  // completion checkpoint is shared with the persistence read site.
-  if (!isLexicalBackfillComplete()) {
-    return { evidence: [] };
-  }
-
   // Short/punctuation-only queries (`C++`, CJK) produce no usable ≥2-char
   // token. Content matching is index-only, so such queries yield no
   // conversation evidence. The early return also keeps the sparse encoder
   // honest: it still emits a 1-char token for these queries, so querying the
-  // index anyway would return noisy hits.
+  // index anyway would return noisy hits. The embedding model reads English,
+  // so its hits for these queries would be noise too.
   if (!(await hasLexicalTokens(trimmedQuery))) {
     return { evidence: [] };
   }
@@ -154,28 +149,52 @@ export async function searchConversationSource(
     normalizedLimit * QDRANT_RECALL_CANDIDATE_MULTIPLIER,
     QDRANT_RECALL_MIN_CANDIDATES,
   );
-  const rows = await gatherCandidateRowsFromQdrant(
-    trimmedQuery,
-    qdrantCandidateLimit,
-    context.conversationId,
+  const [wordMatchIds, meaningHits] = await Promise.all([
+    findWordMatches(trimmedQuery, qdrantCandidateLimit),
+    searchMessagesByMeaning(
+      context.config,
+      trimmedQuery,
+      context.conversationId,
+    ),
+  ]);
+  const meaningHitById = new Map(
+    meaningHits.map((hit) => [hit.messageId, hit]),
   );
+  const candidateIds = [
+    ...new Set([...wordMatchIds, ...meaningHitById.keys()]),
+  ];
 
-  const sortedRows = rows
-    .map((row) => ({
-      row,
-      score: scoreConversationRow(row, trimmedQuery),
-    }))
+  const sortedRows = searchByIds(candidateIds, context.conversationId)
+    .map((row) => {
+      // Both scores run from 0 to about 1. A message holding every query word
+      // scores 1 or more and stays ahead of any match by meaning alone.
+      const wordScore = scoreConversationRow(row, trimmedQuery);
+      const hit = meaningHitById.get(row.message_id);
+      if (!hit) {
+        return { row, score: wordScore };
+      }
+      // Words in the title say nothing about where in the message to look.
+      const bodyScore = scoreConversationRow(
+        { ...row, title: null },
+        trimmedQuery,
+      );
+      return {
+        row,
+        score: Math.max(wordScore, hit.score),
+        piece: hit.score > bodyScore ? hit.piece : undefined,
+      };
+    })
     .sort(compareScoredConversationRows)
     .slice(0, normalizedLimit);
 
   return {
     evidence: await Promise.all(
-      sortedRows.map(async ({ row, score }) => ({
+      sortedRows.map(async ({ row, score, piece }) => ({
         id: `conversations:${row.conversation_id}:${row.message_id}`,
         source: "conversations",
         title: row.title?.trim() || "Untitled conversation",
         locator: `${row.conversation_id}#${row.message_id}`,
-        excerpt: await buildRecallExcerpt(row, trimmedQuery),
+        excerpt: await buildRecallExcerpt(row, trimmedQuery, piece),
         timestampMs: row.created_at,
         score,
         metadata: {
@@ -189,51 +208,41 @@ export async function searchConversationSource(
 }
 
 /**
- * Generate candidate rows via the Qdrant lexical index. Qdrant is
- * candidate-generation only: it supplies over-fetched message-id candidates
- * (ranked by sparse score) whose rows are then re-fetched with the
- * source/type/excluded-conversation predicates applied in SQL
- * ({@link searchByIds}). Final ordering stays with the app-side scorer.
+ * Message ids whose words match the query, from the Qdrant lexical index.
+ * Candidate generation only: ids are over-fetched
+ * ({@link QDRANT_RECALL_CANDIDATE_MULTIPLIER}) because {@link searchByIds}
+ * drops the excluded ones, and the app-side scorer orders what is left.
  *
- * `candidateLimit` is the widened over-fetch count (see
- * {@link QDRANT_RECALL_CANDIDATE_MULTIPLIER}) — it bounds both the Qdrant fetch
- * and the post-filter SQL `LIMIT`, so surviving candidates aren't dropped
- * before scoring. Filtering shrinks the pool but never grows it, so the final
- * `LIMIT` is a no-op ceiling here; it exists only to bound the returned rows.
- *
- * Returns an empty array when the query tokenizes to no sparse terms (the
- * lexical helper's empty guard) or when the Qdrant call throws (logged) — the
- * source then yields no conversation evidence for the query.
+ * The index is populated unconditionally (host-owned message-search indexing),
+ * but until the one-time upgrade backfill has drained it holds only messages
+ * written since the write path went live. A read then would silently miss
+ * older content (an empty candidate set, not a throw), so there are no word
+ * matches until the backfill completes. The completion checkpoint is shared
+ * with the persistence read site.
  */
-async function gatherCandidateRowsFromQdrant(
+async function findWordMatches(
   query: string,
   candidateLimit: number,
-  excludedConversationId: string,
-): Promise<ConversationEvidenceRow[]> {
-  let candidates: Array<{ messageId: string }>;
+): Promise<string[]> {
+  if (!isLexicalBackfillComplete()) {
+    return [];
+  }
   try {
-    candidates = await searchMessageIdsLexical(query, candidateLimit);
+    const candidates = await searchMessageIdsLexical(query, candidateLimit);
+    return candidates.map((candidate) => candidate.messageId);
   } catch (err) {
     log.warn(
       { err, query: query.slice(0, 80) },
-      "recall conversations source: Qdrant lexical query failed — no conversation evidence for this query",
+      "recall conversations source: Qdrant lexical query failed, no word matches for this query",
     );
     return [];
   }
-
-  const candidateIds = candidates.map((candidate) => candidate.messageId);
-  if (candidateIds.length === 0) {
-    return [];
-  }
-
-  return searchByIds(candidateIds, candidateLimit, excludedConversationId);
 }
 
 /**
  * Fetch evidence rows for an explicit set of candidate message ids, applying
  * the source/type/excluded-conversation predicates in SQL (Qdrant has no
- * visibility filtering). The app-side scorer determines final ordering, so
- * the SQL tie-break falls back to recency.
+ * visibility filtering). The app-side scorer determines the order.
  *
  * No `finalized = 1` predicate, deliberately: every id in `messageIds` comes
  * from the lexical or vector index, and indexing filters `finalized = 1` at
@@ -243,9 +252,11 @@ async function gatherCandidateRowsFromQdrant(
  */
 function searchByIds(
   messageIds: readonly string[],
-  limit: number,
   excludedConversationId: string,
 ): ConversationEvidenceRow[] {
+  if (messageIds.length === 0) {
+    return [];
+  }
   const placeholders = messageIds.map(() => "?").join(", ");
   return rawAll<ConversationEvidenceRow>(
     "convSearch:searchByIds",
@@ -269,38 +280,55 @@ function searchByIds(
       )
       AND c.id != ?
       AND c.conversation_type != 'private'
-    ORDER BY m.created_at DESC
-    LIMIT ?
     `,
     ...messageIds,
     SUBAGENT_SOURCE,
     AUTO_ANALYSIS_SOURCE,
     NOTIFICATION_SOURCE,
     excludedConversationId,
-    limit,
   );
 }
 
+/**
+ * `piece` is set for a match by meaning. The query's words need not be in it,
+ * so there is nothing to center a short excerpt on and the whole piece is
+ * shown. Text from outside stays short and marked as external.
+ */
 async function buildRecallExcerpt(
   row: ConversationEvidenceRow,
   query: string,
+  piece?: MeaningPiece,
 ): Promise<string> {
-  const excerpt = await buildMessageExcerpt(row.content, query);
-  const slackMeta = parseSlackRecallMetadata(row.metadata);
+  const external = piece?.external ?? outsideSlackSender(row);
+  if (piece && !external) {
+    return piece.text;
+  }
+  const excerpt = await buildMessageExcerpt(
+    piece ? JSON.stringify([{ type: "text", text: piece.text }]) : row.content,
+    query,
+  );
   if (
-    row.role !== "user" ||
-    !slackMeta ||
-    slackMeta.provenanceTrustClass === "guardian" ||
+    !external ||
     excerpt.length === 0 ||
     parseExternalContentEnvelope(excerpt)
   ) {
     return excerpt;
   }
+  return wrapUntrustedContent(excerpt, external);
+}
 
-  return wrapUntrustedContent(excerpt, {
+function outsideSlackSender(
+  row: ConversationEvidenceRow,
+): WrapOptions | undefined {
+  const slackMeta =
+    row.role === "user" ? parseSlackRecallMetadata(row.metadata) : null;
+  if (!slackMeta || slackMeta.provenanceTrustClass === "guardian") {
+    return undefined;
+  }
+  return {
     source: "slack",
     ...(slackMeta.displayName ? { sourceDetail: slackMeta.displayName } : {}),
-  });
+  };
 }
 
 function parseSlackRecallMetadata(rawMetadata: string | null): {

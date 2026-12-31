@@ -37,6 +37,10 @@ import {
 } from "./memory-retrospective-job.js";
 import { skillCardInsertJob } from "./memory-retrospective-skill-card.js";
 import { memoryRetrospectiveSweepJob } from "./memory-retrospective-sweep.js";
+import {
+  embedMessageJob,
+  reconcileMessageEmbeddingsJob,
+} from "./message-meaning.js";
 import { skillUpdateReceiptJob } from "./skill-update-receipt-job.js";
 // SUBSTRATE (v2+v3).
 import {
@@ -329,6 +333,16 @@ export const memoryJobHandlers: readonly JobHandlerEntry[] = [
   {
     type: "skill_update_receipt",
     handler: (job) => skillUpdateReceiptJob(job),
+  },
+
+  // MESSAGE SEARCH BY MEANING (all tiers).
+  {
+    type: "embed_message",
+    handler: (job, config) => embedMessageJob(job, config),
+  },
+  {
+    type: "reconcile_message_embeddings",
+    handler: (_job, config) => reconcileMessageEmbeddingsJob(config),
   },
 ];
 

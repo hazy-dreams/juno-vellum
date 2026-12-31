@@ -3,6 +3,7 @@ import { v5 as uuidv5 } from "uuid";
 
 import { getLogger } from "../../util/logger.js";
 import type { SparseEmbedding } from "./embedding-types.js";
+import { isCollectionMissing } from "./qdrant-errors.js";
 
 const log = getLogger("messages-lexical-index");
 
@@ -278,7 +279,7 @@ export class MessagesLexicalIndex {
     try {
       await doUpsert();
     } catch (err) {
-      if (this.isCollectionMissing(err)) {
+      if (isCollectionMissing(err)) {
         this.collectionReady = false;
         await this.ensureCollection();
         await doUpsert();
@@ -321,7 +322,7 @@ export class MessagesLexicalIndex {
     try {
       results = await this.client.query(this.collection, queryParams);
     } catch (err) {
-      if (this.isCollectionMissing(err)) {
+      if (isCollectionMissing(err)) {
         this.collectionReady = false;
         await this.ensureCollection();
         results = await this.client.query(this.collection, queryParams);
@@ -354,7 +355,7 @@ export class MessagesLexicalIndex {
     try {
       await doDelete();
     } catch (err) {
-      if (this.isCollectionMissing(err)) {
+      if (isCollectionMissing(err)) {
         this.collectionReady = false;
         await this.ensureCollection();
         await doDelete();
@@ -378,7 +379,7 @@ export class MessagesLexicalIndex {
     try {
       await doDelete();
     } catch (err) {
-      if (this.isCollectionMissing(err)) {
+      if (isCollectionMissing(err)) {
         this.collectionReady = false;
         await this.ensureCollection();
         await doDelete();
@@ -395,7 +396,7 @@ export class MessagesLexicalIndex {
       const result = await this.client.count(this.collection, { exact: false });
       return result.count;
     } catch (err) {
-      if (this.isCollectionMissing(err)) {
+      if (isCollectionMissing(err)) {
         this.collectionReady = false;
         await this.ensureCollection();
         const result = await this.client.count(this.collection, {
@@ -484,27 +485,6 @@ export class MessagesLexicalIndex {
   }
 
   /**
-   * Detect "collection not found" errors from Qdrant so callers can reset
-   * collectionReady and retry after an external deletion.
-   */
-  private isCollectionMissing(err: unknown): boolean {
-    if (
-      err &&
-      typeof err === "object" &&
-      "status" in err &&
-      (err as { status: number }).status === 404
-    ) {
-      return true;
-    }
-    const msg = err instanceof Error ? err.message : String(err);
-    return (
-      msg.includes("Not found") ||
-      msg.includes("doesn't exist") ||
-      msg.includes("not found")
-    );
-  }
-
-  /**
    * Wraps ensurePayloadIndexes so that a 404 (collection deleted between the
    * existence check and index creation) resets collectionReady instead of
    * propagating — the next operation self-heals via ensureCollection.
@@ -514,7 +494,7 @@ export class MessagesLexicalIndex {
       await this.ensurePayloadIndexes();
       return true;
     } catch (err) {
-      if (this.isCollectionMissing(err)) {
+      if (isCollectionMissing(err)) {
         this.collectionReady = false;
         return false;
       }

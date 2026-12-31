@@ -1104,12 +1104,16 @@ describe("processChannelMessageInBackground read receipts", () => {
     new Promise((resolve) => setTimeout(resolve, 10));
 
   /** A conversation mid-turn; `release()` lets the waiting turns run. */
-  function registerBusyConversation(conversationId: string): {
+  function registerBusyConversation(
+    conversationId: string,
+    extra?: Partial<Conversation>,
+  ): {
     release: () => void;
   } {
     let processing = true;
     const idleWaiters = new Set<() => void>();
     const fake = {
+      ...extra,
       isProcessing: () => processing,
       waitForIdle: () =>
         new Promise<boolean>((resolve) => {
@@ -1241,6 +1245,75 @@ describe("processChannelMessageInBackground read receipts", () => {
     busy.release();
     await flush();
     expect(seenAtStart).toEqual([true, true, false]);
+  });
+
+  describe("while the conversation is compacting", () => {
+    const notice = {
+      callbackUrl,
+      payload: {
+        chatId: "chat-1",
+        text: "One moment, chat is compacting...",
+        assistantId: "self",
+      },
+    };
+
+    function textDuringCompaction(options: {
+      chatType: string;
+      isSenderMessage: boolean;
+    }) {
+      const busy = registerBusyConversation("conv-compacting", {
+        claimCompactionNotice: () => true,
+      });
+      const seenAtStart: number[] = [];
+      processChannelMessageInBackground({
+        processMessage: recordingProcessor(seenAtStart),
+        conversationId: "conv-compacting",
+        eventId: "evt-compacting",
+        content: "stop",
+        sourceChannel: "imessage",
+        sourceInterface: "imessage",
+        externalChatId: "chat-1",
+        trustCtx,
+        metadataHints: [],
+        replyCallbackUrl: callbackUrl,
+        ...options,
+      });
+      return { busy, seenAtStart };
+    }
+
+    test("tells the sender at once and still answers afterwards", async () => {
+      const { busy, seenAtStart } = textDuringCompaction({
+        chatType: "imessage",
+        isSenderMessage: true,
+      });
+      await flush();
+      expect(deliveredChannelReplies).toEqual([notice]);
+      expect(seenAtStart).toEqual([]);
+
+      busy.release();
+      await flush();
+      expect(seenAtStart).toHaveLength(1);
+    });
+
+    test("a notice that cannot be sent does not lose the message", async () => {
+      deliverChannelReplyImpl = async () => {
+        throw new Error("offline");
+      };
+      const { busy, seenAtStart } = textDuringCompaction({
+        chatType: "imessage",
+        isSenderMessage: true,
+      });
+      busy.release();
+      await flush();
+      expect(seenAtStart).toHaveLength(1);
+    });
+
+    test("says nothing to a reaction or a room that did not address it", async () => {
+      textDuringCompaction({ chatType: "imessage", isSenderMessage: false });
+      textDuringCompaction({ chatType: "channel", isSenderMessage: true });
+      await flush();
+      expect(deliveredChannelReplies).toEqual([]);
+    });
   });
 
   test("a turn that fails before it starts stops waiting", async () => {

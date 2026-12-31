@@ -18,6 +18,7 @@ import {
   guardianForChannel,
 } from "../../../contacts/guardian-delivery-reader.js";
 import { isConversationBusyError } from "../../../daemon/conversation-messaging.js";
+import { findConversation } from "../../../daemon/conversation-registry.js";
 import {
   nextArrival,
   stopRunningWork,
@@ -25,7 +26,7 @@ import {
 } from "../../../daemon/stop-message.js";
 import type { TrustContext } from "../../../daemon/trust-context-types.js";
 import { trackWaitingChannelTurn } from "../../../daemon/waiting-channel-turns.js";
-import { negotiateLocale } from "../../../i18n/index.js";
+import { MESSAGE_KEYS, negotiateLocale, t } from "../../../i18n/index.js";
 import type { ProviderMessageMetadata } from "../../../messaging/provider-message-metadata.js";
 import {
   channelActivityRefreshMs,
@@ -223,6 +224,24 @@ export function processChannelMessageInBackground(
     trust: trustCtx,
     isSenderMessage: isSenderMessage === true,
   });
+
+  if (
+    isSenderMessage &&
+    replyCallbackUrl &&
+    shouldShowActivityImmediately({ chatType, botMentioned }) &&
+    findConversation(conversationId)?.claimCompactionNotice()
+  ) {
+    void deliverChannelReply(replyCallbackUrl, {
+      chatId: externalChatId,
+      text: t(
+        MESSAGE_KEYS.CONVERSATION_COMPACTING,
+        negotiateLocale(sourceLanguageCode ? [sourceLanguageCode] : []),
+      ),
+      assistantId: assistantId ?? DAEMON_INTERNAL_ASSISTANT_ID,
+    }).catch((err) => {
+      log.warn({ err, conversationId }, "Failed to send a compaction notice");
+    });
+  }
 
   // Defer the whole turn + delivery until the conversation's processing lock is
   // free, serialized per conversation so same-conversation replies stay ordered.

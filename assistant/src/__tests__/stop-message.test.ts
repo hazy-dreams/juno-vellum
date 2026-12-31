@@ -50,6 +50,7 @@ function fakeConversation(trust?: TrustContext) {
     abortController: null as AbortController | null,
     isProcessing: () => processing,
     getTurnOrRestingTrust: () => trust,
+    claimCompactionNotice: () => false,
     waitForIdle: () =>
       new Promise<boolean>((resolve) => idleWaiters.add(() => resolve(true))),
     abort: (reason: AbortReason) => {

@@ -95,7 +95,6 @@ Checked means built and released. The designs are in the linked issues, and the 
 - [x] **Helpers you can talk to:** running helpers show above the message box, take messages, and can pick finished work back up
 - [x] **Browsing helper:** web tasks go to a helper with its own page, which you can watch live and step into
 - [x] **[Test box](scripts/testbox/README.md):** tests run in a sealed machine that can't reach a living assistant
-- [x] **[Heartbeats](https://github.com/hazy-dreams/juno-vellum/issues/41):** one quiet check after a conversation pauses, to follow up on what got dropped
 - [x] **[Compaction that doesn't grow](https://github.com/hazy-dreams/juno-vellum/issues/47):** summaries quote only the newest messages, and you choose how full a chat gets before it's summarized
 - [x] **[A clearer browser session](https://github.com/hazy-dreams/juno-vellum/issues/36):** the row holds a reply's steps, and the conversation stays outside it
 
@@ -110,6 +109,9 @@ Checked means built and released. The designs are in the linked issues, and the 
 - [ ] **[Projects](https://github.com/hazy-dreams/juno-vellum/issues/39):** one lasting chat each, with its own instructions, files and memory
 - [ ] **[Agents that message each other](https://github.com/hazy-dreams/juno-vellum/issues/48):** notes between main and projects, and an org chart of who does what
 - [ ] **[Jobs that report to your assistant](https://github.com/hazy-dreams/juno-vellum/issues/66):** each scheduled job leaves a notification in the app, tells the assistant, which decides what reaches you, or both
+- [ ] **A more proactive assistant:** it brings things up on its own, without being asked
+  - [x] **[Heartbeats](https://github.com/hazy-dreams/juno-vellum/issues/41):** one quiet check after a conversation pauses, to follow up on what got dropped
+  - [ ] **[Daily briefing](https://github.com/hazy-dreams/juno-vellum/issues/104):** on by default for new installs, sent in the main chat, and easy to turn off
 - [ ] **[One owner per chat](https://github.com/hazy-dreams/juno-vellum/issues/43):** guests get a separate chat. Comes before any channel that lets other people in
 - [ ] **[Apps box and pinned sections](https://github.com/hazy-dreams/juno-vellum/issues/37):** every app one tap away in the sidebar
 - [ ] **[Delete documents from the Library](https://github.com/hazy-dreams/juno-vellum/issues/38):** the same way apps are deleted

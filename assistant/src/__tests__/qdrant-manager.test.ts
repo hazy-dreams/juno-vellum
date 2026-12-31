@@ -317,6 +317,19 @@ describe("QdrantManager", () => {
         /did not become ready|exited with code/,
       );
     }, 10_000);
+
+    test("a start retried after stop() does not bring Qdrant back", async () => {
+      placeFakeBinary("#!/bin/sh\nexec sleep 300");
+      const mgr = new QdrantManager({
+        url: `http://127.0.0.1:${getTestPort()}`,
+        ...FAST_TIMEOUTS,
+      });
+      await expect(mgr.start()).rejects.toThrow("did not become ready");
+
+      await mgr.stop();
+
+      await expect(mgr.start()).rejects.toThrow("has been stopped");
+    }, 10_000);
   });
 
   // ── Start Failure Cleanup ────────────────────────────────────

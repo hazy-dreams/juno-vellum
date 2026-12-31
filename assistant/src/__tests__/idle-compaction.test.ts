@@ -23,6 +23,10 @@ class FakeConversation {
   compactCalls = 0;
   released: number[] = [];
   drained = 0;
+  activity: string[] = [];
+  emitActivityState(phase: string, reason: string) {
+    this.activity.push(`${phase}:${reason}`);
+  }
   contextFill() {
     return this.fill;
   }
@@ -211,5 +215,20 @@ describe("runIdleCompaction", () => {
     await expect(runIdleCompaction(NOW)).rejects.toThrow("summary failed");
     expect(c.released).toEqual([7]);
     expect(c.drained).toBe(1);
+    expect(c.activity.at(-1)).toBe("idle:message_complete");
+  });
+
+  test("shows that it is compacting only while it is", async () => {
+    const c = add("shown", QUIET_MS, MIN_FILL);
+    const compact = c.forceCompact.bind(c);
+    c.forceCompact = async () => {
+      expect(c.activity).toEqual(["thinking:context_compacting"]);
+      return compact();
+    };
+    await runIdleCompaction(NOW);
+    expect(c.activity).toEqual([
+      "thinking:context_compacting",
+      "idle:message_complete",
+    ]);
   });
 });

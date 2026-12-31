@@ -58,6 +58,7 @@ function entryFor(id: string) {
 
 // Creates the assistant, but it never starts answering, so the restore fails.
 const hatchLocal = mock(async (_species: string, id: string) => {
+  await Bun.sleep(1);
   mkdirSync(join(instanceDirOf(id), ".vellum"), { recursive: true });
   saveAssistantEntry(entryFor(id));
   setActiveAssistant(id);
@@ -120,6 +121,15 @@ describe("vellum restore", () => {
     ]);
     expect(getActiveAssistant()).toBe("existing");
     expect(readFileSync(olderArchive, "utf-8")).toBe("older assistant");
+  }, 30_000);
+
+  test("--new leaves alone what another run with the same name creates", async () => {
+    const first = run("--new", "twice");
+    await expect(run("--new", "twice")).rejects.toThrow("already exists");
+    expect(existsSync(instanceDirOf("twice"))).toBe(true);
+
+    await expect(first).rejects.toThrow();
+    expect(hatchLocal).toHaveBeenCalledTimes(1);
   }, 30_000);
 
   test("never creates an assistant without --new", async () => {

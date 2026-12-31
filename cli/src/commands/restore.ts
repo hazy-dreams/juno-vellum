@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, rmSync } from "fs";
-import { join } from "path";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "fs";
+import { dirname, join } from "path";
 
 import {
   findAssistantByName,
@@ -237,6 +237,21 @@ async function restartOnRestoredData(entry: AssistantEntry): Promise<void> {
   }
 }
 
+/**
+ * Creates the directory only if it isn't there. Everything in it is then this
+ * run's to replace or remove, even when another run picked the same name.
+ */
+function claimNewDir(dir: string): boolean {
+  mkdirSync(dirname(dir), { recursive: true });
+  try {
+    mkdirSync(dir);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw err;
+  }
+}
+
 async function restoreIntoNew(
   name: string | undefined,
   fromPath: string,
@@ -247,9 +262,7 @@ async function restoreIntoNew(
     getMultiInstanceDir(getCurrentEnvironment()),
     assistantId,
   );
-  // Creating an assistant reuses a leftover directory, and the restore would
-  // then replace whatever data is in it.
-  if (findAssistantByName(assistantId) || existsSync(instanceDir)) {
+  if (findAssistantByName(assistantId) || !claimNewDir(instanceDir)) {
     throw new Error(
       `'${assistantId}' already exists at ${instanceDir}. Choose another name, or leave it out to have one generated.`,
     );

@@ -26,6 +26,7 @@ export const MESSAGE_KEYS = {
   CHATGPT_MODELS_INVALID_REQUEST: "inference.chatgptModels.invalidRequest",
   AGENT_LOOP_UNPARSEABLE_TOOL_RETRY_STOP: "agentLoop.unparseableToolRetryStop",
   MCP_APPROVAL_RETRY_IN_APP: "mcp.approval.retryInApp",
+  MIGRATION_IMPORT_INVALID_BACKUP: "migration.import.invalidBackup",
   PLUGIN_MCP_OAUTH_CREDENTIALS_UNCHECKED:
     "plugin.uninstall.mcp_oauth_credentials_unchecked",
 } as const;
@@ -55,6 +56,7 @@ export const MESSAGE_CATALOGS: Record<
       "Sign in to your ChatGPT subscription to list its models.",
     "mcp.approval.retryInApp":
       "This action needs approval and did not run. Ask again in the Vellum app to review the options.",
+    "migration.import.invalidBackup": "The file isn't a valid backup.",
     "plugin.uninstall.mcp_oauth_credentials_unchecked":
       "Credential storage is unavailable, so historical plugin MCP OAuth credentials could not be checked.",
   },
@@ -77,6 +79,8 @@ export const MESSAGE_CATALOGS: Record<
       "Inicia sesión en tu suscripción de ChatGPT para ver sus modelos.",
     "mcp.approval.retryInApp":
       "Esta acción requiere aprobación y no se ejecutó. Vuelve a pedirla en la aplicación de Vellum para revisar las opciones.",
+    "migration.import.invalidBackup":
+      "El archivo no es una copia de seguridad válida.",
     "plugin.uninstall.mcp_oauth_credentials_unchecked":
       "El almacenamiento de credenciales no está disponible, por lo que no se pudieron comprobar las credenciales históricas de OAuth de MCP del plugin.",
   },
@@ -99,6 +103,8 @@ export const MESSAGE_CATALOGS: Record<
       "Войдите в подписку ChatGPT, чтобы увидеть список её моделей.",
     "mcp.approval.retryInApp":
       "Это действие требует подтверждения и не было выполнено. Повторите запрос в приложении Vellum, чтобы просмотреть варианты.",
+    "migration.import.invalidBackup":
+      "Файл не является действительной резервной копией.",
     "plugin.uninstall.mcp_oauth_credentials_unchecked":
       "Хранилище учетных данных недоступно, поэтому не удалось проверить сохраненные учетные данные OAuth MCP плагина.",
   },
@@ -121,6 +127,7 @@ export const MESSAGE_CATALOGS: Record<
       "请登录你的 ChatGPT 订阅以列出其模型。",
     "mcp.approval.retryInApp":
       "此操作需要批准，尚未执行。请在 Vellum 应用中重新提出请求并查看选项。",
+    "migration.import.invalidBackup": "该文件不是有效的备份。",
     "plugin.uninstall.mcp_oauth_credentials_unchecked":
       "凭据存储不可用，因此无法检查该插件之前的 MCP OAuth 凭据。",
   },
@@ -143,6 +150,7 @@ export const MESSAGE_CATALOGS: Record<
       "請登入你的 ChatGPT 訂閱以列出其模型。",
     "mcp.approval.retryInApp":
       "此操作需要核准，尚未執行。請在 Vellum 應用程式中重新提出要求並查看選項。",
+    "migration.import.invalidBackup": "該檔案不是有效的備份。",
     "plugin.uninstall.mcp_oauth_credentials_unchecked":
       "憑證儲存空間無法使用，因此無法檢查此外掛程式先前的 MCP OAuth 憑證。",
   },

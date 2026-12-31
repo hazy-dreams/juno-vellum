@@ -44,7 +44,9 @@ function makeEntry(overrides: Partial<AssistantEntry> = {}): AssistantEntry {
 }
 
 let tmpRoot: string;
-let fetchSpy: ReturnType<typeof spyOn<typeof loopbackFetch, "loopbackSafeFetch">>;
+let fetchSpy: ReturnType<
+  typeof spyOn<typeof loopbackFetch, "loopbackSafeFetch">
+>;
 let execSpy: ReturnType<typeof spyOn<typeof stepRunner, "exec">>;
 
 beforeEach(() => {
@@ -98,12 +100,7 @@ describe("stageBundleForRestore", () => {
       hostBundle,
     );
 
-    const dest = join(
-      instanceDir,
-      ".vellum",
-      "workspace",
-      staged.relativePath,
-    );
+    const dest = join(instanceDir, ".vellum", "workspace", staged.relativePath);
     expect(staged.relativePath.startsWith(`${RESTORE_STAGING_DIRNAME}/`)).toBe(
       true,
     );
@@ -224,6 +221,47 @@ describe("importStagedBundle", () => {
     } finally {
       globalThis.setTimeout = realSetTimeout;
     }
+  });
+});
+
+describe("importStagedBundle failures", () => {
+  const importWithJob = async (job: unknown) => {
+    fetchSpy
+      .mockResolvedValueOnce(
+        Response.json({ job_id: "job-1" }, { status: 202 }),
+      )
+      .mockResolvedValueOnce(Response.json(job));
+    const response = await importStagedBundle(
+      "http://127.0.0.1:7831",
+      "token",
+      `${RESTORE_STAGING_DIRNAME}/backup.vbundle`,
+    );
+    return { status: response.status, body: await response.json() };
+  };
+
+  test("a refused backup keeps every reason", async () => {
+    const result = {
+      success: false,
+      reason: "validation_failed",
+      message: "The file isn't a valid backup.",
+      errors: [{ code: "invalid_archive", message: "incorrect header check" }],
+    };
+    expect(
+      await importWithJob({ status: "failed", error: result.message, result }),
+    ).toEqual({ status: 200, body: result });
+  });
+
+  test("any other failure keeps the assistant's message", async () => {
+    expect(
+      await importWithJob({
+        status: "failed",
+        error: "No space left",
+        result: { error: { code: "INTERNAL_ERROR", message: "No space left" } },
+      }),
+    ).toEqual({
+      status: 200,
+      body: { success: false, message: "No space left" },
+    });
   });
 });
 

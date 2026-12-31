@@ -128,6 +128,22 @@ export function mintServiceToken(): string {
 }
 
 /**
+ * Mint a grant for the daemon's OAuth passthrough, which sends the request
+ * signed in as the connected account, so the gateway never holds that account's
+ * own token. `connection` is the passthrough's path segment: a provider, or
+ * `provider@account` with the account percent-encoded.
+ */
+export function mintOAuthProxyGrant(connection: string): string {
+  return mintToken({
+    aud: "vellum-daemon",
+    sub: `local:self:oauth-proxy.${connection}`,
+    scope_profile: "oauth_proxy_v1",
+    policy_epoch: CURRENT_POLICY_EPOCH,
+    ttlSeconds: EXCHANGE_TOKEN_TTL_SECONDS,
+  });
+}
+
+/**
  * Mint a relay token for Twilio WebSocket connections.
  *
  * The gateway's relay/media-stream WS handlers validate these tokens via

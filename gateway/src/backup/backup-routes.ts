@@ -10,6 +10,9 @@
  *   GET  /v1/backups        — list local + offsite snapshots
  *   POST /v1/backups/create — manual snapshot trigger
  *   POST /v1/backups/restore: forwarded to the daemon, which restores
+ *   GET  /v1/backups/recovery-key: the key that opens encrypted backups
+ *   GET  /v1/backups/drive: Google Drive backups and the running upload
+ *   PUT  /v1/backups/drive: turn Google Drive backups on or off
  */
 
 import { proxyForwardToResponse } from "@vellumai/assistant-client";
@@ -20,14 +23,26 @@ import {
   parseCliBackupFilename,
 } from "@vellumai/environments/backups-dir";
 
+import { z } from "zod";
+
 import { getExternalAssistantId } from "../auth/guardian-bootstrap.js";
 import { mintServiceToken } from "../auth/token-exchange.js";
 import { readConfigFileOrEmpty } from "../config-file-utils.js";
 import { fetchImpl } from "../fetch.js";
 import { getLogger } from "../logger.js";
 import { restoreAccessDataFrom } from "./access-data.js";
+import { ensureBackupKey, readBackupKey } from "./backup-key.js";
+import {
+  driveBackupsAccount,
+  driveBackupsOn,
+  driveUploadState,
+  listDriveBackups,
+  turnOffDriveBackups,
+  turnOnDriveBackups,
+  uploadDriveBackupIfDue,
+} from "./drive-backup.js";
 import { listSnapshotsInDir, type SnapshotEntry } from "./list-snapshots.js";
-import { getLocalBackupsDir } from "./paths.js";
+import { getBackupKeyPath, getLocalBackupsDir } from "./paths.js";
 import { createSnapshotNow } from "./backup-worker.js";
 
 const log = getLogger("backup-routes");
@@ -219,5 +234,83 @@ export function createRestoreBackupHandler(deps: BackupRouteDeps) {
       fetchImpl: (input, init) => fetchImpl(input, { ...init, timeout: false }),
     });
     return restoreAccessDataFrom(response);
+  };
+}
+
+/**
+ * GET /v1/backups/recovery-key: the key that opens encrypted backups, made on
+ * first use. For the owner's eyes only, so the route takes no other caller.
+ */
+export async function handleGetRecoveryKey(): Promise<Response> {
+  const key = await ensureBackupKey(getBackupKeyPath());
+  return Response.json(
+    { key: key.toString("hex").toUpperCase().match(/.{4}/g)!.join(" ") },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
+
+/** GET /v1/backups/drive: whether it is on, and what is in Drive. */
+export function createDriveBackupsHandler(deps: BackupRouteDeps) {
+  return async function handleGetDriveBackups(): Promise<Response> {
+    const { uploading, progress, lastError } = driveUploadState();
+    const enabled = driveBackupsOn();
+    let error = lastError;
+    const files = enabled
+      ? await listDriveBackups(deps).catch((err: Error) => {
+          error ??= err.message;
+          return [];
+        })
+      : [];
+    return Response.json({
+      enabled,
+      account: driveBackupsAccount(),
+      backups: files.map(({ name, createdTime, size }) => ({
+        name,
+        created_at: createdTime.toISOString(),
+        size_bytes: size ?? null,
+      })),
+      uploading,
+      sent_bytes: progress?.sentBytes ?? null,
+      total_bytes: progress?.totalBytes ?? null,
+      error,
+    });
+  };
+}
+
+const DriveSwitchSchema = z.object({
+  enabled: z.boolean(),
+  account: z.string().min(1).optional(),
+});
+
+/**
+ * PUT /v1/backups/drive: turn it on or off. Turning it on starts the first
+ * upload with the newest local backup.
+ */
+export function createDriveSwitchHandler(deps: BackupRouteDeps) {
+  return async function handlePutDriveBackups(req: Request): Promise<Response> {
+    const body = DriveSwitchSchema.safeParse(
+      await req.json().catch(() => null),
+    );
+    if (!body.success) {
+      return Response.json({ error: "Bad Request" }, { status: 400 });
+    }
+    const { enabled, account } = body.data;
+    if (!enabled) {
+      await turnOffDriveBackups();
+      return Response.json({ enabled });
+    }
+    if (!(await readBackupKey(getBackupKeyPath()))) {
+      return Response.json(
+        { error: "Conflict", message: "Save the recovery key first" },
+        { status: 409 },
+      );
+    }
+    await turnOnDriveBackups(account);
+
+    // Only backups in this assistant's own folder are surely its own.
+    const { localDir } = readBackupDestinations();
+    const [newest] = await listSnapshotsInDir(getOwnBackupsDir(localDir));
+    if (newest) void uploadDriveBackupIfDue(deps, newest);
+    return Response.json({ enabled });
   };
 }

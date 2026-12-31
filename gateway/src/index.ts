@@ -138,7 +138,10 @@ import { createMigrationRollbackProxyHandler } from "./http/routes/migration-rol
 import {
   createListBackupsHandler,
   createBackupSnapshotHandler,
+  createDriveBackupsHandler,
+  createDriveSwitchHandler,
   createRestoreBackupHandler,
+  handleGetRecoveryKey,
 } from "./backup/backup-routes.js";
 import { startBackupWorker } from "./backup/backup-worker.js";
 import { createWorkspaceCommitProxyHandler } from "./http/routes/workspace-commit-proxy.js";
@@ -735,6 +738,8 @@ async function main() {
   const handleListBackups = createListBackupsHandler(backupDeps);
   const handleCreateBackup = createBackupSnapshotHandler(backupDeps);
   const handleRestoreBackup = createRestoreBackupHandler(backupDeps);
+  const handleGetDriveBackups = createDriveBackupsHandler(backupDeps);
+  const handlePutDriveBackups = createDriveSwitchHandler(backupDeps);
 
   const handleRuntimeProxy = createRuntimeProxyHandler(config);
 
@@ -1389,6 +1394,26 @@ async function main() {
       scope: "settings.write",
       handler: (req) => handleRestoreBackup(req),
     },
+    // Only the owner, never the assistant, sees the key or decides that backups
+    // leave this machine.
+    {
+      path: "/v1/backups/recovery-key",
+      method: "GET",
+      auth: "edge-guardian",
+      handler: () => handleGetRecoveryKey(),
+    },
+    {
+      path: "/v1/backups/drive",
+      method: "GET",
+      auth: "edge-guardian",
+      handler: () => handleGetDriveBackups(),
+    },
+    {
+      path: "/v1/backups/drive",
+      method: "PUT",
+      auth: "edge-guardian",
+      handler: (req) => handlePutDriveBackups(req),
+    },
 
     // ── Backups — assistant-scoped variants ──
     // Mirror the flat /v1/backups routes for clients that use the daemon
@@ -1417,6 +1442,24 @@ async function main() {
       auth: "edge-scoped",
       scope: "settings.write",
       handler: (req) => handleRestoreBackup(req),
+    },
+    {
+      path: /^\/v1\/assistants\/[^/]+\/backups\/recovery-key\/?$/,
+      method: "GET",
+      auth: "edge-guardian",
+      handler: () => handleGetRecoveryKey(),
+    },
+    {
+      path: /^\/v1\/assistants\/[^/]+\/backups\/drive\/?$/,
+      method: "GET",
+      auth: "edge-guardian",
+      handler: () => handleGetDriveBackups(),
+    },
+    {
+      path: /^\/v1\/assistants\/[^/]+\/backups\/drive\/?$/,
+      method: "PUT",
+      auth: "edge-guardian",
+      handler: (req) => handlePutDriveBackups(req),
     },
 
     // ── Platform push / Live Activity tokens ──

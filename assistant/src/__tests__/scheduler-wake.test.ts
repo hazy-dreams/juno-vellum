@@ -17,6 +17,11 @@ mock.module("../daemon/process-message.js", () => ({
   processMessage: mockProcessMessage,
 }));
 
+import type { Conversation } from "../daemon/conversation.js";
+import {
+  deleteConversation,
+  setConversation,
+} from "../daemon/conversation-registry.js";
 import { INTERNAL_GUARDIAN_TRUST_CONTEXT } from "../daemon/trust-context.js";
 import { trackWaitingChannelTurn } from "../daemon/waiting-channel-turns.js";
 import {
@@ -230,6 +235,12 @@ describe("scheduler wake mode", () => {
         isSenderMessage: true,
       });
     };
+    const leaveMessageUnanswered = () => {
+      setConversation("conv-busy", {
+        hasUnansweredMessages: () => true,
+      } as Conversation);
+      release = () => void deleteConversation("conv-busy");
+    };
     afterEach(() => release());
 
     async function createDueWake(cronExpression: string | null) {
@@ -246,8 +257,11 @@ describe("scheduler wake mode", () => {
       return id;
     }
 
-    test("a wake stays due until the conversation is free, then runs once", async () => {
-      makeBusy();
+    test.each([
+      ["a channel turn", makeBusy],
+      ["an unanswered message", leaveMessageUnanswered],
+    ])("a wake stays due behind %s, then runs once", async (_, occupy) => {
+      occupy();
       const id = await createDueWake(null);
       for (let i = 0; i < 30; i++) {
         expect((await runDueSchedulesOnce()).claimed).toBe(0);

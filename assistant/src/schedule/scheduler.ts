@@ -689,6 +689,7 @@ async function runClaimedSchedule(
 
   // ── Notify mode (one-shot or recurring) ─────────────────────────
   if (job.mode === "notify") {
+    const runId = await createScheduleRun(job.id, `notify:${job.id}`);
     let failed = false;
     try {
       log.info(
@@ -706,18 +707,9 @@ async function runClaimedSchedule(
           ? { deepLinkConversationId: job.createdFromConversationId }
           : {}),
       });
+      await completeScheduleRun(runId, { status: "ok" });
       if (isOneShot) {
-        const successRunId = await createScheduleRun(
-          job.id,
-          `notify-ok:${job.id}`,
-        );
-        await completeScheduleRun(successRunId, { status: "ok" });
         await completeOneShot(job.id);
-      } else {
-        // Track recurring notify-mode success so lastStatus resets to ok
-        // and retryCount clears after a transient failure.
-        const runId = await createScheduleRun(job.id, `notify-ok:${job.id}`);
-        await completeScheduleRun(runId, { status: "ok" });
       }
     } catch (err) {
       log.warn(
@@ -725,14 +717,7 @@ async function runClaimedSchedule(
         "Schedule notification failed",
       );
       const errorMsg = err instanceof Error ? err.message : String(err);
-      const errorRunId = await createScheduleRun(
-        job.id,
-        `notify-error:${job.id}`,
-      );
-      await completeScheduleRun(errorRunId, {
-        status: "error",
-        error: errorMsg,
-      });
+      await completeScheduleRun(runId, { status: "error", error: errorMsg });
       await handleExecutionFailure({ job, errorMsg, isOneShot });
       failed = true;
     }

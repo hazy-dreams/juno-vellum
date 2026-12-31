@@ -15,6 +15,7 @@ export * from "./accelerator-keys";
 export * from "./schemas";
 export {
   type ElectronHostOS,
+  type LocalBackup,
   type LocalListDevicesResult,
   type LocalPairedDeviceRecord,
   type LocalPairingFailure,
@@ -22,6 +23,7 @@ export {
   type LocalPairingPollResult,
   type LocalPairingStartResult,
   type LocalReadAssistantAvatarResult,
+  type LocalRestoreBackupResult,
   type LocalRevokeDeviceResult,
   type LocalUpgradeOptions,
   type LocalWakeOptions,

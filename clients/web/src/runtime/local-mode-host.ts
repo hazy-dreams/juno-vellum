@@ -1,5 +1,6 @@
 import type {
   LocalAssistantStatusResult,
+  LocalBackup,
   LocalListDevicesResult,
   LocalPairedDeviceRecord,
   LocalPairingFailure,
@@ -7,6 +8,7 @@ import type {
   LocalPairingPollResult,
   LocalPairingStartResult,
   LocalReadAssistantAvatarResult,
+  LocalRestoreBackupResult,
   LocalRevokeDeviceResult,
   LocalUpgradeOptions,
   LocalWakeOptions,
@@ -92,12 +94,14 @@ export interface LocalUpgradeResult {
 }
 
 export type { LocalAssistantStatusResult };
+export type { LocalBackup };
 export type { LocalListDevicesResult };
 export type { LocalPairedDeviceRecord };
 export type { LocalPairingFailure };
 export type { LocalPairingFailureReason };
 export type { LocalPairingPollResult };
 export type { LocalPairingStartResult };
+export type { LocalRestoreBackupResult };
 export type { LocalRevokeDeviceResult };
 export type { LocalUpgradeOptions };
 
@@ -648,6 +652,31 @@ export async function upgradeLocalAssistantHost(
     body: JSON.stringify(body),
   });
   return res.json() as Promise<LocalUpgradeResult>;
+}
+
+/**
+ * Whether this app can restore backups. Only the desktop app can: `vellum
+ * restore` covers the browser versions, whose users have a terminal open.
+ */
+export function canRestoreBackups(): boolean {
+  return isElectron() && !!window.vellum!.localMode.restoreBackup;
+}
+
+export async function listBackupsHost(): Promise<LocalBackup[]> {
+  return (await window.vellum?.localMode.listBackups?.()) ?? [];
+}
+
+/** Restore the backup at `path` over `assistantId`, or as a new assistant. */
+export async function restoreBackupHost(
+  path: string,
+  assistantId?: string,
+): Promise<LocalRestoreBackupResult> {
+  return (
+    (await window.vellum?.localMode.restoreBackup?.(path, assistantId)) ?? {
+      ok: false,
+      error: "Restoring is not supported by this app version",
+    }
+  );
 }
 
 export async function getLocalAssistantStatusHost(

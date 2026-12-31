@@ -1,6 +1,8 @@
 import { homedir, userInfo } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 
+import { getDefaultBackupRootDir } from "@vellumai/environments/backups-dir";
+
 import { getBackupDirOverride } from "../config/env-registry.js";
 import type { BackupDestination } from "../config/schema.js";
 
@@ -10,7 +12,7 @@ import type { BackupDestination } from "../config/schema.js";
  * backups must be on a persistent volume); falls back to `~/.vellum/backups`.
  */
 export function getBackupRootDir(): string {
-  return getBackupDirOverride() ?? join(homedir(), ".vellum", "backups");
+  return getBackupDirOverride() ?? getDefaultBackupRootDir();
 }
 
 /**
@@ -153,50 +155,4 @@ export function formatBackupFilename(
   const millis = date.getUTCMilliseconds().toString().padStart(3, "0");
   const ext = encrypted ? ".vbundle.enc" : ".vbundle";
   return `backup-${year}${month}${day}-${hour}${minute}${second}-${millis}${ext}`;
-}
-
-// Matches `backup-YYYYMMDD-HHMMSS` with an optional `-SSS` milliseconds
-// segment (legacy backups written before ms precision was added omit it) and
-// an optional `-<hex>` collision suffix that `writeLocalSnapshot` appends when
-// the canonical name is already taken. Followed by `.vbundle` or
-// `.vbundle.enc`. Kept as a module-level constant so repeated parsing doesn't
-// rebuild the RegExp.
-const BACKUP_FILENAME_RE =
-  /^backup-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(?:-(\d{3})(?:-[0-9a-f]+)?)?\.vbundle(?:\.enc)?$/;
-
-/**
- * Inverse of `formatBackupFilename`. Parses a backup filename (with either
- * `.vbundle` or `.vbundle.enc` suffix) and returns the encoded UTC timestamp.
- * Accepts legacy filenames without the `-SSS` milliseconds segment (treated
- * as `.000`). Returns `null` when the filename doesn't match the expected
- * pattern, when a component is out of range, or when the parsed date is
- * invalid.
- */
-export function parseBackupTimestamp(filename: string): Date | null {
-  const match = BACKUP_FILENAME_RE.exec(filename);
-  if (!match) {
-    return null;
-  }
-  const [, year, month, day, hour, minute, second, millis] = match;
-  const ms = millis ?? "000";
-  const iso = `${year}-${month}-${day}T${hour}:${minute}:${second}.${ms}Z`;
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-  // `new Date()` silently normalizes out-of-range calendar values (e.g. Feb 31
-  // → March 3). Verify round-trip so malformed filenames can't be accepted and
-  // reordered in retention/restore flows.
-  if (
-    date.getUTCFullYear() !== Number(year) ||
-    date.getUTCMonth() !== Number(month) - 1 ||
-    date.getUTCDate() !== Number(day) ||
-    date.getUTCHours() !== Number(hour) ||
-    date.getUTCMinutes() !== Number(minute) ||
-    date.getUTCSeconds() !== Number(second) ||
-    date.getUTCMilliseconds() !== Number(ms)
-  ) {
-    return null;
-  }
-  return date;
 }

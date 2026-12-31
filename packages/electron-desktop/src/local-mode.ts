@@ -1,3 +1,5 @@
+import { isAbsolute } from "node:path";
+
 import { z } from "zod";
 
 import {
@@ -14,7 +16,9 @@ import {
   replacePlatformAssistants,
   runDevicesList,
   runDevicesRevoke,
+  listLocalBackups,
   runHatch,
+  runRestore,
   runRetire,
   runSleep,
   runUpgrade,
@@ -36,6 +40,7 @@ import type {
   LocalPairingPollResult,
   LocalPairingStartResult,
   LocalReadAssistantAvatarResult,
+  LocalRestoreBackupResult,
   LocalRevokeDeviceResult,
 } from "@vellumai/ipc-contract";
 import { capabilityToken } from "./capability-registry";
@@ -227,7 +232,10 @@ async function wake(
   return result.ok ? { ok: true } : { ok: false, error: result.error };
 }
 
-const upgradingLocalAssistantIds = new Set<string>();
+/** Assistants being upgraded or restored. Either one takes them offline. */
+const busyLocalAssistantIds = new Set<string>();
+const BUSY_ERROR =
+  "An upgrade or restore is already in progress for this assistant.";
 
 async function upgrade(
   lockfilePaths: string[],
@@ -238,20 +246,17 @@ async function upgrade(
     return { ok: false, error: "Can only upgrade the active local assistant" };
   }
 
-  if (upgradingLocalAssistantIds.has(assistantId)) {
-    return {
-      ok: false,
-      error: "An upgrade is already in progress for this assistant.",
-    };
+  if (busyLocalAssistantIds.has(assistantId)) {
+    return { ok: false, error: BUSY_ERROR };
   }
 
-  upgradingLocalAssistantIds.add(assistantId);
+  busyLocalAssistantIds.add(assistantId);
 
   let invocation: CliInvocation;
   try {
     invocation = await requireRuntime().cli.resolveInvocation();
   } catch (err) {
-    upgradingLocalAssistantIds.delete(assistantId);
+    busyLocalAssistantIds.delete(assistantId);
     return { ok: false, error: (err as Error).message };
   }
 
@@ -264,7 +269,37 @@ async function upgrade(
       ? { ok: true, version: result.version }
       : { ok: true };
   } finally {
-    upgradingLocalAssistantIds.delete(assistantId);
+    busyLocalAssistantIds.delete(assistantId);
+  }
+}
+
+let restoring = false;
+
+/**
+ * Restore a backup over an assistant, or into a new one. One at a time, so two
+ * windows can't both create one. Mirrors `hatch`'s never-reject contract.
+ */
+async function restoreBackup(
+  backupPath: string,
+  assistantId?: string,
+): Promise<LocalRestoreBackupResult> {
+  if (restoring) {
+    return { ok: false, error: "Another restore is already in progress." };
+  }
+  if (assistantId && busyLocalAssistantIds.has(assistantId)) {
+    return { ok: false, error: BUSY_ERROR };
+  }
+
+  restoring = true;
+  if (assistantId) busyLocalAssistantIds.add(assistantId);
+  try {
+    const invocation = await requireRuntime().cli.resolveInvocation();
+    return await runRestore(invocation, backupPath, assistantId);
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  } finally {
+    restoring = false;
+    if (assistantId) busyLocalAssistantIds.delete(assistantId);
   }
 }
 
@@ -358,6 +393,11 @@ const upgradeArgs = z.tuple([
     .optional(),
 ]);
 
+const restoreBackupArgs = z.tuple([
+  z.string().refine((path) => isAbsolute(path) && /\.vbundle$/i.test(path)),
+  z.string().min(1).optional(),
+]);
+
 let installed = false;
 
 /**
@@ -378,7 +418,10 @@ export const installLocalMode = (): void => {
       if (!unavailableError) {
         return fn(args, event);
       }
-      if (channel === "vellum:localMode:readLockfile") {
+      if (
+        channel === "vellum:localMode:readLockfile" ||
+        channel === "vellum:localMode:listBackups"
+      ) {
         throw new Error(unavailableError);
       }
       const hasStatus = channel.endsWith("Token") || channel.endsWith("status");
@@ -619,11 +662,19 @@ export const installLocalMode = (): void => {
     return upgrade(lockfilePaths, assistantId, options);
   });
 
+  ipc("vellum:localMode:listBackups", z.tuple([]), () => listLocalBackups());
+
+  ipc(
+    "vellum:localMode:restoreBackup",
+    restoreBackupArgs,
+    ([backupPath, assistantId]) => restoreBackup(backupPath, assistantId),
+  );
+
   ipc("vellum:localMode:status", assistantIdArgs, ([assistantId]) => {
     if (!assistantId) {
       return { ok: false, status: 400, error: "Missing assistantId" };
     }
-    if (upgradingLocalAssistantIds.has(assistantId)) {
+    if (busyLocalAssistantIds.has(assistantId)) {
       return { ok: true, state: "upgrading" };
     }
     return getLocalAssistantStatus(lockfilePaths, assistantId);

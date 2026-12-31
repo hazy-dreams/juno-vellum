@@ -61,10 +61,12 @@ import type {
   HotkeyScope,
   HotkeySelectionResult,
   LocalAssistantStatusResult,
+  LocalBackup,
   LocalListDevicesResult,
   LocalPairingPollResult,
   LocalPairingStartResult,
   LocalReadAssistantAvatarResult,
+  LocalRestoreBackupResult,
   LocalRevokeDeviceResult,
   LocalUpgradeOptions,
   LocalWakeOptions,
@@ -303,6 +305,11 @@ declare global {
           assistantId: string,
           options?: LocalUpgradeOptions,
         ): Promise<{ ok: boolean; version?: string; error?: string }>;
+        listBackups?(): Promise<LocalBackup[]>;
+        restoreBackup?(
+          path: string,
+          assistantId?: string,
+        ): Promise<LocalRestoreBackupResult>;
         status?(assistantId: string): Promise<LocalAssistantStatusResult>;
         readAssistantAvatar?(
           assistantId: string,

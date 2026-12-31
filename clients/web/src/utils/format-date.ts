@@ -30,7 +30,7 @@ export function formatFriendlyDate(
 }
 
 /** Local time, with optional seconds for closely spaced events. */
-function formatTimeOfDay(
+export function formatTimeOfDay(
   date: Date,
   locale: string = formatLocale(),
   includeSeconds = false,

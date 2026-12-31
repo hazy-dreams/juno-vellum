@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { isBackupOrKey, parseCliBackupFilename } from "../backups-dir.js";
+import {
+  getCliBackupOwner,
+  isBackupOrKey,
+  parseCliBackupFilename,
+} from "../backups-dir.js";
 
 const STAMP = "2026-09-15T14-27-28-123Z";
 const CREATED_AT = new Date("2026-09-15T14:27:28.123Z");
@@ -42,6 +46,19 @@ describe("parseCliBackupFilename", () => {
     ]) {
       expect(parseCliBackupFilename("alpha", name)).toBeNull();
     }
+  });
+});
+
+describe("getCliBackupOwner", () => {
+  test.each([
+    [`alpha-${STAMP}.vbundle`, "alpha"],
+    [`alpha-pre-upgrade-${STAMP}.vbundle`, "alpha"],
+    [`alpha-prod-pre-upgrade-${STAMP}.vbundle`, "alpha-prod"],
+    [`-${STAMP}.vbundle`, null],
+    [`alpha-${STAMP}.vbundle.enc`, null],
+    ["alpha.vbundle", null],
+  ])("%s", (filename, owner) => {
+    expect(getCliBackupOwner(filename)).toBe(owner);
   });
 });
 

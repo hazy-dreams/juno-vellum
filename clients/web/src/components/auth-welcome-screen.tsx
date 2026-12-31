@@ -8,16 +8,6 @@ import { isElectron } from "@/runtime/is-electron";
 import { Button } from "@vellumai/design-library/components/button";
 
 /**
- * The way off the welcome screen that isn't logging in. Local onboarding
- * offers a route past the account entirely ("Continue without account");
- * the platform's `/account/login` offers signup, which is a real navigation
- * and so carries an `href` rather than a handler.
- */
-export type WelcomeSecondaryAction =
-  | { label: string; onSelect: () => void; href?: never }
-  | { label: string; href: string; onSelect?: never };
-
-/**
  * Chrome for the welcome screen on its own: the onboarding layout beside the
  * avatar wave, with the content column the screen centres its copy in.
  *
@@ -90,7 +80,7 @@ export function WelcomeScreenCopy({
         the wave settles at half width.
       */}
       <h1
-        className="text-5xl font-normal tracking-tight md:text-4xl lg:text-5xl xl:text-6xl"
+        className="text-center text-5xl font-normal tracking-tight md:text-4xl lg:text-5xl xl:text-6xl"
         style={{
           fontFamily: "var(--font-serif)",
           animation: "fadeInUp 0.5s ease-out 0.1s both",
@@ -137,14 +127,9 @@ export function WelcomeScreenCopy({
 }
 
 /**
- * The screen a visit that has not signed in yet starts on, shared by the two
- * front doors that offer it: `/assistant/welcome` (local clients) and
- * `/account/login` (the platform). Both put the same log-in button on screen
- * and differ only in what they offer beside it, so the copy, the layout, and
- * the OAuth handoff live here once rather than drifting apart in two places.
- *
- * The copy stays in the `onboarding` catalog — one set of strings, so the two
- * screens can't say different things.
+ * The screen a visit to `/account/login` that has not signed in yet starts on.
+ * `/assistant/welcome`, the local client's front door, wears the same shell and
+ * copy with its own buttons.
  */
 export function AuthWelcomeScreen({
   returnTo,
@@ -158,7 +143,8 @@ export function AuthWelcomeScreen({
    * no destination, which leaves the post-auth fallback to decide.
    */
   returnTo?: string | null;
-  secondary: WelcomeSecondaryAction;
+  /** The way off the screen that isn't logging in. */
+  secondary: { label: string; href: string };
   /** Sentry `context` tag for a failed handoff. */
   errorContext?: string;
   /** See `WelcomeScreenShell` — set on routes outside `RootLayout`'s shell. */
@@ -187,33 +173,7 @@ export function AuthWelcomeScreen({
     if (loading) {
       cancel();
     }
-    secondary.onSelect?.();
   };
-
-  const SECONDARY_CLASS = "h-11 text-base";
-  const secondaryButton = secondary.href ? (
-    <Button
-      variant="ghost"
-      size="regular"
-      fullWidth
-      className={SECONDARY_CLASS}
-      asChild
-    >
-      <Link to={secondary.href} onClick={handleSecondary}>
-        {secondary.label}
-      </Link>
-    </Button>
-  ) : (
-    <Button
-      variant="ghost"
-      size="regular"
-      fullWidth
-      className={SECONDARY_CLASS}
-      onClick={handleSecondary}
-    >
-      {secondary.label}
-    </Button>
-  );
 
   return (
     <WelcomeScreenShell animateAvatarWaveIn fillsViewport={fillsViewport}>
@@ -227,7 +187,17 @@ export function AuthWelcomeScreen({
         >
           {loading && cancellable ? t("actions.cancel") : t("actions.logIn")}
         </Button>
-        {secondaryButton}
+        <Button
+          variant="ghost"
+          size="regular"
+          fullWidth
+          className="h-11 text-base"
+          asChild
+        >
+          <Link to={secondary.href} onClick={handleSecondary}>
+            {secondary.label}
+          </Link>
+        </Button>
       </WelcomeScreenCopy>
     </WelcomeScreenShell>
   );

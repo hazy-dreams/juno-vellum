@@ -8,6 +8,7 @@ import {
 import type { ScopeProfile } from "../../auth/types.js";
 import type { GatewayConfig } from "../../config.js";
 import { getLogger } from "../../logger.js";
+import { closeWebSocket } from "../../velay/bridge-utils.js";
 
 const log = getLogger("twilio-media-ws");
 
@@ -272,12 +273,8 @@ export function getMediaStreamWebsocketHandlers() {
       );
       // Clear pending buffer so no messages are flushed after close
       ws.data.pendingMessages = undefined;
-      if (
-        upstream &&
-        (upstream.readyState === WebSocket.OPEN ||
-          upstream.readyState === WebSocket.CONNECTING)
-      ) {
-        upstream.close(code, reason);
+      if (upstream) {
+        closeWebSocket(upstream, code, reason);
       }
     },
   };

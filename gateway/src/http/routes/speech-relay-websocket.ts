@@ -31,7 +31,10 @@ import type { CredentialCache } from "../../credential-cache.js";
 import { credentialKey } from "../../credential-key.js";
 import { getLogger } from "../../logger.js";
 import { getPlatformBaseUrl } from "../../platform-url.js";
-import { VELAY_FORWARDED_HEADER } from "../../velay/bridge-utils.js";
+import {
+  closeWebSocket,
+  VELAY_FORWARDED_HEADER,
+} from "../../velay/bridge-utils.js";
 import { requestHasVelayBridgeAuth } from "../../velay/bridge-auth.js";
 
 const log = getLogger("speech-relay-ws");
@@ -532,12 +535,8 @@ export function getSpeechRelayWebsocketHandlers() {
       const { upstream, operation } = ws.data;
       log.info({ code, reason, operation }, "Speech relay downstream closed");
       ws.data.pendingMessages = undefined;
-      if (
-        upstream &&
-        (upstream.readyState === WebSocket.OPEN ||
-          upstream.readyState === WebSocket.CONNECTING)
-      ) {
-        upstream.close(code, reason);
+      if (upstream) {
+        closeWebSocket(upstream, code, reason);
       }
     },
   };

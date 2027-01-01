@@ -10,6 +10,7 @@ import { parseSub } from "../../auth/subject.js";
 import type { GatewayConfig } from "../../config.js";
 import { getLogger } from "../../logger.js";
 import { requestHasVelayBridgeAuth } from "../../velay/bridge-auth.js";
+import { closeWebSocket } from "../../velay/bridge-utils.js";
 import {
   extractVelayAttestedContext,
   acceptsVelayAttestation,
@@ -300,12 +301,8 @@ export function getLiveVoiceWebsocketHandlers() {
       const { upstream } = ws.data;
       log.info({ code, reason }, "Live voice downstream WS closed");
       ws.data.pendingMessages = undefined;
-      if (
-        upstream &&
-        (upstream.readyState === WebSocket.OPEN ||
-          upstream.readyState === WebSocket.CONNECTING)
-      ) {
-        upstream.close(code, reason);
+      if (upstream) {
+        closeWebSocket(upstream, code, reason);
       }
     },
   };

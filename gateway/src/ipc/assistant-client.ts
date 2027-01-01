@@ -1,9 +1,16 @@
 /** The gateway's own calls to the assistant, over the private line. */
 
+import { z } from "zod";
+
 import type { ScopeOption, DirectoryScopeOption } from "../risk/risk-types.js";
 import { callAssistant } from "../runtime/assistant-line.js";
 
 const CALL_TIMEOUT_MS = 30_000; // 30s to accommodate LLM latency
+
+const AnswerSchema = z.object({
+  result: z.unknown(),
+  error: z.object({ code: z.string(), message: z.string() }).optional(),
+});
 
 /** The assistant answered {@link ipcCallAssistant} with an error. */
 export class IpcHandlerError extends Error {
@@ -18,7 +25,7 @@ export class IpcHandlerError extends Error {
   }
 }
 
-/** No answer to {@link ipcCallAssistant}: unreachable, or out of time. */
+/** No usable answer to {@link ipcCallAssistant}: unreachable, or out of time. */
 export class IpcTransportError extends Error {
   constructor(message: string) {
     super(message);
@@ -37,11 +44,11 @@ export async function ipcCallAssistant(
   { timeoutMs = CALL_TIMEOUT_MS }: { timeoutMs?: number } = {},
 ): Promise<unknown> {
   let status: number;
-  let body: { result?: unknown; error?: { code: string; message: string } };
+  let body: z.infer<typeof AnswerSchema>;
   try {
     const response = await callAssistant(method, params, timeoutMs);
     status = response.status;
-    body = (await response.json()) as typeof body;
+    body = AnswerSchema.parse(await response.json());
   } catch (err) {
     throw new IpcTransportError(
       err instanceof Error ? err.message : String(err),

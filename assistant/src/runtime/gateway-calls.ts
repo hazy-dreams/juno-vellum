@@ -1,4 +1,5 @@
 import { GATEWAY_CALLS_PATH } from "@vellumai/ipc-server-utils";
+import { z } from "zod";
 
 import {
   getDbMigrationReadiness,
@@ -20,6 +21,11 @@ import { ROUTES } from "./routes/index.js";
 import type { RouteDefinition } from "./routes/types.js";
 
 const log = getLogger("gateway-calls");
+
+/** Each handler checks its own arguments; only `headers` are read here. */
+const ArgsSchema = z.looseObject({
+  headers: z.record(z.string(), z.string()).optional(),
+});
 
 /**
  * The calls the gateway makes for itself, as opposed to the requests it
@@ -66,9 +72,12 @@ export class GatewayCalls {
       );
     }
     try {
-      const args = (await req.json()) as Record<string, unknown>;
+      const args = ArgsSchema.safeParse(await req.json());
+      if (!args.success) {
+        return httpError("BAD_REQUEST", args.error.message, 400);
+      }
       return Response.json({
-        result: await handler(injectLocalActorHeader(args)),
+        result: await handler(injectLocalActorHeader(args.data)),
       });
     } catch (err) {
       log.warn({ err, method }, "Gateway call failed");

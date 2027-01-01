@@ -105,6 +105,20 @@ test("a forwarded request can't reach the gateway's own calls", async () => {
   expect(seen).toHaveLength(0);
 });
 
+test("a redirect to the gateway's own calls goes back to the client", async () => {
+  const location = "/gateway-calls/db_proxy";
+  const seen = answer(
+    () => new Response(null, { status: 307, headers: { location } }),
+  );
+
+  const response = await fetchAssistant("http://assistant/v1/x/plugin", {
+    method: "POST",
+    body: "{}",
+  });
+  expect(response.status).toBe(307);
+  expect(seen).toHaveLength(1);
+});
+
 describe("ipcSuggestTrustRule", () => {
   const request = {
     tool: "bash",

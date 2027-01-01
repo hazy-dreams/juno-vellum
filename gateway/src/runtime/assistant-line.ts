@@ -23,7 +23,8 @@ function send(
  * meant for the assistant goes through here; the URL's host is ignored.
  *
  * The assistant answers {@link callAssistant} without asking who is calling,
- * so a forwarded request never reaches that path.
+ * so a forwarded request never reaches that path, and a redirect goes back to
+ * whoever asked instead of being followed there.
  */
 export async function fetchAssistant(
   input: string | URL | Request,
@@ -36,7 +37,7 @@ export async function fetchAssistant(
       { status: 404 },
     );
   }
-  return send(input, init);
+  return send(input, { ...init, redirect: "manual" });
 }
 
 /** Call one of the assistant's methods as the gateway itself. */

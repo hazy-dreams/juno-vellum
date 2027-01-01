@@ -231,7 +231,6 @@ describe("path helpers", () => {
       const ports = getDefaultPorts(env);
       expect(ports.qdrant).toBe(9999);
       expect(ports.gateway).toBe(9998);
-      expect(ports.qdrant).toBe(6333);
       expect(ports.ces).toBe(8090);
     });
 

@@ -110,7 +110,7 @@ The gateway mints, stores and rotates every client token.
 
 3. **Local identity**: the daemon's own in-process sessions carry a synthetic `local_v1` context (`src/runtime/local-actor-identity.ts`) tied to the gateway's guardian binding. HTTP callers need a token, loopback included, apart from the few public endpoints `src/runtime/http-server.ts` answers before the check, such as health probes.
 
-**Audience:** The daemon accepts `vellum-daemon` tokens, which the gateway mints when it forwards a request, and falls back to `vellum-gateway` tokens for local clients that call it directly. Both services share one signing key.
+**Audience:** Clients hold `vellum-gateway` tokens, which only the gateway accepts. The daemon accepts only `vellum-daemon` tokens, which the gateway mints when it forwards a request. Both services share one signing key.
 
 **Token role:** Each access and refresh token records the principal it belongs to, `guardian` or `contact`. The role picks the scope profile at mint time, and rotation carries it forward.
 

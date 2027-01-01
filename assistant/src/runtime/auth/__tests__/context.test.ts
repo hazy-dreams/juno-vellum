@@ -66,8 +66,8 @@ describe("buildAuthContext", () => {
     }
   });
 
-  test("daemon-audience token forces assistantId to DAEMON_INTERNAL_ASSISTANT_ID", () => {
-    // Token sub contains an external assistant ID, but audience is daemon
+  test("assistantId is always DAEMON_INTERNAL_ASSISTANT_ID", () => {
+    // The token sub contains an external assistant ID
     const result = buildAuthContext(
       validClaims({
         aud: "vellum-daemon",
@@ -84,22 +84,7 @@ describe("buildAuthContext", () => {
     }
   });
 
-  test("gateway-audience token preserves assistantId from sub", () => {
-    const result = buildAuthContext(
-      validClaims({
-        aud: "vellum-gateway",
-        sub: "actor:external-assistant-xyz:principal-abc",
-      }),
-    );
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.context.assistantId).toBe("external-assistant-xyz");
-      expect(result.context.principalType).toBe("actor");
-      expect(result.context.actorPrincipalId).toBe("principal-abc");
-    }
-  });
-
-  test("daemon-audience svc:gateway sub also forces assistantId to self", () => {
+  test("svc:gateway sub also forces assistantId to self", () => {
     const result = buildAuthContext(
       validClaims({
         aud: "vellum-daemon",

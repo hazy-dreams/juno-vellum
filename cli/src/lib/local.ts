@@ -267,7 +267,8 @@ function computeIpcSocketDirOverride(workspaceDir: string): string | undefined {
 /**
  * If the workspace path is too long for AF_UNIX sockets on macOS, compute
  * a short override directory and set all IPC socket env vars on the target
- * env object. No-op on non-macOS or when paths are within limits.
+ * env object. Otherwise drop any it inherited: started from an assistant's own
+ * shell, they name that assistant's sockets.
  */
 function applyIpcSocketDirOverride(
   env: Record<string, string | undefined>,
@@ -275,7 +276,11 @@ function applyIpcSocketDirOverride(
   const workspaceDir =
     env.VELLUM_WORKSPACE_DIR || join(homedir(), ".vellum", "workspace");
   const override = computeIpcSocketDirOverride(workspaceDir);
-  if (!override) return;
+  if (!override) {
+    delete env.GATEWAY_IPC_SOCKET_DIR;
+    delete env.ASSISTANT_IPC_SOCKET_DIR;
+    return;
+  }
 
   mkdirSync(override, { recursive: true });
   env.GATEWAY_IPC_SOCKET_DIR = override;
@@ -293,7 +298,7 @@ export function getAssistantSocketPath(
   const override = computeIpcSocketDirOverride(workspaceDir);
   return resolveAssistantHttpEndpoint({
     workspaceDir,
-    ...(override && { env: { ASSISTANT_IPC_SOCKET_DIR: override } }),
+    env: { ASSISTANT_IPC_SOCKET_DIR: override },
   }).path;
 }
 

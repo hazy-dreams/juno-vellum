@@ -818,15 +818,15 @@ describe("vellum wake: daemon startup failure", () => {
 
   test("fails when the freshly spawned daemon is not running", async () => {
     /**
-     * Tests that a daemon which aborts during startup (an occupied runtime
-     * HTTP port) fails the command instead of reporting a successful wake.
+     * Tests that a daemon which aborts during startup (its socket file is
+     * taken) fails the command instead of reporting a successful wake.
      */
 
     // GIVEN the spawned daemon left no live process behind
     isProcessAliveMock.mockReturnValue({ alive: false, pid: null });
 
-    // AND a foreign listener on the runtime HTTP port answers readiness in
-    // the dead daemon's place
+    // AND a foreign listener on that file answers readiness in the dead
+    // daemon's place
     probeDaemonReadinessWithRetryMock.mockResolvedValue("ready");
     const exitSpy = spyOn(process, "exit").mockImplementation(((
       code?: number,
@@ -837,13 +837,12 @@ describe("vellum wake: daemon startup failure", () => {
     // WHEN wake runs
     const result = wake();
 
-    // THEN it exits nonzero, names the port on stderr, and never claims
-    // the wake completed
+    // THEN it exits nonzero, says why on stderr, and never claims the wake
+    // completed
     await expect(result).rejects.toThrow("process.exit:1");
     expect(errorSpy).toHaveBeenCalledWith(
       expect.stringContaining("exited during startup"),
     );
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("7821"));
     expect(logSpy).not.toHaveBeenCalledWith("Wake complete.");
     expect(startGatewayMock).not.toHaveBeenCalled();
     exitSpy.mockRestore();

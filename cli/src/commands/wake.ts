@@ -181,7 +181,7 @@ export async function wake(): Promise<void> {
     }
     if (await probeSocketFile(assistantSocket)) {
       throw new Error(
-        `Cannot repair authentication: an assistant is still running on ${assistantSocket}. Stop it, then retry the same repair command; no replacement key was saved.`,
+        `Cannot repair authentication: could not confirm that no assistant is running on ${assistantSocket}. Stop it, then retry the same repair command; no replacement key was saved.`,
       );
     }
   }

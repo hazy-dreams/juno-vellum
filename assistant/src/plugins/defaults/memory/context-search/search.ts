@@ -1,12 +1,12 @@
 import {
   type RecallSearchedSource,
   type RecallSource,
-  RecallSourceSchema,
 } from "../../../../api/events/tool-result.js";
 import { isAbortReason } from "../host-utils.js";
 import {
   type NormalizedRecallInput,
   normalizeRecallInput,
+  RECALL_CONVERSATION_RESULTS,
   RECALL_EVIDENCE_TEXT_CAP_PER_SOURCE,
   RECALL_TOTAL_EVIDENCE_TEXT_CAP,
 } from "./limits.js";
@@ -26,10 +26,6 @@ export interface DeterministicRecallSearchResult extends RecallSearchResult {
 export interface DeterministicRecallSearchOptions {
   adapters?: readonly RecallSourceAdapter[];
 }
-
-const SOURCE_PRIORITY = new Map<RecallSource, number>(
-  RecallSourceSchema.options.map((source, index) => [source, index]),
-);
 
 export async function runDeterministicRecallSearch(
   input: RecallInput,
@@ -77,10 +73,22 @@ export async function runDeterministicRecallSearch(
     errorsBySource.set(source, errorToMessage(settledResult.reason));
   }
 
-  const evidence = capEvidence(
-    dedupeEvidence(sortEvidence([...evidenceBySource.values()].flat())),
-    normalizedInput.maxResults,
-  );
+  const { maxResults, sources } = normalizedInput;
+  const otherSources = sources.filter((source) => source !== "conversations");
+  // Messages go last: the judge reads up to a set length, and they matter less
+  // than memory and files.
+  const evidence = [
+    ...bestEvidence(
+      otherSources.flatMap((source) => evidenceBySource.get(source) ?? []),
+      maxResults,
+    ),
+    ...bestEvidence(
+      evidenceBySource.get("conversations") ?? [],
+      otherSources.length > 0
+        ? Math.min(maxResults, RECALL_CONVERSATION_RESULTS)
+        : maxResults,
+    ),
+  ];
 
   const finalCountBySource = new Map<RecallSource, number>();
   for (const item of evidence) {
@@ -144,6 +152,13 @@ function appendEvidence(
   }
 }
 
+function bestEvidence(
+  evidence: RecallEvidence[],
+  limit: number,
+): RecallEvidence[] {
+  return capEvidence(dedupeEvidence(sortEvidence(evidence)), limit);
+}
+
 function sortEvidence(evidence: RecallEvidence[]): RecallEvidence[] {
   return [...evidence].sort(compareEvidence);
 }
@@ -157,13 +172,6 @@ function compareEvidence(a: RecallEvidence, b: RecallEvidence): number {
   const timestampCompare = (b.timestampMs ?? 0) - (a.timestampMs ?? 0);
   if (timestampCompare !== 0) {
     return timestampCompare;
-  }
-
-  const priorityCompare =
-    (SOURCE_PRIORITY.get(a.source) ?? Number.MAX_SAFE_INTEGER) -
-    (SOURCE_PRIORITY.get(b.source) ?? Number.MAX_SAFE_INTEGER);
-  if (priorityCompare !== 0) {
-    return priorityCompare;
   }
 
   return (

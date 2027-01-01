@@ -5,7 +5,11 @@ import {
   RecallDepthSchema,
   RecallSourceSchema,
 } from "../../../../api/events/tool-result.js";
-import { MAX_RECALL_MAX_RESULTS, MIN_RECALL_MAX_RESULTS } from "./limits.js";
+import {
+  MAX_RECALL_MAX_RESULTS,
+  MIN_RECALL_MAX_RESULTS,
+  RECALL_CONVERSATION_RESULTS,
+} from "./limits.js";
 
 /**
  * The `recall` tool's input: parsed at the top of its `execute`, and the
@@ -24,12 +28,16 @@ export const RecallInputSchema = z.looseObject({
   sources: nullAsOmitted(z.array(RecallSourceSchema)).describe(
     "Optional local sources to search. Omit to search memory, conversations, and workspace files.",
   ),
-  max_results: z.number().optional().catch(undefined).meta({
-    type: "integer",
-    minimum: MIN_RECALL_MAX_RESULTS,
-    maximum: MAX_RECALL_MAX_RESULTS,
-    description: "Maximum number of evidence items to return.",
-  }),
+  max_results: z
+    .number()
+    .optional()
+    .catch(undefined)
+    .meta({
+      type: "integer",
+      minimum: MIN_RECALL_MAX_RESULTS,
+      maximum: MAX_RECALL_MAX_RESULTS,
+      description: `Maximum number of evidence items to return. When memory or files are searched too, up to ${RECALL_CONVERSATION_RESULTS} chat messages come on top.`,
+    }),
   depth: nullAsOmitted(RecallDepthSchema).describe(
     "Search effort. Use fast for quick lookups, standard by default, and deep when the answer may require multiple local searches.",
   ),

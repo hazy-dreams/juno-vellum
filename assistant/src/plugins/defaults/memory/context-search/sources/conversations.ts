@@ -7,6 +7,8 @@ import {
 import { readSlackMetadataFromMessageMetadata } from "../../../../../messaging/providers/slack/message-metadata.js";
 import { AUTO_ANALYSIS_SOURCE } from "../../../../../persistence/auto-analysis-constants.js";
 import { isLexicalBackfillComplete } from "../../../../../persistence/checkpoints.js";
+import { messageIdsSinceLastRecap } from "../../../../../persistence/conversation-crud.js";
+import { tokenize } from "../../../../../persistence/embeddings/sparse-tokenize.js";
 import { rawAll } from "../../../../../persistence/raw-query.js";
 import {
   parseExternalContentEnvelope,
@@ -17,6 +19,7 @@ import { getLogger } from "../../logging.js";
 import {
   type MeaningPiece,
   searchMessagesByMeaning,
+  spokenTexts,
 } from "../../message-meaning.js";
 import type { RecallSearchContext, RecallSearchResult } from "../types.js";
 
@@ -48,7 +51,7 @@ interface ConversationEvidenceRow {
  *
  * The read fetches ranked message-id candidates first and filters them in SQL
  * afterwards (Qdrant has no visibility filtering), so it must over-fetch
- * enough candidates that excluded rows (the active conversation,
+ * enough candidates that excluded rows (messages the model still sees,
  * subagent/auto-analysis sources, notification rows without a delivered-post
  * envelope, private history) don't starve
  * the post-filter pool. A generous candidate pool is cheap — the final
@@ -149,52 +152,50 @@ export async function searchConversationSource(
     normalizedLimit * QDRANT_RECALL_CANDIDATE_MULTIPLIER,
     QDRANT_RECALL_MIN_CANDIDATES,
   );
+  const inView = messageIdsSinceLastRecap(context.conversationId);
   const [wordMatchIds, meaningHits] = await Promise.all([
     findWordMatches(trimmedQuery, qdrantCandidateLimit),
-    searchMessagesByMeaning(
-      context.config,
-      trimmedQuery,
-      context.conversationId,
-    ),
+    searchMessagesByMeaning(context.config, trimmedQuery, inView),
   ]);
   const meaningHitById = new Map(
     meaningHits.map((hit) => [hit.messageId, hit]),
   );
-  const candidateIds = [
-    ...new Set([...wordMatchIds, ...meaningHitById.keys()]),
-  ];
+  const candidateIds = new Set([...wordMatchIds, ...meaningHitById.keys()]);
+  for (const id of inView) {
+    candidateIds.delete(id);
+  }
 
-  const sortedRows = searchByIds(candidateIds, context.conversationId)
-    .map((row) => {
+  const sortedRows = scoreByWords(searchByIds([...candidateIds]), trimmedQuery)
+    .flatMap(({ row, texts, wordScore, bodyScore }) => {
       // Both scores run from 0 to about 1. A message holding every query word
       // scores 1 or more and stays ahead of any match by meaning alone.
-      const wordScore = scoreConversationRow(row, trimmedQuery);
       const hit = meaningHitById.get(row.message_id);
       if (!hit) {
-        return { row, score: wordScore };
+        return wordScore > 0
+          ? [{ row, texts, score: wordScore, piece: undefined }]
+          : [];
       }
-      // Words in the title say nothing about where in the message to look.
-      const bodyScore = scoreConversationRow(
-        { ...row, title: null },
-        trimmedQuery,
-      );
-      return {
-        row,
-        score: Math.max(wordScore, hit.score),
-        piece: hit.score > bodyScore ? hit.piece : undefined,
-      };
+      return [
+        {
+          row,
+          texts,
+          score: Math.max(wordScore, hit.score),
+          // Words in the title say nothing about where in the message to look.
+          piece: hit.score > bodyScore ? hit.piece : undefined,
+        },
+      ];
     })
     .sort(compareScoredConversationRows)
     .slice(0, normalizedLimit);
 
   return {
     evidence: await Promise.all(
-      sortedRows.map(async ({ row, score, piece }) => ({
+      sortedRows.map(async ({ row, texts, score, piece }) => ({
         id: `conversations:${row.conversation_id}:${row.message_id}`,
         source: "conversations",
         title: row.title?.trim() || "Untitled conversation",
         locator: `${row.conversation_id}#${row.message_id}`,
-        excerpt: await buildRecallExcerpt(row, trimmedQuery, piece),
+        excerpt: await buildRecallExcerpt(row, texts, trimmedQuery, piece),
         timestampMs: row.created_at,
         score,
         metadata: {
@@ -210,8 +211,8 @@ export async function searchConversationSource(
 /**
  * Message ids whose words match the query, from the Qdrant lexical index.
  * Candidate generation only: ids are over-fetched
- * ({@link QDRANT_RECALL_CANDIDATE_MULTIPLIER}) because {@link searchByIds}
- * drops the excluded ones, and the app-side scorer orders what is left.
+ * ({@link QDRANT_RECALL_CANDIDATE_MULTIPLIER}) because excluded ones are
+ * dropped afterwards, and the app-side scorer orders what is left.
  *
  * The index is populated unconditionally (host-owned message-search indexing),
  * but until the one-time upgrade backfill has drained it holds only messages
@@ -241,7 +242,7 @@ async function findWordMatches(
 
 /**
  * Fetch evidence rows for an explicit set of candidate message ids, applying
- * the source/type/excluded-conversation predicates in SQL (Qdrant has no
+ * the source/type predicates in SQL (Qdrant has no
  * visibility filtering). The app-side scorer determines the order.
  *
  * No `finalized = 1` predicate, deliberately: every id in `messageIds` comes
@@ -250,10 +251,7 @@ async function findWordMatches(
  * candidate here. Do not copy this query shape to a reader whose id set has a
  * different provenance; those need the filter themselves.
  */
-function searchByIds(
-  messageIds: readonly string[],
-  excludedConversationId: string,
-): ConversationEvidenceRow[] {
+function searchByIds(messageIds: readonly string[]): ConversationEvidenceRow[] {
   if (messageIds.length === 0) {
     return [];
   }
@@ -278,14 +276,12 @@ function searchByIds(
         OR c.source != ?
         OR json_extract(m.metadata, '$.providerMeta') IS NOT NULL
       )
-      AND c.id != ?
       AND c.conversation_type != 'private'
     `,
     ...messageIds,
     SUBAGENT_SOURCE,
     AUTO_ANALYSIS_SOURCE,
     NOTIFICATION_SOURCE,
-    excludedConversationId,
   );
 }
 
@@ -296,6 +292,7 @@ function searchByIds(
  */
 async function buildRecallExcerpt(
   row: ConversationEvidenceRow,
+  texts: string[],
   query: string,
   piece?: MeaningPiece,
 ): Promise<string> {
@@ -304,7 +301,9 @@ async function buildRecallExcerpt(
     return piece.text;
   }
   const excerpt = await buildMessageExcerpt(
-    piece ? JSON.stringify([{ type: "text", text: piece.text }]) : row.content,
+    JSON.stringify(
+      (piece ? [piece.text] : texts).map((text) => ({ type: "text", text })),
+    ),
     query,
   );
   if (
@@ -365,29 +364,68 @@ function parseSlackRecallMetadata(rawMetadata: string | null): {
   };
 }
 
-function tokenizeSalientRecallTerms(text: string): string[] {
-  const terms = (text.toLowerCase().match(/[a-z0-9_]+/g) ?? []).filter(
-    (term) => term.length >= 2 && !NON_SALIENT_RECALL_TERMS.has(term),
+/** The query's words that say something, or all of them when none do. */
+function queryWords(query: string): string[] {
+  const words = [...new Set(tokenize(query))];
+  const salient = words.filter(
+    (word) => word.length >= 2 && !NON_SALIENT_RECALL_TERMS.has(word),
   );
-  return [...new Set(terms)].slice(0, 12);
+  return (salient.length > 0 ? salient : words).slice(0, 12);
 }
 
-function scoreConversationRow(
-  row: ConversationEvidenceRow,
-  query: string,
-): number {
-  const queryTerms = tokenizeSalientRecallTerms(query);
-  if (queryTerms.length === 0) {
-    return 0;
-  }
+interface WordScoredRow {
+  row: ConversationEvidenceRow;
+  /** What the message says. Its tool calls and results don't count. */
+  texts: string[];
+  wordScore: number;
+  /** The same without the conversation's title. */
+  bodyScore: number;
+}
 
-  const haystackTerms = new Set(
-    tokenizeSalientRecallTerms(`${row.title ?? ""}\n${row.content}`),
-  );
-  const matchedTerms = queryTerms.filter((term) => haystackTerms.has(term));
-  const titleTerms = new Set(tokenizeSalientRecallTerms(row.title ?? ""));
-  const titleMatches = queryTerms.filter((term) => titleTerms.has(term));
-  return matchedTerms.length / queryTerms.length + titleMatches.length * 0.05;
+/**
+ * How much of the query each message holds, from 0 to about 1. A word few of
+ * the candidates have counts for more, so sharing "couch" means something and
+ * sharing "does" doesn't. Messages that say nothing are left out.
+ */
+function scoreByWords(
+  rows: ConversationEvidenceRow[],
+  query: string,
+): WordScoredRow[] {
+  const queryTerms = queryWords(query);
+  const messages = rows.flatMap((row) => {
+    const texts = spokenTexts(row);
+    return texts.length > 0
+      ? [
+          {
+            row,
+            texts,
+            body: new Set(tokenize(texts.join("\n"))),
+            title: new Set(tokenize(row.title ?? "")),
+          },
+        ]
+      : [];
+  });
+  const weights = queryTerms.map((term) => {
+    const holders = messages.filter(
+      ({ body, title }) => body.has(term) || title.has(term),
+    ).length;
+    return Math.log(1 + (messages.length + 1) / (holders + 1));
+  });
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  const share = (holds: (term: string) => boolean) =>
+    queryTerms.reduce(
+      (sum, term, i) => (holds(term) ? sum + weights[i] : sum),
+      0,
+    ) / (total || 1);
+
+  return messages.map(({ row, texts, body, title }) => ({
+    row,
+    texts,
+    wordScore:
+      share((term) => body.has(term) || title.has(term)) +
+      queryTerms.filter((term) => title.has(term)).length * 0.05,
+    bodyScore: share((term) => body.has(term)),
+  }));
 }
 
 function compareScoredConversationRows(

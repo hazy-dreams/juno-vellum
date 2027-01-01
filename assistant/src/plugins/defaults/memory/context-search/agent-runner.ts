@@ -16,14 +16,13 @@ import {
   buildRecallAgentPromptBundle,
   FINISH_RECALL_TOOL_DEFINITION,
   RECALL_AGENT_TOOL_DEFINITIONS,
-  type RecallAgentFinish,
   validateFinishRecallPayload,
 } from "./agent-protocol.js";
 import {
   buildRecallActivity,
-  compactText,
   formatDeterministicRecallAnswer,
   formatRecallFooter,
+  formatRecallOrigins,
 } from "./format.js";
 import {
   isRecallSource,
@@ -56,8 +55,7 @@ type AgenticRecallFallbackReason =
   | "timeout"
   | "no_valid_finish"
   | "round_limit"
-  | "citation_validation_failed"
-  | "finish_answer_validation_failed";
+  | "citation_validation_failed";
 
 interface AgenticRecallSearchDebug {
   round: number;
@@ -113,9 +111,6 @@ const LOCATION_QUERY_PATTERN =
   /\b(where|live|lives|lived|living|residence|home|address|location|located)\b/i;
 const LEAD_IN_QUERY_PATTERN =
   /\b(led to|lead to|leads to|what led|why|how did|chain|context|cause|reason)\b/i;
-
-const LOW_CONFIDENCE_AVAILABLE_EVIDENCE_MAX_ITEMS = 5;
-const AVAILABLE_EVIDENCE_EXCERPT_MAX_CHARS = 220;
 
 const DETAIL_EXPANSION_TERMS = [
   "paid",
@@ -204,23 +199,6 @@ const NON_SALIENT_REFERENT_TERMS = new Set([
   "who",
   "with",
 ]);
-
-const FINISH_NEGATIVE_PATTERNS = [
-  /\bavailable evidence does not contain\b/i,
-  /\bavailable evidence doesn't contain\b/i,
-  /\bevidence does not contain\b/i,
-  /\bevidence doesn't contain\b/i,
-  /\bdoes not contain information\b/i,
-  /\bdoesn't contain information\b/i,
-  /\bno (?:reliable |available |relevant )?(?:evidence|information|results|answer)\b/i,
-  /\bnot enough evidence\b/i,
-  /\binsufficient evidence\b/i,
-  /\bunable to (?:answer|determine|find|provide)\b/i,
-  /\bcannot (?:answer|determine|find|provide)\b/i,
-  /\bcan't (?:answer|determine|find|provide)\b/i,
-  /\bonly the locator path\b/i,
-  /\bno text\b/i,
-];
 
 export async function runAgenticRecall(
   input: RecallInput,
@@ -333,7 +311,6 @@ export async function runAgenticRecall(
       const finishResult = finishRecallFromToolUse(
         finishTool,
         promptBundle.evidence,
-        evidence,
         debug,
         normalizedInput,
         currentResult(),
@@ -675,7 +652,6 @@ async function tryFinalFinishRecall(options: {
   const finishResult = finishRecallFromToolUse(
     finishTool,
     promptBundle.evidence,
-    options.evidence,
     options.debug,
     options.normalizedInput,
     options.searchResult,
@@ -694,7 +670,6 @@ async function tryFinalFinishRecall(options: {
 function finishRecallFromToolUse(
   finishTool: ToolUseContent,
   promptEvidence: readonly RecallEvidence[],
-  allEvidence: readonly RecallEvidence[],
   debug: AgenticRecallDebug,
   input: NormalizedRecallInput,
   searchResult: DeterministicRecallSearchResult,
@@ -714,19 +689,27 @@ function finishRecallFromToolUse(
   }
 
   const finish = validation.finish;
-  const answerValidation = validateFinishAnswerAgainstEvidence(
-    input.query,
-    finish,
-    allEvidence,
-  );
-  if (!answerValidation.ok) {
+  if (finish.confidence === "none") {
+    debug.finish = { confidence: finish.confidence, citationIds: [] };
+    const { answer } = formatDeterministicRecallAnswer(
+      { ...searchResult, evidence: [] },
+      { inspectCalls: debug.inspectCalls },
+    );
     return {
-      ok: false,
-      reason: "finish_answer_validation_failed",
-      detail: answerValidation.reason,
+      ok: true,
+      answer: {
+        content: answer,
+        answer,
+        evidence: [],
+        activity: buildRecallActivity({
+          input,
+          searchedSources: searchResult.searchedSources,
+          evidence: [],
+        }),
+        debug,
+      },
     };
   }
-
   const citedEvidence = selectCitedEvidence(promptEvidence, finish.citationIds);
   if (citedEvidence.length === 0) {
     return {
@@ -740,17 +723,16 @@ function finishRecallFromToolUse(
     citationIds: finish.citationIds,
     ...(finish.unresolved ? { unresolved: finish.unresolved } : {}),
   };
-  const availableEvidence = shouldAppendAvailableEvidence(finish)
-    ? selectAvailableEvidence(input.query, allEvidence, citedEvidence)
-    : [];
-  const content = formatAgenticRecallContent({
-    answer: finish.answer,
-    availableEvidence,
-    footer: formatRecallFooter({
+  const content = [
+    finish.answer,
+    formatRecallOrigins(citedEvidence),
+    formatRecallFooter({
       searchedSources: searchResult.searchedSources,
       inspectCalls: debug.inspectCalls,
     }),
-  });
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 
   return {
     ok: true,
@@ -758,171 +740,15 @@ function finishRecallFromToolUse(
       content,
       answer: content,
       evidence: citedEvidence,
-      // Available evidence opens with the cited items, so it is the fuller
-      // list whenever the text carries it.
       activity: buildRecallActivity({
         input,
         searchedSources: searchResult.searchedSources,
-        evidence:
-          availableEvidence.length > 0 ? availableEvidence : citedEvidence,
+        evidence: citedEvidence,
         answer: finish.answer,
       }),
       debug,
     },
   };
-}
-
-function validateFinishAnswerAgainstEvidence(
-  query: string,
-  finish: RecallAgentFinish,
-  evidence: readonly RecallEvidence[],
-): { ok: true } | { ok: false; reason: string } {
-  if (!isNegativeOrIncompleteFinish(finish)) {
-    return { ok: true };
-  }
-
-  const relevantEvidence = selectRelevantEvidence(query, evidence);
-  if (relevantEvidence.length === 0) {
-    return { ok: true };
-  }
-
-  return {
-    ok: false,
-    reason: "negative_or_incomplete_finish_with_relevant_evidence",
-  };
-}
-
-function isNegativeOrIncompleteFinish(finish: RecallAgentFinish): boolean {
-  const finishText = [finish.answer, ...(finish.unresolved ?? [])].join("\n");
-  return FINISH_NEGATIVE_PATTERNS.some((pattern) => pattern.test(finishText));
-}
-
-function shouldAppendAvailableEvidence(finish: RecallAgentFinish): boolean {
-  return finish.confidence === "low" || (finish.unresolved?.length ?? 0) > 0;
-}
-
-function selectAvailableEvidence(
-  query: string,
-  evidence: readonly RecallEvidence[],
-  citedEvidence: readonly RecallEvidence[],
-): RecallEvidence[] {
-  return dedupeEvidenceById([
-    ...citedEvidence,
-    ...selectRelevantEvidence(query, evidence),
-    ...evidence.filter(isUsableEvidence),
-  ]).slice(0, LOW_CONFIDENCE_AVAILABLE_EVIDENCE_MAX_ITEMS);
-}
-
-function selectRelevantEvidence(
-  query: string,
-  evidence: readonly RecallEvidence[],
-): RecallEvidence[] {
-  const queryTerms = tokenizeValidationTerms(query);
-  if (queryTerms.size === 0) {
-    return [];
-  }
-
-  return evidence.filter(
-    (item) =>
-      isUsableEvidence(item) &&
-      hasTermOverlap(queryTerms, tokenizeValidationTerms(evidenceText(item))),
-  );
-}
-
-function isUsableEvidence(item: RecallEvidence): boolean {
-  return item.excerpt.trim().length > 0 && item.metadata?.inspectError !== true;
-}
-
-function evidenceText(item: RecallEvidence): string {
-  const metadataPath = item.metadata?.path;
-  return [
-    item.title,
-    item.locator,
-    item.excerpt,
-    typeof metadataPath === "string" ? metadataPath : "",
-  ].join("\n");
-}
-
-function hasTermOverlap(
-  queryTerms: ReadonlySet<string>,
-  evidenceTerms: ReadonlySet<string>,
-): boolean {
-  for (const term of queryTerms) {
-    if (evidenceTerms.has(term)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function tokenizeValidationTerms(text: string): Set<string> {
-  const terms = new Set<string>();
-  for (const token of text.toLowerCase().match(/[a-z0-9_]+/g) ?? []) {
-    if (token.length < 2 || NON_SALIENT_REFERENT_TERMS.has(token)) {
-      continue;
-    }
-    terms.add(token);
-    terms.add(stemValidationTerm(token));
-  }
-  return terms;
-}
-
-function stemValidationTerm(term: string): string {
-  if (term.length > 4 && term.endsWith("ies")) {
-    return `${term.slice(0, -3)}y`;
-  }
-  if (term.length > 3 && term.endsWith("s") && !term.endsWith("ss")) {
-    return term.slice(0, -1);
-  }
-  return term;
-}
-
-function formatAgenticRecallContent(options: {
-  answer: string;
-  availableEvidence: readonly RecallEvidence[];
-  footer: string;
-}): string {
-  return [
-    options.answer.trim(),
-    formatAvailableEvidence(options.availableEvidence),
-    options.footer,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-}
-
-function formatAvailableEvidence(evidence: readonly RecallEvidence[]): string {
-  if (evidence.length === 0) {
-    return "";
-  }
-
-  return [
-    "Available evidence:",
-    ...evidence.map((item, index) => {
-      const excerpt = compactText(
-        item.excerpt,
-        AVAILABLE_EVIDENCE_EXCERPT_MAX_CHARS,
-      );
-      return `${index + 1}. [${item.source}] ${item.title} (${item.locator}): ${excerpt}`;
-    }),
-  ].join("\n");
-}
-
-function dedupeEvidenceById(
-  evidence: readonly RecallEvidence[],
-): RecallEvidence[] {
-  const seen = new Set<string>();
-  const deduped: RecallEvidence[] = [];
-
-  for (const item of evidence) {
-    if (seen.has(item.id)) {
-      continue;
-    }
-    seen.add(item.id);
-    deduped.push(item);
-  }
-
-  return deduped;
 }
 
 async function executeSearchSources(

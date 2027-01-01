@@ -2876,6 +2876,41 @@ export function getMessages(conversationId: string): MessageRow[] {
 }
 
 /**
+ * Ids of the messages the model still sees word for word: the ones since the
+ * last recap, inherited ones included.
+ *
+ * A recap Vellum can read moves `contextCompactedMessageCount`. One only
+ * ChatGPT can read leaves it alone, and shows as a `historyStrippedAt` later
+ * than the last saved recap. `/clean` sets that too without hiding anything,
+ * so an id can be missing here while its message is still in view, never the
+ * other way around.
+ */
+export function messageIdsSinceLastRecap(conversationId: string): string[] {
+  const conversation = getConversation(conversationId);
+  if (!conversation) {
+    return [];
+  }
+  const {
+    contextCompactedMessageCount,
+    contextCompactedAt,
+    historyStrippedAt,
+  } = conversation;
+  const from =
+    historyStrippedAt !== null && historyStrippedAt > (contextCompactedAt ?? 0)
+      ? historyStrippedAt
+      : 0;
+  return getDb()
+    .select({ id: messages.id, createdAt: messages.createdAt })
+    .from(messages)
+    .where(lineageFilter(conversationId))
+    .orderBy(asc(messages.createdAt))
+    .all()
+    .slice(contextCompactedMessageCount)
+    .filter(({ createdAt }) => createdAt >= from)
+    .map(({ id }) => id);
+}
+
+/**
  * Return raw `metadata` strings for messages whose metadata looks like it may
  * contain Slack metadata, capped at `limit` and skipping the first `offset`
  * matches. Pushes `LIKE` + `LIMIT`/`OFFSET` into SQL so warm Slack DM

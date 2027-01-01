@@ -338,9 +338,7 @@ test.each([
   selected = other;
   await embed("m1");
   expect(await reconcile()).toEqual([]);
-  expect(await searchMessagesByMeaning(DEFAULT_CONFIG, "lamp", "now")).toEqual(
-    [],
-  );
+  expect(await searchMessagesByMeaning(DEFAULT_CONFIG, "lamp", [])).toEqual([]);
   expect(embedded).toEqual([]);
 
   selected = { provider: "local", model: "Xenova/bge-small-en-v1.5" };
@@ -349,7 +347,7 @@ test.each([
 
 describe("searching", () => {
   const search = () =>
-    searchMessagesByMeaning(DEFAULT_CONFIG, "couch delivery", "current");
+    searchMessagesByMeaning(DEFAULT_CONFIG, "couch delivery", []);
 
   test("ignores text a message no longer has", async () => {
     addMessage("edited", SOFA);

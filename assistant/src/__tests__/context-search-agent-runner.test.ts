@@ -172,7 +172,9 @@ describe("runAgenticRecall", () => {
       fallbackReason: "no_provider",
       roundsUsed: 0,
     });
-    expect(result.content).toContain("Found evidence:");
+    expect(result.content).toContain(
+      "Unchecked matches, some may be unrelated:",
+    );
     expect(result.evidence.map((item) => item.id)).toEqual([
       "workspace:launch",
     ]);
@@ -202,7 +204,7 @@ describe("runAgenticRecall", () => {
     );
 
     expect(result.content).toBe(
-      "Alice chose Friday.\n\nSearched sources: workspace.",
+      "Alice chose Friday.\n\nFrom:\n- [workspace] workspace:launch title (workspace:launch.md)\n\nSearched sources: workspace.",
     );
     expect(result.debug.mode).toBe("agentic");
     expect(result.debug.roundsUsed).toBe(1);
@@ -215,7 +217,7 @@ describe("runAgenticRecall", () => {
     ]);
   });
 
-  test("rejects negative synthesized answers when relevant evidence exists", async () => {
+  test("lists the matches when the answer says nothing was found but not that none match", async () => {
     configuredProvider = makeProvider([
       toolResponse("finish_recall", {
         answer:
@@ -270,7 +272,9 @@ describe("runAgenticRecall", () => {
       fallbackReason: "citation_validation_failed",
       fallbackDetail: "missing_citations",
     });
-    expect(result.content).toContain("Found evidence:");
+    expect(result.content).toContain(
+      "Unchecked matches, some may be unrelated:",
+    );
     expect(result.content).toContain("Lives at Bob's parents' house in Katy");
     expect(result.content).toContain("Searched sources: conversations.");
   });
@@ -390,7 +394,7 @@ describe("runAgenticRecall", () => {
       },
     ]);
     expect(result.content).toBe(
-      "The decision note says Friday.\n\nSearched sources: workspace.",
+      "The decision note says Friday.\n\nFrom:\n- [workspace] workspace:decision title (workspace:decision.md)\n\nSearched sources: workspace.",
     );
     expect(result.debug.searchCalls).toEqual([
       {
@@ -707,7 +711,7 @@ describe("runAgenticRecall", () => {
     expect(finalTools.map((tool) => tool.name)).toEqual(["finish_recall"]);
     expect(result.evidence.map((item) => item.id)).toEqual(["workspace:more"]);
     expect(result.content).toBe(
-      "The follow-up note resolves it.\n\nAvailable evidence:\n1. [workspace] workspace:more title (workspace:more.md): workspace:more excerpt\n2. [workspace] workspace:seed title (workspace:seed.md): workspace:seed excerpt\n\nSearched sources: workspace.",
+      "The follow-up note resolves it.\n\nFrom:\n- [workspace] workspace:more title (workspace:more.md)\n\nSearched sources: workspace.",
     );
   });
 
@@ -718,7 +722,7 @@ describe("runAgenticRecall", () => {
         toolResponse("finish_recall", {
           answer: "Unsupported by prompted evidence.",
           confidence: "high",
-          citation_ids: ["workspace:omitted"],
+          citation_ids: ["conversations:omitted"],
         }),
       ],
       providerCalls,
@@ -751,28 +755,28 @@ describe("runAgenticRecall", () => {
             makeAdapter(
               {
                 "launch notes": [
-                  makeEvidence("conversations:included", {
-                    source: "conversations",
+                  makeEvidence("workspace:included", {
+                    source: "workspace",
                     excerpt: longExcerpt,
                     score: 0.8,
                   }),
                 ],
               },
               [],
-              "conversations",
+              "workspace",
             ),
             makeAdapter(
               {
                 "launch notes": [
-                  makeEvidence("workspace:omitted", {
-                    source: "workspace",
+                  makeEvidence("conversations:omitted", {
+                    source: "conversations",
                     excerpt: longExcerpt,
                     score: 0.7,
                   }),
                 ],
               },
               [],
-              "workspace",
+              "conversations",
             ),
           ],
         },
@@ -785,14 +789,73 @@ describe("runAgenticRecall", () => {
     }>;
     const prompt = messages[0]?.content[0]?.text ?? "";
     expect(prompt).toContain(
-      "Allowed citation_ids: memory:included, conversations:included",
+      "Allowed citation_ids: memory:included, workspace:included",
     );
-    expect(prompt).not.toContain("workspace:omitted");
+    expect(prompt).not.toContain("conversations:omitted");
     expect(result.debug).toMatchObject({
       mode: "deterministic_fallback",
       fallbackReason: "citation_validation_failed",
       fallbackDetail: "unknown_citation_ids",
     });
+  });
+
+  test("finds nothing when none of the matches are about the query", async () => {
+    configuredProvider = makeProvider([
+      toolResponse("finish_recall", {
+        answer: "These notes are about something else.",
+        confidence: "none",
+        citation_ids: [],
+      }),
+    ]);
+
+    const result = await runAgenticRecall(
+      { query: "launch notes", sources: ["workspace"] },
+      makeContext(),
+      {
+        searchOptions: {
+          adapters: [
+            makeAdapter({
+              "launch notes": [makeEvidence("workspace:seed")],
+            }),
+          ],
+        },
+      },
+    );
+
+    expect(result.content).toBe(
+      "No reliable results found.\nSearched sources: workspace.",
+    );
+    expect(result.evidence).toEqual([]);
+    expect(result.activity.evidence).toEqual([]);
+  });
+
+  test("keeps an answer that says what its evidence leaves out", async () => {
+    const answer =
+      "Launch is Friday. The available evidence does not contain a time.";
+    configuredProvider = makeProvider([
+      toolResponse("finish_recall", {
+        answer,
+        confidence: "medium",
+        citation_ids: ["workspace:seed"],
+      }),
+    ]);
+
+    const result = await runAgenticRecall(
+      { query: "launch notes", sources: ["workspace"] },
+      makeContext(),
+      {
+        searchOptions: {
+          adapters: [
+            makeAdapter({
+              "launch notes": [makeEvidence("workspace:seed")],
+            }),
+          ],
+        },
+      },
+    );
+
+    expect(result.content).toContain(answer);
+    expect(result.content).not.toContain("Unchecked matches");
   });
 
   test("falls back when finish_recall cites unknown evidence", async () => {
@@ -823,7 +886,9 @@ describe("runAgenticRecall", () => {
       fallbackReason: "citation_validation_failed",
       fallbackDetail: "unknown_citation_ids",
     });
-    expect(result.content).toContain("Found evidence:");
+    expect(result.content).toContain(
+      "Unchecked matches, some may be unrelated:",
+    );
   });
 
   test("falls back on provider errors", async () => {
@@ -1000,7 +1065,7 @@ describe("runAgenticRecall activity", () => {
     );
   });
 
-  test("lists the available evidence the text appends on a low-confidence answer", async () => {
+  test("names only what a low-confidence answer came from", async () => {
     configuredProvider = makeProvider([
       toolResponse("finish_recall", {
         answer: "Probably Friday.",
@@ -1015,11 +1080,10 @@ describe("runAgenticRecall activity", () => {
       { searchOptions: { adapters: [launchAdapter()] } },
     );
 
-    expect(result.content).toContain("Available evidence:");
+    expect(result.content).not.toContain("workspace:retro");
     expect(result.activity.answer).toBe("Probably Friday.");
     expect(result.activity.evidence.map((item) => item.title)).toEqual([
       "workspace:launch title",
-      "workspace:retro title",
     ]);
   });
 

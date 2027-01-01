@@ -71,7 +71,7 @@ function crowd(score: number) {
 }
 
 async function matches(): Promise<string[]> {
-  return (await index.search([], "current")).map((hit) => hit.messageId);
+  return (await index.search([], [])).map((hit) => hit.messageId);
 }
 
 beforeEach(() => {

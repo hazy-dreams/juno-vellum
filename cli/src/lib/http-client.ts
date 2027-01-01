@@ -3,37 +3,43 @@ import { loopbackSafeFetch } from "./loopback-fetch.js";
 export type HttpProbeEndpoint = "healthz" | "readyz";
 
 /**
- * Build the base URL for the daemon HTTP server.
+ * Where a service answers its health checks: the gateway on a local port, the
+ * assistant on its private socket file.
  */
-export function buildDaemonUrl(port: number): string {
-  return `http://127.0.0.1:${port}`;
+export type ServiceAddress = number | string;
+
+function fetchProbe(
+  address: ServiceAddress,
+  endpoint: HttpProbeEndpoint,
+  timeoutMs: number,
+): Promise<Response> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  return typeof address === "number"
+    ? loopbackSafeFetch(`http://127.0.0.1:${address}/${endpoint}`, { signal })
+    : fetch(`http://assistant/${endpoint}`, { unix: address, signal });
 }
 
 async function httpProbe(
-  port: number,
+  address: ServiceAddress,
   endpoint: HttpProbeEndpoint,
   timeoutMs: number,
 ): Promise<boolean> {
   try {
-    const url = `${buildDaemonUrl(port)}/${endpoint}`;
-    const response = await loopbackSafeFetch(url, {
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    return response.ok;
+    return (await fetchProbe(address, endpoint, timeoutMs)).ok;
   } catch {
     return false;
   }
 }
 
 /**
- * Perform an HTTP health check against the daemon's `/healthz` endpoint.
- * Returns true if the daemon responds with HTTP 200, false otherwise.
+ * Perform an HTTP health check against a service's `/healthz` endpoint.
+ * Returns true if it responds with HTTP 200, false otherwise.
  */
 export async function httpHealthCheck(
-  port: number,
+  address: ServiceAddress,
   timeoutMs = 1500,
 ): Promise<boolean> {
-  return httpProbe(port, "healthz", timeoutMs);
+  return httpProbe(address, "healthz", timeoutMs);
 }
 
 /**
@@ -43,13 +49,13 @@ export async function httpHealthCheck(
  * Returns true if the daemon became ready within the timeout, false otherwise.
  */
 export async function waitForDaemonReady(
-  port: number,
+  address: ServiceAddress,
   timeoutMs = 60000,
   endpoint: HttpProbeEndpoint = "healthz",
 ): Promise<boolean> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    if (await httpProbe(port, endpoint, 1500)) {
+    if (await httpProbe(address, endpoint, 1500)) {
       return true;
     }
     await new Promise((r) => setTimeout(r, 250));
@@ -94,13 +100,11 @@ export function classifyReadyzResponse(
 
 /** Single `/readyz` probe, classified from the response body. */
 export async function probeDaemonReadiness(
-  port: number,
+  address: ServiceAddress,
   timeoutMs = 1500,
 ): Promise<DaemonReadiness> {
   try {
-    const response = await loopbackSafeFetch(`${buildDaemonUrl(port)}/readyz`, {
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const response = await fetchProbe(address, "readyz", timeoutMs);
     const body = (await response.json().catch(() => null)) as unknown;
     return classifyReadyzResponse(response.ok, body);
   } catch {
@@ -114,13 +118,13 @@ export async function probeDaemonReadiness(
  * the daemon's event loop, misreporting a live daemon as unreachable.
  */
 export async function probeDaemonReadinessWithRetry(
-  port: number,
+  address: ServiceAddress,
 ): Promise<DaemonReadiness> {
-  const first = await probeDaemonReadiness(port);
+  const first = await probeDaemonReadiness(address);
   if (first !== "unreachable") {
     return first;
   }
-  return probeDaemonReadiness(port);
+  return probeDaemonReadiness(address);
 }
 
 /**
@@ -130,12 +134,12 @@ export async function probeDaemonReadinessWithRetry(
  * Returns the last observed readiness.
  */
 export async function waitForDaemonMigrationsReady(
-  port: number,
+  address: ServiceAddress,
   deadlineMs: number,
 ): Promise<DaemonReadiness> {
   let last: DaemonReadiness = "unreachable";
   for (;;) {
-    last = await probeDaemonReadiness(port);
+    last = await probeDaemonReadiness(address);
     if (last === "ready" || last === "failed") return last;
     if (Date.now() >= deadlineMs) return last;
     await new Promise((r) => setTimeout(r, 250));

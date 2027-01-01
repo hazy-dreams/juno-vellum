@@ -22,6 +22,7 @@ import {
   waitForDaemonMigrationsReady,
 } from "../lib/http-client.js";
 import { findOpenPort } from "../lib/port-allocator.js";
+import { probeSocketFile } from "../lib/port-probe.js";
 import {
   DAEMON_STOP_TIMEOUT_MS,
   isProcessAlive,
@@ -30,6 +31,7 @@ import {
 } from "../lib/process";
 import {
   generateLocalSigningKey,
+  getAssistantSocketPath,
   isAssistantWatchModeAvailable,
   isGatewayWatchModeAvailable,
   startCes,
@@ -127,6 +129,7 @@ export async function wake(): Promise<void> {
     process.exit(1);
   }
   const resources = entry.resources;
+  const assistantSocket = getAssistantSocketPath(resources);
   let signingKey: string;
   let replacingSigningKey = false;
   try {
@@ -149,9 +152,9 @@ export async function wake(): Promise<void> {
   // A replacement must reach both processes. Stop them before saving it so
   // retries cannot attach to a surviving process that still uses the old key.
   if (replacingSigningKey) {
-    for (const [file, label, port] of [
-      [getGatewayPidPath(resources), "gateway", resources.gatewayPort],
-      [getDaemonPidPath(resources), "assistant", resources.daemonPort],
+    for (const [file, label] of [
+      [getGatewayPidPath(resources), "gateway"],
+      [getDaemonPidPath(resources), "assistant"],
     ] as const) {
       const stopped = await stopProcessByPidFile(
         file,
@@ -164,14 +167,22 @@ export async function wake(): Promise<void> {
           `Cannot repair authentication: ${label} could not be stopped. Stop it and retry the same repair command; no replacement key was saved.`,
         );
       }
-      // A missing PID file does not prove the service has released its port.
-      try {
-        await findOpenPort(port, { maxAttempts: 1, host: "127.0.0.1" });
-      } catch {
-        throw new Error(
-          `Cannot repair authentication: could not confirm that ${label} port ${port} is free. Stop any process using it, then retry the same repair command; no replacement key was saved.`,
-        );
-      }
+    }
+    // A missing PID file does not prove that a service is gone.
+    try {
+      await findOpenPort(resources.gatewayPort, {
+        maxAttempts: 1,
+        host: "127.0.0.1",
+      });
+    } catch {
+      throw new Error(
+        `Cannot repair authentication: could not confirm that gateway port ${resources.gatewayPort} is free. Stop any process using it, then retry the same repair command; no replacement key was saved.`,
+      );
+    }
+    if (await probeSocketFile(assistantSocket)) {
+      throw new Error(
+        `Cannot repair authentication: an assistant is still running on ${assistantSocket}. Stop it, then retry the same repair command; no replacement key was saved.`,
+      );
     }
   }
   if (replacingSigningKey || signingKey !== resources.signingKey) {
@@ -192,7 +203,7 @@ export async function wake(): Promise<void> {
   let daemonMigrationsFailed = false;
   const daemonState = await resolveProcessState(
     pidFile,
-    resources.daemonPort,
+    assistantSocket,
     "Assistant",
     60_000,
     "readyz",
@@ -268,15 +279,15 @@ export async function wake(): Promise<void> {
         signingKey,
       }),
     ]);
-    // A daemon that aborts during startup (an occupied runtime HTTP port, a
-    // fatal subsystem failure) leaves no process behind, and readiness alone
-    // cannot see that: whatever foreign listener holds the port answers the
-    // probe in its place. Liveness is the authoritative signal, so check it
+    // A daemon that aborts during startup (an occupied socket file, a fatal
+    // subsystem failure) leaves no process behind, and readiness alone cannot
+    // see that: another daemon holding the file answers the probe in its
+    // place. Liveness is the authoritative signal, so check it
     // first and fail the command instead of reporting a successful wake for
     // an assistant that is not running.
     if (!isProcessAlive(pidFile).alive) {
       console.error(
-        `Error: the assistant exited during startup and is not running. Its runtime HTTP port ${resources.daemonPort} may be held by another process (check \`lsof -i :${resources.daemonPort}\`); the daemon log records the startup error it reported.`,
+        `Error: the assistant exited during startup and is not running. The daemon log records the startup error it reported.`,
       );
       process.exit(1);
     }
@@ -284,7 +295,7 @@ export async function wake(): Promise<void> {
     // migration outlives it. Classify the fresh spawn the same way the
     // attach path does, so the gateway-coordination wait below applies to
     // both paths and wake's closing summary stays honest.
-    const readiness = await probeDaemonReadinessWithRetry(resources.daemonPort);
+    const readiness = await probeDaemonReadinessWithRetry(assistantSocket);
     daemonUnready = readiness === "migrating";
     daemonMigrationsFailed = readiness === "failed";
   } else {
@@ -389,7 +400,7 @@ export async function wake(): Promise<void> {
     const waitBudgetMs = Math.min(60_000, wakeStartedAt + 150_000 - Date.now());
     if (waitBudgetMs > 0) {
       const readiness = await waitForDaemonMigrationsReady(
-        resources.daemonPort,
+        assistantSocket,
         Date.now() + waitBudgetMs,
       );
       daemonUnready = readiness !== "ready";

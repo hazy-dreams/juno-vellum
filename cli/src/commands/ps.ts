@@ -228,7 +228,7 @@ async function getLocalProcesses(entry: AssistantEntry): Promise<TableRow[]> {
   const assistantSpec: ProcessSpec = {
     name: "assistant",
     pgrepName: "vellum-daemon",
-    port: resources.daemonPort,
+    port: 0,
     pidFile: getDaemonPidPath(resources),
   };
   const subSpecs: ProcessSpec[] = [

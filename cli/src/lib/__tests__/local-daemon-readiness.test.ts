@@ -8,9 +8,9 @@ import { type DaemonSpawn, reportFreshSpawnReadiness } from "../local.js";
 
 // Above every platform default pid ceiling, so no live process owns it.
 const DEAD_PID = 999999;
-// No daemon listens here, so port ownership can never be confirmed and the
-// settle window decides the outcome.
-const UNSERVED_PORT = 7999;
+// No daemon listens here, so ownership can never be confirmed and the settle
+// window decides the outcome.
+const UNSERVED_SOCKET = "/nonexistent/assistant-http.sock";
 
 describe("reportFreshSpawnReadiness", () => {
   let tempDir: string;
@@ -45,7 +45,7 @@ describe("reportFreshSpawnReadiness", () => {
     await reportFreshSpawnReadiness(
       spawnHandle(false),
       pidFile,
-      UNSERVED_PORT,
+      UNSERVED_SOCKET,
       "ready",
     );
 
@@ -53,21 +53,21 @@ describe("reportFreshSpawnReadiness", () => {
     expect(logSpy).toHaveBeenCalledWith("   Assistant ready\n");
   });
 
-  test("reports a startup failure instead of a probe answered by a foreign listener", async () => {
+  test("reports a startup failure instead of a probe answered by another daemon", async () => {
     /**
      * Tests that a daemon which aborted during startup is reported as not
      * running, even when the probe reports it as up.
      */
 
-    // GIVEN the spawned daemon exited, while a foreign listener holding its
-    // runtime HTTP port answered the readiness probe in its place
+    // GIVEN the spawned daemon exited, while another daemon holding its socket
+    // file answered the readiness probe in its place
     writeFileSync(pidFile, String(DEAD_PID), "utf-8");
 
     // WHEN its readiness is reported
     await reportFreshSpawnReadiness(
       spawnHandle(true),
       pidFile,
-      UNSERVED_PORT,
+      UNSERVED_SOCKET,
       "migrating",
     );
 
@@ -95,7 +95,7 @@ describe("reportFreshSpawnReadiness", () => {
     }, 150);
 
     // WHEN its readiness is reported
-    await reportFreshSpawnReadiness(spawn, pidFile, UNSERVED_PORT, "ready");
+    await reportFreshSpawnReadiness(spawn, pidFile, UNSERVED_SOCKET, "ready");
 
     // THEN the failure is reported rather than the probe's optimistic state
     expect(logSpy).toHaveBeenCalledWith(
@@ -107,7 +107,7 @@ describe("reportFreshSpawnReadiness", () => {
   test("throws for a failed spawn when the caller requires readiness", async () => {
     /**
      * Tests that callers which cannot continue without a running assistant
-     * (hatch) fail rather than proceeding on a foreign listener's probe.
+     * (hatch) fail rather than proceeding on another daemon's probe.
      */
 
     // GIVEN the spawned daemon exited and the caller requires readiness
@@ -117,7 +117,7 @@ describe("reportFreshSpawnReadiness", () => {
     const report = reportFreshSpawnReadiness(
       spawnHandle(true),
       pidFile,
-      UNSERVED_PORT,
+      UNSERVED_SOCKET,
       "ready",
       true,
     );

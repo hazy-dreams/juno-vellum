@@ -23,6 +23,7 @@ import {
 import { BACKUP_OWNER_ENV } from "@vellumai/environments/backups-dir";
 import {
   removeIpcEndpointFile,
+  resolveAssistantHttpEndpoint,
   resolveIpcEndpoint,
 } from "@vellumai/ipc-server-utils";
 
@@ -279,6 +280,21 @@ function applyIpcSocketDirOverride(
   mkdirSync(override, { recursive: true });
   env.GATEWAY_IPC_SOCKET_DIR = override;
   env.ASSISTANT_IPC_SOCKET_DIR = override;
+}
+
+/**
+ * The assistant's private socket file, where the CLI checks that it is up. The
+ * gateway can't answer that: it starts after the assistant.
+ */
+export function getAssistantSocketPath(
+  resources: LocalInstanceResources,
+): string {
+  const workspaceDir = join(resources.instanceDir, ".vellum", "workspace");
+  const override = computeIpcSocketDirOverride(workspaceDir);
+  return resolveAssistantHttpEndpoint({
+    workspaceDir,
+    ...(override && { env: { ASSISTANT_IPC_SOCKET_DIR: override } }),
+  }).path;
 }
 
 function isAssistantSourceDir(dir: string): boolean {
@@ -646,9 +662,7 @@ function logDaemonReadiness(
       break;
     default:
       if (requireReady) {
-        throw new Error(
-          "Assistant did not bind its local port within 60 seconds.",
-        );
+        throw new Error("Assistant did not answer within 60 seconds.");
       }
       console.log(
         "   ⚠️  Assistant did not become ready within 60s, continuing anyway\n",
@@ -680,20 +694,19 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * True when a freshly spawned daemon is the process serving its runtime HTTP
- * port.
+ * True when a freshly spawned daemon is the process serving its socket file.
  *
- * A readiness answer proves only that something listens on the port: a foreign
- * listener holding it answers in the daemon's place, so a daemon aborting over
+ * A readiness answer proves only that something listens on the file: another
+ * daemon holding it answers in the new one's place, so a daemon aborting over
  * the collision still reads as "up" or "migrating". Ownership is confirmed
  * from the listening PID where the platform can report it. Otherwise the spawn
  * gets a short settle window, which is long enough because transports bind
  * before migrations run, so an address collision aborts the daemon early.
  */
-async function freshSpawnServesRuntimePort(
+async function freshSpawnServesSocket(
   spawn: DaemonSpawn,
   pidFile: string,
-  daemonPort: number,
+  socketPath: string,
 ): Promise<boolean> {
   const spawnPid = (): number | null => {
     if (spawn.hasExited()) {
@@ -706,7 +719,7 @@ async function freshSpawnServesRuntimePort(
   if (pid === null) {
     return false;
   }
-  if (findPidListeningOnPort(daemonPort) === pid) {
+  if (findPidListeningOnSocket(socketPath) === pid) {
     return true;
   }
 
@@ -722,20 +735,20 @@ async function freshSpawnServesRuntimePort(
 
 /**
  * Report a freshly spawned daemon's readiness, gated on that daemon serving
- * the runtime HTTP port the readiness was probed on.
+ * the socket file the readiness was probed on.
  *
- * A daemon that aborts during startup (an occupied runtime HTTP port, a fatal
+ * A daemon that aborts during startup (an occupied socket file, a fatal
  * subsystem failure) is reported as the startup failure it is instead of an
  * optimistic line about an assistant that is not running.
  */
 export async function reportFreshSpawnReadiness(
   spawn: DaemonSpawn,
   pidFile: string,
-  daemonPort: number,
+  socketPath: string,
   readiness: DaemonReadiness,
   requireReady = false,
 ): Promise<void> {
-  if (!(await freshSpawnServesRuntimePort(spawn, pidFile, daemonPort))) {
+  if (!(await freshSpawnServesSocket(spawn, pidFile, socketPath))) {
     if (requireReady) {
       throw new Error("Assistant exited during startup and is not running.");
     }
@@ -771,16 +784,17 @@ async function startDaemonFromSource(
   // Ensure the directory containing PID/socket files exists. For named
   // instances this is instanceDir/.vellum/workspace/ (matching daemon's getWorkspaceDir()).
   const pidFile = getDaemonPidPath(resources);
+  const socketPath = getAssistantSocketPath(resources);
   mkdirSync(dirname(pidFile), { recursive: true });
 
   // --- Lifecycle guard: prevent split-brain daemon state ---
-  if (await awaitStartingSentinel(pidFile, resources.daemonPort)) {
+  if (await awaitStartingSentinel(pidFile, socketPath)) {
     return null;
   }
 
   const daemonState = await resolveProcessState(
     pidFile,
-    resources.daemonPort,
+    socketPath,
     "Assistant",
     60_000,
     "readyz",
@@ -790,7 +804,7 @@ async function startDaemonFromSource(
     return null;
   }
 
-  if (await checkOrphanedDaemon(pidFile, resources.daemonPort)) {
+  if (await checkOrphanedDaemon(pidFile, socketPath)) {
     return null;
   }
 
@@ -863,16 +877,17 @@ async function startDaemonWatchFromSource(
   }
 
   const pidFile = getDaemonPidPath(resources);
+  const socketPath = getAssistantSocketPath(resources);
   mkdirSync(dirname(pidFile), { recursive: true });
 
   // --- Lifecycle guard: prevent split-brain daemon state ---
-  if (await awaitStartingSentinel(pidFile, resources.daemonPort)) {
+  if (await awaitStartingSentinel(pidFile, socketPath)) {
     return null;
   }
 
   const daemonState = await resolveProcessState(
     pidFile,
-    resources.daemonPort,
+    socketPath,
     "Assistant",
     60_000,
     "readyz",
@@ -882,7 +897,7 @@ async function startDaemonWatchFromSource(
     return null;
   }
 
-  if (await checkOrphanedDaemon(pidFile, resources.daemonPort)) {
+  if (await checkOrphanedDaemon(pidFile, socketPath)) {
     return null;
   }
 
@@ -1117,22 +1132,17 @@ export async function startCes(
 }
 
 /**
- * Find the PID of the process listening on the given TCP port.
- * Uses `lsof` on macOS/Linux. Returns undefined if no listener is found
- * or the command fails.
+ * Find the PID of the process listening on the given socket file, using `lsof`.
+ * Returns undefined if no listener is found or the command fails.
  */
-function findPidListeningOnPort(port: number): number | undefined {
+function findPidListeningOnSocket(socketPath: string): number | undefined {
   try {
-    const output = execFileSync(
-      "lsof",
-      ["-iTCP:" + port, "-sTCP:LISTEN", "-t"],
-      {
-        encoding: "utf-8",
-        timeout: 3000,
-        stdio: ["ignore", "pipe", "ignore"],
-        windowsHide: true,
-      },
-    ).trim();
+    const output = execFileSync("lsof", ["-t", socketPath], {
+      encoding: "utf-8",
+      timeout: 3000,
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+    }).trim();
     // lsof -t may return multiple PIDs (one per line); take the first.
     const pid = parseInt(output.split("\n")[0], 10);
     return isNaN(pid) ? undefined : pid;
@@ -1142,8 +1152,8 @@ function findPidListeningOnPort(port: number): number | undefined {
 }
 
 /**
- * Recover PID tracking for a daemon that is already responsive on its HTTP
- * port but whose PID file is stale or missing. Looks up the listener PID
+ * Recover PID tracking for a daemon that is already responsive on its socket
+ * file but whose PID file is stale or missing. Looks up the listener PID
  * via `lsof` and writes it to `pidFile` so lifecycle commands (sleep, retire,
  * wake) can target the running process.
  *
@@ -1151,9 +1161,9 @@ function findPidListeningOnPort(port: number): number | undefined {
  */
 function recoverPidFile(
   pidFile: string,
-  daemonPort: number,
+  socketPath: string,
 ): number | undefined {
-  const pid = findPidListeningOnPort(daemonPort);
+  const pid = findPidListeningOnSocket(socketPath);
   if (pid) {
     mkdirSync(dirname(pidFile), { recursive: true });
     writeFileSync(pidFile, String(pid), "utf-8");
@@ -1172,7 +1182,7 @@ function recoverPidFile(
  */
 async function awaitStartingSentinel(
   pidFile: string,
-  daemonPort: number,
+  socketPath: string,
 ): Promise<boolean> {
   if (!existsSync(pidFile)) return false;
   try {
@@ -1184,7 +1194,7 @@ async function awaitStartingSentinel(
 
   console.log("   Assistant is starting — waiting for it to become ready...");
   const readiness = await waitForDaemonMigrationsReady(
-    daemonPort,
+    socketPath,
     Date.now() + 60000,
   );
   if (readiness !== "unreachable") {
@@ -1201,7 +1211,7 @@ async function awaitStartingSentinel(
 
 /**
  * Check if a daemon without a valid PID file is still reachable on its
- * HTTP port (orphaned process). If so, recover its PID file so lifecycle
+ * socket file (orphaned process). If so, recover its PID file so lifecycle
  * commands can manage it.
  *
  * Returns `true` if an orphaned daemon was found (caller should skip
@@ -1209,11 +1219,11 @@ async function awaitStartingSentinel(
  */
 async function checkOrphanedDaemon(
   pidFile: string,
-  daemonPort: number,
+  socketPath: string,
 ): Promise<boolean> {
-  if (!(await httpHealthCheck(daemonPort))) return false;
+  if (!(await httpHealthCheck(socketPath))) return false;
 
-  const recoveredPid = recoverPidFile(pidFile, daemonPort);
+  const recoveredPid = recoverPidFile(pidFile, socketPath);
   if (recoveredPid) {
     console.log(
       `   Assistant is responsive (pid ${recoveredPid}) — skipping restart\n`,
@@ -1452,6 +1462,7 @@ export async function startLocalDaemon(
   assertOutsideShellGuard();
   warnIfLegacyWorkspaceFallbackDetected(resources);
   writeAssistantWrapper(resources);
+  const socketPath = getAssistantSocketPath(resources);
 
   const runtimeAssistantIndex = !watch
     ? localRuntimeAssistantIndex(resources)
@@ -1471,11 +1482,8 @@ export async function startLocalDaemon(
       await reportFreshSpawnReadiness(
         runtimeSpawn,
         getDaemonPidPath(resources),
-        resources.daemonPort,
-        await waitForDaemonMigrationsReady(
-          resources.daemonPort,
-          Date.now() + 60000,
-        ),
+        socketPath,
+        await waitForDaemonMigrationsReady(socketPath, Date.now() + 60000),
         options?.requireReady,
       );
     }
@@ -1495,14 +1503,14 @@ export async function startLocalDaemon(
     const pidFile = getDaemonPidPath(resources);
 
     // --- Lifecycle guard: prevent split-brain daemon state ---
-    if (await awaitStartingSentinel(pidFile, resources.daemonPort)) {
+    if (await awaitStartingSentinel(pidFile, socketPath)) {
       ensureBunInstalled();
       return;
     }
 
     const daemonState = await resolveProcessState(
       pidFile,
-      resources.daemonPort,
+      socketPath,
       "Assistant",
       60_000,
       "readyz",
@@ -1514,12 +1522,12 @@ export async function startLocalDaemon(
     let daemonSpawn: DaemonSpawn | null = null;
 
     if (!daemonAlive) {
-      if (await checkOrphanedDaemon(pidFile, resources.daemonPort)) {
+      if (await checkOrphanedDaemon(pidFile, socketPath)) {
         ensureBunInstalled();
         // The orphan already answers health checks — a readiness probe
         // classifies it without blocking on an in-flight migration.
         logDaemonReadiness(
-          await probeDaemonReadinessWithRetry(resources.daemonPort),
+          await probeDaemonReadinessWithRetry(socketPath),
           options?.requireReady,
         );
         return;
@@ -1586,7 +1594,7 @@ export async function startLocalDaemon(
       const daemonSpawnEnv = envWithCompiledRuntimeNodePath(daemonEnv);
 
       // Write a sentinel PID file before spawning so concurrent hatch() calls
-      // see the file and fall through to the httpHealthCheck() port check
+      // see the file and fall through to the httpHealthCheck() check
       // instead of racing to spawn a duplicate daemon.
       writeFileSync(pidFile, "starting", "utf-8");
 
@@ -1641,12 +1649,11 @@ export async function startLocalDaemon(
     // its in-flight migration would just double the reported diagnosis.
     if (!daemonAlive) {
       let readiness = await waitForDaemonMigrationsReady(
-        resources.daemonPort,
+        socketPath,
         Date.now() + 60000,
       );
       const daemonHealthy =
-        readiness !== "unreachable" ||
-        (await httpHealthCheck(resources.daemonPort));
+        readiness !== "unreachable" || (await httpHealthCheck(socketPath));
 
       // Dev fallback: if the bundled daemon did not become healthy in time,
       // fall back to source daemon startup so local source runs still work.
@@ -1657,7 +1664,7 @@ export async function startLocalDaemon(
             "   Bundled assistant not healthy after 60s, falling back to source assistant...",
           );
           // Kill the bundled daemon to avoid two processes competing for the
-          // same port. It gets the full stop budget like any other daemon:
+          // same socket file. It gets the full stop budget like any other daemon:
           // failing the health probe does not mean it has nothing to flush, and
           // a daemon still working through a long DB migration is exactly the
           // one whose WAL checkpoint must not be interrupted.
@@ -1675,7 +1682,7 @@ export async function startLocalDaemon(
               )
             : await startDaemonFromSource(assistantIndex, resources, options);
           readiness = await waitForDaemonMigrationsReady(
-            resources.daemonPort,
+            socketPath,
             Date.now() + 60000,
           );
         }
@@ -1683,14 +1690,14 @@ export async function startLocalDaemon(
         // The health check just passed, so the readyz probes were the flaky
         // part — re-probe once so the log reports the daemon's real state
         // instead of "did not become ready".
-        readiness = await probeDaemonReadiness(resources.daemonPort);
+        readiness = await probeDaemonReadiness(socketPath);
       }
 
       if (daemonSpawn) {
         await reportFreshSpawnReadiness(
           daemonSpawn,
           pidFile,
-          resources.daemonPort,
+          socketPath,
           readiness,
           options?.requireReady,
         );
@@ -1716,11 +1723,8 @@ export async function startLocalDaemon(
       await reportFreshSpawnReadiness(
         sourceSpawn,
         getDaemonPidPath(resources),
-        resources.daemonPort,
-        await waitForDaemonMigrationsReady(
-          resources.daemonPort,
-          Date.now() + 60000,
-        ),
+        socketPath,
+        await waitForDaemonMigrationsReady(socketPath, Date.now() + 60000),
         options?.requireReady,
       );
     }

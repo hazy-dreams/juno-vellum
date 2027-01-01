@@ -7,6 +7,7 @@ import {
   httpHealthCheck,
   type HttpProbeEndpoint,
   probeDaemonReadinessWithRetry,
+  type ServiceAddress,
   waitForDaemonReady,
 } from "./http-client.js";
 import { assertOutsideShellGuard } from "./shell-guard.js";
@@ -91,7 +92,7 @@ export type ProcessHealthResult =
  */
 export async function isProcessHealthy(
   pidFile: string,
-  healthPort: number,
+  healthAddress: ServiceAddress,
   timeoutMs: number = 3000,
 ): Promise<ProcessHealthResult> {
   const { alive, pid } = isProcessAlive(pidFile);
@@ -99,7 +100,7 @@ export async function isProcessHealthy(
     return { alive: false, healthy: false, pid: null };
   }
 
-  const healthy = await httpHealthCheck(healthPort, timeoutMs);
+  const healthy = await httpHealthCheck(healthAddress, timeoutMs);
   return { alive: true, healthy, pid };
 }
 
@@ -140,12 +141,12 @@ export type ProcessState =
  */
 export async function resolveProcessState(
   pidFile: string,
-  healthPort: number,
+  healthAddress: ServiceAddress,
   label: string,
   readinessWaitMs: number = 60_000,
   readinessEndpoint: HttpProbeEndpoint = "healthz",
 ): Promise<ProcessState> {
-  const result = await isProcessHealthy(pidFile, healthPort);
+  const result = await isProcessHealthy(pidFile, healthAddress);
 
   if (!result.alive) {
     return { status: "needs_start", pid: null };
@@ -154,7 +155,7 @@ export async function resolveProcessState(
   if (!result.healthy) {
     // Alive but not healthy — may still be starting up.
     const becameHealthy = await waitForDaemonReady(
-      healthPort,
+      healthAddress,
       readinessWaitMs,
       "healthz",
     );
@@ -179,7 +180,7 @@ export async function resolveProcessState(
   }
 
   if (readinessEndpoint !== "healthz") {
-    const readiness = await probeDaemonReadinessWithRetry(healthPort);
+    const readiness = await probeDaemonReadinessWithRetry(healthAddress);
     if (readiness === "failed") {
       return { status: "migration_failed", pid: result.pid };
     }

@@ -17,24 +17,20 @@ import {
 } from "./schemas/llm.js";
 import type { ContextWindowConfig } from "./types.js";
 
-/**
- * Who keeps, and compacts, its own copy of a conversation: Claude Code, or
- * OpenAI's models through a ChatGPT login.
- */
+/** Who keeps, and compacts, its own copy of a conversation. */
 export type AgentHarness = "claude" | "openai";
 
 /** The agent harness a route's conversations run in, if any. */
-function resolveHarness(route: {
-  provider: string;
-  provider_connection?: string;
-}): AgentHarness | null {
-  if (usesChatgptSubscription(route)) {
-    return "openai";
+function resolveHarness(provider: string): AgentHarness | null {
+  switch (resolveEntryProviderKind(provider) ?? provider) {
+    case "claude-agent-sdk":
+      return "claude";
+    case "openai":
+    case "chatgpt":
+      return "openai";
+    default:
+      return null;
   }
-  const { provider } = route;
-  return (resolveEntryProviderKind(provider) ?? provider) === "claude-agent-sdk"
-    ? "claude"
-    : null;
 }
 
 export interface EffectiveContextWindow {
@@ -97,13 +93,14 @@ export function resolveEffectiveContextWindow({
     (provider) => provider.id === catalogProviderId,
   )?.models.find((model) => model.id === resolved.model);
 
-  const harness = resolveHarness(resolved);
+  const harness = resolveHarness(resolved.provider);
   // A subscription sets its models' limits, so the catalog doesn't cap the
   // budget its profile sets.
-  const modelMaxInputTokens = harness
-    ? resolved.contextWindow.maxInputTokens
-    : (catalogModel?.contextWindowTokens ??
-      DEFAULT_CONTEXT_WINDOW_MAX_INPUT_TOKENS);
+  const modelMaxInputTokens =
+    harness === "claude" || usesChatgptSubscription(resolved)
+      ? resolved.contextWindow.maxInputTokens
+      : (catalogModel?.contextWindowTokens ??
+        DEFAULT_CONTEXT_WINDOW_MAX_INPUT_TOKENS);
   const defaultInputTokens =
     catalogModel?.defaultContextWindowTokens ??
     DEFAULT_CONTEXT_WINDOW_MAX_INPUT_TOKENS;

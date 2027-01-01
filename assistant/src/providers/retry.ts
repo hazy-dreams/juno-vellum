@@ -460,7 +460,7 @@ function normalizeSendMessageOptions(
   delete nextConfig.usageTracking;
   delete nextConfig.requestHeaders;
 
-  // Only the ChatGPT subscription route, an `openai` client, keeps sessions.
+  // Only `openai` clients, by API key or ChatGPT subscription, keep sessions.
   if (providerName !== "openai") {
     delete nextConfig.openaiSession;
   }

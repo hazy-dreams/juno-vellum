@@ -448,8 +448,8 @@ export interface SendMessageConfig {
   usageTracking?: "auto" | "manual";
   /**
    * Lets the provider keep this conversation in a session of its own instead
-   * of being sent the whole history each time. Only the ChatGPT subscription
-   * route does; the rest ignore it.
+   * of being sent the whole history each time. Only OpenAI's own routes do;
+   * the rest ignore it.
    */
   openaiSession?: {
     /** Conversation directory the session's bookkeeping lives in. */

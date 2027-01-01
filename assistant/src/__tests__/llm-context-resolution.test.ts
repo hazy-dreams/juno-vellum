@@ -201,9 +201,10 @@ describe("resolveEffectiveContextWindow", () => {
     expect(resolve("chatgpt", "gpt-5.5")).toBe("openai");
     expect(resolve("chatgpt-subscription", "gpt-5.5")).toBe("openai");
     expect(resolve("openai", "gpt-5.5", "chatgpt-subscription")).toBe("openai");
-    expect(resolve("openai", "gpt-5.5", "openai-work")).toBeNull();
-    expect(resolve("openai-work", "gpt-5.5")).toBeNull();
-    expect(resolve("openai", "gpt-5.5")).toBeNull();
+    expect(resolve("openai", "gpt-5.5", "openai-work")).toBe("openai");
+    expect(resolve("openai-work", "gpt-5.5")).toBe("openai");
+    expect(resolve("openai", "gpt-5.5")).toBe("openai");
+    expect(resolve("openrouter", "openai/gpt-5.5")).toBeNull();
   });
 
   test("an entry of a catalog kind resolves the model's own context limits", () => {

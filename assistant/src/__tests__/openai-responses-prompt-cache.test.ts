@@ -495,6 +495,51 @@ describe("OpenAIResponsesProvider explicit prompt caching (GPT-5.6+)", () => {
     expect(sentHeaders()?.["thread-id"]).toBeUndefined();
   });
 
+  test("a session lets OpenAI place the breakpoint, by key or subscription", async () => {
+    const items = await makeProvider("gpt-5.6-sol").toResponsesInput([
+      userMsg("hi"),
+      toolUseMsg("call_1", "file_read"),
+      toolResultMsg("call_1", "contents"),
+    ]);
+    const config = { promptCacheKey: "conv-1" };
+
+    await makeProvider("gpt-5.6-sol").sendInput(
+      items,
+      { config },
+      { inSession: true },
+    );
+    const byKey = lastStreamParams;
+    expect(byKey?.prompt_cache_options).toBeUndefined();
+    expect(breakpointedItemIndexes()).toEqual([]);
+    expect(sentHeaders()).toBeUndefined();
+
+    await makeProvider("gpt-5.6-sol", true).sendInput(
+      items,
+      { config },
+      { inSession: true },
+    );
+    expect(lastStreamParams).toEqual(byKey);
+    expect(sentHeaders()).toEqual({
+      "session-id": "conv-1",
+      "thread-id": "conv-1",
+      "x-codex-beta-features": "remote_compaction_v2",
+    });
+  });
+
+  test("disableCache holds in a session: explicit mode with zero markers", async () => {
+    const provider = makeProvider("gpt-5.6-sol");
+    await provider.sendInput(
+      await provider.toResponsesInput([userMsg("hi")]),
+      { config: { disableCache: true } },
+      { inSession: true },
+    );
+
+    expect(lastStreamParams?.prompt_cache_options).toEqual({
+      mode: "explicit",
+    });
+    expect(breakpointedItemIndexes()).toEqual([]);
+  });
+
   test("never mutates the caller's messages", async () => {
     const provider = makeProvider("gpt-5.6-sol");
     const messages = [userMsg("t1"), assistantMsg("r1"), userMsg("t2")];

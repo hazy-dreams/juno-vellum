@@ -10,7 +10,7 @@ import { proxyForwardToResponse } from "@vellumai/assistant-client";
 
 import { mintServiceToken } from "../../auth/token-exchange.js";
 import type { GatewayConfig } from "../../config.js";
-import { fetchImpl } from "../../fetch.js";
+import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { getLogger } from "../../logger.js";
 
 const log = getLogger("migration-rollback-proxy");
@@ -29,7 +29,7 @@ export function createMigrationRollbackProxyHandler(config: GatewayConfig) {
       path: "/v1/admin/rollback-migrations",
       serviceToken: mintServiceToken(),
       timeoutMs: MIGRATION_ROLLBACK_TIMEOUT_MS,
-      fetchImpl,
+      fetchImpl: fetchAssistant,
     });
 
     const duration = Math.round(performance.now() - start);

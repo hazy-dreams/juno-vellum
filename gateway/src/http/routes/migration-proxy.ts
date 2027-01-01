@@ -43,7 +43,7 @@ import {
   restoreAccessDataFrom,
 } from "../../backup/access-data.js";
 import type { GatewayConfig } from "../../config.js";
-import { fetchImpl } from "../../fetch.js";
+import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { getLogger } from "../../logger.js";
 
 const log = getLogger("migration-proxy");
@@ -81,7 +81,7 @@ export function createMigrationExportProxyHandler(config: GatewayConfig) {
       path: "/v1/migrations/export",
       serviceToken: mintServiceToken(),
       timeoutMs: MIGRATION_TIMEOUT_MS,
-      fetchImpl,
+      fetchImpl: fetchAssistant,
     });
 
     const duration = Math.round(performance.now() - start);
@@ -261,7 +261,7 @@ async function runUpstreamImport(args: {
     // at `processing` indefinitely and pollers would spin forever.
     // The timer is cleared in the `finally` below, which fires after the
     // body has been fully consumed (or the abort has fired).
-    const response = await fetchImpl(upstream, {
+    const response = await fetchAssistant(upstream, {
       method: "POST",
       headers: reqHeaders,
       body: bodyText,
@@ -424,7 +424,7 @@ async function handleSyncBytesImport(
       path: "/v1/migrations/import",
       serviceToken: mintServiceToken(),
       timeoutMs: MIGRATION_TIMEOUT_MS,
-      fetchImpl,
+      fetchImpl: fetchAssistant,
     }),
   );
 

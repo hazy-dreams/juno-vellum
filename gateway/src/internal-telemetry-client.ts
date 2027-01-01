@@ -6,7 +6,7 @@
 import { buildUpstreamUrl } from "@vellumai/assistant-client";
 
 import { mintServiceToken } from "./auth/token-exchange.js";
-import { fetchImpl as defaultFetchImpl } from "./fetch.js";
+import { fetchAssistant } from "./runtime/assistant-line.js";
 
 const POST_TIMEOUT_MS = 10_000;
 
@@ -16,13 +16,13 @@ export async function postInternalTelemetry(args: {
   /** Route path, e.g. `/v1/internal/telemetry/watchdog`. */
   path: string;
   body: unknown;
-  /** Injectable for tests. Defaults to the shared fetch wrapper. */
-  fetchImpl?: typeof defaultFetchImpl;
+  /** Injectable for tests. Defaults to the private line. */
+  fetchImpl?: typeof fetchAssistant;
   /** Injectable for tests. Defaults to minting a real service token. */
   mintToken?: () => string;
 }): Promise<Response> {
   const url = buildUpstreamUrl(args.baseUrl, args.path);
-  const doFetch = args.fetchImpl ?? defaultFetchImpl;
+  const doFetch = args.fetchImpl ?? fetchAssistant;
   const mintToken = args.mintToken ?? mintServiceToken;
 
   const resp = await doFetch(url, {

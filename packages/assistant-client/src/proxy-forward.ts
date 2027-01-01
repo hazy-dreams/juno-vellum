@@ -33,11 +33,8 @@ export type ProxyForwardOptions = {
   serviceToken: string;
   /** Timeout in milliseconds for the upstream request. */
   timeoutMs: number;
-  /**
-   * Custom fetch implementation. Defaults to the global `fetch`. Useful
-   * for testing or when the gateway wraps fetch with instrumentation.
-   */
-  fetchImpl?: (
+  /** Sends the request. The gateway passes the one that uses its private line. */
+  fetchImpl: (
     input: string | URL | Request,
     init?: RequestInit,
   ) => Promise<Response>;
@@ -90,11 +87,10 @@ export async function proxyForward(
   }
 
   const { controller, clear } = createTimeoutController(opts.timeoutMs);
-  const doFetch = opts.fetchImpl ?? fetch;
 
   let response: Response;
   try {
-    response = await doFetch(upstream, {
+    response = await opts.fetchImpl(upstream, {
       method: req.method,
       headers: reqHeaders,
       body: bodyBuffer,

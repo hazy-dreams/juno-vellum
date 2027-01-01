@@ -302,7 +302,6 @@ describe("getWatchStreamWebsocketHandlers", () => {
   const makeWatchWs = () =>
     createFakeDownstreamWs<WatchStreamSocketData>({
       wsType: "watch-stream",
-      config: makeConfig(),
       mimeType: "audio/pcm",
       sampleRate: 16000,
     });
@@ -409,9 +408,6 @@ describe("a dropped downstream frame does not end a watch session", () => {
     createFakeDownstreamWs<WatchStreamSocketData>(
       {
         wsType: "watch-stream",
-        config: makeConfig({
-          assistantRuntimeBaseUrl: `http://127.0.0.1:${runtime.server.port}`,
-        }),
         mimeType: "audio/pcm",
       },
       { sendStatus },

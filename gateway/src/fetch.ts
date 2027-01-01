@@ -16,6 +16,8 @@
  */
 export interface FetchInit extends RequestInit {
   timeout?: boolean | number;
+  /** Socket file to send the request over instead of the network. */
+  unix?: string;
 }
 
 export function fetchImpl(

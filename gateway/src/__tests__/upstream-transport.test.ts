@@ -10,7 +10,6 @@ import {
   buildUpstreamUrl,
   prepareUpstreamHeaders,
   buildWsUpstreamUrl,
-  httpToWs,
   createTimeoutController,
   isTimeoutError,
   stripHopByHop,
@@ -157,18 +156,23 @@ describe("HTTP proxy timeout/error via assistant-client", () => {
 // WebSocket route patterns — upstream URL/token generation
 // ---------------------------------------------------------------------------
 
+/** Split `ws+unix://<socket file>:<path>?<query>` into its path and query. */
+function parseUpstream(url: string): URL {
+  return new URL(url.slice(url.indexOf(".sock:") + 6), "http://assistant");
+}
+
 describe("WS upstream URL construction via assistant-client", () => {
-  const baseUrl = "http://localhost:7821";
+  const socketPath = "/tmp/vellum/assistant-http.sock";
 
   test("twilio-media builds correct upstream WS URL with callSessionId", () => {
     const result = buildWsUpstreamUrl({
-      baseUrl,
+      socketPath,
       path: "/v1/calls/media-stream",
       serviceToken: "svc-jwt-token",
       extraParams: { callSessionId: "media-session-456" },
     });
 
-    const url = new URL(result.url);
+    const url = parseUpstream(result.url);
     expect(url.pathname).toBe("/v1/calls/media-stream");
     expect(url.searchParams.get("token")).toBe("svc-jwt-token");
     expect(url.searchParams.get("callSessionId")).toBe("media-session-456");
@@ -176,7 +180,7 @@ describe("WS upstream URL construction via assistant-client", () => {
 
   test("stt-stream builds correct upstream WS URL with provider and mimeType", () => {
     const result = buildWsUpstreamUrl({
-      baseUrl,
+      socketPath,
       path: "/v1/stt/stream",
       serviceToken: "svc-jwt-token",
       extraParams: {
@@ -186,7 +190,7 @@ describe("WS upstream URL construction via assistant-client", () => {
       },
     });
 
-    const url = new URL(result.url);
+    const url = parseUpstream(result.url);
     expect(url.pathname).toBe("/v1/stt/stream");
     expect(url.searchParams.get("token")).toBe("svc-jwt-token");
     expect(url.searchParams.get("mimeType")).toBe("audio/webm;codecs=opus");
@@ -196,7 +200,7 @@ describe("WS upstream URL construction via assistant-client", () => {
 
   test("stt-stream omits optional params when absent", () => {
     const result = buildWsUpstreamUrl({
-      baseUrl,
+      socketPath,
       path: "/v1/stt/stream",
       serviceToken: "svc-jwt-token",
       extraParams: {
@@ -204,7 +208,7 @@ describe("WS upstream URL construction via assistant-client", () => {
       },
     });
 
-    const url = new URL(result.url);
+    const url = parseUpstream(result.url);
     expect(url.searchParams.get("mimeType")).toBe("audio/webm");
     expect(url.searchParams.has("provider")).toBe(false);
     expect(url.searchParams.has("sampleRate")).toBe(false);
@@ -227,7 +231,7 @@ describe("WS upstream log-safe URL", () => {
 
     for (const route of routes) {
       const result = buildWsUpstreamUrl({
-        baseUrl: "http://localhost:7821",
+        socketPath: "/tmp/vellum/assistant-http.sock",
         path: route.path,
         serviceToken: "secret-token-should-not-appear",
         extraParams: route.params,
@@ -242,27 +246,5 @@ describe("WS upstream log-safe URL", () => {
         expect(result.logSafeUrl).toContain(encodeURIComponent(value));
       }
     }
-  });
-});
-
-// ---------------------------------------------------------------------------
-// WS upstream — protocol conversion
-// ---------------------------------------------------------------------------
-
-describe("WS protocol conversion via assistant-client", () => {
-  test("http base URL converts to ws", () => {
-    expect(httpToWs("http://localhost:7821")).toBe("ws://localhost:7821");
-  });
-
-  test("https base URL converts to wss", () => {
-    expect(httpToWs("https://runtime.example.com")).toBe(
-      "wss://runtime.example.com",
-    );
-  });
-
-  test("preserves path in base URL", () => {
-    expect(httpToWs("http://localhost:7821/api")).toBe(
-      "ws://localhost:7821/api",
-    );
   });
 });

@@ -4,7 +4,11 @@ export {
   type SocketWatchdogOptions,
   type SocketWatchdogLogger,
 } from "./socket-watchdog.js";
-export { removeIpcEndpointFile, resolveIpcEndpoint } from "./endpoint.js";
+export {
+  removeIpcEndpointFile,
+  resolveAssistantHttpEndpoint,
+  resolveIpcEndpoint,
+} from "./endpoint.js";
 export { ipcListenOptions } from "./listen-options.js";
 export {
   IpcFrameReader,

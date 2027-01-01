@@ -24,7 +24,6 @@ export {
 } from "./proxy-forward.js";
 
 export {
-  httpToWs,
   buildWsUpstreamUrl,
   type WsUpstreamOptions,
   type WsUpstreamResult,

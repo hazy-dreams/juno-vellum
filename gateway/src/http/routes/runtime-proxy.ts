@@ -14,7 +14,7 @@ import {
 import { admitActorToken } from "../../auth/actor-token-revocation.js";
 import type { TokenClaims } from "../../auth/types.js";
 import type { GatewayConfig } from "../../config.js";
-import { fetchImpl } from "../../fetch.js";
+import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { getLogger } from "../../logger.js";
 import { isLoopbackAddress } from "../../util/is-loopback-address.js";
 import { tryIpcProxy } from "./ipc-runtime-proxy.js";
@@ -214,7 +214,7 @@ export function createRuntimeProxyHandler(config: GatewayConfig) {
 
     let response: Response;
     try {
-      response = await fetchImpl(upstream, {
+      response = await fetchAssistant(upstream, {
         method: req.method,
         headers: reqHeaders,
         body: bodyBuffer,

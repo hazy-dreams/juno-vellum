@@ -12,7 +12,6 @@ import {
 import { proxyForward } from "../proxy-forward.js";
 
 import {
-  httpToWs,
   buildWsUpstreamUrl,
 } from "../websocket-upstream.js";
 
@@ -303,45 +302,23 @@ describe("proxyForward", () => {
 });
 
 // ---------------------------------------------------------------------------
-// websocket-upstream: protocol conversion
-// ---------------------------------------------------------------------------
-
-describe("httpToWs", () => {
-  test("converts http to ws", () => {
-    expect(httpToWs("http://localhost:7821")).toBe("ws://localhost:7821");
-  });
-
-  test("converts https to wss", () => {
-    expect(httpToWs("https://runtime.example.com")).toBe(
-      "wss://runtime.example.com",
-    );
-  });
-
-  test("preserves path and port", () => {
-    expect(httpToWs("http://localhost:7821/prefix")).toBe(
-      "ws://localhost:7821/prefix",
-    );
-  });
-});
-
-// ---------------------------------------------------------------------------
 // websocket-upstream: URL construction
 // ---------------------------------------------------------------------------
 
 describe("buildWsUpstreamUrl", () => {
   test("builds URL with token query parameter", () => {
     const result = buildWsUpstreamUrl({
-      baseUrl: "http://localhost:7821",
+      socketPath: "/tmp/vellum/assistant-http.sock",
       path: "/v1/browser-relay",
       serviceToken: "service-jwt-123",
     });
-    expect(result.url).toContain("ws://localhost:7821/v1/browser-relay?");
+    expect(result.url).toContain("ws+unix:///tmp/vellum/assistant-http.sock:/v1/browser-relay?");
     expect(result.url).toContain("token=service-jwt-123");
   });
 
   test("includes extra params in URL", () => {
     const result = buildWsUpstreamUrl({
-      baseUrl: "http://localhost:7821",
+      socketPath: "/tmp/vellum/assistant-http.sock",
       path: "/v1/browser-relay",
       serviceToken: "tok",
       extraParams: {
@@ -355,7 +332,7 @@ describe("buildWsUpstreamUrl", () => {
 
   test("produces log-safe URL with redacted token", () => {
     const result = buildWsUpstreamUrl({
-      baseUrl: "http://localhost:7821",
+      socketPath: "/tmp/vellum/assistant-http.sock",
       path: "/v1/calls/media-stream",
       serviceToken: "secret-jwt-value",
       extraParams: { callSessionId: "sess-1" },
@@ -367,33 +344,17 @@ describe("buildWsUpstreamUrl", () => {
 
   test("ignores token key in extraParams", () => {
     const result = buildWsUpstreamUrl({
-      baseUrl: "http://localhost:7821",
+      socketPath: "/tmp/vellum/assistant-http.sock",
       path: "/v1/stt/stream",
       serviceToken: "real-token",
       extraParams: { token: "should-be-ignored", mimeType: "audio/webm" },
     });
     // The token should be the service token, not the extra param
-    const url = new URL(result.url);
+    const url = new URL(
+      result.url.slice(result.url.indexOf(".sock:") + 6),
+      "http://assistant",
+    );
     expect(url.searchParams.get("token")).toBe("real-token");
     expect(url.searchParams.get("mimeType")).toBe("audio/webm");
-  });
-
-  test("strips trailing slashes from base URL", () => {
-    const result = buildWsUpstreamUrl({
-      baseUrl: "http://localhost:7821/",
-      path: "/v1/browser-relay",
-      serviceToken: "tok",
-    });
-    expect(result.url).toContain("ws://localhost:7821/v1/browser-relay?");
-    expect(result.url).not.toContain("//v1");
-  });
-
-  test("converts https to wss", () => {
-    const result = buildWsUpstreamUrl({
-      baseUrl: "https://runtime.example.com",
-      path: "/v1/calls/media-stream",
-      serviceToken: "tok",
-    });
-    expect(result.url).toStartWith("wss://runtime.example.com/v1/calls/media-stream?");
   });
 });

@@ -57,6 +57,7 @@ import { authenticateRequest } from "./auth/middleware.js";
 import { parseSub } from "./auth/subject.js";
 import { verifyToken } from "./auth/token-service.js";
 import { sweepFailedEvents } from "./channel-retry-sweep.js";
+import { GatewayLine, getGatewayLinePath } from "./gateway-line.js";
 import type { HostCaptureTarget } from "./host-observe.js";
 import { httpError, type HttpErrorCode } from "./http-errors.js";
 import { dispatchRoute, HttpRouter, type RouteMatch } from "./http-router.js";
@@ -241,8 +242,28 @@ function virtualDesktopEnabled(): boolean {
   }
 }
 
+type BunServer = ReturnType<typeof Bun.serve>;
+
+/** What a request handler uses of the server the request arrived on. */
+type RequestServer = Pick<BunServer, "requestIP" | "timeout" | "upgrade">;
+
+type ListenAddress = { port: number; hostname: string } | { unix: string };
+
+/**
+ * Connections to a socket file have no network address. Only the gateway on
+ * this computer opens it, so its requests count as coming from here.
+ */
+function asLocalRequests(server: BunServer): RequestServer {
+  return {
+    requestIP: () => ({ address: "127.0.0.1", family: "IPv4", port: 0 }),
+    timeout: (req, seconds) => server.timeout(req, seconds),
+    upgrade: (req, options) => server.upgrade(req, options),
+  };
+}
+
 export class RuntimeHttpServer {
-  private server: ReturnType<typeof Bun.serve> | null = null;
+  private server: BunServer | null = null;
+  private gatewayLine: GatewayLine | null = null;
   private port: number;
   private hostname: string;
 
@@ -274,12 +295,53 @@ export class RuntimeHttpServer {
   }
 
   async start(): Promise<void> {
-    this.server = Bun.serve<AllWebSocketData>({
-      port: this.port,
-      hostname: this.hostname,
+    this.server = this.listen({ port: this.port, hostname: this.hostname });
+
+    // Background sweeps are intentionally NOT started here. The HTTP server
+    // binds early in startup (so /healthz answers ASAP) — before DB migrations
+    // run. The sweeps touch the ORM (retry sweep → processMessage, guardian
+    // expiry, profile reaper), so starting them now would race async migrations
+    // and hit "no such table". The daemon calls
+    // startRuntimeHttpServerBackgroundSweeps() only after migrations settle
+    // (success or failed degraded mode). See daemon/lifecycle.ts.
+
+    log.info(
+      "Running in gateway-only ingress mode. Direct webhook routes disabled.",
+    );
+    if (!isLoopbackHost(this.hostname)) {
+      log.warn(
+        "RUNTIME_HTTP_HOST is not bound to loopback. This may expose the runtime to direct public access.",
+      );
+    }
+
+    log.info(
+      {
+        port: this.actualPort,
+        hostname: this.hostname,
+      },
+      "Runtime HTTP server listening",
+    );
+  }
+
+  /** Open the gateway's private line. Throws when it can't be opened safely. */
+  async startGatewayLine(path: string): Promise<void> {
+    const line = new GatewayLine(path, (unix) => this.listen({ unix }));
+    await line.start();
+    this.gatewayLine = line;
+  }
+
+  private listen(address: ListenAddress): BunServer {
+    return Bun.serve<AllWebSocketData>({
+      // Bun's types leave out `idleTimeout` for a socket file, but it applies
+      // there too: without it, a quiet stream is cut after 10 seconds.
+      ...(address as { port: number; hostname: string }),
       idleTimeout: 0,
       maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
-      fetch: (req, server) => this.handleRequest(req, server),
+      fetch: (req, server) =>
+        this.handleRequest(
+          req,
+          "unix" in address ? asLocalRequests(server) : server,
+        ),
       websocket: {
         open: (ws) => {
           const data = ws.data as AllWebSocketData;
@@ -607,31 +669,6 @@ export class RuntimeHttpServer {
         },
       },
     });
-
-    // Background sweeps are intentionally NOT started here. The HTTP server
-    // binds early in startup (so /healthz answers ASAP) — before DB migrations
-    // run. The sweeps touch the ORM (retry sweep → processMessage, guardian
-    // expiry, profile reaper), so starting them now would race async migrations
-    // and hit "no such table". The daemon calls
-    // startRuntimeHttpServerBackgroundSweeps() only after migrations settle
-    // (success or failed degraded mode). See daemon/lifecycle.ts.
-
-    log.info(
-      "Running in gateway-only ingress mode. Direct webhook routes disabled.",
-    );
-    if (!isLoopbackHost(this.hostname)) {
-      log.warn(
-        "RUNTIME_HTTP_HOST is not bound to loopback. This may expose the runtime to direct public access.",
-      );
-    }
-
-    log.info(
-      {
-        port: this.actualPort,
-        hostname: this.hostname,
-      },
-      "Runtime HTTP server listening",
-    );
   }
 
   /**
@@ -742,6 +779,9 @@ export class RuntimeHttpServer {
       );
     }
 
+    this.gatewayLine?.stop();
+    this.gatewayLine = null;
+
     if (this.server) {
       this.server.stop(true);
       this.server = null;
@@ -751,7 +791,7 @@ export class RuntimeHttpServer {
 
   private async handleRequest(
     req: Request,
-    server: ReturnType<typeof Bun.serve>,
+    server: RequestServer,
   ): Promise<Response> {
     server.timeout(req, 1800);
     const url = new URL(req.url);
@@ -777,7 +817,7 @@ export class RuntimeHttpServer {
 
   private async routeRequest(
     req: Request,
-    server: ReturnType<typeof Bun.serve>,
+    server: RequestServer,
     url: URL,
     endpoint: string | null,
     match: RouteMatch | null,
@@ -960,7 +1000,7 @@ export class RuntimeHttpServer {
    */
   private upgradeRuntimeStream(
     req: Request,
-    server: ReturnType<typeof Bun.serve>,
+    server: RequestServer,
     label: string,
     parse: (query: URLSearchParams) => AllWebSocketData | Response,
   ): Response {
@@ -987,7 +1027,7 @@ export class RuntimeHttpServer {
 
   private handleMediaStreamUpgrade(
     req: Request,
-    server: ReturnType<typeof Bun.serve>,
+    server: RequestServer,
   ): Response {
     return this.upgradeRuntimeStream(req, server, "media-stream", (query) => {
       const callSessionId = query.get("callSessionId");
@@ -1005,7 +1045,7 @@ export class RuntimeHttpServer {
   /** Handle WebSocket upgrade for `/v1/stt/stream`. */
   private handleSttStreamUpgrade(
     req: Request,
-    server: ReturnType<typeof Bun.serve>,
+    server: RequestServer,
   ): Response {
     return this.upgradeRuntimeStream(req, server, "STT stream", (query) => {
       // provider is optional compatibility metadata; the runtime resolves
@@ -1031,7 +1071,7 @@ export class RuntimeHttpServer {
   /** Handle WebSocket upgrade for `/v1/live-voice`. */
   private handleLiveVoiceUpgrade(
     req: Request,
-    server: ReturnType<typeof Bun.serve>,
+    server: RequestServer,
   ): Response {
     return this.upgradeRuntimeStream(req, server, "live voice", (query) => {
       const guardianPrincipalId = query.get("guardianPrincipalId")?.trim();
@@ -1045,7 +1085,7 @@ export class RuntimeHttpServer {
   /** Handle WebSocket upgrade for `/v1/watch/stream`. */
   private handleWatchStreamUpgrade(
     req: Request,
-    server: ReturnType<typeof Bun.serve>,
+    server: RequestServer,
   ): Response {
     return this.upgradeRuntimeStream(req, server, "watch stream", (query) => {
       const mimeType = query.get("mimeType");
@@ -1077,7 +1117,7 @@ export class RuntimeHttpServer {
    */
   private handleDesktopStreamUpgrade(
     req: Request,
-    server: ReturnType<typeof Bun.serve>,
+    server: RequestServer,
   ): Response {
     return this.upgradeRuntimeStream(
       req,
@@ -1144,10 +1184,11 @@ let instance: RuntimeHttpServer | null = null;
  *
  * An occupied address (`EADDRINUSE`) aborts startup: whatever holds the port
  * owns every HTTP client of this workspace, including the gateway proxy that
- * fronts `/v1/*`. Continuing would leave a daemon that answers IPC (so `vellum
- * ps` and platform status read healthy) while every proxied HTTP route 502s
- * against a foreign listener. Any other bind failure (permission denied, fd
- * exhaustion) is non-fatal, logged with the singleton left unset.
+ * fronts `/v1/*`. Any other port failure (permission denied, fd exhaustion) is
+ * non-fatal and logged.
+ *
+ * Any failure to open the gateway's private line aborts startup: without it the
+ * gateway reaches nothing, and a line other users could open must never serve.
  */
 export async function startRuntimeHttpServer(): Promise<void> {
   const port = getRuntimeHttpPort();
@@ -1156,7 +1197,6 @@ export async function startRuntimeHttpServer(): Promise<void> {
   const server = new RuntimeHttpServer({ port, hostname });
   try {
     await server.start();
-    instance = server;
     log.info(
       { port, hostname },
       "Daemon startup: runtime HTTP server listening",
@@ -1174,9 +1214,11 @@ export async function startRuntimeHttpServer(): Promise<void> {
     }
     log.warn(
       { err, port },
-      "Failed to start runtime HTTP server, continuing without it",
+      "Failed to open the runtime HTTP port, continuing without it",
     );
   }
+  await server.startGatewayLine(getGatewayLinePath());
+  instance = server;
 }
 
 /**

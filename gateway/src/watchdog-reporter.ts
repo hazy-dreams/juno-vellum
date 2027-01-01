@@ -6,7 +6,7 @@
 // shaping; this factory owns the state and transport posture.
 
 import { loadConfig } from "./config.js";
-import type { fetchImpl } from "./fetch.js";
+import type { fetchAssistant } from "./runtime/assistant-line.js";
 import { postInternalTelemetry } from "./internal-telemetry-client.js";
 
 const ROUTE_PATH = "/v1/internal/telemetry/watchdog";
@@ -18,7 +18,7 @@ export type ReporterLog = {
 };
 
 export type ReporterOverrides = {
-  fetchImpl?: typeof fetchImpl;
+  fetchImpl?: typeof fetchAssistant;
   mintToken?: () => string;
   baseUrl?: string;
   log?: ReporterLog;

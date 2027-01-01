@@ -83,9 +83,6 @@ describe("getDesktopStreamWebsocketHandlers", () => {
     return createFakeDownstreamWs<DesktopStreamSocketData>(
       {
         wsType: "desktop-stream",
-        config: makeConfig({
-          assistantRuntimeBaseUrl: `http://127.0.0.1:${runtime.server.port}`,
-        }),
       },
       { sendStatus },
     );

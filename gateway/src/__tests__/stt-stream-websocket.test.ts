@@ -257,7 +257,6 @@ describe("getSttStreamWebsocketHandlers", () => {
   const makeSttWs = () =>
     createFakeDownstreamWs<SttStreamSocketData>({
       wsType: "stt-stream",
-      config: makeConfig(),
       provider: "deepgram",
       mimeType: "audio/webm",
     });
@@ -346,9 +345,6 @@ describe("a dropped downstream frame does not end a dictation session", () => {
     createFakeDownstreamWs<SttStreamSocketData>(
       {
         wsType: "stt-stream",
-        config: makeConfig({
-          assistantRuntimeBaseUrl: `http://127.0.0.1:${runtime.server.port}`,
-        }),
         mimeType: "audio/webm",
       },
       { sendStatus },

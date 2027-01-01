@@ -119,7 +119,6 @@ export function createSttStreamWebsocketHandler(config: GatewayConfig) {
     const upgraded = server.upgrade(req, {
       data: {
         wsType: "stt-stream",
-        config,
         provider,
         mimeType,
         sampleRate,

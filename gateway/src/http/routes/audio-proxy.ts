@@ -10,7 +10,7 @@
  */
 
 import type { GatewayConfig } from "../../config.js";
-import { fetchImpl } from "../../fetch.js";
+import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { getLogger } from "../../logger.js";
 
 const log = getLogger("audio-proxy");
@@ -24,7 +24,7 @@ export function createAudioProxyHandler(config: GatewayConfig) {
 
     let response: Response;
     try {
-      response = await fetchImpl(upstream, {
+      response = await fetchAssistant(upstream, {
         method: "GET",
         signal: AbortSignal.timeout(config.runtimeTimeoutMs),
       });
@@ -42,12 +42,16 @@ export function createAudioProxyHandler(config: GatewayConfig) {
       const body = await response.text();
       return new Response(body, {
         status: response.status,
-        headers: { "Content-Type": response.headers.get("Content-Type") ?? "application/json" },
+        headers: {
+          "Content-Type":
+            response.headers.get("Content-Type") ?? "application/json",
+        },
       });
     }
 
     const headers: Record<string, string> = {
-      "Content-Type": response.headers.get("Content-Type") ?? "application/octet-stream",
+      "Content-Type":
+        response.headers.get("Content-Type") ?? "application/octet-stream",
     };
     const contentLength = response.headers.get("Content-Length");
     if (contentLength) {

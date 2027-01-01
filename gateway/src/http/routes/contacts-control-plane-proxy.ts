@@ -38,7 +38,7 @@ import {
   type IngressInviteRow,
 } from "../../db/contact-store.js";
 import { contactChannels, contacts } from "../../db/schema.js";
-import { fetchImpl } from "../../fetch.js";
+import { fetchAssistant } from "../../runtime/assistant-line.js";
 import {
   IpcHandlerError,
   ipcCallAssistant,
@@ -1465,7 +1465,7 @@ export function createContactsControlPlaneProxyHandler(config: GatewayConfig) {
       search: upstreamSearch,
       serviceToken: mintServiceToken(),
       timeoutMs: config.runtimeTimeoutMs,
-      fetchImpl,
+      fetchImpl: fetchAssistant,
     });
 
     const duration = Math.round(performance.now() - start);

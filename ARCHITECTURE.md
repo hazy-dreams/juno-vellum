@@ -244,7 +244,7 @@ Docker instances use dedicated volumes with per-service access boundaries instea
 - **CES security volume** (`/ces-security`): Credential encryption keys (`keys.enc`, `store.key`). Only the CES container mounts this volume. Set via `CREDENTIAL_SECURITY_DIR=/ces-security`.
 - **Socket volume** (`/run/ces-bootstrap`): Contains `ces.sock`, the Unix domain socket for assistant→CES RPC. Set via `CES_BOOTSTRAP_SOCKET_DIR=/run/ces-bootstrap`.
 - **Gateway IPC volume** (`/run/gateway-ipc`): Contains `gateway.sock`, the Unix domain socket used for assistant→gateway IPC calls (feature flags, risk classification, trust rules, contacts). Set via `GATEWAY_IPC_SOCKET_DIR=/run/gateway-ipc`.
-- **Assistant IPC volume** (`/run/assistant-ipc`): Contains `assistant.sock` — the Unix domain socket used for gateway→assistant reverse IPC calls. Set via `ASSISTANT_IPC_SOCKET_DIR=/run/assistant-ipc`.
+- **Assistant IPC volume** (`/run/assistant-ipc`): Contains two Unix domain sockets. `assistant-http.sock` carries the assistant's HTTP API to the gateway (requests, streams and WebSockets), and only the user running the assistant can open it. `assistant.sock` carries IPC calls from the command line and the gateway. Set via `ASSISTANT_IPC_SOCKET_DIR=/run/assistant-ipc`.
 
 ### Cross-Service Access Patterns
 

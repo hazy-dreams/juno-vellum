@@ -11,6 +11,7 @@ import {
 } from "bun:test";
 
 import type { LiveVoiceSocketData } from "../http/routes/live-voice-websocket.js";
+import { getAssistantLinePath } from "../runtime/assistant-line.js";
 import { setVelayBridgeAuthHeader } from "../velay/bridge-auth.js";
 import {
   GUARDIAN_PRINCIPAL,
@@ -114,7 +115,6 @@ describe("createLiveVoiceWebsocketHandler", () => {
     expect(server.upgrade).toHaveBeenCalledWith(req, expect.anything());
     expect(upgradedData<LiveVoiceSocketData>(server)).toEqual({
       wsType: "live-voice",
-      config,
       guardianPrincipalId: "test-user",
     });
   });
@@ -509,11 +509,8 @@ describe("getLiveVoiceWebsocketHandlers", () => {
   const OriginalWebSocket = globalThis.WebSocket;
   let fakeUpstream: ReturnType<typeof createFakeUpstreamWs>;
   let handlers: ReturnType<typeof getLiveVoiceWebsocketHandlers>;
-  const makeLiveVoiceWs = (config = makeConfig()) =>
-    createFakeDownstreamWs<LiveVoiceSocketData>({
-      wsType: "live-voice",
-      config,
-    });
+  const makeLiveVoiceWs = () =>
+    createFakeDownstreamWs<LiveVoiceSocketData>({ wsType: "live-voice" });
 
   beforeEach(() => {
     fakeUpstream = createFakeUpstreamWs();
@@ -533,19 +530,15 @@ describe("getLiveVoiceWebsocketHandlers", () => {
   });
 
   test("open targets the runtime live voice websocket with a service token", async () => {
-    const ws = makeLiveVoiceWs(
-      makeConfig({ assistantRuntimeBaseUrl: "http://runtime.internal:7821" }),
-    );
+    const ws = makeLiveVoiceWs();
 
     handlers.open(ws as never);
 
     const MockWS = globalThis.WebSocket as unknown as ReturnType<typeof mock>;
     const calledUrl = (MockWS.mock.calls[0] as unknown[])[0] as string;
-    const parsed = new URL(calledUrl);
-    expect(parsed.protocol).toBe("ws:");
-    expect(parsed.host).toBe("runtime.internal:7821");
-    expect(parsed.pathname).toBe("/v1/live-voice");
-    expect(parsed.searchParams.get("token")).toMatch(/^ey/);
+    expect(calledUrl).toStartWith(
+      `ws+unix://${getAssistantLinePath()}:/v1/live-voice?token=ey`,
+    );
   });
 
   test("buffers downstream text and binary messages before upstream opens", async () => {

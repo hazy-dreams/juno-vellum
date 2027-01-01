@@ -35,6 +35,7 @@ import {
 import { admitActorToken } from "../../auth/actor-token-revocation.js";
 import { parseSub } from "../../auth/subject.js";
 import type { GatewayConfig } from "../../config.js";
+import { getAssistantLinePath } from "../../runtime/assistant-line.js";
 import { closeWebSocket } from "../../velay/bridge-utils.js";
 
 /**
@@ -50,7 +51,6 @@ function byteLength(frame: string | Uint8Array): number {
 
 /** The state every audio-stream proxy socket carries, whatever it streams. */
 export interface RuntimeAudioStreamState {
-  config: GatewayConfig;
   upstream?: WebSocket;
   pendingMessages?: (string | ArrayBuffer | Uint8Array)[];
 }
@@ -205,7 +205,7 @@ export function createRuntimeAudioStreamHandlers<
 
       const { url: upstreamUrl, logSafeUrl: logSafeUpstreamUrl } =
         buildWsUpstreamUrl({
-          baseUrl: ws.data.config.assistantRuntimeBaseUrl,
+          socketPath: getAssistantLinePath(),
           path: upstreamPath,
           serviceToken: mintServiceToken(),
           extraParams: upstreamParams(ws.data),

@@ -272,7 +272,7 @@ docker run --rm -p 7830:7830 \
 
 The image runs as non-root user `gateway` (uid 1001) and exposes port `7830`.
 
-The runtime base URL is derived from `RUNTIME_HTTP_PORT` as `http://localhost:${RUNTIME_HTTP_PORT}` (default port `7821`). The gateway internal base URL is always derived from `GATEWAY_PORT` as `http://127.0.0.1:${GATEWAY_PORT}` (default `7830`). Both hosts are hardcoded to localhost — the gateway and runtime must be co-located (e.g., same host, `--network host`, or Docker Compose with shared networking). Separate-host deployments are not currently supported.
+The gateway reaches the runtime over `assistant-http.sock`, a socket file in the assistant's workspace folder, or in `ASSISTANT_IPC_SOCKET_DIR` when it's set. The gateway internal base URL is always derived from `GATEWAY_PORT` as `http://127.0.0.1:${GATEWAY_PORT}` (default `7830`). The gateway and runtime must run on the same machine as the same user, or in containers that share the socket's volume. Separate-host deployments are not currently supported.
 
 ## Development
 

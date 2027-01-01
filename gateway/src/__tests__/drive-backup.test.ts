@@ -10,6 +10,7 @@ import {
 } from "@vellumai/environments/backup-crypt";
 
 import type { SnapshotEntry } from "../backup/list-snapshots.js";
+import { getAssistantLinePath } from "../runtime/assistant-line.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -26,6 +27,7 @@ interface FakeFile {
 let root: string;
 let files: FakeFile[];
 let google: ReturnType<typeof Bun.serve>;
+let assistant: ReturnType<typeof Bun.serve>;
 /** Upload requests to fail: each stores half of its bytes, then answers 503. */
 let dropsLeft: number;
 let damageUploads: boolean;
@@ -155,6 +157,7 @@ beforeEach(() => {
     maxRequestBodySize: 2 ** 30,
     fetch: fakeGoogle,
   });
+  assistant = Bun.serve({ unix: getAssistantLinePath(), fetch: fakeGoogle });
   mock.module("../auth/token-exchange.js", () => ({
     mintOAuthProxyGrant: () => "grant",
     mintServiceToken: () => "service",
@@ -163,6 +166,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await google.stop(true);
+  await assistant.stop(true);
   mock.restore();
   rmSync(root, { recursive: true, force: true });
   if (originalSecurityDir === undefined) {

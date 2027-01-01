@@ -67,6 +67,7 @@ import {
   verifySecretWithRefresh,
 } from "../../credential-refresh.js";
 import { getLogger } from "../../logger.js";
+import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { readLimitedBodyBytes } from "../read-limited-body.js";
 import { verifyVellumSignature } from "../vellum-signature.js";
 import { proxyForwardToResponse } from "@vellumai/assistant-client";
@@ -141,7 +142,7 @@ interface PluginForward {
   /** The vendor's payload, as accepted. */
   body: Uint8Array<ArrayBuffer>;
   search: string;
-  fetchImpl?: (
+  fetchImpl: (
     input: string | URL | Request,
     init?: RequestInit,
   ) => Promise<Response>;
@@ -244,7 +245,10 @@ async function notifyPluginAdmissionDenied(opts: {
     );
     const response = await proxyForwardToResponse(noticeReq, {
       baseUrl: forward.config.assistantRuntimeBaseUrl,
-      path: pluginRouteUpstreamPath(plugin, PLUGIN_ADMISSION_DENIED_NOTICE_PATH),
+      path: pluginRouteUpstreamPath(
+        plugin,
+        PLUGIN_ADMISSION_DENIED_NOTICE_PATH,
+      ),
       serviceToken: mintServiceToken(),
       timeoutMs: forward.config.runtimeTimeoutMs,
       fetchImpl: forward.fetchImpl,
@@ -306,7 +310,7 @@ export interface PluginWebhookHandlerDeps {
  * by the same body cap as everything else here.
  */
 export function createPluginWebhookHandler(deps: PluginWebhookHandlerDeps) {
-  const { config, resolve, credentials, fetchImpl } = deps;
+  const { config, resolve, credentials, fetchImpl = fetchAssistant } = deps;
   const ingressPublicBaseUrl = deps.ingressPublicBaseUrl;
 
   return async (req: Request, plugin: string, path: string) => {
@@ -480,9 +484,7 @@ async function deliverGatedInbound(opts: {
   const { config, plugin, routePath, req, body } = forward;
 
   let parsed: unknown;
-  const contentType = (
-    req.headers.get("content-type") ?? ""
-  ).toLowerCase();
+  const contentType = (req.headers.get("content-type") ?? "").toLowerCase();
   if (contentType.includes("application/x-www-form-urlencoded")) {
     // A form-encoded delivery (Twilio's webhooks are always this shape).
     // Parsed into a flat record so the inbound declaration's field paths can

@@ -228,6 +228,7 @@ describe("getLocalAssistantStatus", () => {
       { status: "upstream_unreachable" },
       "crashed",
     ],
+    ["another program on the port", 200, { ready: "false" }, "crashed"],
   ])(
     "reports an old assistant from the gateway's answer: %s",
     async (_label, statusCode, body, state) => {

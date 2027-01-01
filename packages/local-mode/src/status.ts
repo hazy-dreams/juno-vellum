@@ -3,6 +3,7 @@ import http from "node:http";
 import path from "node:path";
 
 import { SEEDS } from "@vellumai/environments";
+import { z } from "zod";
 
 import { resolveInstanceDir } from "./config";
 import { resolveEnvironmentName } from "./environment";
@@ -86,6 +87,23 @@ type Readiness =
   | "assistant_unreachable"
   | "gateway_unreachable";
 
+const ReadinessBodySchema = z.object({
+  status: z.string().optional(),
+  ready: z.boolean().optional(),
+  dbMigrations: z.object({ state: z.string() }).optional(),
+});
+
+/** Null when the answer isn't the gateway's, such as another program on its port. */
+function parseReadinessBody(
+  text: string,
+): z.infer<typeof ReadinessBodySchema> | null {
+  try {
+    return ReadinessBodySchema.safeParse(JSON.parse(text)).data ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Ask the gateway whether the whole assistant is ready. Its `/readyz` checks
  * the assistant too and forwards the answer. The status code is 200 while
@@ -105,21 +123,16 @@ function probeReadiness(gatewayPort: number): Promise<Readiness> {
         res.on("data", (chunk: Buffer) => chunks.push(chunk));
         res.on("error", () => resolve("gateway_unreachable"));
         res.on("end", () => {
-          let body: {
-            status?: string;
-            ready?: boolean;
-            dbMigrations?: { state?: string };
-          } | null = null;
-          try {
-            body = JSON.parse(Buffer.concat(chunks).toString());
-          } catch {
-            // Non-JSON body: classify from the status code alone.
+          const body = parseReadinessBody(Buffer.concat(chunks).toString());
+          if (!body) {
+            resolve("gateway_unreachable");
+            return;
           }
-          if (body?.status === "upstream_unreachable") {
+          if (body.status === "upstream_unreachable") {
             resolve("assistant_unreachable");
-          } else if (body?.dbMigrations?.state === "failed") {
+          } else if (body.dbMigrations?.state === "failed") {
             resolve("migrations_failed");
-          } else if (res.statusCode === 200 && body?.ready !== false) {
+          } else if (res.statusCode === 200 && body.ready !== false) {
             resolve("ready");
           } else {
             resolve("starting");

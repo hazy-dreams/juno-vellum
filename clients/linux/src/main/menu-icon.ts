@@ -37,7 +37,7 @@ const build = (pair: MenuIconPair, dark: boolean): NativeImage => {
 
 /**
  * Build a theme-aware context-menu icon from a base64 1x/2x PNG pair.
- * Windows has no template images, so each icon is rendered once per theme
+ * Linux has no template images, so each icon is rendered once per theme
  * and picked at pop time by `nativeTheme.shouldUseDarkColors`.
  */
 export const menuIcon = (pair: MenuIconPair): (() => NativeImage) => {

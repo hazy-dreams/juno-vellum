@@ -47,14 +47,13 @@ env.VITE_SENTRY_DSN = "https://web@example.com/web";
 env.VITE_SENTRY_DSN_IOS = "https://ios@example.com/ios";
 env.VITE_SENTRY_DSN_ANDROID = "https://android@example.com/android";
 env.VITE_SENTRY_DSN_MACOS = "https://macos@example.com/macos";
-env.VITE_SENTRY_DSN_WINDOWS = "https://windows@example.com/windows";
 
 const { initSentry } = await import("@/lib/sentry/sentry-init");
 
 // The Electron host is read off `window.vellum.hostOS`; without it the
 // resolver falls back to `navigator.platform`, which happy-dom reports
 // differently per machine.
-const setElectronHost = (hostOS: "macos" | "windows"): void => {
+const setElectronHost = (hostOS: "macos"): void => {
   electron = true;
   window.vellum = { hostOS } as never;
 };
@@ -93,12 +92,6 @@ describe("initSentry DSN selection", () => {
     initSentry();
     expect(syncedOptions?.dsn).toBe(import.meta.env.VITE_SENTRY_DSN_MACOS);
   });
-
-  test("uses the Windows DSN in the Windows Electron renderer", () => {
-    setElectronHost("windows");
-    initSentry();
-    expect(syncedOptions?.dsn).toBe(import.meta.env.VITE_SENTRY_DSN_WINDOWS);
-  });
 });
 
 describe("initSentry client_os tag", () => {
@@ -119,12 +112,6 @@ describe("initSentry client_os tag", () => {
     setElectronHost("macos");
     initSentry();
     expect(clientOsTag()).toBe("macos");
-  });
-
-  test("tags windows in the Windows Electron renderer", () => {
-    setElectronHost("windows");
-    initSentry();
-    expect(clientOsTag()).toBe("windows");
   });
 });
 

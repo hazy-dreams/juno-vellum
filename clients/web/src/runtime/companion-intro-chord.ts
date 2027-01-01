@@ -7,7 +7,7 @@
  * main, the side that holds the beat, says when a card is asking and for what,
  * and this window arms exactly that (`use-call-chords`).
  *
- * `null` everywhere there is no companion: the browser, iOS, and the Windows
+ * `null` everywhere there is no companion: the browser, iOS, and the Linux
  * shell, which has no surface to introduce.
  */
 

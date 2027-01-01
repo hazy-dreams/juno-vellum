@@ -37,7 +37,6 @@ import {
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { type ReactNode } from "react";
 
-import { PLATFORM_HOSTED_DISABLED_MESSAGE } from "@/assistant/lifecycle";
 import { readOnboardedAt } from "@/domains/onboarding/onboarded-assistant-record";
 import {
   readResearchSnapshot,
@@ -404,12 +403,6 @@ mock.module("@/domains/onboarding/hooks/use-onboarding-stage-size", () => ({
   ),
 }));
 
-let desktopAppPlatform: "macos" | "windows" = "macos";
-
-mock.module("@/runtime/desktop-app-platform", () => ({
-  useDesktopAppPlatform: () => desktopAppPlatform,
-}));
-
 const { ResearchOnboardingRoute } =
   await import("@/domains/onboarding/pages/research-onboarding-route");
 
@@ -452,7 +445,6 @@ function doneSnapshot(): ResearchOnboardingSnapshot {
 beforeEach(() => {
   localStorage.clear();
   adoptExistingAssistant = false;
-  desktopAppPlatform = "macos";
   hasPlatformSession = true;
   platformSessionSettled = true;
   researchStatus = "idle";
@@ -700,32 +692,6 @@ describe("ResearchOnboardingRoute hatch failure", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retryHatchMock).toHaveBeenCalledTimes(1);
-  });
-
-  test("an at-capacity failure offers the macOS download instead of a retry", async () => {
-    backgroundHatch.error = PLATFORM_HOSTED_DISABLED_MESSAGE;
-
-    render(<ResearchOnboardingRoute />);
-
-    const overlay = await screen.findByRole("alert");
-    expect(overlay.textContent).toContain(
-      "Get started today with a local assistant",
-    );
-    expect(
-      screen.getByRole("link", { name: "Download the macOS app" }),
-    ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-  });
-
-  test("an at-capacity failure offers the Windows download on Windows", async () => {
-    backgroundHatch.error = PLATFORM_HOSTED_DISABLED_MESSAGE;
-    desktopAppPlatform = "windows";
-
-    render(<ResearchOnboardingRoute />);
-
-    expect(
-      await screen.findByRole("link", { name: "Download the Windows app" }),
-    ).toBeTruthy();
   });
 
   test("a healthy hatch renders no overlay", async () => {

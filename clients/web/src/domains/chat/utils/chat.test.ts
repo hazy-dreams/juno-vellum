@@ -38,18 +38,6 @@ afterEach(() => {
 
 describe("chat utilities", () => {
   describe("formatVoiceError", () => {
-    test("names the Windows client in native dictation errors", () => {
-      (
-        window as unknown as {
-          vellum?: { platform: "electron"; hostOS: "windows" };
-        }
-      ).vellum = { platform: "electron", hostOS: "windows" };
-
-      expect(formatVoiceError("native-stt-no-transcript")).toBe(
-        "Windows Native Dictation didn’t return a transcript. Check native speech recognition in system settings, then try again.",
-      );
-    });
-
     test("names the macOS client in native dictation errors", () => {
       (
         window as unknown as {

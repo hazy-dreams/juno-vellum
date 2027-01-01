@@ -1,7 +1,4 @@
-import {
-  detectElectronHostOS,
-  isMacOSBrowser,
-} from "@/runtime/platform-detection";
+import { isMacOSBrowser } from "@/runtime/platform-detection";
 import { isElectron } from "@/runtime/is-electron";
 import { getLocalSetting, setLocalSetting } from "@/utils/local-settings";
 import {
@@ -20,7 +17,6 @@ import {
  *
  * - Modifier-only bindings are rejected. Holding Ctrl to talk is deliberate;
  *   tapping it is not, so every abandoned Ctrl chord would toggle a session.
- *   The Windows desktop host is the exception (see below).
  * - The binding lives under its own storage key. Reusing the push-to-talk key
  *   would silently turn someone's hold-to-dictate binding into a voice toggle.
  */
@@ -61,27 +57,13 @@ export function defaultVoiceModeActivator(): VoiceModeActivator {
 }
 
 /**
- * Whether the host offers bare-modifier voice mode bindings (a tap of Ctrl,
- * Alt, or Ctrl+Shift). Windows desktop only: it has no Fn channel, and an
- * Electron `globalShortcut` cannot express a bare modifier, so these bind as
- * focused-window tap listeners instead (see `use-voice-mode-hotkey`).
- */
-export function supportsBareModifierVoiceMode(): boolean {
-  return detectElectronHostOS() === "windows";
-}
-
-/**
  * Whether `activator` can bind voice mode. Rejects modifier-only bindings
- * (see the note on {@link VoiceModeActivator}), except on the Windows desktop
- * host, where a bare-modifier tap is the global binding.
+ * (see the note on {@link VoiceModeActivator}).
  */
 export function isValidVoiceModeActivator(
   activator: VoiceModeActivator,
 ): boolean {
-  if (activator.kind === "modifierOnly") {
-    return supportsBareModifierVoiceMode();
-  }
-  return true;
+  return activator.kind !== "modifierOnly";
 }
 
 /**

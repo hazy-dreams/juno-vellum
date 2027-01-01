@@ -1,10 +1,4 @@
-import {
-  BrowserWindow,
-  Menu,
-  app,
-  shell,
-  type MenuItemConstructorOptions,
-} from "electron";
+import { Menu, app, shell, type MenuItemConstructorOptions } from "electron";
 import { z } from "zod";
 
 import {
@@ -20,11 +14,7 @@ import {
   readSetting,
 } from "@vellumai/electron-desktop/settings";
 import { readOnboardingActive } from "@vellumai/electron-desktop/window-state";
-import {
-  MENU_POPUP,
-  MENU_SET_PLATFORM_SESSION,
-  MENU_TITLES,
-} from "@vellumai/ipc-contract";
+import { MENU_SET_PLATFORM_SESSION } from "@vellumai/ipc-contract";
 
 import { onOnboardingChange } from "./main-window";
 
@@ -184,51 +174,12 @@ export const installLinuxMenu = (options: LinuxMenuOptions): void => {
     Menu.setApplicationMenu(Menu.buildFromTemplate(buildLinuxMenu(options)));
   };
 
-  options.handle(
-    MENU_SET_PLATFORM_SESSION,
-    z.tuple([z.boolean()]),
-    ([has]) => {
-      if (hasPlatformSession !== has) {
-        hasPlatformSession = has;
-        apply();
-      }
-    },
-  );
-  // The main window hides the native frame (`titleBarStyle: "hidden"`), which
-  // hides the OS menu bar with it. The renderer draws the top-level titles in
-  // its title bar (localizing them by id) and pops the real native submenus
-  // here, so items, accelerators, and enabled states keep the one template
-  // above as owner.
-  options.handle(MENU_TITLES, z.tuple([]), () =>
-    buildLinuxMenu(options).map((item) => ({
-      id: String(item.id),
-      label: String(item.label),
-    })),
-  );
-  options.handle(
-    MENU_POPUP,
-    z.tuple([z.string(), z.number(), z.number()]),
-    ([id, x, y], event) => {
-      const submenu = buildLinuxMenu(options).find(
-        (item) => item.id === id,
-      )?.submenu;
-      const win = BrowserWindow.fromWebContents(event.sender);
-      if (!Array.isArray(submenu) || !win || win.isDestroyed()) {
-        return;
-      }
-      // The renderer reports CSS pixels; popup() takes DIPs, which differ
-      // from CSS pixels by the page zoom.
-      const zoom = event.sender.getZoomFactor();
-      return new Promise<void>((resolve) => {
-        Menu.buildFromTemplate(submenu).popup({
-          window: win,
-          x: Math.round(x * zoom),
-          y: Math.round(y * zoom),
-          callback: resolve,
-        });
-      });
-    },
-  );
+  options.handle(MENU_SET_PLATFORM_SESSION, z.tuple([z.boolean()]), ([has]) => {
+    if (hasPlatformSession !== has) {
+      hasPlatformSession = has;
+      apply();
+    }
+  });
   onHotkeyOverridesChange(apply);
   onSettingChange("featureFlags", apply);
   onOnboardingChange(apply);

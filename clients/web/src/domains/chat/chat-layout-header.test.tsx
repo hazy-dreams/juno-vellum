@@ -32,14 +32,6 @@ stubModule("@/runtime/is-electron", await import("@/runtime/is-electron"), {
   isElectron: () => mockIsElectron,
 });
 
-stubModule(
-  "@/components/windows-menu-bar",
-  await import("@/components/windows-menu-bar"),
-  {
-    WindowsMenuBar: () => <div data-testid="windows-menu-bar" />,
-  },
-);
-
 // The two stores the header writes through are driven by their own state
 // rather than a module stub, so the spies are checked against the real store
 // shapes. Both stores are process-global, so the real actions go back below.
@@ -50,7 +42,7 @@ const realSetInlineTitleBarActive =
   useTitleBarStore.getState().setInlineTitleBarActive;
 
 let mockIsNativeMobile = false;
-let mockElectronHostOS: "macos" | "windows" | "linux" | null = null;
+let mockElectronHostOS: "macos" | "linux" | null = null;
 stubModule(
   "@/runtime/platform-detection",
   await import("@/runtime/platform-detection"),
@@ -86,7 +78,6 @@ beforeEach(() => {
   useCommandPaletteStore.setState({ toggle: toggleCommandPaletteSpy });
   useTitleBarStore.setState({
     setInlineTitleBarActive: setInlineTitleBarActiveSpy,
-    windowsMenuBarSuppressed: false,
   });
 });
 
@@ -194,32 +185,6 @@ describe("ChatLayoutHeader mobile affordances", () => {
       "80px",
     );
   });
-
-  test("keeps menu and actions separate in a narrowed Windows shell", () => {
-    mockIsElectron = true;
-    mockElectronHostOS = "windows";
-    renderHeader({
-      mobileTopBar: {
-        leading: <span>Back</span>,
-        center: <span>Library</span>,
-        trailing: <span>Import</span>,
-      },
-    });
-
-    const customTopBar = screen.getByText("Library").parentElement?.parentElement;
-    expect(customTopBar?.className).toContain(
-      "grid-cols-[max-content_minmax(0,1fr)_max-content]",
-    );
-    expect(customTopBar?.style.minHeight).toBe("44px");
-    expect(screen.getByText("Library").parentElement?.className).toContain(
-      "overflow-hidden",
-    );
-    const windowsMenu = screen.getByTestId("windows-menu-bar");
-    expect(customTopBar?.contains(windowsMenu)).toBe(false);
-    expect(windowsMenu.parentElement?.style.width).toBe(
-      "calc(100% + 150px)",
-    );
-  });
 });
 
 describe("ChatLayoutHeader page surface", () => {
@@ -258,17 +223,6 @@ describe("ChatLayoutHeader page surface", () => {
 });
 
 describe("ChatLayoutHeader desktop chrome", () => {
-  test("reserves the Windows title-bar control area", () => {
-    mockIsElectron = true;
-    mockElectronHostOS = "windows";
-    renderHeader();
-
-    const header = document.querySelector<HTMLElement>(
-      '[data-slot="chat-layout-header"]',
-    );
-    expect(header?.style.paddingRight).toBe("150px");
-  });
-
   test("keeps native Linux chrome instead of a custom title bar", () => {
     mockIsElectron = true;
     mockElectronHostOS = "linux";

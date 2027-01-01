@@ -8,10 +8,8 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, type ReactNode } from "react";
 
-import { WindowsMenuBar } from "@/components/windows-menu-bar";
 import type { MobileTopBarSlot } from "@/components/layout/chat-layout-slots-store";
 import { NATIVE_MOBILE_BARE_ICON_BUTTON } from "@/domains/chat/utils/native-mobile-button-constants";
-import { WINDOWS_TITLE_BAR_CONTROL_CLEARANCE_PX } from "@/runtime/electron-window-chrome";
 import {
   detectElectronHostOS,
   isNativeMobile,
@@ -114,11 +112,9 @@ export function ChatLayoutHeader({
   const { t } = useTranslation("chat");
   const electronHostOS = detectElectronHostOS();
   const electron = electronHostOS !== null;
-  // macOS and Windows hide the native title bar and use this header as the
-  // drag surface. Linux keeps the window manager decorations, so the header
+  // macOS hides the native title bar and uses this header as the drag surface. Linux keeps the window manager decorations, so the header
   // stays a regular toolbar.
-  const usesCustomTitleBar =
-    electronHostOS === "macos" || electronHostOS === "windows";
+  const usesCustomTitleBar = electronHostOS === "macos";
 
   // Mobile-only: on desktop the same affordance lives in the left cluster.
   const searchButton = isMobile ? (
@@ -157,21 +153,6 @@ export function ChatLayoutHeader({
     electronHostOS === "macos"
       ? { paddingLeft: ELECTRON_TRAFFIC_LIGHT_CLEARANCE }
       : {};
-  const customMobileGridColumns =
-    electronHostOS === "windows"
-      ? "grid-cols-[max-content_minmax(0,1fr)_max-content]"
-      : "grid-cols-[1fr_auto_1fr]";
-  const windowsMenuRowStyle =
-    electronHostOS === "windows"
-      ? {
-          width: `calc(100% + ${WINDOWS_TITLE_BAR_CONTROL_CLEARANCE_PX}px)`,
-        }
-      : undefined;
-  const customMobileActionRowStyle =
-    electronHostOS === "windows"
-      ? { minHeight: ELECTRON_TITLE_BAR_HEIGHT_PX }
-      : undefined;
-
   return (
     <header
       data-slot={CHAT_LAYOUT_HEADER_SLOT}
@@ -188,10 +169,6 @@ export function ChatLayoutHeader({
           ? `${ELECTRON_TITLE_BAR_HEIGHT_PX}px`
           : "40px",
         paddingTop: usesCustomTitleBar ? 0 : undefined,
-        paddingRight:
-          electronHostOS === "windows"
-            ? WINDOWS_TITLE_BAR_CONTROL_CLEARANCE_PX
-            : undefined,
       }}
     >
       {customMobileTopBar ? (
@@ -199,10 +176,7 @@ export function ChatLayoutHeader({
           inert={controlsHidden || undefined}
           className={`flex w-full min-w-0 flex-col transition-opacity duration-300${controlsHidden ? " pointer-events-none opacity-0" : controlsDimmed ? " opacity-40" : ""}`}
         >
-          <div
-            className={`grid w-full items-center ${customMobileGridColumns}`}
-            style={customMobileActionRowStyle}
-          >
+          <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center">
             <div
               className="flex min-w-0 items-center justify-start gap-2"
               style={macosTrafficLightStyle}
@@ -219,14 +193,6 @@ export function ChatLayoutHeader({
               {customMobileTopBar.trailing}
             </div>
           </div>
-          {electronHostOS === "windows" ? (
-            <div
-              className="flex min-w-0 items-center"
-              style={windowsMenuRowStyle}
-            >
-              <WindowsMenuBar />
-            </div>
-          ) : null}
         </div>
       ) : (
         <>
@@ -294,10 +260,6 @@ export function ChatLayoutHeader({
                 />
               </>
             ) : null}
-            {/* Outside the isMobile branch: while this header is mounted the
-                fallback strip yields, so a narrow Windows window keeps its
-                menus. The component renders nothing outside Windows. */}
-            <WindowsMenuBar />
           </div>
 
           <div

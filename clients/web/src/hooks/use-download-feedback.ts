@@ -3,7 +3,6 @@ import { toast } from "@vellumai/design-library/components/toast";
 import { useBusSubscription } from "@/hooks/use-bus-subscription";
 import { t } from "@/i18n";
 import { revealDownload } from "@/runtime/downloads";
-import { detectElectronHostOS } from "@/runtime/platform-detection";
 
 /**
  * The one consumer of the `download.*` bus signals: every user-visible
@@ -45,10 +44,7 @@ export function useDownloadFeedback(): void {
       description: filename,
       ...(id !== undefined && {
         action: {
-          label:
-            detectElectronHostOS() === "windows"
-              ? t("downloadFeedback.revealWindows")
-              : t("downloadFeedback.revealMac"),
+          label: t("downloadFeedback.revealMac"),
           onClick: () => {
             void revealDownload(id);
           },

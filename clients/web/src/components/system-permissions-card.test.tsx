@@ -16,9 +16,7 @@ import type {
 
 let state: SystemPermissionsState | null;
 let supported = true;
-let unreadBadgeSurface = "Dock icon";
 let unreadBadgesSupported = true;
-let hostOS: "macos" | "windows" = "macos";
 let pushAvatarSender = true;
 let selectedAssistantId: string | null = "assistant-a";
 let ownerScopeId: string | null = `scope:v1:${"a".repeat(64)}`;
@@ -93,13 +91,12 @@ mock.module("@/runtime/system-permissions", () => ({
 }));
 
 mock.module("@/runtime/dock", () => ({
-  getUnreadBadgeSurface: () => unreadBadgeSurface,
   setDockBadge,
   supportsUnreadBadges: () => unreadBadgesSupported,
 }));
 
 mock.module("@/runtime/platform-detection", () => ({
-  detectElectronHostOS: () => hostOS,
+  detectElectronHostOS: () => "macos",
 }));
 
 mock.module("@/stores/client-feature-flag-store", () => ({
@@ -157,9 +154,7 @@ const { SystemPermissionsCard } = await import("./system-permissions-card");
 beforeEach(() => {
   state = makeState();
   supported = true;
-  unreadBadgeSurface = "Dock icon";
   unreadBadgesSupported = true;
-  hostOS = "macos";
   pushAvatarSender = true;
   selectedAssistantId = "assistant-a";
   ownerScopeId = `scope:v1:${"a".repeat(64)}`;
@@ -184,10 +179,9 @@ afterEach(() => {
 });
 
 describe("SystemPermissionsCard", () => {
-  test("shows the taskbar badge control without a permissions bridge", () => {
+  test("shows the badge control without a permissions bridge", () => {
     state = null;
     supported = false;
-    unreadBadgeSurface = "taskbar icon";
 
     render(<SystemPermissionsCard />);
 
@@ -195,7 +189,7 @@ describe("SystemPermissionsCard", () => {
       screen.getByRole("switch", { name: "Notification Badges" }),
     ).toBeTruthy();
     expect(
-      screen.getByText(/unseen conversation counts on the taskbar icon/),
+      screen.getByText(/unseen conversation counts on the Dock icon/),
     ).toBeTruthy();
     expect(screen.queryByRole("switch", { name: "Accessibility" })).toBeNull();
   });
@@ -216,22 +210,6 @@ describe("SystemPermissionsCard", () => {
         .getByRole("switch", { name: "Notification Badges" })
         .getAttribute("aria-checked"),
     ).toBe("false");
-  });
-
-  test("shows only Windows-meaningful rows with Windows copy on a Windows host", () => {
-    hostOS = "windows";
-
-    render(<SystemPermissionsCard />);
-
-    expect(screen.queryByRole("switch", { name: "Accessibility" })).toBeNull();
-    expect(
-      screen.getByRole("switch", { name: "Screen Recording" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("switch", { name: "Microphone" })).toBeTruthy();
-    expect(
-      screen.getByText(/show Windows notifications for approvals/),
-    ).toBeTruthy();
-    expect(screen.queryByText(/macOS alerts/)).toBeNull();
   });
 
   test("hides permissions reported as not applicable", () => {

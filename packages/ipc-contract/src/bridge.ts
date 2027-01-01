@@ -68,8 +68,6 @@ import type {
   NotificationActionEvent,
   PrepareNotificationIdentityPayload,
   PowerEvent,
-  VoiceModeChord,
-  VoiceModeChordRegistrationResult,
   ResolvedHotkey,
   ShowNotificationPayload,
   ResetNotificationIdentitiesPayload,
@@ -80,7 +78,6 @@ import type {
   SystemPermissionStateItem,
   SystemPermissionsState,
   TextInsertionResult,
-  TitleBarOverlayTheme,
   UpdateState,
   VellumCommand,
   VoiceActivityContent,
@@ -119,7 +116,7 @@ export type LocalRestoreBackupResult =
 export type LocalCheckRecoveryKeyResult =
   { ok: true; opens: boolean } | { ok: false; error: string };
 
-export type ElectronHostOS = "macos" | "windows" | "linux";
+export type ElectronHostOS = "macos" | "linux";
 
 /**
  * What a pairing step failed on, for callers picking recovery copy. The
@@ -258,14 +255,9 @@ export interface VellumBridge {
     /**
      * The global keyboard bindings. macOS exposes the held modifier set the
      * voice key rides on (`setModifierHold`) and the chords a call answers
-     * (`setChords`); Windows exposes the voice mode shortcut's bare-modifier
-     * chord (`setVoiceModeChord`) plus registration-state events. Absent on
-     * shells with no global trigger.
+     * (`setChords`). Absent on shells with no global trigger.
      */
     hotkey?: {
-      setVoiceModeChord?(
-        activator: VoiceModeChord | null,
-      ): Promise<VoiceModeChordRegistrationResult>;
       /**
        * Point the hold detector at a modifier set, or clear it with `off`.
        * Absent on shells whose helper cannot watch the raw keyboard.
@@ -290,7 +282,6 @@ export interface VellumBridge {
        * whose helper cannot read it.
        */
       readFrontSelection?(): Promise<HotkeySelectionResult>;
-      onRegistrationChange?(callback: (active: boolean) => void): () => void;
       onEvent(callback: (event: HotkeyEvent) => void): () => void;
     };
     /**
@@ -528,30 +519,10 @@ export interface VellumBridge {
   };
   menu: {
     setPlatformSession(has: boolean): Promise<void>;
-    /**
-     * The top-level application menus: stable ids plus the shell's own
-     * labels. Windows only: the shell hides the native frame (and the menu
-     * bar with it), so the renderer draws the titles in its own title bar,
-     * mapping the ids to localized labels.
-     */
-    titles?(): Promise<Array<{ id: string; label: string }>>;
-    /**
-     * Pop the native submenu with the given id at (`x`, `y`), in CSS pixels
-     * relative to the window's web contents. Resolves when the menu closes.
-     * Windows only, paired with `titles`.
-     */
-    popup?(id: string, x: number, y: number): Promise<void>;
   };
   mainWindow: {
     ensureVisible(): Promise<void>;
     setOnboarding(active: boolean): Promise<void>;
-    /**
-     * Paint the native caption buttons in the active theme's colors. Windows
-     * only: the title-bar overlay is a Windows and Linux surface, and macOS
-     * draws traffic lights the system themes itself, so the macOS preload
-     * does not expose this.
-     */
-    setTitleBarOverlay?(colors: TitleBarOverlayTheme): Promise<void>;
   };
   power: {
     onEvent(callback: (event: PowerEvent) => void): () => void;
@@ -646,7 +617,7 @@ export interface VellumBridge {
    * `end` and listens for `onControl`; the companion surface's own route reads
    * the session off `companion.onState` and presses `control`.
    *
-   * Absent on shells without a companion surface (the Windows shell).
+   * Absent on shells without a companion surface (the Linux shell).
    */
   voiceActivity?: {
     start(state: VoiceActivityStart): void;
@@ -663,7 +634,7 @@ export interface VellumBridge {
    * window clickable without the transparent canvas swallowing clicks meant for
    * whatever is behind it.
    *
-   * Absent on shells without a companion surface (the Windows shell).
+   * Absent on shells without a companion surface (the Linux shell).
    */
   companion?: {
     getState(): Promise<CompanionSurfaceState | null>;

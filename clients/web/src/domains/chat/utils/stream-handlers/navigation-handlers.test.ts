@@ -355,12 +355,12 @@ describe("handleOpenUrl", () => {
   it("ignores settings URLs for another Electron host OS", () => {
     setMockWindow({
       open: null,
-      vellum: { platform: "electron", hostOS: "macos" },
+      vellum: { platform: "electron", hostOS: "linux" },
     });
     const { ctx, setError, setNotice } = makeOpenUrlCtx();
 
     handleOpenUrl(
-      makeOpenUrlEvent("ms-settings:privacy-microphone"),
+      makeOpenUrlEvent("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"),
       ctx,
     );
 

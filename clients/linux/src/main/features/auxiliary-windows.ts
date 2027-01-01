@@ -65,8 +65,8 @@ const module: CapabilityModule<DesktopCapabilityRegistry> = {
       platform: "linux",
       resolveRoute,
     });
-    // Native mouse-move forwarding for the click-through overlay is broken
-    // on Windows (see `pollCursorForHover`); poll instead so the Stop button
+    // Electron doesn't forward mouse moves through a click-through window on
+    // Linux (see `pollCursorForHover`); poll instead so the Stop button
     // can be hovered and clicked.
     configureDictationOverlayWindow({
       closeOnHide: true,

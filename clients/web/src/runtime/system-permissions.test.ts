@@ -31,7 +31,7 @@ const presentation = {
 };
 
 const installBridge = (
-  hostOS: "macos" | "windows",
+  hostOS: "macos" | "linux",
   request: (...args: unknown[]) => Promise<unknown>,
 ): void => {
   window.vellum = {
@@ -99,9 +99,9 @@ describe("requestSystemPermission", () => {
     expect(request).toHaveBeenCalledWith("notifications", presentation);
   });
 
-  test("keeps Windows requests plain", async () => {
+  test("keeps Linux requests plain", async () => {
     const request = mock(async () => permissionItem);
-    installBridge("windows", request);
+    installBridge("linux", request);
 
     await requestSystemPermission("notifications", presentation);
 

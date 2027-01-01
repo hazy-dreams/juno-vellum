@@ -6,11 +6,7 @@ import {
   resolveAssistantNotificationPlatformId,
 } from "@/hooks/use-assistant-avatar";
 import { getSelfHostedIngressUrl } from "@/lib/self-hosted/connection";
-import {
-  getUnreadBadgeSurface,
-  setDockBadge,
-  supportsUnreadBadges,
-} from "@/runtime/dock";
+import { setDockBadge, supportsUnreadBadges } from "@/runtime/dock";
 import { detectElectronHostOS } from "@/runtime/platform-detection";
 import {
   createNotificationIdentity,
@@ -42,7 +38,6 @@ interface SystemPermissionRowMeta {
   id: SystemPermissionKind;
   type: "system";
   sourceKind: SystemPermissionKind;
-  availableOnWindows?: boolean;
 }
 
 interface LocalPermissionRowMeta {
@@ -69,25 +64,21 @@ const SYSTEM_PERMISSION_ROWS: SystemPermissionRowMeta[] = [
     id: "screen",
     type: "system",
     sourceKind: "screen",
-    availableOnWindows: true,
   },
   {
     id: "microphone",
     type: "system",
     sourceKind: "microphone",
-    availableOnWindows: true,
   },
   {
     id: "speechRecognition",
     type: "system",
     sourceKind: "speechRecognition",
-    availableOnWindows: true,
   },
   {
     id: "notifications",
     type: "system",
     sourceKind: "notifications",
-    availableOnWindows: true,
   },
 ];
 
@@ -103,7 +94,6 @@ type SystemPermissionRowId = (typeof SYSTEM_PERMISSION_ROWS)[number]["id"];
 function systemPermissionCopy(
   id: SystemPermissionRowId,
   t: TFunction,
-  isWindowsHost: boolean,
 ): { label: string; description: string } {
   switch (id) {
     case "accessibility":
@@ -124,16 +114,12 @@ function systemPermissionCopy(
     case "speechRecognition":
       return {
         label: t("systemPermissionsCard.speechRecognitionLabel"),
-        description: isWindowsHost
-          ? t("systemPermissionsCard.speechRecognitionWindowsDescription")
-          : t("systemPermissionsCard.speechRecognitionDescription"),
+        description: t("systemPermissionsCard.speechRecognitionDescription"),
       };
     case "notifications":
       return {
         label: t("systemPermissionsCard.notificationsLabel"),
-        description: isWindowsHost
-          ? t("systemPermissionsCard.notificationsWindowsDescription")
-          : t("systemPermissionsCard.notificationsDescription"),
+        description: t("systemPermissionsCard.notificationsDescription"),
       };
     default: {
       // Rows only use the kinds above; other SystemPermissionKind values
@@ -255,15 +241,6 @@ export function SystemPermissionsCard({
   const requestOrganizationId = useRequestOrganizationId();
 
   const hostOS = detectElectronHostOS();
-  const isWindowsHost = hostOS === "windows";
-  const visibleSystemRows = useMemo(
-    () =>
-      SYSTEM_PERMISSION_ROWS.filter(
-        (meta) => !isWindowsHost || meta.availableOnWindows,
-      ),
-    [isWindowsHost],
-  );
-
   const systemRowsById = useMemo(() => {
     const rows = new Map<
       SystemPermissionKind,
@@ -273,7 +250,7 @@ export function SystemPermissionsCard({
       return rows;
     }
 
-    for (const meta of visibleSystemRows) {
+    for (const meta of SYSTEM_PERMISSION_ROWS) {
       const item = state[meta.sourceKind];
       if (item && item.status !== "not-applicable") {
         rows.set(meta.id, { meta, item });
@@ -281,33 +258,26 @@ export function SystemPermissionsCard({
     }
 
     return rows;
-  }, [state, visibleSystemRows]);
+  }, [state]);
 
   const rows = useMemo<PermissionRowViewModel[]>(() => {
-    const systemRows = visibleSystemRows
-      .map((meta) => {
-        const item = systemRowsById.get(meta.id)?.item;
-        if (!item) {
-          return null;
-        }
+    const systemRows = SYSTEM_PERMISSION_ROWS.map((meta) => {
+      const item = systemRowsById.get(meta.id)?.item;
+      if (!item) {
+        return null;
+      }
 
-        const copy = systemPermissionCopy(meta.id, t, isWindowsHost);
+      const copy = systemPermissionCopy(meta.id, t);
 
-        return {
-          id: meta.id,
-          label: copy.label,
-          description: copy.description,
-          checked: item.status === "granted",
-          disabled: pendingKind === meta.id || item.status === "restricted",
-          ...(item.error ? { error: item.error } : {}),
-        };
-      })
-      .filter(Boolean) as PermissionRowViewModel[];
-
-    const badgeSurface =
-      getUnreadBadgeSurface() === "taskbar icon"
-        ? t("systemPermissionsCard.taskbarIcon")
-        : t("systemPermissionsCard.dockIcon");
+      return {
+        id: meta.id,
+        label: copy.label,
+        description: copy.description,
+        checked: item.status === "granted",
+        disabled: pendingKind === meta.id || item.status === "restricted",
+        ...(item.error ? { error: item.error } : {}),
+      };
+    }).filter(Boolean) as PermissionRowViewModel[];
 
     const localRows = supportsUnreadBadges()
       ? LOCAL_PERMISSION_ROWS.map((meta) => ({
@@ -315,7 +285,7 @@ export function SystemPermissionsCard({
           label: t("systemPermissionsCard.notificationBadgesLabel"),
           description: t(
             "systemPermissionsCard.notificationBadgesDescription",
-            { surface: badgeSurface },
+            { surface: t("systemPermissionsCard.dockIcon") },
           ),
           checked: notificationBadgesEnabled,
           disabled: pendingKind === meta.id,
@@ -323,14 +293,7 @@ export function SystemPermissionsCard({
       : [];
 
     return [...systemRows, ...localRows];
-  }, [
-    isWindowsHost,
-    notificationBadgesEnabled,
-    pendingKind,
-    systemRowsById,
-    t,
-    visibleSystemRows,
-  ]);
+  }, [notificationBadgesEnabled, pendingKind, systemRowsById, t]);
 
   if (!supported && rows.length === 0) {
     return null;

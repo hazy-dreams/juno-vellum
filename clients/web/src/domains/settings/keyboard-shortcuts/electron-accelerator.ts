@@ -88,9 +88,9 @@ const mainKeyFromEvent = (event: KeyboardEvent): string | null => {
  * Build an Electron accelerator from a captured keydown, or `null` when the
  * event has no bindable key (e.g. a lone modifier press while the user is
  * still composing the chord). The host's primary modifier (Command on macOS,
- * Ctrl on Windows) maps to `CmdOrCtrl` so a recorded chord compares equal to
+ * Ctrl on Linux) maps to `CmdOrCtrl` so a recorded chord compares equal to
  * the compiled defaults; the other one maps to its literal Electron name
- * (`Control` on macOS, `Super` for the Windows key).
+ * (`Control` on macOS, `Super` for the Super key).
  */
 export const eventToAccelerator = (
   event: KeyboardEvent,
@@ -102,7 +102,7 @@ export const eventToAccelerator = (
   }
 
   const modifiers: string[] = [];
-  if (hostOS === "windows" || hostOS === "linux") {
+  if (hostOS === "linux") {
     if (event.ctrlKey) {
       modifiers.push("CmdOrCtrl");
     }
@@ -129,12 +129,11 @@ export const eventToAccelerator = (
 
 /**
  * Modifier spellings Electron binds to the same physical key as `CmdOrCtrl`
- * on each host (Command on macOS, Control on Windows), so accelerators that
+ * on each host (Command on macOS, Control on Linux), so accelerators that
  * differ only in that spelling are the same chord.
  */
 const PRIMARY_ALIASES: Record<ElectronHostOS, ReadonlySet<string>> = {
   macos: new Set(["Command", "Cmd", "CommandOrControl"]),
-  windows: new Set(["Control", "Ctrl", "CommandOrControl"]),
   linux: new Set(["Control", "Ctrl", "CommandOrControl"]),
 };
 

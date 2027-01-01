@@ -1,7 +1,5 @@
 import { useState } from "react";
 
-import { WindowsMenuBar } from "@/components/windows-menu-bar";
-import { WINDOWS_TITLE_BAR_CONTROL_CLEARANCE_PX } from "@/runtime/electron-window-chrome";
 import { isPopoutWindow } from "@/runtime/popout-window";
 import { detectElectronHostOS } from "@/runtime/platform-detection";
 import { useTitleBarStore } from "@/stores/title-bar-store";
@@ -9,12 +7,11 @@ import { useTitleBarStore } from "@/stores/title-bar-store";
 /**
  * Electron-only window drag strip.
  *
- * Desktop main windows hide the native title bar. This restores window
+ * The macOS main window hides the native title bar. This restores window
  * dragging with a draggable region pinned across the top of the window.
  *
  * Notes:
- * - Native window controls render above the webview. On Windows the strip
- *   stops before the title-bar overlay controls.
+ * - Native window controls render above the webview.
  * - Any interactive element intentionally placed inside this top band must
  *   opt back out with `-webkit-app-region: no-drag` (Tailwind:
  *   `[-webkit-app-region:no-drag]`) or it will be unclickable — a drag region
@@ -55,24 +52,10 @@ export function WindowDragRegion() {
     return null;
   }
 
-  // On Windows the strip doubles as the menu-bar host: routes without the
-  // inline chat title bar (settings, logs, onboarding) would otherwise have
-  // no File/Edit/View menus at all, since the hidden native frame hides the
-  // OS menu bar too. The strip already swallows pointer events in this band,
-  // so the buttons claim no space that was interactive before.
   return (
     <div
-      aria-hidden={hostOS === "windows" ? undefined : "true"}
-      className={`fixed left-0 top-0 z-[100] h-7 [-webkit-app-region:drag] ${
-        hostOS === "windows" ? "flex items-center pl-1" : "right-0"
-      }`}
-      style={
-        hostOS === "windows"
-          ? { right: WINDOWS_TITLE_BAR_CONTROL_CLEARANCE_PX }
-          : undefined
-      }
-    >
-      {hostOS === "windows" ? <WindowsMenuBar /> : null}
-    </div>
+      aria-hidden="true"
+      className="fixed left-0 right-0 top-0 z-[100] h-7 [-webkit-app-region:drag]"
+    />
   );
 }

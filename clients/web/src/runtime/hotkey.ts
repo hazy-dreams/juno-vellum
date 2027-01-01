@@ -4,35 +4,11 @@ import type {
   HotkeySelectionResult,
   ModifierHold,
   ModifierHoldRegistrationResult,
-  VoiceModeChord,
 } from "@vellumai/ipc-contract";
 
 import { isElectron, type HotkeyEvent } from "@/runtime/is-electron";
 
 export type { HotkeyEvent };
-
-export function supportsVoiceModeChord(): boolean {
-  return (
-    isElectron() &&
-    typeof window.vellum?.helper?.hotkey?.setVoiceModeChord === "function" &&
-    typeof window.vellum?.helper?.hotkey?.onEvent === "function"
-  );
-}
-
-export async function setNativeVoiceModeChord(
-  activator: VoiceModeChord | null,
-): Promise<boolean> {
-  if (!supportsVoiceModeChord()) {
-    return false;
-  }
-  try {
-    const result =
-      await window.vellum!.helper!.hotkey!.setVoiceModeChord!(activator);
-    return result.ok;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Whether this host can watch a held modifier set system-wide.
@@ -116,12 +92,5 @@ export function subscribeToHotkeyEvents(
   callback: (event: HotkeyEvent) => void,
 ): () => void {
   const subscribe = window.vellum?.helper?.hotkey?.onEvent;
-  return subscribe ? subscribe(callback) : () => undefined;
-}
-
-export function subscribeToVoiceModeChordRegistration(
-  callback: (active: boolean) => void,
-): () => void {
-  const subscribe = window.vellum?.helper?.hotkey?.onRegistrationChange;
   return subscribe ? subscribe(callback) : () => undefined;
 }

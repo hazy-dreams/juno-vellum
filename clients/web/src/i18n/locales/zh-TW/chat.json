@@ -1061,8 +1061,7 @@
     "ios": "語音已在 iOS 應用程式中啟用。",
     "macos": "語音已在 Mac 應用程式中啟用。",
     "unknown": "語音已在其他地方啟用。",
-    "web": "語音已在其他瀏覽器分頁中啟用。",
-    "windows": "語音已在 Windows 應用程式中啟用。"
+    "web": "語音已在其他瀏覽器分頁中啟用。"
   },
   "liveVoiceButton": {
     "startVoiceMode": "啟動語音模式",

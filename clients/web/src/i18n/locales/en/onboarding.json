@@ -13,8 +13,6 @@
     "logIn": "Log In",
     "logOut": "Log out",
     "loginToUse": "Log in to use",
-    "downloadMacOSApp": "Download the macOS app",
-    "downloadWindowsApp": "Download the Windows app",
     "claim": "Claim",
     "skipForNow": "Skip for now"
   },
@@ -113,7 +111,6 @@
   "hatchingScreen": {
     "apiKeyFailed": "Your API key didn't work",
     "genericFailure": "Something went wrong",
-    "localFallbackPitch": "Get started today with a local assistant",
     "updateApiKey": "Update API key",
     "ready": "Your assistant is ready!",
     "waking": "Waking up…",

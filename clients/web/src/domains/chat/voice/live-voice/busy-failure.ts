@@ -23,7 +23,6 @@ const HOLDER_MESSAGE_KEYS: Readonly<Record<string, ParseKeys<"chat">>> = {
   web: "liveVoiceBusy.web",
   ios: "liveVoiceBusy.ios",
   macos: "liveVoiceBusy.macos",
-  windows: "liveVoiceBusy.windows",
   android: "liveVoiceBusy.android",
 };
 

@@ -13,8 +13,6 @@
     "logIn": "Войти",
     "logOut": "Выйти",
     "loginToUse": "Войти, чтобы пользоваться",
-    "downloadMacOSApp": "Скачать приложение для macOS",
-    "downloadWindowsApp": "Скачать приложение для Windows",
     "claim": "Забрать",
     "skipForNow": "Пока пропустить"
   },
@@ -113,7 +111,6 @@
   "hatchingScreen": {
     "apiKeyFailed": "API-ключ не сработал",
     "genericFailure": "Что-то пошло не так",
-    "localFallbackPitch": "Начало сегодня с локальным ассистентом",
     "updateApiKey": "Обновить API-ключ",
     "ready": "Ассистент готов!",
     "waking": "Просыпается…",

@@ -1,8 +1,8 @@
 /**
  * Runtime wrapper for the native helper's local speech-recognition partials.
  *
- * The helper runs on-device recognition (`SFSpeechRecognizer` on macOS,
- * `System.Speech` on Windows) and streams cumulative partial
+ * The helper runs on-device recognition (`SFSpeechRecognizer` on macOS)
+ * and streams cumulative partial
  * transcriptions — the dictation overlay's live-text source when daemon
  * streaming STT is unreachable (platform-managed assistants whose runtime
  * traffic rides the platform proxy have no gateway WebSocket the renderer
@@ -150,20 +150,7 @@ async function startAudioPump(
   }
 }
 
-const MIN_TRANSCRIBED_TIMEOUT_MS = 8000;
-const TRANSCRIBED_TIMEOUT_GRACE_MS = 5000;
-
-function transcribedTimeoutMs(pcmByteLength: number): number {
-  if (window.vellum?.hostOS !== "windows") {
-    return MIN_TRANSCRIBED_TIMEOUT_MS;
-  }
-  const pcmDurationMs =
-    (pcmByteLength / (PUSH_SAMPLE_RATE * Int16Array.BYTES_PER_ELEMENT)) * 1000;
-  return Math.max(
-    MIN_TRANSCRIBED_TIMEOUT_MS,
-    pcmDurationMs + TRANSCRIBED_TIMEOUT_GRACE_MS,
-  );
-}
+const TRANSCRIBED_TIMEOUT_MS = 8000;
 
 /**
  * One-shot native speech recognition of a complete recording, used as the
@@ -204,7 +191,7 @@ export async function transcribeNativeAudioBlob(
         onTranscribed,
       },
       pcm,
-      transcribedTimeoutMs(pcm.byteLength),
+      TRANSCRIBED_TIMEOUT_MS,
     );
     if (!result.ok) {
       console.info("dictation: native transcribe unavailable:", result.reason);

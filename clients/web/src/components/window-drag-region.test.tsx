@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 let isElectronMock = false;
 let inlineTitleBarActiveMock = false;
-let hostOSMock: "macos" | "windows" | "linux" | null = null;
+let hostOSMock: "macos" | "linux" | null = null;
 
 mock.module("@/runtime/is-electron", () => ({
   isElectron: () => isElectronMock,
@@ -13,7 +13,6 @@ mock.module("@/stores/title-bar-store", () => ({
   useTitleBarStore: {
     use: {
       inlineTitleBarActive: () => inlineTitleBarActiveMock,
-      windowsMenuBarSuppressed: () => false,
     },
   },
 }));
@@ -48,13 +47,6 @@ describe("WindowDragRegion", () => {
     isElectronMock = true;
     hostOSMock = "linux";
     expect(renderToStaticMarkup(<WindowDragRegion />)).toBe("");
-  });
-
-  test("leaves the Windows title-bar overlay controls unobstructed", () => {
-    isElectronMock = true;
-    hostOSMock = "windows";
-    const html = renderToStaticMarkup(<WindowDragRegion />);
-    expect(html).toContain('style="right:150px"');
   });
 
   test("yields while an inline title bar (the chat header) owns dragging", () => {

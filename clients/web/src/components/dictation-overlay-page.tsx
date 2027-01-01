@@ -67,7 +67,7 @@ export function DictationOverlayPage() {
 
   // Tell main where the Stop control sits so it can hit-test the cursor
   // itself on platforms where forwarded mouse moves never reach this
-  // click-through window (Windows). View > Zoom relayouts the page
+  // click-through window (Linux). View > Zoom relayouts the page
   // mid-recording and moves the button, so watch the viewport and the
   // button and re-report on every change.
   useEffect(() => {

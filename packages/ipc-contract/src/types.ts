@@ -286,19 +286,8 @@ export type KeyboardModifier =
   | "option"
   | "command";
 
-export type VoiceModeChordModifier = KeyboardModifier;
-
-export type VoiceModeChord =
-  | { kind: "off" }
-  | { kind: "modifierOnly"; modifiers: VoiceModeChordModifier[] };
-
 /**
  * Which binding an edge came from, and what a pair of them means.
- *
- * `voiceModeChord` is a completed tap (the Windows helper), reported as a
- * `down`/`up` pair once the keys are already back up: a tap is only known to
- * be one after it ends, so the pair says "a tap happened" rather than
- * bracketing anything. Consumers read the `down` and discard the `up`.
  *
  * `modifierHold` brackets a hold (the macOS helper). `down` arrives while the
  * keys are still down and `up` when they are not, so the two edges are a
@@ -310,7 +299,7 @@ export type VoiceModeChord =
  * it asks for takes no time. The host takes the press, so it reaches nothing
  * else.
  */
-export type HotkeyEventKind = "voiceModeChord" | "modifierHold" | "chord";
+export type HotkeyEventKind = "modifierHold" | "chord";
 
 /**
  * Why a `modifierHold` closed.
@@ -365,8 +354,6 @@ export interface HotkeyEvent {
 export type HotkeyRegistrationResult =
   | { ok: true; enabled: boolean }
   | { ok: false; reason: string };
-
-export type VoiceModeChordRegistrationResult = HotkeyRegistrationResult;
 
 /**
  * The binding a hold is watched on: every modifier of the set down together,
@@ -3138,35 +3125,4 @@ export interface CompanionSurfaceState {
    * light the next card's chip for a chord made on the last one.
    */
   introChordControl?: CompanionIntroCallControl;
-}
-
-// ---------------------------------------------------------------------------
-// Windows title bar
-// ---------------------------------------------------------------------------
-
-/** Which of the app's two color schemes a theme paints. */
-export type ColorScheme = "light" | "dark";
-
-/**
- * How the Windows title-bar overlay (the native minimize / maximize / close
- * buttons drawn over the webview) is painted.
- *
- * The overlay is chrome the OS draws, so it has no access to the renderer's
- * theme tokens and defaults to the system caption colors. The renderer
- * publishes the active theme's surface and content colors so the buttons match
- * the title bar they sit in, plus the scheme those colors come from, which is
- * what Chromium derives the buttons' hover and press wash from.
- *
- * The colors are CSS color strings, which Electron parses with Chromium's color
- * parser (hex, `rgb()`, `hsl()`, and named colors).
- *
- * @see https://www.electronjs.org/docs/latest/tutorial/window-customization#set-custom-window-controls-colors
- */
-export interface TitleBarOverlayTheme {
-  /** The overlay's background, matching the title bar's own surface. */
-  color: string;
-  /** The button glyphs, matching the title bar's text. */
-  symbolColor: string;
-  /** The scheme the two colors are drawn from. */
-  colorScheme: ColorScheme;
 }

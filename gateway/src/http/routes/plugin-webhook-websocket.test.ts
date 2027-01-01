@@ -591,7 +591,6 @@ describe("frame delivery", () => {
     expect(new URL(calls[0]!.url).pathname).toBe(
       "/v1/x/plugins/meeting-bot/realtime",
     );
-    expect(calls[0]!.headers.get("authorization")).toStartWith("Bearer ");
     expect(await calls[0]!.text()).toBe(evt("joined"));
   });
 

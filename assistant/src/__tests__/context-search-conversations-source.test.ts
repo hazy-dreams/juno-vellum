@@ -368,13 +368,15 @@ describe("searchConversationSource (qdrant lexical index)", () => {
       return evidence.map((item) => item.excerpt);
     };
 
-    test("not a few common words out of a question", async () => {
-      expect(
-        await search("does Alex own a motorcycle or a boat", [
-          COMMON,
-          "Alex does that every day.",
-        ]),
-      ).toEqual([]);
+    test("a rare word ahead of a common one", async () => {
+      const boat = "The boat is in the marina.";
+      const [first] = await search("Alex boat", [
+        boat,
+        COMMON,
+        "Alex is here.",
+        "Ask Alex.",
+      ]);
+      expect(first).toBe(boat);
     });
 
     test("a name or a single word", async () => {

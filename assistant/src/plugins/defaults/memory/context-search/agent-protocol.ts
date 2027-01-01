@@ -6,7 +6,9 @@ import { truncate } from "../host-utils.js";
 import { normalizeRecallSources } from "./limits.js";
 import type { RecallEvidence } from "./types.js";
 
-export type RecallAgentConfidence = "high" | "medium" | "low";
+/** `none`: nothing the searches found is about the query. */
+const RECALL_AGENT_CONFIDENCES = ["high", "medium", "low", "none"] as const;
+export type RecallAgentConfidence = (typeof RECALL_AGENT_CONFIDENCES)[number];
 
 interface RecallAgentToolDefinition {
   name: string;
@@ -142,12 +144,14 @@ export const FINISH_RECALL_TOOL_DEFINITION: RecallAgentToolDefinition = {
       },
       confidence: {
         type: "string",
-        enum: ["high", "medium", "low"],
+        enum: [...RECALL_AGENT_CONFIDENCES],
+        description:
+          "Use none when none of the evidence is about the query, even if it shares words with it.",
       },
       citation_ids: {
         type: "array",
         description:
-          "Evidence ids that directly support the answer. Use only ids supplied by the engine.",
+          "Evidence ids that directly support the answer. Use only ids supplied by the engine. Empty only when confidence is none.",
         items: { type: "string" },
       },
       unresolved: {
@@ -206,6 +210,7 @@ export function buildRecallAgentPromptBundle(
     "- Treat requested output fields like flavor, decoration, message, recipient, timing, or plan details as things to answer, not mandatory search terms.",
     "- Do not use external web, internet, browser, or network sources.",
     "- Do not guess. If the evidence is missing, weak, or contradictory, say so.",
+    "- If none of the evidence is about the query, finish with confidence none and no citation_ids. Sharing a few words with the query is not being about it.",
     "- Do not say the information is absent while any supplied evidence contains relevant facts; cite and summarize the partial evidence instead.",
     "- Report conflicts in the answer or unresolved field instead of silently choosing one side.",
     "- Cite supporting evidence with exact citation_ids from the evidence table only.",
@@ -286,6 +291,13 @@ export function validateFinishRecallPayload(
 
   if (!isRecallAgentConfidence(payload.confidence)) {
     return fallbackFinish("invalid_confidence");
+  }
+
+  if (payload.confidence === "none") {
+    return {
+      ok: true,
+      finish: { answer, confidence: payload.confidence, citationIds: [] },
+    };
   }
 
   if (!isStringArray(payload.citation_ids)) {
@@ -387,7 +399,7 @@ function readNonEmptyString(value: unknown): string | null {
 function isRecallAgentConfidence(
   value: unknown,
 ): value is RecallAgentConfidence {
-  return value === "high" || value === "medium" || value === "low";
+  return RECALL_AGENT_CONFIDENCES.some((confidence) => confidence === value);
 }
 
 function isStringArray(value: unknown): value is string[] {

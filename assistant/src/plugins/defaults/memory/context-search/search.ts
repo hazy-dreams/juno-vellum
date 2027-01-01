@@ -1,7 +1,6 @@
 import {
   type RecallSearchedSource,
   type RecallSource,
-  RecallSourceSchema,
 } from "../../../../api/events/tool-result.js";
 import { isAbortReason } from "../host-utils.js";
 import {
@@ -26,10 +25,6 @@ export interface DeterministicRecallSearchResult extends RecallSearchResult {
 export interface DeterministicRecallSearchOptions {
   adapters?: readonly RecallSourceAdapter[];
 }
-
-const SOURCE_PRIORITY = new Map<RecallSource, number>(
-  RecallSourceSchema.options.map((source, index) => [source, index]),
-);
 
 export async function runDeterministicRecallSearch(
   input: RecallInput,
@@ -78,7 +73,11 @@ export async function runDeterministicRecallSearch(
   }
 
   const evidence = capEvidence(
-    dedupeEvidence(sortEvidence([...evidenceBySource.values()].flat())),
+    takeTurns(
+      [...evidenceBySource.values()].map((found) =>
+        dedupeEvidence(sortEvidence(found)),
+      ),
+    ),
     normalizedInput.maxResults,
   );
 
@@ -144,6 +143,18 @@ function appendEvidence(
   }
 }
 
+/**
+ * The best match of every source, then the second best of every source, and so
+ * on. Each source scores on its own scale, so scores order matches within a
+ * source and say nothing across two of them.
+ */
+function takeTurns(bySource: readonly RecallEvidence[][]): RecallEvidence[] {
+  const turns = Math.max(0, ...bySource.map((found) => found.length));
+  return Array.from({ length: turns }, (_, turn) =>
+    bySource.flatMap((found) => found.slice(turn, turn + 1)),
+  ).flat();
+}
+
 function sortEvidence(evidence: RecallEvidence[]): RecallEvidence[] {
   return [...evidence].sort(compareEvidence);
 }
@@ -157,13 +168,6 @@ function compareEvidence(a: RecallEvidence, b: RecallEvidence): number {
   const timestampCompare = (b.timestampMs ?? 0) - (a.timestampMs ?? 0);
   if (timestampCompare !== 0) {
     return timestampCompare;
-  }
-
-  const priorityCompare =
-    (SOURCE_PRIORITY.get(a.source) ?? Number.MAX_SAFE_INTEGER) -
-    (SOURCE_PRIORITY.get(b.source) ?? Number.MAX_SAFE_INTEGER);
-  if (priorityCompare !== 0) {
-    return priorityCompare;
   }
 
   return (

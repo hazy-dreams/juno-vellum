@@ -80,7 +80,7 @@ describe("recall agent protocol tool definitions", () => {
     ]);
     expect(
       schemaProperties(FINISH_RECALL_TOOL_DEFINITION).confidence.enum,
-    ).toEqual(["high", "medium", "low"]);
+    ).toEqual(["high", "medium", "low", "none"]);
   });
 });
 

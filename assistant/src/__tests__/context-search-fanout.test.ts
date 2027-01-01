@@ -124,7 +124,7 @@ describe("runDeterministicRecallSearch", () => {
     ]);
 
     const answer = formatDeterministicRecallAnswer(result).answer;
-    expect(answer).toContain("Found evidence:");
+    expect(answer).toContain("Unchecked matches, some may be unrelated:");
     expect(answer).toContain("Degraded sources: memory (memory unavailable).");
   });
 
@@ -164,45 +164,58 @@ describe("runDeterministicRecallSearch", () => {
     ]);
   });
 
-  test("sorts by score, recency, and source priority before enforcing total cap", async () => {
+  test("takes turns between sources, since each scores on its own scale", async () => {
+    const scored = (source: RecallSource, scores: number[]) =>
+      makeAdapter(
+        source,
+        scores.map((score) =>
+          makeEvidence(source, {
+            id: `${source}:${score}`,
+            locator: `${source}:${score}`,
+            score,
+          }),
+        ),
+      );
+
     const result = await runDeterministicRecallSearch(
-      {
-        query: "priority",
-        sources: ["workspace", "memory", "conversations"],
-        max_results: 3,
-      },
+      { query: "priority", max_results: 5 },
       makeContext(),
       {
         adapters: [
-          makeAdapter("workspace", [
-            makeEvidence("workspace", {
-              id: "workspace:older-high",
-              score: 0.8,
-              timestampMs: 100,
-            }),
-          ]),
-          makeAdapter("memory", [
-            makeEvidence("memory", {
-              id: "memory:older-low",
-              score: 0.4,
-              timestampMs: 100,
-            }),
-            makeEvidence("memory", {
-              id: "memory:same-score",
-              score: 0.7,
-              timestampMs: 50,
-            }),
-          ]),
+          scored("memory", [0.6]),
+          scored("conversations", [0.3, 0.7]),
+          scored("workspace", [2.1, 2.3, 2.2]),
+        ],
+      },
+    );
+
+    expect(result.evidence.map((item) => item.id)).toEqual([
+      "memory:0.6",
+      "conversations:0.7",
+      "workspace:2.3",
+      "conversations:0.3",
+      "workspace:2.2",
+    ]);
+  });
+
+  test("puts the newer of two equal matches first", async () => {
+    const result = await runDeterministicRecallSearch(
+      { query: "priority", sources: ["conversations"], max_results: 1 },
+      makeContext(),
+      {
+        adapters: [
           makeAdapter("conversations", [
             makeEvidence("conversations", {
-              id: "conversations:newer-same-score",
+              id: "conversations:older",
+              locator: "conversations:older",
               score: 0.7,
-              timestampMs: 200,
+              timestampMs: 100,
             }),
             makeEvidence("conversations", {
-              id: "conversations:source-priority",
-              score: 0.4,
-              timestampMs: 100,
+              id: "conversations:newer",
+              locator: "conversations:newer",
+              score: 0.7,
+              timestampMs: 200,
             }),
           ]),
         ],
@@ -210,9 +223,7 @@ describe("runDeterministicRecallSearch", () => {
     );
 
     expect(result.evidence.map((item) => item.id)).toEqual([
-      "workspace:older-high",
-      "conversations:newer-same-score",
-      "memory:same-score",
+      "conversations:newer",
     ]);
   });
 

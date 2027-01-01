@@ -72,14 +72,6 @@ const QDRANT_RECALL_CANDIDATE_MULTIPLIER = 20;
  */
 const QDRANT_RECALL_MIN_CANDIDATES = 200;
 
-/**
- * How much of a question a message has to hold, with rare words counting more,
- * to be a match by words. Measured on 60 real questions, 15 names and 15 things
- * never discussed: at 0.5 a third of the real ones found nothing, and at 0.3
- * close to half of the never discussed ones found something.
- */
-const MIN_WORD_SCORE = 0.4;
-
 const NON_SALIENT_RECALL_TERMS = new Set([
   "a",
   "about",
@@ -179,7 +171,7 @@ export async function searchConversationSource(
       // scores 1 or more and stays ahead of any match by meaning alone.
       const hit = meaningHitById.get(row.message_id);
       if (!hit) {
-        return wordScore >= MIN_WORD_SCORE
+        return wordScore > 0
           ? [{ row, texts, score: wordScore, piece: undefined }]
           : [];
       }

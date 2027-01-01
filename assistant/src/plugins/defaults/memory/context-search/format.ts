@@ -45,7 +45,7 @@ export function formatDeterministicRecallAnswer(
 
   return {
     answer: [
-      "Found evidence:",
+      "Unchecked matches, some may be unrelated:",
       ...result.evidence.map(formatCitation),
       formatRecallFooter({
         searchedSources: result.searchedSources,
@@ -109,6 +109,18 @@ export function formatRecallFooter(options: RecallFooterOptions): string {
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/** Where an answer came from, so the original can be opened and read. */
+export function formatRecallOrigins(
+  evidence: readonly RecallEvidence[],
+): string {
+  return [
+    "From:",
+    ...evidence.map(
+      (item) => `- [${item.source}] ${item.title} (${item.locator})`,
+    ),
+  ].join("\n");
 }
 
 function formatCitation(evidence: RecallEvidence, index: number): string {
@@ -179,7 +191,7 @@ function formatWorkspaceInspectionIssues(
   return `Workspace inspection issues: ${errors.join(", ")}.`;
 }
 
-export function compactText(text: string, maxChars: number): string {
+function compactText(text: string, maxChars: number): string {
   const compacted = text.trim().replace(/\s+/g, " ");
   if (compacted.length <= maxChars) {
     return compacted;

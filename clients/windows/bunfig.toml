@@ -1,2 +1,0 @@
-[test]
-preload = ["../../scripts/testbox/guard.ts", "./test-setup.ts"]

@@ -1,6 +1,6 @@
 # Vellum Assistant - Linux (Electron)
 
-The Linux desktop client. Like `clients/macos` and `clients/windows`, this is
+The Linux desktop client. Like `clients/macos`, this is
 an Electron shell around the `clients/web` renderer: in dev it loads the Vite
 dev server (or vel's edge proxy when `vel up` is running), and in packaged
 builds it serves a bundled `resources/web-dist` over a privileged `app://`
@@ -9,7 +9,7 @@ protocol. Packaged builds are AppImages.
 This is the first iteration toward a Linux distribution. It re-homes the
 community Linux packaging work from
 [#39066](https://github.com/vellum-ai/vellum-assistant/pull/39066) onto the
-current `@vellumai/electron-desktop` adapter used by Windows.
+current `@vellumai/electron-desktop` adapter.
 
 ## What works now
 

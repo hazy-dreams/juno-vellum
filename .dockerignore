@@ -20,7 +20,6 @@
 !clients/linux/package.json
 !clients/macos/package.json
 !clients/web/package.json
-!clients/windows/package.json
 !cli/package.json
 # Although we have a `**` ignore that correctly excludes large build artifacts from the build context,
 # it seems the walker doesn't prune a directory when there are `!` exceptions that can include files

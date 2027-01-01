@@ -8,7 +8,6 @@
     "clients/docs",
     "clients/macos",
     "clients/linux",
-    "clients/windows",
     "clients/web",
     "credential-executor",
     "gateway",
@@ -42,7 +41,6 @@
     "path-to-regexp": "8.4.2"
   },
   "patchedDependencies": {
-    "app-builder-lib@26.8.1": "patches/app-builder-lib@26.8.1.patch",
     "storybook@10.6.10": "patches/storybook@10.6.10.patch",
     "@capacitor-community/camera-preview@8.0.1": "patches/@capacitor-community%2Fcamera-preview@8.0.1.patch",
     "@capawesome/capacitor-file-picker@8.0.4": "patches/@capawesome%2Fcapacitor-file-picker@8.0.4.patch",

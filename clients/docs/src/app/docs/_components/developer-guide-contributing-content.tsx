@@ -50,14 +50,6 @@ export function DeveloperGuideContributingContent() {
               <strong>Git</strong> — the setup script configures custom git hooks automatically.
             </li>
           </ul>
-          <p className="mb-4 text-zinc-600">
-            For Windows desktop development, start with the{" "}
-            <a href="https://github.com/vellum-ai/vellum-assistant/blob/main/clients/windows/README.md">
-              Windows client README
-            </a>. It covers Git Bash or WSL for POSIX scripts, a PowerShell development
-            flow, and native packaging. The packaged Windows app includes its runtime
-            and does not require this contributor setup.
-          </p>
           <p className="text-sm text-zinc-500">
             Docker Desktop is optional. It is only needed if you want to run or
             test the containerized deployment mode ({" "}
@@ -93,7 +85,7 @@ cd vellum-assistant
             <pre className="mb-4 overflow-x-auto rounded-lg bg-zinc-900 p-4 text-sm text-zinc-100">
 {`├── assistant/            # Bun-based assistant runtime (core logic, HTTP API)
 ├── cli/                  # Vellum CLI (multi-assistant management)
-├── clients/              # Web, desktop (macOS, Windows, Linux), and mobile clients
+├── clients/              # Web, desktop (macOS, Linux), and mobile clients
 ├── gateway/              # Channel gateway (Telegram, Twilio, OAuth, reverse proxy)
 ├── credential-executor/  # Credential Execution Service (isolated RPC)
 ├── packages/             # Shared private packages

@@ -4,7 +4,6 @@ import { setOverridesForTesting } from "../../__tests__/feature-flag-test-helper
 import { setModeSessionRecoveryHealthy } from "../../config/session-groups-gate.js";
 import {
   getLiveVoiceSessionManager,
-  setBundledLiveVoiceSessionFactory,
   setLiveVoiceSessionManagerForTesting,
 } from "../live-voice-manager.js";
 import type { LiveVoiceSessionOptions } from "../live-voice-session.js";
@@ -34,15 +33,15 @@ async function captureProductionOptions(
 ): Promise<LiveVoiceSessionOptions> {
   setOverridesForTesting({ "session-groups": enabled });
   let captured: LiveVoiceSessionOptions | undefined;
-  setBundledLiveVoiceSessionFactory(
-    (
+  mock.module("../live-voice-session.js", () => ({
+    createLiveVoiceSession: (
       _context: LiveVoiceSessionFactoryContext,
       options: LiveVoiceSessionOptions = {},
     ) => {
       captured = options;
-      return fakeSession() as never;
+      return fakeSession();
     },
-  );
+  }));
   setLiveVoiceSessionManagerForTesting(null);
 
   const manager = getLiveVoiceSessionManager();
@@ -60,7 +59,6 @@ async function captureProductionOptions(
 afterEach(() => {
   setModeSessionRecoveryHealthy(true);
   setOverridesForTesting({});
-  setBundledLiveVoiceSessionFactory(null);
   setLiveVoiceSessionManagerForTesting(null);
 });
 

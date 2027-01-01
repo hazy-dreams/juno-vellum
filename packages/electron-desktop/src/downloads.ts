@@ -53,7 +53,7 @@ import type { IpcHandle } from "./ipc";
  * user's own action and needs no announcement.
  * On macOS the Dock's Downloads stack additionally bounces
  * (`app.dock.downloadFinished`, the same NSApplication signal a browser
- * sends); `app.dock` is absent on Windows, where the renderer toast is the
+ * sends); `app.dock` is absent on Linux, where the renderer toast is the
  * only cue.
  *
  * Reveal: the completed event carries an opaque `id`, not the saved path. The

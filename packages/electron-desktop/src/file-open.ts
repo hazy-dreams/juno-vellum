@@ -74,12 +74,10 @@ export const extractVellumFilePathsFromArgv = (
     if (!filePath) {
       continue;
     }
-    const key =
-      process.platform === "win32" ? filePath.toLowerCase() : filePath;
-    if (seen.has(key)) {
+    if (seen.has(filePath)) {
       continue;
     }
-    seen.add(key);
+    seen.add(filePath);
     paths.push(filePath);
   }
   return paths;

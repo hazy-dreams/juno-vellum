@@ -1,12 +1,12 @@
 import os from "node:os";
+import path from "node:path";
 
 import { SEEDS } from "@vellumai/environments";
 
 import { resolveEnvironmentName } from "./environment";
 import {
   assertSafePathSegment,
-  joinLocalPath,
-  resolveConfigHomes,
+  resolveConfigHome,
   resolveDataHome,
   type LocalPathOptions,
 } from "./paths";
@@ -49,105 +49,60 @@ export function resolveLockfilePaths(
     ? options.lockfileDirOverride
     : env.VELLUM_LOCKFILE_DIR?.trim();
 
-  if ((options.platform ?? process.platform) === "win32") {
-    const canonicalDir = lockfileDir ?? resolveConfigDir(env, options);
-    const canonical = joinLocalPath(options, canonicalDir, "lockfile.json");
-    const legacyDir = lockfileDir ?? options.homeDir ?? os.homedir();
-    const legacy =
-      vellumEnv === PRODUCTION_ENVIRONMENT_NAME
-        ? [".vellum.lock.json", ".vellum.lockfile.json"].map((name) =>
-            joinLocalPath(options, legacyDir, name),
-          )
-        : [
-            joinLocalPath(
-              options,
-              lockfileDir ?? resolveConfigDirPaths(env, options).at(-1)!,
-              "lockfile.json",
-            ),
-          ];
-    return [
-      canonical,
-      ...legacy.filter((candidate) => candidate !== canonical),
-    ];
-  }
-
   if (vellumEnv === PRODUCTION_ENVIRONMENT_NAME) {
     const dir = lockfileDir ?? options.homeDir ?? os.homedir();
     return [
-      joinLocalPath(options, dir, ".vellum.lock.json"),
-      joinLocalPath(options, dir, ".vellum.lockfile.json"),
+      path.join(dir, ".vellum.lock.json"),
+      path.join(dir, ".vellum.lockfile.json"),
     ];
   }
 
   const dir = lockfileDir ?? resolveConfigDir(env, options);
-  return [joinLocalPath(options, dir, "lockfile.json")];
+  return [path.join(dir, "lockfile.json")];
 }
 
 export function resolveConfigDir(
   env: Record<string, string | undefined>,
   options: LocalPathOptions = {},
 ): string {
-  return resolveConfigDirPaths(env, options)[0]!;
-}
-
-export function resolveConfigDirPaths(
-  env: Record<string, string | undefined>,
-  options: LocalPathOptions = {},
-): string[] {
   if (options.configDirOverride) {
-    return [options.configDirOverride];
+    return options.configDirOverride;
   }
-  const vellumEnv = resolveEnvironmentName(env, options);
-  return resolveConfigHomes(env, options).map((home) =>
-    joinLocalPath(options, home, environmentDirectoryName(vellumEnv, options)),
+  return path.join(
+    resolveConfigHome(env, options),
+    environmentDirectoryName(resolveEnvironmentName(env, options)),
   );
 }
 
-function environmentDirectoryName(
-  vellumEnv: string,
-  options: LocalPathOptions,
-): string {
-  assertSafePathSegment(vellumEnv, "environment name", options);
+function environmentDirectoryName(vellumEnv: string): string {
+  assertSafePathSegment(vellumEnv, "environment name");
   return vellumEnv === PRODUCTION_ENVIRONMENT_NAME
     ? "vellum"
     : `vellum-${vellumEnv}`;
-}
-
-function resolveDataDir(
-  env: Record<string, string | undefined>,
-  options: LocalPathOptions,
-): string {
-  const vellumEnv = resolveEnvironmentName(env, options);
-  return joinLocalPath(
-    options,
-    resolveDataHome(env, options),
-    environmentDirectoryName(vellumEnv, options),
-  );
 }
 
 export function resolveRuntimeDir(
   env: Record<string, string | undefined>,
   options: LocalPathOptions = {},
 ): string {
-  return resolveDataDir(env, options);
+  return path.join(
+    resolveDataHome(env, options),
+    environmentDirectoryName(resolveEnvironmentName(env, options)),
+  );
 }
 
 export function resolveLogDir(
   env: Record<string, string | undefined>,
   options: LocalPathOptions = {},
 ): string {
-  const root =
-    (options.platform ?? process.platform) === "win32"
-      ? resolveDataDir(env, options)
-      : resolveConfigDir(env, options);
-  return joinLocalPath(options, root, "logs");
+  return path.join(resolveConfigDir(env, options), "logs");
 }
 
 export function resolveAssistantsDir(
   env: Record<string, string | undefined>,
   options: LocalPathOptions = {},
 ): string {
-  return joinLocalPath(options, resolveDataDir(env, options), "assistants");
+  return path.join(resolveRuntimeDir(env, options), "assistants");
 }
 
 export function resolveInstanceDir(
@@ -155,12 +110,8 @@ export function resolveInstanceDir(
   assistantId: string,
   options: LocalPathOptions = {},
 ): string {
-  assertSafePathSegment(assistantId, "assistant ID", options);
-  return joinLocalPath(
-    options,
-    resolveAssistantsDir(env, options),
-    assistantId,
-  );
+  assertSafePathSegment(assistantId, "assistant ID");
+  return path.join(resolveAssistantsDir(env, options), assistantId);
 }
 
 /**
@@ -172,11 +123,9 @@ export function resolveInstanceDir(
 export function guardianTokenPath(
   configDir: string,
   assistantId: string,
-  options: LocalPathOptions = {},
 ): string {
-  assertSafePathSegment(assistantId, "assistant ID", options);
-  return joinLocalPath(
-    options,
+  assertSafePathSegment(assistantId, "assistant ID");
+  return path.join(
     configDir,
     "assistants",
     assistantId,

@@ -79,16 +79,12 @@ export interface DictationOverlayWindowDependencies {
   closeOnHide?: boolean;
   /**
    * Poll the cursor from main and hit-test it against the renderer-reported
-   * Stop region, toggling interactivity directly. Windows workaround:
-   * Electron forwards mouse moves to a click-through window
-   * (`setIgnoreMouseEvents(true, { forward: true })`) through a low-level
-   * hook that posts to a child HWND cached once at window creation and
-   * never refreshed (electron/electron#15376, #49982; fix pending in
-   * #52633), and the hook is blind while an elevated window is in front
-   * (#33281). Either way the page never sees the pointer reach the Stop
-   * button, never asks to become interactive, and the click falls through
-   * to the app behind. `webContents.sendInputEvent` is no fix: it requires
-   * a focused window, and this one is deliberately unfocusable.
+   * Stop region, toggling interactivity directly. Electron forwards mouse
+   * moves to a click-through window (`setIgnoreMouseEvents(true, { forward:
+   * true })`) on macOS only. On Linux the page never sees the pointer reach
+   * the Stop button, never asks to become interactive, and the click falls
+   * through to the app behind. `webContents.sendInputEvent` is no fix: it
+   * requires a focused window, and this one is deliberately unfocusable.
    */
   pollCursorForHover?: boolean;
   /** Diagnostic sink for overlay lifecycle and hit-test decisions. */
@@ -217,7 +213,7 @@ export type CursorHoverPollerDeps = {
 };
 
 /**
- * Stand-in for Electron's broken mouse-move forwarding on Windows (see
+ * Stand-in for Electron's mouse-move forwarding, absent on Linux (see
  * `pollCursorForHover`): while the overlay is up, watch the cursor and
  * hit-test it against the Stop region the renderer reported, toggling the
  * window's interactivity from main. The renderer cannot run this hit-test

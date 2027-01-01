@@ -5,14 +5,8 @@ import { spawn } from "node:child_process";
  * swallowed so the caller can still surface the URL for the user to copy.
  */
 export function openBrowser(url: string): void {
-  const platform = process.platform;
-  const cmd =
-    platform === "darwin" ? "open" : platform === "win32" ? "cmd" : "xdg-open";
-  const args =
-    platform === "win32"
-      ? ["/c", "start", '""', url.replace(/&/g, "^&")]
-      : [url];
-  const child = spawn(cmd, args, {
+  const cmd = process.platform === "darwin" ? "open" : "xdg-open";
+  const child = spawn(cmd, [url], {
     stdio: "ignore",
     detached: true,
     windowsHide: true,

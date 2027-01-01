@@ -10,7 +10,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "fs";
-import { hostname, platform, userInfo } from "os";
+import { hostname, userInfo } from "os";
 import { dirname, join } from "path";
 
 import { isPidAlive } from "@vellumai/environments/process-liveness";
@@ -55,23 +55,11 @@ export function resolveLocalHatchLockPath(): string {
 }
 
 function processStartedAt(pid: number): string | undefined {
-  const [file, args] =
-    platform() === "win32"
-      ? [
-          "powershell.exe",
-          [
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            `(Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}').CreationDate.ToString('o')`,
-          ],
-        ]
-      : ["ps", ["-o", "lstart=", "-p", String(pid)]];
   try {
-    const value = execFileSync(file, args, {
+    const value = execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], {
       encoding: "utf-8",
       stdio: ["ignore", "pipe", "ignore"],
-      timeout: platform() === "win32" ? 5_000 : 1_000,
+      timeout: 1_000,
       windowsHide: true,
     }).trim();
     return value || undefined;

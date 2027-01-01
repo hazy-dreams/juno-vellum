@@ -25,7 +25,7 @@ import {
   type GuardianTokenData,
 } from "@vellumai/local-mode";
 
-import { getConfigDir, getConfigDirs } from "./environments/paths.js";
+import { getConfigDir } from "./environments/paths.js";
 import { getCurrentEnvironment } from "./environments/resolve.js";
 import { loopbackSafeFetch } from "./loopback-fetch.js";
 
@@ -94,19 +94,6 @@ function getLinuxMachineId(): string | null {
   }
 }
 
-function getWindowsMachineGuid(): string | null {
-  try {
-    const output = execSync(
-      'reg query "HKLM\\SOFTWARE\\Microsoft\\Cryptography" /v MachineGuid',
-      { encoding: "utf-8", timeout: 5000, windowsHide: true },
-    ).trim();
-    const match = output.match(/MachineGuid\s+REG_SZ\s+(.+)/);
-    return match?.[1]?.trim() ?? null;
-  } catch {
-    return null;
-  }
-}
-
 export function getOrCreatePersistedDeviceId(): string {
   const path = getPersistedDeviceIdPath();
   try {
@@ -131,7 +118,6 @@ export function getOrCreatePersistedDeviceId(): string {
  *
  * - macOS: SHA-256 of IOPlatformUUID + salt
  * - Linux: SHA-256 of /etc/machine-id + salt
- * - Windows: SHA-256 of HKLM MachineGuid + salt
  * - Fallback: persisted random UUID in XDG config
  */
 export function computeDeviceId(): string {
@@ -143,9 +129,6 @@ export function computeDeviceId(): string {
   } else if (os === "linux") {
     const machineId = getLinuxMachineId();
     if (machineId) return hashWithSalt(machineId);
-  } else if (os === "win32") {
-    const guid = getWindowsMachineGuid();
-    if (guid) return hashWithSalt(guid);
   }
 
   return getOrCreatePersistedDeviceId();
@@ -159,15 +142,12 @@ export function computeDeviceId(): string {
 export function loadGuardianToken(
   assistantId: string,
 ): GuardianTokenData | null {
-  for (const dir of getConfigDirs(getCurrentEnvironment())) {
-    try {
-      const raw = readFileSync(guardianTokenPath(dir, assistantId), "utf-8");
-      return JSON.parse(raw) as GuardianTokenData;
-    } catch {
-      // Try the next compatible location.
-    }
+  try {
+    const raw = readFileSync(getGuardianTokenPath(assistantId), "utf-8");
+    return JSON.parse(raw) as GuardianTokenData;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 export function saveGuardianToken(

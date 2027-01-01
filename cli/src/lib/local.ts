@@ -13,7 +13,6 @@ import {
   writeFileSync,
 } from "fs";
 import { createRequire } from "module";
-import { Socket } from "net";
 import { homedir, networkInterfaces, platform, tmpdir } from "os";
 import { basename, dirname, isAbsolute, join } from "path";
 
@@ -23,7 +22,6 @@ import {
 } from "@vellumai/environments";
 import { BACKUP_OWNER_ENV } from "@vellumai/environments/backups-dir";
 import {
-  isNamedPipePath,
   removeIpcEndpointFile,
   resolveIpcEndpoint,
 } from "@vellumai/ipc-server-utils";
@@ -46,9 +44,7 @@ import { stopIngressNginx } from "./nginx-ingress.js";
 import {
   DAEMON_STOP_TIMEOUT_MS,
   type ProcessState,
-  executableName,
   isProcessAlive,
-  pathListDelimiter,
   readProcessCommandLine,
   resolveProcessState,
   stopProcess,
@@ -66,11 +62,7 @@ const DARWIN_UNIX_SOCKET_MAX_PATH_BYTES = 103;
 // The longest socket filename we place in the workspace directory.
 // assistant.sock = 14 chars, plus 1 for the "/" separator = 15 overhead.
 const LONGEST_SOCKET_FILENAME = "assistant.sock";
-const PATH_DELIMITER = pathListDelimiter(platform());
-const DEFAULT_EXECUTABLE_PATH =
-  platform() === "win32"
-    ? "C:\\Windows\\System32;C:\\Windows"
-    : "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+const DEFAULT_EXECUTABLE_PATH = "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 
 /** Directory holding every installed runtime release of one local assistant. */
 export function getLocalRuntimesDir(resources: LocalInstanceResources): string {
@@ -108,14 +100,14 @@ export function hasLocalRuntimeComponents(dir: string): boolean {
  * and point at whatever version happens to be installed globally.
  */
 export function isCompiledCli(): boolean {
-  const execBase = basename(process.execPath).replace(/\.exe$/i, "");
+  const execBase = basename(process.execPath);
   return (
     execBase !== "bun" && execBase !== "bunx" && !execBase.startsWith("bun-")
   );
 }
 
 function compiledSibling(name: string): string {
-  return join(dirname(process.execPath), executableName(name, platform()));
+  return join(dirname(process.execPath), name);
 }
 
 function envWithCompiledRuntimeNodePath(
@@ -138,22 +130,16 @@ export function resolveBunExecutable(): string {
   const envBun = process.env.VELLUM_BUN;
   if (envBun && existsSync(envBun)) return envBun;
 
-  const bunName = executableName("bun", platform());
   const siblingBun = compiledSibling("bun");
   if (existsSync(siblingBun)) return siblingBun;
 
-  const bundledBun = join(
-    dirname(process.execPath),
-    "..",
-    "Resources",
-    bunName,
-  );
+  const bundledBun = join(dirname(process.execPath), "..", "Resources", "bun");
   if (existsSync(bundledBun)) return bundledBun;
 
-  const homeBun = join(homedir(), ".bun", "bin", bunName);
+  const homeBun = join(homedir(), ".bun", "bin", "bun");
   if (existsSync(homeBun)) return homeBun;
 
-  return bunName;
+  return "bun";
 }
 
 export function envWithBunPath(
@@ -167,10 +153,10 @@ export function envWithBunPath(
     ...commandDirs,
     join(homedir(), ".bun", "bin"),
     join(homedir(), ".local", "bin"),
-  ].filter((dir) => dir && !basePath.split(PATH_DELIMITER).includes(dir));
+  ].filter((dir) => dir && !basePath.split(":").includes(dir));
   return {
     ...env,
-    PATH: [...extraDirs, basePath].filter(Boolean).join(PATH_DELIMITER),
+    PATH: [...extraDirs, basePath].filter(Boolean).join(":"),
   };
 }
 
@@ -1012,40 +998,14 @@ function resolveCesDir(resources?: LocalInstanceResources): string {
 /**
  * Resolve the local IPC endpoint shared by the CLI-launched CES sibling and
  * assistant. CES binds this path from `CES_BOOTSTRAP_SOCKET_DIR` via the same
- * `resolveIpcEndpoint("ces")` helper. Windows uses a named pipe. POSIX uses
- * a Unix socket, including the shared macOS AF_UNIX fallback.
+ * `resolveIpcEndpoint("ces")` helper, including its macOS AF_UNIX fallback.
  */
 export function resolveCesSocketPath(
   resources?: LocalInstanceResources,
-  hostPlatform: NodeJS.Platform = platform(),
 ): string {
   return resolveIpcEndpoint("ces", {
     workspaceDir: resolveCesBootstrapSocketDir(resources),
-    platform: hostPlatform,
   }).path;
-}
-
-async function isIpcEndpointReady(endpointPath: string): Promise<boolean> {
-  if (!isNamedPipePath(endpointPath)) {
-    return existsSync(endpointPath);
-  }
-  return new Promise((resolve) => {
-    const socket = new Socket();
-    let settled = false;
-    const finish = (ready: boolean): void => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      clearTimeout(timer);
-      socket.destroy();
-      resolve(ready);
-    };
-    socket.once("connect", () => finish(true));
-    socket.once("error", () => finish(false));
-    const timer = setTimeout(() => finish(false), 100);
-    socket.connect(endpointPath);
-  });
 }
 
 /**
@@ -1142,7 +1102,7 @@ export async function startCes(
   const deadline = Date.now() + 10_000;
   let endpointReady = false;
   while (Date.now() < deadline) {
-    endpointReady = await isIpcEndpointReady(socketPath);
+    endpointReady = existsSync(socketPath);
     if (endpointReady) {
       break;
     }
@@ -1458,9 +1418,6 @@ export function isGatewayWatchModeAvailable(): boolean {
  * The wrapper is idempotent: safe to call on every daemon wake.
  */
 function writeAssistantWrapper(resources: LocalInstanceResources): void {
-  if (platform() === "win32") {
-    return;
-  }
   const assistantBinary = compiledSibling("assistant");
   if (!isCompiledCli() || !existsSync(assistantBinary)) return;
 
@@ -1588,35 +1545,16 @@ export async function startLocalDaemon(
       // The compiled `assistant` ships beside the daemon binary, so its
       // directory is what puts `assistant …` on PATH for agent-run commands.
       const daemonBinaryDir = dirname(daemonBinary);
-      const assistantBinaryDir = existsSync(
-        join(daemonBinaryDir, executableName("assistant", platform())),
-      )
+      const assistantBinaryDir = existsSync(join(daemonBinaryDir, "assistant"))
         ? [daemonBinaryDir]
         : [];
       const extraDirs = [...assistantBinaryDir, bunBinDir, localBinDir].filter(
-        (d) => !basePath.split(PATH_DELIMITER).includes(d),
+        (d) => !basePath.split(":").includes(d),
       );
       const daemonEnv: Record<string, string> = {
         HOME: process.env.HOME || home,
-        PATH: [...extraDirs, basePath].filter(Boolean).join(PATH_DELIMITER),
+        PATH: [...extraDirs, basePath].filter(Boolean).join(":"),
       };
-      if (platform() === "win32") {
-        for (const key of [
-          "APPDATA",
-          "COMSPEC",
-          "LOCALAPPDATA",
-          "PATHEXT",
-          "SystemDrive",
-          "SystemRoot",
-          "TEMP",
-          "TMP",
-          "USERPROFILE",
-        ]) {
-          if (process.env[key]) {
-            daemonEnv[key] = process.env[key];
-          }
-        }
-      }
       // Forward optional config env vars the daemon may need.
       // `VELLUM_ENVIRONMENT` must be forwarded so the daemon resolves
       // env-scoped paths (device ID, platform/guardian tokens, XDG

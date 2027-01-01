@@ -1,4 +1,3 @@
-import { resolve } from "node:path";
 
 import { BrowserWindow, app, type WebContents } from "electron";
 import { z } from "zod";
@@ -35,7 +34,7 @@ import type { IpcHandle, IpcOn } from "./ipc";
  *     `whenReady` misses the launching URL — the #1 deep-link bug.
  *   - `app.on("second-instance")` forwards URLs from a second-launch
  *     attempt. macOS delivers the URL via a fresh `open-url` on the
- *     primary instance (argv is empty); Windows / Linux deliver via
+ *     primary instance (argv is empty); Linux delivers via
  *     argv only (`open-url` never fires). We handle both.
  *
  * Buffering: deep links arriving before the renderer is ready (or
@@ -207,7 +206,7 @@ export const parseVellumUrl = (input: string): DeepLink => {
 };
 
 /**
- * Find the first deep-link URL in an argv. Used on Windows / Linux
+ * Find the first deep-link URL in an argv. Used on Linux
  * where the OS delivers second-instance deep links via argv rather
  * than via `app.on("open-url")` like macOS. Exported for unit tests.
  */
@@ -313,13 +312,7 @@ export const installDeepLinks = (): void => {
   // (e.g. `vellum-assistant-dev`) to avoid hijacking production
   // callbacks when both apps coexist.
   for (const scheme of REGISTERED_SCHEMES) {
-    if (process.platform === "win32" && !app.isPackaged && process.argv[1]) {
-      app.setAsDefaultProtocolClient(scheme, process.execPath, [
-        resolve(process.argv[1]),
-      ]);
-    } else {
-      app.setAsDefaultProtocolClient(scheme);
-    }
+    app.setAsDefaultProtocolClient(scheme);
   }
 
   app.on("will-finish-launching", () => {

@@ -143,9 +143,6 @@ export async function runCloudflareTunnel(
     console.error("Install cloudflared:");
     console.error("  macOS:   brew install cloudflare/cloudflare/cloudflared");
     console.error("  Linux:   https://pkg.cloudflare.com/index.html");
-    console.error(
-      "  Windows: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/",
-    );
     console.error("");
     console.error("No Cloudflare account is required for quick tunnels.");
     process.exit(1);

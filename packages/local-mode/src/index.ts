@@ -26,7 +26,6 @@ export {
   resolveLocalConfigFromEnv,
   resolveLockfilePaths,
   resolveConfigDir,
-  resolveConfigDirPaths,
   resolveRuntimeDir,
   resolveLogDir,
   resolveAssistantsDir,
@@ -37,7 +36,6 @@ export type { LocalEndpointConfig } from "./config";
 export type { LocalPathOptions } from "./paths";
 export {
   defaultEnvironmentFilePath,
-  defaultEnvironmentFilePaths,
   readDefaultEnvironment,
   resolveEnvironmentName,
 } from "./environment";

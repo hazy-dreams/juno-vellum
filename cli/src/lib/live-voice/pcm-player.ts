@@ -109,22 +109,10 @@ const PLAYERS: readonly PlayerCommand[] = [
   },
 ];
 
-/**
- * Whether a command resolves on this machine.
- *
- * Platform-split rather than one clever shell invocation: `command -v` is a
- * POSIX shell builtin, and on Windows the spawned shell is `cmd.exe`, which
- * has no such builtin. A single POSIX form there fails for every candidate and
- * silently downgrades the session to text-only on a machine that has ffplay
- * installed.
- */
+/** Whether a command resolves on this machine. */
 export function isOnPath(command: string): boolean {
-  const [probe, args] =
-    process.platform === "win32"
-      ? ["where", [command]]
-      : ["/bin/sh", ["-c", `command -v ${command}`]];
   try {
-    execFileSync(probe, args, {
+    execFileSync("/bin/sh", ["-c", `command -v ${command}`], {
       stdio: "ignore",
       timeout: 2000,
       windowsHide: true,

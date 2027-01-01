@@ -35,7 +35,7 @@ describe("NativeSidecarClient", () => {
       name: "test helper",
       resolveExecutablePath: () => "unused",
       logger: logs,
-      platform: "win32",
+      platform: "darwin",
       spawn: () => asChild(child),
       maxFrameBytes: 256,
     });

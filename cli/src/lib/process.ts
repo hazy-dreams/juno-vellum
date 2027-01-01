@@ -1,6 +1,5 @@
 import { execFileSync } from "child_process";
 import { existsSync, readFileSync, unlinkSync } from "fs";
-import { platform } from "os";
 
 import { isPidAlive } from "@vellumai/environments/process-liveness";
 
@@ -13,83 +12,13 @@ import {
 import { assertOutsideShellGuard } from "./shell-guard.js";
 
 const VELLUM_COMMAND_PATTERN =
-  /vellum-daemon|vellum-cli|vellum-gateway|credential-executor|@vellumai|[\\/]\.?vellum[\\/]|[\\/]daemon[\\/]main|[\\/]\.vellum[\\/].*qdrant[\\/]bin[\\/]qdrant/;
+  /vellum-daemon|vellum-cli|vellum-gateway|credential-executor|@vellumai|\/\.?vellum\/|\/daemon\/main|\/\.vellum\/.*qdrant\/bin\/qdrant/;
 
 export const isVellumCommandLine = (command: string): boolean =>
   VELLUM_COMMAND_PATTERN.test(command);
 
-/**
- * Verify that a PID belongs to a vellum-related process by inspecting its
- * command line via `ps`. Prevents killing unrelated processes when a PID file
- * is stale and the OS has reused the PID.
- */
-export function executableName(
-  name: string,
-  hostPlatform: NodeJS.Platform = platform(),
-): string {
-  return hostPlatform === "win32" && !name.endsWith(".exe")
-    ? `${name}.exe`
-    : name;
-}
-
-export function pathListDelimiter(
-  hostPlatform: NodeJS.Platform = platform(),
-): string {
-  return hostPlatform === "win32" ? ";" : ":";
-}
-
-export interface TasklistProcess {
-  imageName: string;
-  pid: number;
-}
-
-export function parseTasklistCsv(output: string): TasklistProcess[] {
-  const processes: TasklistProcess[] = [];
-  for (const line of output.split(/\r?\n/)) {
-    const match = line.match(/^"([^"]+)","(\d+)"/);
-    if (match) {
-      processes.push({ imageName: match[1], pid: Number(match[2]) });
-    }
-  }
-  return processes;
-}
-
-function readWindowsProcesses(pid?: number): TasklistProcess[] {
-  const args = pid
-    ? ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"]
-    : ["/FO", "CSV", "/NH"];
-  const output = execFileSync("tasklist.exe", args, {
-    windowsHide: true,
-    encoding: "utf-8",
-    timeout: 5000,
-    stdio: ["ignore", "pipe", "ignore"],
-  });
-  return parseTasklistCsv(output);
-}
-
-export function windowsCommandLineLookupArgs(pid: number): string[] {
-  if (!Number.isSafeInteger(pid) || pid <= 0) {
-    throw new Error(`Invalid process ID: ${pid}`);
-  }
-  return [
-    "-NoProfile",
-    "-NonInteractive",
-    "-Command",
-    `(Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}').CommandLine`,
-  ];
-}
-
-/** Read a process command line using the platform's process inspection tool. */
-export function readProcessCommandLine(
-  pid: number,
-  hostPlatform: NodeJS.Platform = platform(),
-): string {
-  const command = hostPlatform === "win32" ? "powershell.exe" : "ps";
-  const args =
-    hostPlatform === "win32"
-      ? windowsCommandLineLookupArgs(pid)
-      : ["-p", String(pid), "-o", "command="];
-  return execFileSync(command, args, {
+export function readProcessCommandLine(pid: number): string {
+  return execFileSync("ps", ["-p", String(pid), "-o", "command="], {
     windowsHide: true,
     encoding: "utf8",
     timeout: 3000,
@@ -97,52 +26,26 @@ export function readProcessCommandLine(
   }).trim();
 }
 
-export function isVellumWindowsProcess(
-  imageName: string,
-  commandLine = "",
-): boolean {
-  if (/^qdrant\.exe$/i.test(imageName)) {
-    return isVellumCommandLine(commandLine);
-  }
-  if (
-    /^(?:vellum|vellum-cli|vellum-daemon|vellum-gateway|credential-executor)\.exe$/i.test(
-      imageName,
-    )
-  ) {
-    return true;
-  }
-  return /^bun\.exe$/i.test(imageName) && isVellumCommandLine(commandLine);
-}
-
 /**
- * The POSIX command line for `pid`, or null when it cannot be read.
- *
- * Used to prove a PID still names the same process across an awaited gap. The
- * Windows path never needs it: `taskkill /T` already terminates the tree, so
- * no group escalation happens there.
+ * The command line for `pid`, or null when it cannot be read. Used to prove a
+ * PID still names the same process across an awaited gap.
  */
-export function readPosixCommandLine(pid: number): string | null {
+function readProcessIdentity(pid: number): string | null {
   try {
-    return readProcessCommandLine(pid, platform());
+    return readProcessCommandLine(pid);
   } catch {
     return null;
   }
 }
 
-export function isVellumProcess(
-  pid: number,
-  hostPlatform: NodeJS.Platform = platform(),
-): boolean {
+/**
+ * Verify that a PID belongs to a vellum-related process by inspecting its
+ * command line via `ps`. Prevents killing unrelated processes when a PID file
+ * is stale and the OS has reused the PID.
+ */
+export function isVellumProcess(pid: number): boolean {
   try {
-    if (hostPlatform === "win32") {
-      const imageName = readWindowsProcesses(pid)[0]?.imageName ?? "";
-      const commandLine = /^(?:bun|qdrant)\.exe$/i.test(imageName)
-        ? readProcessCommandLine(pid, hostPlatform)
-        : "";
-      return isVellumWindowsProcess(imageName, commandLine);
-    }
-    const output = readProcessCommandLine(pid, hostPlatform);
-    return isVellumCommandLine(output);
+    return isVellumCommandLine(readProcessCommandLine(pid));
   } catch {
     return false;
   }
@@ -317,15 +220,7 @@ export async function stopProcess(
   pid: number,
   label: string,
   timeoutMs: number = 2000,
-  hostPlatform: NodeJS.Platform = platform(),
-  runTaskkill: (args: string[], timeout: number) => void = (args, timeout) => {
-    execFileSync("taskkill.exe", args, {
-      windowsHide: true,
-      timeout,
-      stdio: "ignore",
-    });
-  },
-  readIdentity: (pid: number) => string | null = readPosixCommandLine,
+  readIdentity: (pid: number) => string | null = readProcessIdentity,
 ): Promise<boolean> {
   assertOutsideShellGuard();
   try {
@@ -336,23 +231,13 @@ export async function stopProcess(
 
   // Snapshot who this PID is before any waiting, so the group escalation below
   // can prove it is still the same process rather than a recycled PID.
-  const identityBeforeWait =
-    hostPlatform === "win32" ? null : readIdentity(pid);
+  const identityBeforeWait = readIdentity(pid);
 
   console.log(`Stopping ${label} (pid ${pid})...`);
-  let waitForGracefulExit = true;
-  if (hostPlatform === "win32") {
-    try {
-      runTaskkill(["/PID", String(pid), "/T"], timeoutMs);
-    } catch {
-      waitForGracefulExit = false;
-    }
-  } else {
-    process.kill(pid, "SIGTERM");
-  }
+  process.kill(pid, "SIGTERM");
 
   const deadline = Date.now() + timeoutMs;
-  while (waitForGracefulExit && Date.now() < deadline) {
+  while (Date.now() < deadline) {
     try {
       process.kill(pid, 0);
       await new Promise((r) => setTimeout(r, 100));
@@ -366,27 +251,12 @@ export async function stopProcess(
   } catch {
     return true;
   }
-  if (hostPlatform === "win32") {
-    console.log(`${label} did not exit, terminating its process tree...`);
-    try {
-      runTaskkill(["/PID", String(pid), "/T", "/F"], timeoutMs);
-    } catch {
-      return false;
-    }
-    try {
-      process.kill(pid, 0);
-      return false;
-    } catch {
-      return true;
-    }
-  }
   console.log(`${label} did not exit after SIGTERM, sending SIGKILL...`);
   // Kill the process group, not just the process. Daemons are spawned
   // `detached: true` (a session and group leader), and their worker
   // subprocesses inherit that group, so a single-PID SIGKILL here is what
   // orphans workers onto init running a stale runtime. Group-kill takes the
-  // whole tree at once, which is what the Windows branch above already does
-  // via `taskkill /T`. Tool subprocesses run in their own groups (see
+  // whole tree at once. Tool subprocesses run in their own groups (see
   // assistant orphan-reaper), so they are unaffected. SIGTERM above stays
   // single-PID on purpose: graceful shutdown is the daemon's to orchestrate,
   // and a group-wide SIGTERM would kill the route host mid-HTTP-drain.
@@ -479,31 +349,7 @@ export async function stopProcessByPidFile(
  */
 export async function stopOrphanedDaemonProcesses(
   excludePids: ReadonlySet<string> = new Set(),
-  hostPlatform: NodeJS.Platform = platform(),
 ): Promise<boolean> {
-  if (hostPlatform === "win32") {
-    try {
-      const results = await Promise.all(
-        readWindowsProcesses()
-          .filter(
-            ({ imageName, pid }) =>
-              pid !== process.pid &&
-              !excludePids.has(String(pid)) &&
-              (/^vellum-daemon\.exe$/i.test(imageName) ||
-                (/^bun\.exe$/i.test(imageName) &&
-                  /vellum-daemon|[\\/]assistant[\\/]src[\\/](?:index|daemon[\\/]main)\.ts/i.test(
-                    readProcessCommandLine(pid, hostPlatform),
-                  ))),
-          )
-          .map(({ pid }) =>
-            stopProcess(pid, "orphaned assistant", 2000, hostPlatform),
-          ),
-      );
-      return results.some(Boolean);
-    } catch {
-      return false;
-    }
-  }
   let output: string;
   try {
     output = execFileSync("ps", ["-axww", "-o", "pid=,command="], {

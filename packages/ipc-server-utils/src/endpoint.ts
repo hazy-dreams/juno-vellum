@@ -1,19 +1,17 @@
 import { createHash } from "node:crypto";
 import { unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { posix, win32 } from "node:path";
+import { join } from "node:path";
 
 const DARWIN_UNIX_SOCKET_MAX_PATH_BYTES = 103;
 const DEFAULT_UNIX_SOCKET_MAX_PATH_BYTES = 107;
 const IPC_TMP_DIR_NAME = "vellum-ipc";
-const join = posix.join;
 
 export type IpcSocketPathSource =
   | "env-override"
   | "workspace"
   | "tmp-hash"
-  | "tmp-short-hash"
-  | "windows-named-pipe";
+  | "tmp-short-hash";
 
 export interface IpcSocketPathResolution {
   path: string;
@@ -53,32 +51,7 @@ function deriveSocketNames(socketName: string): {
   return { envVar, fileName };
 }
 
-function resolveWindowsNamedPipe(
-  socketName: string,
-  workspaceDir: string,
-): IpcSocketPathResolution {
-  const workspaceIdentity = win32
-    .normalize(workspaceDir)
-    .replace(/\\+$/, "")
-    .toLowerCase();
-  const hash = createHash("sha256")
-    .update(`${workspaceIdentity}\0${socketName}`)
-    .digest("hex")
-    .slice(0, 24);
-  return {
-    path: `\\\\.\\pipe\\vellum-${socketName}-${hash}`,
-    source: "windows-named-pipe",
-  };
-}
-
-export function isNamedPipePath(endpointPath: string): boolean {
-  return /^\\\\[.?]\\pipe\\/.test(endpointPath);
-}
-
 export function removeIpcEndpointFile(endpointPath: string): void {
-  if (isNamedPipePath(endpointPath)) {
-    return;
-  }
   try {
     unlinkSync(endpointPath);
   } catch {
@@ -89,19 +62,14 @@ export function removeIpcEndpointFile(endpointPath: string): void {
 /**
  * Resolve the path to an IPC socket file.
  *
- * Resolution order:
- * POSIX uses overrides, workspace paths, then bounded temporary paths.
- * Windows uses deterministic named pipes.
+ * Resolution order: env override, workspace path, then a bounded temporary
+ * path when the workspace path exceeds the AF_UNIX limit.
  */
 export function resolveIpcEndpoint(
   socketName: string,
   options: IpcEndpointOptions,
 ): IpcSocketPathResolution {
   const { envVar, fileName } = deriveSocketNames(socketName);
-  const platform = options.platform ?? process.platform;
-  if (platform === "win32") {
-    return resolveWindowsNamedPipe(socketName, options.workspaceDir);
-  }
 
   // Explicit override via env var.
   const envSocketDir = (options.env ?? process.env)[envVar]?.trim();
@@ -112,7 +80,9 @@ export function resolveIpcEndpoint(
     };
   }
 
-  const maxPathBytes = getUnixSocketMaxPathBytes(platform);
+  const maxPathBytes = getUnixSocketMaxPathBytes(
+    options.platform ?? process.platform,
+  );
   const workspacePath = join(options.workspaceDir, fileName);
 
   if (isPathWithinSocketLimit(workspacePath, maxPathBytes)) {

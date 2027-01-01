@@ -396,16 +396,16 @@ describe("extractDeepLinkFromArgv", () => {
   });
 
   test.each(["vellum://send?message=hello", "vellum://thread/thread-123"])(
-    "extracts supported Windows launch URL %s",
+    "extracts supported launch URL %s",
     (url) => {
-      expect(extractDeepLinkFromArgv(["Vellum.exe", url])).toBe(url);
+      expect(extractDeepLinkFromArgv(["vellum", url])).toBe(url);
     },
   );
 });
 
 describe("installDeepLinks", () => {
   test("delivers a cold-start argv link exactly once", () => {
-    configureTestRuntime(["Vellum.exe", "vellum://send?message=cold"]);
+    configureTestRuntime(["vellum", "vellum://send?message=cold"]);
     installDeepLinks();
 
     const drain = ipcHandleMock.mock.calls.find(
@@ -418,7 +418,7 @@ describe("installDeepLinks", () => {
   test("delivers a second-instance argv link exactly once", () => {
     installDeepLinks();
     appListeners.get("second-instance")?.({}, [
-      "Vellum.exe",
+      "vellum",
       "vellum://thread/warm",
       "vellum://thread/ignored",
     ]);
@@ -432,35 +432,7 @@ describe("installDeepLinks", () => {
     expect(drain(allowedEvent)).toEqual([]);
   });
 
-  test("registers unpackaged apps with absolute executable and entry paths", () => {
-    const entryPoint = process.argv[1];
-    const platform = process.platform;
-    const expected = resolveRegisteredSchemes(
-      resolveEnvironmentName(process.env),
-    );
-    process.argv[1] = ".";
-    Object.defineProperty(process, "platform", { value: "win32" });
-    try {
-      installDeepLinks();
-      const firstCallCount = setAsDefaultProtocolClientMock.mock.calls.length;
-
-      installDeepLinks();
-      installDeepLinks();
-
-      expect(setAsDefaultProtocolClientMock.mock.calls).toEqual(
-        expected.map((scheme) => [scheme, process.execPath, [resolve(".")]]),
-      );
-      // Idempotent — repeated calls don't register again.
-      expect(setAsDefaultProtocolClientMock).toHaveBeenCalledTimes(
-        firstCallCount,
-      );
-    } finally {
-      process.argv[1] = entryPoint;
-      Object.defineProperty(process, "platform", { value: platform });
-    }
-  });
-
-  test("keeps unpackaged non-Windows protocol registration unchanged", () => {
+  test("registers every scheme this build owns", () => {
     installDeepLinks();
 
     const expected = resolveRegisteredSchemes(

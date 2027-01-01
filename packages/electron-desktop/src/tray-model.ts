@@ -50,8 +50,8 @@ export interface TrayModelRuntime {
   /**
    * Whether this platform has a companion surface at all.
    *
-   * A statement about the build, not about the user: macOS has one and Windows
-   * does not. It never becomes true on Windows and is never false on macOS, so
+   * A statement about the build, not about the user: macOS has one and Linux
+   * does not. It never becomes true on Linux and is never false on macOS, so
    * it decides whether these items exist rather than tracking anything that
    * changes while the app runs.
    */

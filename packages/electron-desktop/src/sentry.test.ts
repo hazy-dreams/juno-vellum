@@ -154,19 +154,6 @@ describe("initSentryMain (before any consent)", () => {
 // Runs BEFORE the lifecycle test below, which permanently sets the module's
 // one-shot `initialized` singleton.
 describe("opted-out boot purges queued minidumps (never-initialized path)", () => {
-  test("Windows consent=false purges reports before a later opt-in", () => {
-    setPlatform("win32");
-    initSentryMain();
-    minidumpFs = {
-      "/fake/crash-dumps/reports": ["windows.dmp", "metadata"],
-    };
-
-    setShareDiagnostics(false);
-
-    expect(unlinkMock).toHaveBeenCalledTimes(1);
-    expect(minidumpFs["/fake/crash-dumps/reports"]).toEqual(["metadata"]);
-  });
-
   test("first consent=false with no client deletes queued dumps so a later opt-in can't upload them", () => {
     setPlatform("darwin");
     initSentryMain();

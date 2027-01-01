@@ -112,13 +112,11 @@ function syncNativeGate(consented: boolean): void {
  * Directories the installed `@sentry/electron` minidump loader scans on its
  * startup sweep. Mirrors getMinidumpLoader() in
  * `@sentry/electron/main/integrations/sentry-minidump/minidump-loader.js`:
- * Windows uses `reports`, other platforms use `completed`, and macOS also
- * scans `pending`.
+ * every platform uses `completed`, and macOS also scans `pending`.
  */
 function queuedMinidumpDirs(): string[] {
   const crashDumps = app.getPath("crashDumps");
-  const completedDir = process.platform === "win32" ? "reports" : "completed";
-  const dirs = [path.join(crashDumps, completedDir)];
+  const dirs = [path.join(crashDumps, "completed")];
   if (process.platform === "darwin") {
     dirs.push(path.join(crashDumps, "pending"));
   }

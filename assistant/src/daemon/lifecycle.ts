@@ -655,9 +655,9 @@ export async function runDaemon(): Promise<void> {
   // config, and broadcast the relevant resource-changed events to clients.
   startConfigWatcher();
 
-  // Start the CLI IPC server. Throws on EADDRINUSE to abort startup when another
-  // daemon already holds the socket, so this process never runs background jobs
-  // against the shared database as an unmanageable duplicate.
+  // Start the CLI IPC server. Any failure aborts startup, so this process never
+  // runs background jobs against the shared database as an unmanageable
+  // duplicate.
   await startCliIpcServer();
 
   // Warm the gateway guardian-delivery cache so the CLI IPC server's sync,

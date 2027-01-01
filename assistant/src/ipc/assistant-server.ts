@@ -58,6 +58,7 @@ import type {
 import { RouteResponse } from "../runtime/routes/types.js";
 import { getLogger } from "../util/logger.js";
 import { mapGatewayIpcConnectError } from "./gateway-ipc-errors.js";
+import { openPrivately } from "./private-socket.js";
 import { ACTIVATION_SYNC_IPC_METHODS } from "./routes/activation-sync-ipc-routes.js";
 import { CONVERSATION_SYNC_IPC_METHODS } from "./routes/conversation-sync-ipc-routes.js";
 import { DOCUMENTS_SYNC_IPC_METHODS } from "./routes/documents-sync-ipc-routes.js";
@@ -224,6 +225,7 @@ export class AssistantIpcServer {
       intervalMs: options?.watchdogIntervalMs,
       getServer: () => this.server,
       createServer: () => this.createListeningServer(),
+      listen: (server) => this.listenPrivately(server),
       onRebind: (newServer) => {
         this.server = newServer;
       },
@@ -231,7 +233,10 @@ export class AssistantIpcServer {
     });
   }
 
-  /** Start listening on the Unix domain socket. */
+  /**
+   * Start listening on the Unix domain socket. Throws when the file is taken or
+   * can't be made private.
+   */
   async start(): Promise<void> {
     // Ensure the parent directory exists before listening.
     ensureSocketDir(this.socketPath);
@@ -249,14 +254,23 @@ export class AssistantIpcServer {
         reject(err);
       };
       server.once("error", onError);
-      server.listen(ipcListenOptions(this.socketPath), () => {
+      server.once("listening", () => {
         server.off("error", onError);
         log.info({ path: this.socketPath }, "Assistant IPC server listening");
         resolve();
       });
+      this.listenPrivately(server);
     });
 
     this.watchdog.start();
+  }
+
+  private listenPrivately(server: Server): void {
+    openPrivately(
+      this.socketPath,
+      () => server.listen(ipcListenOptions(this.socketPath)),
+      () => server.close(),
+    );
   }
 
   /** Stop the server and disconnect all clients. */
@@ -727,41 +741,17 @@ export function injectLocalActorHeader(
 
 let instance: AssistantIpcServer | null = null;
 
-function isEaddrInUse(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "code" in err &&
-    (err as NodeJS.ErrnoException).code === "EADDRINUSE"
-  );
-}
-
 /**
  * Start the daemon's CLI IPC server.
  *
- * Throws on EADDRINUSE: another daemon already holds the socket, so this
- * process must abort startup rather than run as an unmanageable duplicate
- * (invisible to health checks, unreachable by stop commands) while its
- * background jobs hit the shared database. Any other bind failure is non-fatal
- * — startup continues with degraded CLI connectivity.
+ * Any failure aborts startup. When another daemon holds the socket, this one
+ * would be an unmanageable duplicate (invisible to health checks, unreachable
+ * by stop commands) whose background jobs hit the shared database. And a file
+ * other users could open would let them control the assistant.
  */
 export async function startCliIpcServer(): Promise<void> {
   instance = new AssistantIpcServer();
-  try {
-    await instance.start();
-  } catch (err) {
-    if (isEaddrInUse(err)) {
-      log.error(
-        { err },
-        "CLI IPC socket already in use by another daemon — aborting startup to prevent duplicate processing",
-      );
-      throw err;
-    }
-    log.warn(
-      { err },
-      "CLI IPC server failed to start — continuing startup with degraded CLI connectivity",
-    );
-  }
+  await instance.start();
 }
 
 /** Stop the CLI IPC server during daemon shutdown. */

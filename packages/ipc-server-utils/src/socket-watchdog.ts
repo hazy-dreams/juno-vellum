@@ -44,10 +44,12 @@ export interface SocketWatchdogOptions {
   getServer: () => Server | null;
   /**
    * Factory for a fresh listening Server. Called by the watchdog when a
-   * rebind is needed; the watchdog drives `.listen(socketPath)` and waits
-   * for the `listening` event before installing.
+   * rebind is needed; the watchdog has it listen and waits for the
+   * `listening` event before installing.
    */
   createServer: () => Server;
+  /** Makes a server listen on `socketPath`. Defaults to a plain `.listen()`. */
+  listen?: (server: Server) => void;
   /**
    * Invoked when a rebind succeeds. The consumer swaps its primary server
    * reference to `newServer`. The previous server is already closed; clients
@@ -91,6 +93,7 @@ export class SocketWatchdog {
   private readonly intervalMs: number;
   private readonly getServer: () => Server | null;
   private readonly createServer: () => Server;
+  private readonly listen: (server: Server) => void;
   private readonly onRebind: (newServer: Server) => void;
   private readonly log: SocketWatchdogLogger;
 
@@ -101,6 +104,9 @@ export class SocketWatchdog {
     this.intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MS;
     this.getServer = options.getServer;
     this.createServer = options.createServer;
+    this.listen =
+      options.listen ??
+      ((server) => void server.listen(ipcListenOptions(this.socketPath)));
     this.onRebind = options.onRebind;
     this.log = options.log;
   }
@@ -173,7 +179,7 @@ export class SocketWatchdog {
         };
         newServer.once("error", onError);
         newServer.once("listening", onListening);
-        newServer.listen(ipcListenOptions(this.socketPath));
+        this.listen(newServer);
       });
     } catch (err) {
       this.log.error(

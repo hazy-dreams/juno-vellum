@@ -1,10 +1,11 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 
 import {
   ensureSocketDir,
   resolveAssistantHttpEndpoint,
 } from "@vellumai/ipc-server-utils";
 
+import { openPrivately } from "../ipc/private-socket.js";
 import { ensureSocketPathFree } from "../ipc/socket-cleanup.js";
 import { getLogger } from "../util/logger.js";
 import { getWorkspaceDir } from "../util/platform.js";
@@ -78,20 +79,10 @@ export class GatewayLine {
   }
 
   private open(): Listener {
-    // Set before the file exists, so it is never open to others, even briefly.
-    const previousUmask = process.umask(0o177);
-    let listener: Listener;
-    try {
-      listener = this.listen(this.path);
-    } finally {
-      process.umask(previousUmask);
-    }
-    if ((statSync(this.path).mode & 0o077) !== 0) {
-      void listener.stop(true);
-      throw new Error(
-        `The gateway's socket file ${this.path} can be opened by other users of this computer.`,
-      );
-    }
-    return listener;
+    return openPrivately(
+      this.path,
+      () => this.listen(this.path),
+      (listener) => void listener.stop(true),
+    );
   }
 }

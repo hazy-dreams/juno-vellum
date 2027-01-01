@@ -498,6 +498,20 @@ export type ListWebhookRoutesIpcResponse = z.infer<
   typeof ListWebhookRoutesIpcResponseSchema
 >;
 
+// ── sign_speech_relay_token, sign_oauth_proxy_grant ─────────────────────────
+
+/** `connection` is `provider` or `provider@account`, the account encoded. */
+export const SignOAuthProxyGrantIpcParamsSchema = z.object({
+  connection: z.string().regex(/^[^:/]+$/),
+  ttlSeconds: z.number().int().min(60).max(3600),
+});
+
+export const SignedTokenIpcResponseSchema = z.object({ token: z.string() });
+
+export type SignedTokenIpcResponse = z.infer<
+  typeof SignedTokenIpcResponseSchema
+>;
+
 // ── classify_risk ────────────────────────────────────────────────────────────
 // Risk classification is gateway-owned; the assistant sends one request per
 // tool invocation and reads the whole answer back. The gateway validates the

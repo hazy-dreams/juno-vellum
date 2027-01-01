@@ -1,5 +1,5 @@
 /**
- * Mints the short-lived grant a third-party CLI presents to the OAuth
+ * Hands out the short-lived grant a third-party CLI presents to the OAuth
  * passthrough proxy (`oauth_proxy_*`).
  *
  * The grant names one provider, and the account it resolved to, in its subject
@@ -8,22 +8,21 @@
  * the daemon.
  */
 
+import { SignedTokenIpcResponseSchema } from "@vellumai/gateway-client";
 import { z } from "zod";
 
 import { getGatewayInternalBaseUrl } from "../../config/env.js";
+import { ipcCallPersistentValidated } from "../../ipc/gateway-validated-call.js";
 import type { OAuthConnectionResolution } from "../../oauth/connection-resolver.js";
 import { resolveOAuthConnectionWithMeta } from "../../oauth/connection-resolver.js";
 import { getProvider } from "../../oauth/oauth-store.js";
 import { getLogger } from "../../util/logger.js";
-import { CURRENT_POLICY_EPOCH } from "../auth/policy.js";
 import { LOCAL_PRINCIPALS } from "../auth/route-policy.js";
-import { mintToken } from "../auth/token-service.js";
 import { BadRequestError, NotFoundError } from "./errors.js";
 import {
   ambiguousConnectionError,
   encodeProxyProviderSegment,
   mapProxyResolveError,
-  proxyGrantSubject,
 } from "./oauth-proxy-passthrough.js";
 import type { RouteDefinition, RouteHandlerArgs } from "./types.js";
 
@@ -97,15 +96,11 @@ export async function handleOAuthProxyGrant({
     pinnedAccount ?? undefined,
   );
 
-  // The gateway validates the edge token and re-mints a daemon token with the
-  // same subject and profile.
-  const token = mintToken({
-    aud: "vellum-gateway",
-    sub: proxyGrantSubject(provider, pinnedAccount ?? undefined),
-    scope_profile: "oauth_proxy_v1",
-    policy_epoch: CURRENT_POLICY_EPOCH,
-    ttlSeconds,
-  });
+  const { token } = await ipcCallPersistentValidated(
+    "sign_oauth_proxy_grant",
+    { connection: segment, ttlSeconds },
+    SignedTokenIpcResponseSchema,
+  );
 
   const path = `/v1/oauth/proxy/${segment}`;
   const baseUrl = `${getGatewayInternalBaseUrl().replace(/\/+$/, "")}${path}`;

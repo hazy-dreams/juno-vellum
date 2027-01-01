@@ -2,8 +2,8 @@
  * Tests for the OAuth proxy grant route (`oauth_proxy_grant`).
  *
  * The grant is a credential, so the guarantees under test are the ones a
- * leaked or misdirected grant would break: it verifies only under the subject
- * of the provider it names, it opens the passthrough route and nothing wider,
+ * leaked or misdirected grant would break: the gateway signs it for the
+ * connection it names, it opens the passthrough route and nothing wider,
  * its base URL points at the connection the CLI will actually reach, and the
  * token never appears in a log line.
  */
@@ -11,7 +11,6 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
 import type { OAuthConnection } from "../../../oauth/connection.js";
-import type { TokenClaims } from "../../auth/types.js";
 import type { RouteError } from "../errors.js";
 
 // ── Module mocks ────────────────────────────────────────────────────────────
@@ -61,6 +60,20 @@ mock.module("../../../config/env.js", () => ({
   getGatewayInternalBaseUrl: () => "http://127.0.0.1:7830",
 }));
 
+/** What the gateway was asked to sign, by the token it answered with. */
+const signed = new Map<string, { connection: string; ttlSeconds: number }>();
+mock.module("../../../ipc/gateway-client.js", () => ({
+  ipcCallPersistent: async (
+    method: string,
+    params: { connection: string; ttlSeconds: number },
+  ) => {
+    expect(method).toBe("sign_oauth_proxy_grant");
+    const token = `signed-grant-${signed.size}`;
+    signed.set(token, params);
+    return { token };
+  },
+}));
+
 const logCalls: unknown[][] = [];
 const realLogger = await import("../../../util/logger.js");
 mock.module("../../../util/logger.js", () => ({
@@ -80,15 +93,11 @@ const { callerHeaders } =
   await import("../../__tests__/runtime-ws-test-utils.js");
 const { enforcePolicy, LOCAL_PRINCIPALS } =
   await import("../../auth/route-policy.js");
-const { initAuthSigningKey, verifyToken } =
-  await import("../../auth/token-service.js");
 const { handleOAuthProxyGrant, ROUTES } =
   await import("../oauth-proxy-grant-routes.js");
 const { ROUTES: PROXY_ROUTES } = await import("../oauth-proxy-routes.js");
 
 // ── Harness ─────────────────────────────────────────────────────────────────
-
-const TEST_KEY = Buffer.from("test-signing-key-32-bytes-long!!");
 
 function connection(accountInfo: string | null): OAuthConnection {
   return {
@@ -119,17 +128,12 @@ async function grantError(body: Record<string, unknown>): Promise<RouteError> {
   throw new Error("Expected the grant to be refused");
 }
 
-function claimsOf(token: string): TokenClaims {
-  const result = verifyToken(token, "vellum-gateway");
-  expect(result.ok).toBe(true);
-  if (!result.ok) {
-    throw new Error(result.reason);
-  }
-  return result.claims;
+function connectionOf(token: string): string {
+  return signed.get(token)!.connection;
 }
 
 beforeEach(() => {
-  initAuthSigningKey(TEST_KEY);
+  signed.clear();
   providerLookups.length = 0;
   resolverCalls.length = 0;
   logCalls.length = 0;
@@ -144,60 +148,54 @@ beforeEach(() => {
 // ── Minted grant ────────────────────────────────────────────────────────────
 
 describe("the minted grant", () => {
-  test("verifies under the resolved connection's subject with the proxy profile", async () => {
+  test("is signed for the resolved connection and the default life", async () => {
     const result = await grant({ provider: "stripe_link" });
 
-    const claims = claimsOf(result.token);
-    expect(claims.sub).toBe(
-      "local:self:oauth-proxy.stripe_link@user%40example.com",
-    );
-    expect(claims.scope_profile).toBe("oauth_proxy_v1");
-
-    const expectedExp = Math.floor(Date.now() / 1000) + 900;
-    expect(Math.abs(claims.exp - expectedExp)).toBeLessThanOrEqual(2);
+    expect(signed.get(result.token)).toEqual({
+      connection: "stripe_link@user%40example.com",
+      ttlSeconds: 900,
+    });
   });
 
-  test("the subject names the same segment the base URL points at", async () => {
+  test("the grant names the same segment the base URL points at", async () => {
     const result = await grant({
       provider: "stripe_link",
       account: "other user@example.com",
     });
 
-    expect(claimsOf(result.token).sub).toBe(
-      "local:self:oauth-proxy.stripe_link@other%20user%40example.com",
+    expect(connectionOf(result.token)).toBe(
+      "stripe_link@other%20user%40example.com",
     );
     expect(result.path).toBe(
       "/v1/oauth/proxy/stripe_link@other%20user%40example.com",
     );
   });
 
-  test("a grant for a second account gets a subject of its own", async () => {
+  test("a grant for a second account names a connection of its own", async () => {
     const first = await grant({ provider: "stripe_link", account: "a@x.test" });
     const second = await grant({
       provider: "stripe_link",
       account: "b@x.test",
     });
 
-    expect(claimsOf(first.token).sub).not.toBe(claimsOf(second.token).sub);
+    expect(connectionOf(first.token)).not.toBe(connectionOf(second.token));
   });
 
-  test("an unpinned grant keeps the bare provider subject", async () => {
+  test("an unpinned grant names the bare provider", async () => {
     resolution = { ...resolution, connection: connection(null) };
 
     const result = await grant({ provider: "stripe_link" });
 
-    expect(claimsOf(result.token).sub).toBe(
-      "local:self:oauth-proxy.stripe_link",
-    );
+    expect(connectionOf(result.token)).toBe("stripe_link");
   });
 
-  test("every minted subject stays a three-component local sub", async () => {
+  test("every named connection fits in a token subject", async () => {
     for (const account of [undefined, "a:b@example.com", "a/b", "a b"]) {
       const result = await grant({
         provider: "stripe_link",
         ...(account && { account }),
       });
-      expect(claimsOf(result.token).sub.split(":")).toHaveLength(3);
+      expect(connectionOf(result.token)).not.toMatch(/[:/]/);
     }
   });
 
@@ -248,9 +246,7 @@ describe("the minted grant", () => {
     ]);
     expect(result.account).toBe("conn-byo");
     expect(result.path).toBe("/v1/oauth/proxy/stripe_link@conn-byo");
-    expect(claimsOf(result.token).sub).toBe(
-      "local:self:oauth-proxy.stripe_link@conn-byo",
-    );
+    expect(connectionOf(result.token)).toBe("stripe_link@conn-byo");
   });
 
   test("leaves the segment unpinned when nothing names an account", async () => {
@@ -288,10 +284,7 @@ describe("request validation", () => {
     const result = await grant({ provider: "stripe_link", ttlSeconds });
 
     expect(result.ttlSeconds).toBe(ttlSeconds);
-    const expectedExp = Math.floor(Date.now() / 1000) + ttlSeconds;
-    expect(
-      Math.abs(claimsOf(result.token).exp - expectedExp),
-    ).toBeLessThanOrEqual(2);
+    expect(signed.get(result.token)!.ttlSeconds).toBe(ttlSeconds);
   });
 
   test.each([59, 3601, 90.5])(
@@ -371,12 +364,14 @@ describe("connection failures", () => {
 // ── Reach of the grant ──────────────────────────────────────────────────────
 
 describe("what the grant opens", () => {
-  // The gateway verifies the grant and passes on its subject and profile.
+  // The gateway passes on the subject and profile it signed the grant with.
   function authContextFor(token: string) {
-    const { sub, scope_profile } = claimsOf(token);
     const ctx = readCaller(
       new Request("http://assistant/", {
-        headers: callerHeaders(sub, scope_profile),
+        headers: callerHeaders(
+          `local:self:oauth-proxy.${connectionOf(token)}`,
+          "oauth_proxy_v1",
+        ),
       }),
     );
     if (!ctx) {

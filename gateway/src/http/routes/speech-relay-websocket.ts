@@ -25,7 +25,10 @@ import type { OutgoingHttpHeaders } from "node:http";
 import { velayHostForPlatformHost } from "@vellumai/service-contracts/ingress";
 
 import { resolveScopeProfile } from "../../auth/scopes.js";
-import { validateEdgeToken } from "../../auth/token-exchange.js";
+import {
+  SPEECH_RELAY_SUB,
+  validateEdgeToken,
+} from "../../auth/token-exchange.js";
 import type { GatewayConfig } from "../../config.js";
 import type { CredentialCache } from "../../credential-cache.js";
 import { credentialKey } from "../../credential-key.js";
@@ -49,14 +52,6 @@ const DEFAULT_VELAY_BASE_URL = "https://velay.vellum.ai";
 // the duration of the dial — 16 kHz PCM16 is ~32 KB/s, so the worst
 // legitimate burst is well under this cap).
 const MAX_PENDING_BYTES = 1024 * 1024;
-
-/**
- * The only principal allowed on this path: the daemon's self-minted
- * service token (both processes share the HMAC signing key). Duplicated in
- * the assistant's speech connection module — the packages don't share
- * auth constants.
- */
-const DAEMON_SERVICE_SUB = "svc:daemon:self";
 
 export type SpeechRelayOperation = "stt" | "tts";
 
@@ -294,14 +289,14 @@ export function createSpeechRelayUpgradeHandler(
     const result = validateEdgeToken(rawToken);
     if (
       !result.ok ||
-      result.claims.sub !== DAEMON_SERVICE_SUB ||
+      result.claims.sub !== SPEECH_RELAY_SUB ||
       !resolveScopeProfile(result.claims.scope_profile).has("speech.relay")
     ) {
       log.warn(
         {
           reason: !result.ok
             ? result.reason
-            : result.claims.sub !== DAEMON_SERVICE_SUB
+            : result.claims.sub !== SPEECH_RELAY_SUB
               ? "wrong_sub"
               : "missing_speech_scope",
         },

@@ -1,8 +1,7 @@
 /**
  * JWT token service for the gateway's auth system.
  *
- * Mirrors the assistant's token-service but manages its own signing key
- * using the same loadOrCreateSigningKey pattern. The key is stored at
+ * Owns the signing key: read from ACTOR_TOKEN_SIGNING_KEY, or kept at
  * {getGatewaySecurityDir()}/actor-token-signing-key.
  */
 

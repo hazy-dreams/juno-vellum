@@ -374,7 +374,6 @@ describe("vellum wake", () => {
       {
         assistantId: "local-assistant",
         foreground: false,
-        signingKey: "cd".repeat(32),
       },
     );
     expect(startGatewayMock).toHaveBeenCalledWith(false, localEntry.resources, {
@@ -457,7 +456,6 @@ describe("vellum wake", () => {
         {
           assistantId: "local-assistant",
           foreground: false,
-          signingKey: replacement,
         },
       );
       expect(startGatewayMock).toHaveBeenCalledWith(

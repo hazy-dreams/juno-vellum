@@ -497,11 +497,9 @@ function resolveDaemonMainPath(assistantIndex: string): string {
 /**
  * Generate a fresh signing key for a local hatch session.
  *
- * Both the daemon and gateway must use the same HMAC signing key so JWT
- * tokens minted by one can be verified by the other. The CLI generates
- * a key at hatch and passes it as `ACTOR_TOKEN_SIGNING_KEY` to both
- * processes. Lifecycle resumes resolve the existing identity rather than
- * generating a key.
+ * The gateway signs and checks every token with it. The CLI generates a key at
+ * hatch and passes it to the gateway as `ACTOR_TOKEN_SIGNING_KEY`. Lifecycle
+ * resumes resolve the existing identity rather than generating a key.
  */
 export function generateLocalSigningKey(): string {
   return randomBytes(32).toString("hex");
@@ -516,7 +514,6 @@ type DaemonStartOptions = {
   foreground?: boolean;
   defaultWorkspaceConfigPath?: string;
   requireReady?: boolean;
-  signingKey?: string;
 };
 
 /**
@@ -567,9 +564,9 @@ function applyDaemonEnvOverrides(
     env.QDRANT_HTTP_PORT = String(resources.qdrantPort);
     delete env.QDRANT_URL;
   }
-  if (options?.signingKey) {
-    env.ACTOR_TOKEN_SIGNING_KEY = options.signingKey;
-  }
+  // Only the gateway signs tokens. A CLI that an older assistant started still
+  // has the key in its own environment.
+  delete env.ACTOR_TOKEN_SIGNING_KEY;
   if (options?.defaultWorkspaceConfigPath) {
     env.VELLUM_DEFAULT_WORKSPACE_CONFIG_PATH =
       options.defaultWorkspaceConfigPath;

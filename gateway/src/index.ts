@@ -269,6 +269,7 @@ import { trustRulesRoutes } from "./ipc/trust-rules-handlers.js";
 import { riskClassificationRoutes } from "./ipc/risk-classification-handlers.js";
 import { createVelayRoutes } from "./ipc/velay-handlers.js";
 import { createWebhookRouteRoutes } from "./ipc/webhook-route-handlers.js";
+import { tokenSigningRoutes } from "./ipc/token-signing-handlers.js";
 import { initGatewayDb } from "./db/connection.js";
 import { cleanupExpiredInboundEvents } from "./db/inbound-dedup-store.js";
 import { onWebhookIngressRoutesChanged } from "./db/webhook-ingress-route-store.js";
@@ -423,7 +424,7 @@ async function main() {
 
   log.info("Starting Vellum Gateway...");
 
-  // Initialize the JWT signing key shared with the daemon.
+  // Initialize the JWT signing key. Nothing else holds it.
   // This must happen before any request handling.
   const signingKey = loadOrCreateSigningKey();
   initSigningKey(signingKey);
@@ -3173,6 +3174,7 @@ async function main() {
     ...trustRulesRoutes,
     ...createVelayRoutes(velayTunnelClient),
     ...createWebhookRouteRoutes(),
+    ...tokenSigningRoutes,
     ...createCredentialRequestIpcRoutes(
       config,
       configFileCache,

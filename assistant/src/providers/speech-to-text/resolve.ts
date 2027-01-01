@@ -674,10 +674,7 @@ async function createStreamingTranscriber(
       }
       const { resolveSpeechRelayConnection } =
         await import("./vellum-speech-relay-connection.js");
-      const connection = await resolveSpeechRelayConnection();
-      if (!connection) {
-        return null;
-      }
+      const connection = resolveSpeechRelayConnection();
       const { VellumManagedRealtimeTranscriber } =
         await import("./vellum-managed-realtime.js");
       return new VellumManagedRealtimeTranscriber(connection, {
@@ -719,10 +716,7 @@ async function createStreamingTranscriber(
       }
       const { resolveSpeechRelayConnection } =
         await import("./vellum-speech-relay-connection.js");
-      const connection = await resolveSpeechRelayConnection();
-      if (!connection) {
-        return null;
-      }
+      const connection = resolveSpeechRelayConnection();
       const { VellumManagedFluxRealtimeTranscriber } =
         await import("./vellum-managed-flux-realtime.js");
       return new VellumManagedFluxRealtimeTranscriber(connection, {

@@ -88,11 +88,11 @@ const vellumStreamCtorCalls: Array<{ connection: unknown; options: unknown }> =
 let mockVelayConnection: {
   wsBaseUrl: string;
   httpBaseUrl: string;
-  mintServiceToken: () => string;
+  getToken: () => Promise<string>;
 } | null = null;
 
 mock.module("../vellum-speech-relay-connection.js", () => ({
-  resolveSpeechRelayConnection: async () => mockVelayConnection,
+  resolveSpeechRelayConnection: () => mockVelayConnection,
 }));
 
 mock.module("../vellum-managed-realtime.js", () => ({
@@ -1132,7 +1132,7 @@ describe("vellum-flux managed resolution", () => {
     mockVelayConnection = {
       wsBaseUrl: "ws://gateway.test",
       httpBaseUrl: "http://gateway.test",
-      mintServiceToken: () => "vk-test",
+      getToken: async () => "vk-test",
     };
     vellumFluxStreamCtorCalls.length = 0;
   });
@@ -1250,7 +1250,7 @@ describe("vellum managed resolution", () => {
     mockVelayConnection = {
       wsBaseUrl: "ws://gateway.test",
       httpBaseUrl: "http://gateway.test",
-      mintServiceToken: () => "vk-test",
+      getToken: async () => "vk-test",
     };
     applyConfig({ provider: "vellum" });
 
@@ -1273,17 +1273,8 @@ describe("vellum managed resolution", () => {
     mockVelayConnection = {
       wsBaseUrl: "ws://gateway.test",
       httpBaseUrl: "http://gateway.test",
-      mintServiceToken: () => "vk-test",
+      getToken: async () => "vk-test",
     };
-    applyConfig({ provider: "vellum" });
-
-    expect(await resolveStreamingTranscriber({ sampleRate: 16000 })).toBeNull();
-    expect(vellumStreamCtorCalls).toHaveLength(0);
-  });
-
-  test("streaming resolver returns null when the velay connection is missing", async () => {
-    mockVellumAvailable = true;
-    mockVelayConnection = null;
     applyConfig({ provider: "vellum" });
 
     expect(await resolveStreamingTranscriber({ sampleRate: 16000 })).toBeNull();
@@ -1325,7 +1316,7 @@ describe("resolveStreamingTranscriber language plumbing", () => {
     mockVelayConnection = {
       wsBaseUrl: "ws://gateway.test",
       httpBaseUrl: "http://gateway.test",
-      mintServiceToken: () => "vk-test",
+      getToken: async () => "vk-test",
     };
     applyConfig({ provider: "vellum", language: "multi" });
 
@@ -1421,7 +1412,7 @@ describe("resolveStreamingTranscriber language plumbing", () => {
     mockVelayConnection = {
       wsBaseUrl: "ws://gateway.test",
       httpBaseUrl: "http://gateway.test",
-      mintServiceToken: () => "vk-test",
+      getToken: async () => "vk-test",
     };
     applyConfig({ provider: "vellum" });
 
@@ -1637,7 +1628,7 @@ describe("streaming capability matches the streaming factory", () => {
       ? {
           wsBaseUrl: "ws://gateway.test",
           httpBaseUrl: "http://gateway.test",
-          mintServiceToken: () => "vk-test",
+          getToken: async () => "vk-test",
         }
       : null;
     mockProviderKeys = managed ? {} : { [credential!]: `key-${id}` };

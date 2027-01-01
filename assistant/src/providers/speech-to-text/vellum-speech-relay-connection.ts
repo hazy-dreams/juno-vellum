@@ -5,36 +5,18 @@
  *
  * The daemon never dials velay itself — velay contact is gateway-only so
  * deterministic policy stays in a process the agent cannot rewrite. The
- * gateway route authenticates the daemon with a self-minted service JWT
- * (both processes share the HMAC signing key), attaches the Vellum
- * assistant API key on its own upstream leg to velay, and pipes Deepgram
- * wire frames verbatim. The gateway mirrors velay's error contract:
- * rejections are JSON `{code, detail}` bodies, and mid-session failures
+ * gateway route authenticates the daemon with a short-lived token the gateway
+ * signed for it, attaches the Vellum assistant API key on its own upstream leg
+ * to velay, and pipes Deepgram wire frames verbatim. The gateway mirrors
+ * velay's error contract: rejections are JSON `{code, detail}` bodies, and mid-session failures
  * are one `velay_error` text frame followed by an abnormal close.
  */
 
+import { SignedTokenIpcResponseSchema } from "@vellumai/gateway-client";
+
 import { getGatewayInternalBaseUrl } from "../../config/env.js";
-import { CURRENT_POLICY_EPOCH } from "../../runtime/auth/policy.js";
-import { mintToken } from "../../runtime/auth/token-service.js";
+import { ipcCallPersistentValidated } from "../../ipc/gateway-validated-call.js";
 import type { SttErrorCategory } from "../../stt/types.js";
-import { getLogger } from "../../util/logger.js";
-
-const log = getLogger("vellum-speech-relay");
-
-/**
- * The principal the gateway's speech-relay route accepts. Must match
- * DAEMON_SERVICE_SUB in gateway/src/http/routes/speech-relay-websocket.ts
- * — the packages don't share auth constants.
- */
-const DAEMON_SERVICE_SUB = "svc:daemon:self";
-
-/**
- * Per-dial token TTL. Deliberately short: the gateway validates at
- * upgrade time only, and every (re-)dial mints fresh — a session that
- * outlives its token (velay caps at 30 minutes) is fine, but a re-dial
- * must never reuse one.
- */
-const RELAY_TOKEN_TTL_SECONDS = 300;
 
 export interface SpeechRelayConnection {
   /** ws(s) origin of the gateway for the relay WebSocket dial. */
@@ -42,44 +24,26 @@ export interface SpeechRelayConnection {
   /** http(s) origin of the gateway for diagnostic (non-upgrade) probes. */
   httpBaseUrl: string;
   /**
-   * Mint a fresh daemon service token for one dial. Called per
-   * connection attempt so session-cap re-dials never present an expired
-   * token.
+   * Ask the gateway for a fresh token. Called per connection attempt so
+   * session-cap re-dials never present an expired one.
    */
-  mintServiceToken: () => string;
+  getToken: () => Promise<string>;
 }
 
-/**
- * Resolve everything needed to dial the gateway's speech relay, or null
- * when the daemon cannot mint a service token (signing key unavailable) —
- * the availability signal for the streaming resolver.
- */
-export async function resolveSpeechRelayConnection(): Promise<SpeechRelayConnection | null> {
-  const mintServiceToken = () =>
-    mintToken({
-      aud: "vellum-gateway",
-      sub: DAEMON_SERVICE_SUB,
-      // Least-privilege (ATL-1033): this token rides in the dial URL, so it
-      // must open nothing but the speech relay.
-      scope_profile: "speech_relay_v1",
-      policy_epoch: CURRENT_POLICY_EPOCH,
-      ttlSeconds: RELAY_TOKEN_TTL_SECONDS,
-    });
-  try {
-    // Fail here, not mid-dial, when the signing key is unavailable.
-    mintServiceToken();
-  } catch (err) {
-    log.warn(
-      { error: err instanceof Error ? err.message : String(err) },
-      "Managed speech relay unavailable: cannot mint a gateway service token",
-    );
-    return null;
-  }
+/** Everything needed to dial the gateway's speech relay. */
+export function resolveSpeechRelayConnection(): SpeechRelayConnection {
   const httpBaseUrl = getGatewayInternalBaseUrl().replace(/\/+$/, "");
   return {
     httpBaseUrl,
     wsBaseUrl: httpBaseUrl.replace(/^http/, "ws"),
-    mintServiceToken,
+    getToken: async () => {
+      const { token } = await ipcCallPersistentValidated(
+        "sign_speech_relay_token",
+        undefined,
+        SignedTokenIpcResponseSchema,
+      );
+      return token;
+    },
   };
 }
 
@@ -153,10 +117,16 @@ export function mapVelayError(error: VelayErrorInfo): {
  * from "gateway down".
  */
 export async function probeVelayRejection(
-  httpUrl: string,
+  connection: SpeechRelayConnection,
+  path: string,
+  params: Record<string, string> = {},
 ): Promise<VelayErrorInfo | null> {
   try {
-    const res = await fetch(httpUrl, {
+    const query = new URLSearchParams({
+      key: await connection.getToken(),
+      ...params,
+    });
+    const res = await fetch(`${connection.httpBaseUrl}${path}?${query}`, {
       signal: AbortSignal.timeout(5_000),
     });
     if (res.ok || res.status === 426) {

@@ -52,27 +52,6 @@ export type Scope =
 export type PrincipalType = "actor" | "svc_gateway" | "svc_daemon" | "local";
 
 // ---------------------------------------------------------------------------
-// Token audience — which service the JWT is intended for
-// ---------------------------------------------------------------------------
-
-export type TokenAudience = "vellum-gateway" | "vellum-daemon";
-
-// ---------------------------------------------------------------------------
-// JWT claims — the payload inside the token
-// ---------------------------------------------------------------------------
-
-export interface TokenClaims {
-  iss: "vellum-auth";
-  aud: TokenAudience;
-  sub: string;
-  scope_profile: ScopeProfile;
-  exp: number;
-  policy_epoch: number;
-  iat?: number;
-  jti?: string;
-}
-
-// ---------------------------------------------------------------------------
 // AuthContext — normalized auth state for downstream consumers
 // ---------------------------------------------------------------------------
 

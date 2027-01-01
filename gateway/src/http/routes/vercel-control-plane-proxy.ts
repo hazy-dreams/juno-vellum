@@ -10,7 +10,7 @@ import { proxyForward } from "@vellumai/assistant-client";
 
 import { mintServiceToken } from "../../auth/token-exchange.js";
 import type { GatewayConfig } from "../../config.js";
-import { fetchImpl } from "../../fetch.js";
+import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { getLogger } from "../../logger.js";
 
 const log = getLogger("vercel-control-plane-proxy");
@@ -28,7 +28,7 @@ export function createVercelControlPlaneProxyHandler(config: GatewayConfig) {
       search: upstreamSearch,
       serviceToken: mintServiceToken(),
       timeoutMs: config.runtimeTimeoutMs,
-      fetchImpl,
+      fetchImpl: fetchAssistant,
     });
 
     const duration = Math.round(performance.now() - start);

@@ -60,8 +60,7 @@ const _require = createRequire(import.meta.url);
 const DARWIN_UNIX_SOCKET_MAX_PATH_BYTES = 103;
 
 // The longest socket filename we place in the workspace directory.
-// assistant.sock = 14 chars, plus 1 for the "/" separator = 15 overhead.
-const LONGEST_SOCKET_FILENAME = "assistant.sock";
+const LONGEST_SOCKET_FILENAME = "assistant-http.sock";
 const DEFAULT_EXECUTABLE_PATH = "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 
 /** Directory holding every installed runtime release of one local assistant. */
@@ -240,7 +239,7 @@ function warnIfLegacyWorkspaceFallbackDetected(
 }
 
 /**
- * On macOS, if `{workspaceDir}/assistant.sock` would exceed the
+ * On macOS, if the longest socket path in the workspace would exceed the
  * 103-byte AF_UNIX path limit, compute a short tmpdir-based IPC socket
  * directory and return it.  Returns `undefined` when no override is needed
  * (the workspace path is short enough, or we're not on macOS).

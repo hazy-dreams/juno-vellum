@@ -7,24 +7,12 @@
  */
 
 // ---------------------------------------------------------------------------
-// Protocol conversion
-// ---------------------------------------------------------------------------
-
-/**
- * Convert an HTTP(S) base URL to a WS(S) URL. Replaces the leading
- * `http` with `ws` (preserving `s` for TLS).
- */
-export function httpToWs(httpBaseUrl: string): string {
-  return httpBaseUrl.replace(/^http/, "ws");
-}
-
-// ---------------------------------------------------------------------------
 // Upstream URL construction
 // ---------------------------------------------------------------------------
 
 export type WsUpstreamOptions = {
-  /** HTTP base URL of the assistant runtime (e.g. `http://localhost:7821`). */
-  baseUrl: string;
+  /** The assistant's socket file, as an absolute path. */
+  socketPath: string;
   /** Path on the upstream WS server (e.g. `/v1/browser-relay`). */
   path: string;
   /** Service token injected as the `token` query parameter. */
@@ -54,7 +42,7 @@ export type WsUpstreamResult = {
  * Returns both the real URL and a log-safe variant with the token redacted.
  */
 export function buildWsUpstreamUrl(opts: WsUpstreamOptions): WsUpstreamResult {
-  const wsBase = httpToWs(opts.baseUrl.replace(/\/+$/, ""));
+  const wsBase = `ws+unix://${opts.socketPath}:`;
   const normalizedPath = opts.path.startsWith("/")
     ? opts.path
     : `/${opts.path}`;

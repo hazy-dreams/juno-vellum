@@ -8,10 +8,7 @@ const DEFAULT_UNIX_SOCKET_MAX_PATH_BYTES = 107;
 const IPC_TMP_DIR_NAME = "vellum-ipc";
 
 export type IpcSocketPathSource =
-  | "env-override"
-  | "workspace"
-  | "tmp-hash"
-  | "tmp-short-hash";
+  "env-override" | "workspace" | "tmp-hash" | "tmp-short-hash";
 
 export interface IpcSocketPathResolution {
   path: string;
@@ -70,7 +67,25 @@ export function resolveIpcEndpoint(
   options: IpcEndpointOptions,
 ): IpcSocketPathResolution {
   const { envVar, fileName } = deriveSocketNames(socketName);
+  return resolveSocketFile(envVar, fileName, options);
+}
 
+/**
+ * Resolve the socket file that carries the assistant's HTTP API to the gateway.
+ * It always sits in the same folder as `assistant.sock`.
+ */
+export function resolveAssistantHttpEndpoint(
+  options: IpcEndpointOptions,
+): IpcSocketPathResolution {
+  const { envVar } = deriveSocketNames("assistant");
+  return resolveSocketFile(envVar, "assistant-http.sock", options);
+}
+
+function resolveSocketFile(
+  envVar: string,
+  fileName: string,
+  options: IpcEndpointOptions,
+): IpcSocketPathResolution {
   // Explicit override via env var.
   const envSocketDir = (options.env ?? process.env)[envVar]?.trim();
   if (envSocketDir) {

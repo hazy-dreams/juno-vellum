@@ -10,7 +10,7 @@
 
 import { mintServiceToken } from "../../auth/token-exchange.js";
 import type { GatewayConfig } from "../../config.js";
-import { fetchImpl } from "../../fetch.js";
+import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { getLogger } from "../../logger.js";
 
 const log = getLogger("ps");
@@ -54,7 +54,7 @@ async function fetchAssistantPs(
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3000);
 
-    const response = await fetchImpl(url, {
+    const response = await fetchAssistant(url, {
       signal: controller.signal,
       headers: {
         Authorization: `Bearer ${mintServiceToken()}`,

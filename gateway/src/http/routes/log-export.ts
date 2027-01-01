@@ -29,7 +29,7 @@ import { fetchCesLogExport } from "@vellumai/ces-client/http-log-export";
 
 import { mintServiceToken } from "../../auth/token-exchange.js";
 import type { GatewayConfig } from "../../config.js";
-import { fetchImpl } from "../../fetch.js";
+import { fetchAssistant } from "../../runtime/assistant-line.js";
 import {
   getLogger,
   LOG_FILE_JSON_PATTERN,
@@ -347,7 +347,7 @@ async function collectDaemonExport(
 
   let response: Response;
   try {
-    response = await fetchImpl(upstream, {
+    response = await fetchAssistant(upstream, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

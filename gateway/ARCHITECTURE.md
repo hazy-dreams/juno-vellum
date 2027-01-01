@@ -30,7 +30,7 @@ Internet
        +-- Dedicated /v1/health --> Runtime /v1/health
        +-- /v1/integrations/twilio/* --> Runtime (Twilio control-plane proxy)
        +-- /v1/channels/readiness* --> Runtime (channel readiness proxy)
-       +-- Runtime proxy /v1/* --> Runtime (http://127.0.0.1:7821)
+       +-- Runtime proxy /v1/* --> Runtime (assistant-http.sock)
        +-- /webhooks/* --> BLOCKED (404, never forwarded to runtime)
 ```
 

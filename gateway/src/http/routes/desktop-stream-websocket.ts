@@ -33,7 +33,6 @@ export function createDesktopStreamWebsocketHandler(config: GatewayConfig) {
     const upgraded = server.upgrade(req, {
       data: {
         wsType: "desktop-stream",
-        config,
       } satisfies DesktopStreamSocketData,
     });
 

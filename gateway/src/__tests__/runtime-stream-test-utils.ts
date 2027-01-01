@@ -7,6 +7,7 @@
 
 import { mock } from "bun:test";
 import type { GatewayConfig } from "../config.js";
+import { getAssistantLinePath } from "../runtime/assistant-line.js";
 import { initSigningKey, mintToken } from "../auth/token-service.js";
 import { CURRENT_POLICY_EPOCH } from "../auth/policy.js";
 
@@ -111,7 +112,7 @@ export function createFakeDownstreamWs<T>(
   };
 }
 
-/** A loopback WebSocket server standing in for the runtime end of a proxy. */
+/** A WebSocket server standing in for the runtime end of a proxy. */
 export type FakeRuntime = {
   server: ReturnType<typeof Bun.serve>;
   /** Every frame the pump forwarded upstream, as bytes. */
@@ -122,7 +123,7 @@ export type FakeRuntime = {
 };
 
 /**
- * Start a loopback server posing as the runtime: it records what it is sent
+ * Listen on the private line posing as the runtime: it records what it is sent
  * and, when given a `banner`, sends that downstream the moment a pump
  * connects. The drop path lives in the pump's upstream message listener, so
  * exercising it needs a real socket on the other end.
@@ -137,7 +138,7 @@ export function startFakeRuntime(banner?: string | Uint8Array): FakeRuntime {
     },
   );
   const server = Bun.serve({
-    port: 0,
+    unix: getAssistantLinePath(),
     fetch(req, srv) {
       upgradeUrl = new URL(req.url);
       if (srv.upgrade(req)) {

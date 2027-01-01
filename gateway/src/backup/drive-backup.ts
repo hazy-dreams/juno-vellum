@@ -34,6 +34,7 @@ import {
 import { fetchImpl, type FetchInit } from "../fetch.js";
 import { getLogger } from "../logger.js";
 import { getGatewaySecurityDir } from "../paths.js";
+import { fetchAssistant } from "../runtime/assistant-line.js";
 import { readBackupKey } from "./backup-key.js";
 import type { SnapshotEntry } from "./list-snapshots.js";
 import { formatBackupFilename, getBackupKeyPath } from "./paths.js";
@@ -153,7 +154,7 @@ async function drive(
   const connection = account
     ? `google@${encodeURIComponent(account)}`
     : "google";
-  const response = await fetchImpl(
+  const response = await fetchAssistant(
     `${deps.assistantRuntimeBaseUrl}/v1/oauth/proxy/${connection}${path}?${new URLSearchParams(query)}`,
     {
       method: init.method ?? "GET",
@@ -254,7 +255,7 @@ async function createFolder(
 }
 
 async function readAssistantName(deps: DriveDeps): Promise<string> {
-  const response = await fetchImpl(
+  const response = await fetchAssistant(
     `${deps.assistantRuntimeBaseUrl}/v1/identity`,
     {
       headers: { Authorization: `Bearer ${mintServiceToken()}` },

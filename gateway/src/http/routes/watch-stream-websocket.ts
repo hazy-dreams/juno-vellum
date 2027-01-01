@@ -165,7 +165,6 @@ export function createWatchStreamWebsocketHandler(config: GatewayConfig) {
     const upgraded = server.upgrade(req, {
       data: {
         wsType: "watch-stream",
-        config,
         mimeType,
         sampleRate,
         conversationId,

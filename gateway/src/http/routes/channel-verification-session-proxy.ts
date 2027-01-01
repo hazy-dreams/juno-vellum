@@ -14,7 +14,7 @@ import { bootstrapGuardian } from "../../auth/guardian-bootstrap.js";
 import { mintServiceToken } from "../../auth/token-exchange.js";
 import type { GatewayConfig } from "../../config.js";
 import { getGatewaySecurityDir } from "../../paths.js";
-import { fetchImpl } from "../../fetch.js";
+import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { getLogger } from "../../logger.js";
 import { isLoopbackAddress } from "../../util/is-loopback-address.js";
 import { VELAY_FORWARDED_HEADER } from "../../velay/bridge-utils.js";
@@ -108,7 +108,7 @@ export function createChannelVerificationSessionProxyHandler(
       search: upstreamSearch || undefined,
       serviceToken: mintServiceToken(),
       timeoutMs: config.runtimeTimeoutMs,
-      fetchImpl,
+      fetchImpl: fetchAssistant,
     });
     const duration = Math.round(performance.now() - start);
 

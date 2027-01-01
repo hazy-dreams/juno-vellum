@@ -26,7 +26,7 @@ import {
 import { getExternalAssistantId } from "../auth/guardian-bootstrap.js";
 import { mintServiceToken } from "../auth/token-exchange.js";
 import { readConfigFileOrEmpty } from "../config-file-utils.js";
-import { fetchImpl } from "../fetch.js";
+import { fetchAssistant } from "../runtime/assistant-line.js";
 import { getLogger } from "../logger.js";
 import { restoreAccessDataFrom } from "./access-data.js";
 import { ensureBackupKey, readBackupKey } from "./backup-key.js";
@@ -233,7 +233,8 @@ export function createRestoreBackupHandler(deps: BackupRouteDeps) {
       serviceToken: mintServiceToken(),
       timeoutMs: RESTORE_TIMEOUT_MS,
       // Without this the runtime gives up after 5 minutes regardless.
-      fetchImpl: (input, init) => fetchImpl(input, { ...init, timeout: false }),
+      fetchImpl: (input, init) =>
+        fetchAssistant(input, { ...init, timeout: false }),
     });
     return restoreAccessDataFrom(response);
   };

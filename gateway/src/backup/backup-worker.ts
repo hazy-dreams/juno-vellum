@@ -32,7 +32,7 @@ import { getOwnBackupsDir } from "@vellumai/environments/backups-dir";
 
 import { mintServiceToken } from "../auth/token-exchange.js";
 import { readConfigFileOrEmpty } from "../config-file-utils.js";
-import { fetchImpl } from "../fetch.js";
+import { fetchAssistant } from "../runtime/assistant-line.js";
 import { isPlatformMode } from "../feature-flag-resolver.js";
 import { getLogger } from "../logger.js";
 import { getGatewaySecurityDir } from "../paths.js";
@@ -239,7 +239,7 @@ async function performBackup(
   // Stream the response body to a temp file
   const tempPath = join(tmpdir(), `vellum-backup-${randomUUID()}.vbundle`);
   try {
-    const response = await fetchImpl(
+    const response = await fetchAssistant(
       `${deps.assistantRuntimeBaseUrl}/v1/migrations/export`,
       {
         method: "POST",

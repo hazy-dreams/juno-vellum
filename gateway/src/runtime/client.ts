@@ -17,7 +17,7 @@ import {
   mintServiceToken,
 } from "../auth/token-exchange.js";
 import type { GatewayConfig } from "../config.js";
-import { fetchImpl } from "../fetch.js";
+import { fetchAssistant } from "./assistant-line.js";
 import { getLogger } from "../logger.js";
 
 const log = getLogger("runtime-client");
@@ -145,7 +145,7 @@ async function timedFetch(
 ): Promise<Response> {
   const { controller, clear } = createTimeoutController(timeoutMs);
   try {
-    return await fetchImpl(url, {
+    return await fetchAssistant(url, {
       ...init,
       signal: controller.signal,
     });

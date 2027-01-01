@@ -6,8 +6,8 @@ import {
   mintServiceToken,
 } from "../../auth/token-exchange.js";
 import type { ScopeProfile } from "../../auth/types.js";
-import type { GatewayConfig } from "../../config.js";
 import { getLogger } from "../../logger.js";
+import { getAssistantLinePath } from "../../runtime/assistant-line.js";
 import { closeWebSocket } from "../../velay/bridge-utils.js";
 
 const log = getLogger("twilio-media-ws");
@@ -28,7 +28,6 @@ const MAX_PENDING_MESSAGES = 100;
 type MediaStreamSocketData = {
   wsType: "twilio-media-stream";
   callSessionId: string;
-  assistantRuntimeBaseUrl: string;
   upstream?: WebSocket;
   pendingMessages?: (string | ArrayBuffer | Uint8Array)[];
 };
@@ -83,7 +82,7 @@ export function extractMediaStreamMetadata(url: URL): {
  *
  * Uses the same edge-token auth model as the relay websocket upgrades.
  */
-export function createTwilioMediaWebsocketHandler(config: GatewayConfig) {
+export function createTwilioMediaWebsocketHandler() {
   return function handleUpgrade(
     req: Request,
     server: import("bun").Server<unknown>,
@@ -106,7 +105,6 @@ export function createTwilioMediaWebsocketHandler(config: GatewayConfig) {
       data: {
         wsType: "twilio-media-stream",
         callSessionId,
-        assistantRuntimeBaseUrl: config.assistantRuntimeBaseUrl,
       } satisfies MediaStreamSocketData,
     });
 
@@ -180,7 +178,7 @@ function checkMediaStreamAuth(
 export function getMediaStreamWebsocketHandlers() {
   return {
     open(ws: import("bun").ServerWebSocket<MediaStreamSocketData>) {
-      const { callSessionId, assistantRuntimeBaseUrl } = ws.data;
+      const { callSessionId } = ws.data;
 
       // Initialize message buffer for frames arriving before upstream connects
       ws.data.pendingMessages = [];
@@ -188,7 +186,7 @@ export function getMediaStreamWebsocketHandlers() {
       // Build upstream URL to runtime with JWT service token for auth
       const { url: upstreamUrl, logSafeUrl: logSafeUpstreamUrl } =
         buildWsUpstreamUrl({
-          baseUrl: assistantRuntimeBaseUrl,
+          socketPath: getAssistantLinePath(),
           path: "/v1/calls/media-stream",
           serviceToken: mintServiceToken(),
           extraParams: { callSessionId },

@@ -2,7 +2,7 @@ import { proxyForwardToResponse } from "@vellumai/assistant-client";
 
 import { mintServiceToken } from "../../auth/token-exchange.js";
 import type { GatewayConfig } from "../../config.js";
-import { fetchImpl } from "../../fetch.js";
+import { fetchAssistant } from "../../runtime/assistant-line.js";
 
 export function createDesktopSetupProxyHandler(config: GatewayConfig) {
   return (req: Request): Promise<Response> =>
@@ -11,6 +11,6 @@ export function createDesktopSetupProxyHandler(config: GatewayConfig) {
       path: "/v1/desktop/setup",
       serviceToken: mintServiceToken(),
       timeoutMs: config.runtimeTimeoutMs,
-      fetchImpl,
+      fetchImpl: fetchAssistant,
     });
 }

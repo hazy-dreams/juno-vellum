@@ -236,6 +236,7 @@ import {
 import { SleepWakeDetector } from "./sleep-wake-detector.js";
 import { callTelegramApi } from "./telegram/api.js";
 import { fetchImpl } from "./fetch.js";
+import { fetchAssistant } from "./runtime/assistant-line.js";
 import {
   arePlatformFeaturesEnabled,
   isFeatureFlagEnabled,
@@ -592,7 +593,7 @@ async function main() {
   );
   const handleTwilioVoiceVerifyCallback =
     createTwilioVoiceVerifyCallbackHandler(config, twilioValidationCaches);
-  const handleTwilioMediaWs = createTwilioMediaWebsocketHandler(config);
+  const handleTwilioMediaWs = createTwilioMediaWebsocketHandler();
   const handlePluginWebhookWs = createPluginWebhookWebsocketHandler({
     config,
     resolve: resolveCachedPluginIngress,
@@ -2183,7 +2184,7 @@ async function main() {
       // (dbVersion, lastWorkspaceMigrationId) so the CLI can capture
       // pre-upgrade migration state through the gateway.
       try {
-        const upstream = await fetch(
+        const upstream = await fetchAssistant(
           `${config.assistantRuntimeBaseUrl}/v1/health`,
           {
             signal: AbortSignal.timeout(3000),
@@ -2233,7 +2234,7 @@ async function main() {
       //   hatch would burn its guardian-lease budget against the closed
       //   gate).
       try {
-        const upstream = await fetch(
+        const upstream = await fetchAssistant(
           `${config.assistantRuntimeBaseUrl}/readyz`,
           { signal: AbortSignal.timeout(3000) },
         );

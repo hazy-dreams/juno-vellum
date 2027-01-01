@@ -9,6 +9,7 @@ import { findVellumGuardian } from "../../auth/guardian-bootstrap.js";
 import { parseSub } from "../../auth/subject.js";
 import type { GatewayConfig } from "../../config.js";
 import { getLogger } from "../../logger.js";
+import { getAssistantLinePath } from "../../runtime/assistant-line.js";
 import { requestHasVelayBridgeAuth } from "../../velay/bridge-auth.js";
 import { closeWebSocket } from "../../velay/bridge-utils.js";
 import {
@@ -29,7 +30,6 @@ const MAX_PENDING_MESSAGES = 100;
 
 export type LiveVoiceSocketData = {
   wsType: "live-voice";
-  config: GatewayConfig;
   /**
    * The guardian this socket was admitted for, read from the gateway's own
    * binding at admission.
@@ -65,7 +65,6 @@ export function createLiveVoiceWebsocketHandler(config: GatewayConfig) {
     const upgraded = server.upgrade(req, {
       data: {
         wsType: "live-voice",
-        config,
         ...(admission.guardianPrincipalId
           ? { guardianPrincipalId: admission.guardianPrincipalId }
           : {}),
@@ -212,13 +211,11 @@ async function checkLiveVoiceAuth(
 export function getLiveVoiceWebsocketHandlers() {
   return {
     open(ws: import("bun").ServerWebSocket<LiveVoiceSocketData>) {
-      const { config } = ws.data;
-
       ws.data.pendingMessages = [];
 
       const { url: upstreamUrl, logSafeUrl: logSafeUpstreamUrl } =
         buildWsUpstreamUrl({
-          baseUrl: config.assistantRuntimeBaseUrl,
+          socketPath: getAssistantLinePath(),
           path: "/v1/live-voice",
           serviceToken: mintServiceToken(),
           // The guardian this socket was admitted for, so the daemon stamps

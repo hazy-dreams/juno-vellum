@@ -32,6 +32,7 @@ import {
   initAdmissionPolicyCache,
   resetAdmissionPolicyCache,
 } from "../../risk/admission-policy-cache.js";
+import { getAssistantLinePath } from "../../runtime/assistant-line.js";
 import type { GatewayInboundEvent } from "../../types.js";
 import {
   createLinqEditIngress,
@@ -52,27 +53,25 @@ const PNG = Buffer.from(
   "base64",
 );
 let onDownload: () => void = () => {};
-const server = Bun.serve({
-  port: 0,
-  hostname: "127.0.0.1",
-  async fetch(req) {
-    const path = new URL(req.url).pathname;
-    requests.push({ path, authorization: req.headers.get("authorization") });
-    if (path === "/v1/attachments") {
-      uploads.push((await req.json()) as (typeof uploads)[number]);
-      return Response.json({ id: `att-${uploads.length}` });
-    }
-    onDownload();
-    return path.startsWith("/cdn/gone")
-      ? new Response("gone", { status: 404 })
-      : new Response(PNG);
-  },
-});
+async function answer(req: Request): Promise<Response> {
+  const path = new URL(req.url).pathname;
+  requests.push({ path, authorization: req.headers.get("authorization") });
+  if (path === "/v1/attachments") {
+    uploads.push((await req.json()) as (typeof uploads)[number]);
+    return Response.json({ id: `att-${uploads.length}` });
+  }
+  onDownload();
+  return path.startsWith("/cdn/gone")
+    ? new Response("gone", { status: 404 })
+    : new Response(PNG);
+}
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: answer });
+const assistant = Bun.serve({ unix: getAssistantLinePath(), fetch: answer });
 const cdn = `http://127.0.0.1:${server.port}/cdn`;
 
 const config = {
   gatewayInternalBaseUrl: "http://gateway.test",
-  assistantRuntimeBaseUrl: `http://127.0.0.1:${server.port}`,
+  assistantRuntimeBaseUrl: "http://assistant",
   maxAttachmentBytes: { default: 1024 * 1024 },
   maxAttachmentConcurrency: 3,
   runtimeTimeoutMs: 5_000,
@@ -217,6 +216,7 @@ afterAll(async () => {
   resetAdmissionPolicyCache();
   resetGatewayDb();
   await server.stop(true);
+  await assistant.stop(true);
 });
 
 beforeEach(() => {

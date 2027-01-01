@@ -6,8 +6,6 @@ import {
   hatchAssistant,
 } from "@/assistant/api";
 import {
-  isPlatformHostedDisabled,
-  PLATFORM_HOSTED_DISABLED_MESSAGE,
   resolveAssistantLifecycleState,
   shouldRecoverFromHatchFailure,
 } from "@/assistant/lifecycle";
@@ -299,10 +297,6 @@ export function useBackgroundHatch({
             hatchedAssistantId = result.data.id;
             setAssistantId(result.data.id);
           } else {
-            if (isPlatformHostedDisabled(result.status, result.error)) {
-              settleError(PLATFORM_HOSTED_DISABLED_MESSAGE);
-              return;
-            }
             if (!shouldRecoverFromHatchFailure(result.status)) {
               settleError(
                 extractErrorMessage(

@@ -331,10 +331,9 @@ export const companionAnnotationToolSchema = z.enum(COMPANION_ANNOTATION_TOOLS);
 /**
  * The colour a drawing was made in, as `#rrggbb`.
  *
- * Narrower than {@link cssColorSchema} below, which exists for the title bar
- * and takes everything Chromium's parser does. This one ends up as a canvas
- * fill in the window that draws the marks onto a frame, so the one notation
- * the accent is ever expressed in is the only one worth accepting.
+ * It ends up as a canvas fill in the window that draws the marks onto a frame,
+ * so the one notation the accent is ever expressed in is the only one worth
+ * accepting.
  */
 export const companionAnnotationInkSchema = z
   .string()
@@ -570,27 +569,4 @@ export const companionContextSchema = z.object({
   // reason `captureTarget` is: every value it can hold names a press that
   // happened, and absence is the only way to say none has.
   introChordControl: z.enum(COMPANION_INTRO_CALL_CONTROLS).optional(),
-});
-
-// ---------------------------------------------------------------------------
-// Windows title bar
-// ---------------------------------------------------------------------------
-
-/**
- * A CSS color in one of the notations Chromium's parser accepts: hex,
- * functional `rgb()` / `rgba()` / `hsl()` / `hsla()`, or a named color.
- * Bounded so an unparseable string is rejected at the boundary rather than
- * silently dropped by Electron, and so nothing unbounded reaches the store the
- * colors are persisted in.
- */
-const cssColorSchema = z
-  .string()
-  .max(64)
-  .regex(/^(#[0-9a-fA-F]{3,8}|(?:rgb|hsl)a?\([^()]*\)|[a-zA-Z]+)$/);
-
-/** See `TitleBarOverlayTheme`: how the Windows caption buttons are painted. */
-export const titleBarOverlayThemeSchema = z.object({
-  color: cssColorSchema,
-  symbolColor: cssColorSchema,
-  colorScheme: z.enum(["light", "dark"]),
 });

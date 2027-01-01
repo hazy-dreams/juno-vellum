@@ -5,7 +5,6 @@
  * corresponding settings card to populate dropdowns, display credential
  * guides, and gate feature availability.
  */
-import type { ElectronHostOS } from "@vellumai/ipc-contract";
 
 // ---------------------------------------------------------------------------
 // Shared types
@@ -130,12 +129,6 @@ export interface STTProvider {
   credentialsGuide?: ProviderCredentialsGuide;
 }
 
-interface NativeSttProviderCopy {
-  displayName: string;
-  subtitle: string;
-  setupWarning: string;
-}
-
 /**
  * Stable id for native desktop recognition. The macOS-prefixed value is kept
  * for persisted settings compatibility. Native recognition never calls
@@ -187,24 +180,6 @@ export const STT_PROVIDERS: readonly STTProvider[] = [
       "Requires macOS Dictation to be turned on: open System Settings → Keyboard, then enable Dictation. macOS downloads the on-device speech model the first time Dictation is enabled — without it, voice input produces no transcript.",
   },
 ];
-
-export function sttProvidersForHostOS(
-  hostOS: ElectronHostOS | null,
-  windowsCopy: NativeSttProviderCopy,
-): readonly STTProvider[] {
-  if (hostOS !== "windows") {
-    return STT_PROVIDERS;
-  }
-  return STT_PROVIDERS.map((provider) =>
-    provider.id === MACOS_NATIVE_STT_PROVIDER_ID
-      ? {
-          id: MACOS_NATIVE_STT_PROVIDER_ID,
-          requiresNativeDictation: true,
-          ...windowsCopy,
-        }
-      : provider,
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Email providers that deliver through a webhook

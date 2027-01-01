@@ -54,7 +54,6 @@ import {
   defaultVoiceModeActivator,
   keyboardDefaultActivator,
   readVoiceModeActivator,
-  supportsBareModifierVoiceMode,
   writeVoiceModeActivator,
   type VoiceModeActivator,
 } from "@/utils/voice-mode-activation";
@@ -357,33 +356,13 @@ const MODIFIER_KEY_NAMES = new Set(["Control", "Alt", "Shift", "Meta"]);
 
 /**
  * The binding that starts and ends a voice conversation, on hosts without a
- * voice key: the web app and the Windows and Linux desktop apps.
+ * voice key: the web app and the Linux desktop app.
  *
  * Records a chord rather than a bare modifier: voice mode is a toggle, so a
  * modifier-only binding would fire on every abandoned Ctrl chord.
  */
 /** The Keyboard Shortcuts key the desktop host binds Talk to, globally. */
 const TALK_HOTKEY_KEY = "toggleVoice";
-
-/**
- * Bare-modifier taps for the Windows desktop host, where Fn does not exist
- * (the keyboard firmware handles it; the OS never sees a key event). Bound as
- * focused-window tap listeners in `use-voice-mode-hotkey`, since an Electron
- * `globalShortcut` cannot express a bare modifier.
- */
-const BARE_MODIFIER_PRESETS: ReadonlyArray<{
-  label: string;
-  activator: VoiceModeActivator;
-}> = [
-  {
-    label: "Ctrl+Shift",
-    activator: { kind: "modifierOnly", modifiers: ["control", "shift"] },
-  },
-  {
-    label: "Alt",
-    activator: { kind: "modifierOnly", modifiers: ["option"] },
-  },
-];
 
 function VoiceModeShortcutCard() {
   const { t } = useTranslation("settings");
@@ -417,12 +396,6 @@ function VoiceModeShortcutCard() {
     setShowChordHint(false);
   }, []);
 
-  /**
-   * A bare-modifier tap and a recorded chord are one choice, not two
-   * settings: the row asks what starts Talk and takes one answer. Recording
-   * therefore clears the tap, and choosing a tap clears the chord, so the
-   * selected chip is always the truth.
-   */
   const recorder = useHotkeyRecorder({
     onBound: () => selectActivator({ kind: "off" }),
   });
@@ -432,21 +405,6 @@ function VoiceModeShortcutCard() {
   const talkAccelerator = talkHotkey?.accelerator ?? "";
   const recordingTalk = recorder.recordingKey === TALK_HOTKEY_KEY;
 
-  // A bare-modifier tap is an answer to the same one question, so choosing
-  // one also clears the recorded Talk chord.
-  const bareModifierPresets = supportsBareModifierVoiceMode()
-    ? BARE_MODIFIER_PRESETS
-    : [];
-  const chooseBareModifier = useCallback(
-    (next: VoiceModeActivator) => {
-      selectActivator(next);
-      recorder.removeHotkey(TALK_HOTKEY_KEY);
-    },
-    [recorder, selectActivator],
-  );
-
-  // "Nothing" is also an answer to the one question: clear the tap and the
-  // recorded Talk chord so no keyboard path starts a session.
   const chooseOff = useCallback(() => {
     selectActivator({ kind: "off" });
     recorder.removeHotkey(TALK_HOTKEY_KEY);
@@ -564,18 +522,7 @@ function VoiceModeShortcutCard() {
         subtitle={t("voicePage.voiceShortcutSubtitleDesktop")}
       >
         <div className="flex flex-col gap-2">
-          {/* Both answers to "what starts Talk" are the same control, so
-              neither reads as the primary one with the other bolted on. The
-              write still goes to the host: a chord through `settings.hotkeys`. */}
           <div className="flex flex-wrap items-center gap-2">
-            {bareModifierPresets.map((preset) => (
-              <ActivationKeyOption
-                key={preset.label}
-                label={preset.label}
-                selected={activatorsEqual(preset.activator, activator)}
-                onClick={() => chooseBareModifier(preset.activator)}
-              />
-            ))}
             <ActivationKeyOption
               label={
                 recordingTalk ? (

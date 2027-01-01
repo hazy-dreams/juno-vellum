@@ -299,11 +299,11 @@ describe("the voice key", () => {
   });
 
   /** Edges from the other bindings are other features' business. */
-  test("ignores taps from the other bindings", async () => {
+  test("ignores presses from the other bindings", async () => {
     const { onHoldStart } = renderKey();
 
     act(() => {
-      emitHotkeyEvent?.({ kind: "voiceModeChord", state: "down" });
+      emitHotkeyEvent?.({ kind: "chord", state: "down", key: "s" });
     });
     await settle(HOLD_ARMING_MS + 30);
 

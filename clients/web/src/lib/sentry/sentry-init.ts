@@ -40,11 +40,7 @@ function isReactError185(message: string): boolean {
 /** Resolve the Sentry DSN for the current host. */
 function resolveDsn(): string | undefined {
   if (isElectron()) {
-    const hostOS = detectElectronHostOS();
-    if (hostOS === "windows") {
-      return import.meta.env.VITE_SENTRY_DSN_WINDOWS;
-    }
-    if (hostOS === "linux") {
+    if (detectElectronHostOS() === "linux") {
       return import.meta.env.VITE_SENTRY_DSN_LINUX;
     }
     return import.meta.env.VITE_SENTRY_DSN_MACOS;

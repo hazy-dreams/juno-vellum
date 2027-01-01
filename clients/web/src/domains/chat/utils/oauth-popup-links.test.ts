@@ -54,7 +54,7 @@ function setMockWindow({
 }
 
 function setElectronPermissionsWindow(
-  hostOS: "macos" | "windows",
+  hostOS: "macos" | "linux",
   openSettings: (kind: string) => Promise<unknown>,
 ): void {
   setMockWindow({
@@ -227,39 +227,48 @@ describe("oauth popup links", () => {
   describe("dispatchOpenUrl", () => {
     test("routes allowlisted settings URLs through the Electron permissions bridge", () => {
       const openSettings = mock((_kind: string) => Promise.resolve({}));
-      setElectronPermissionsWindow("windows", openSettings);
+      setElectronPermissionsWindow("macos", openSettings);
 
       expect(
-        dispatchOpenUrl("ms-settings:privacy-microphone", {
-          isNative: false,
-          push: () => undefined,
-        }),
+        dispatchOpenUrl(
+          "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+          {
+            isNative: false,
+            push: () => undefined,
+          },
+        ),
       ).toEqual({ kind: "opened" });
       expect(openSettings).toHaveBeenCalledWith("microphone");
     });
 
     test("rejects arbitrary settings URLs", () => {
       const openSettings = mock((_kind: string) => Promise.resolve({}));
-      setElectronPermissionsWindow("windows", openSettings);
+      setElectronPermissionsWindow("macos", openSettings);
 
       expect(
-        dispatchOpenUrl("ms-settings:privacy-location", {
-          isNative: false,
-          push: () => undefined,
-        }),
+        dispatchOpenUrl(
+          "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices",
+          {
+            isNative: false,
+            push: () => undefined,
+          },
+        ),
       ).toEqual({ kind: "invalid" });
       expect(openSettings).not.toHaveBeenCalled();
     });
 
     test("ignores settings URLs for another Electron host OS", () => {
       const openSettings = mock((_kind: string) => Promise.resolve({}));
-      setElectronPermissionsWindow("macos", openSettings);
+      setElectronPermissionsWindow("linux", openSettings);
 
       expect(
-        dispatchOpenUrl("ms-settings:privacy-microphone", {
-          isNative: false,
-          push: () => undefined,
-        }),
+        dispatchOpenUrl(
+          "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+          {
+            isNative: false,
+            push: () => undefined,
+          },
+        ),
       ).toEqual({ kind: "ignored" });
       expect(openSettings).not.toHaveBeenCalled();
     });

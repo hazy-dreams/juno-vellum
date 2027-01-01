@@ -217,7 +217,6 @@ describe("the call's chords", () => {
 
     act(() => {
       emitHotkeyEvent?.({ kind: "modifierHold", state: "down" });
-      emitHotkeyEvent?.({ kind: "voiceModeChord", state: "down" });
     });
 
     expect(handleCallChord).not.toHaveBeenCalled();

@@ -30,11 +30,6 @@ mock.module("@/runtime/downloads", () => ({
   revealDownload: revealDownloadMock,
 }));
 
-let hostOS: "macos" | "windows" | null = "macos";
-mock.module("@/runtime/platform-detection", () => ({
-  detectElectronHostOS: () => hostOS,
-}));
-
 const { useDownloadFeedback } = await import("@/hooks/use-download-feedback");
 const { publish, __resetForTesting } = await import("@/lib/event-bus");
 
@@ -42,7 +37,6 @@ beforeEach(() => {
   __resetForTesting();
   toastCalls.length = 0;
   revealDownloadMock.mockClear();
-  hostOS = "macos";
 });
 
 afterEach(() => {
@@ -78,19 +72,6 @@ describe("useDownloadFeedback", () => {
 
     call.options?.action?.onClick();
     expect(revealDownloadMock).toHaveBeenCalledWith("dl-1");
-  });
-
-  test("labels the reveal action for File Explorer on a Windows host", () => {
-    hostOS = "windows";
-    renderHook(() => useDownloadFeedback());
-
-    publish("download.done", {
-      id: "dl-2",
-      filename: "report.pdf",
-      state: "completed",
-    });
-
-    expect(toastCalls[0]!.options?.action?.label).toBe("Show in File Explorer");
   });
 
   test("reports an interrupted download as a failure with no reveal action", () => {

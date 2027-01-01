@@ -75,8 +75,6 @@ import type {
   NotificationCategory,
   PowerEvent,
   PowerEventKind,
-  VoiceModeChord,
-  VoiceModeChordRegistrationResult,
   ResolvedHotkey,
   ShowNotificationPayload,
   SystemPermissionKind,
@@ -84,7 +82,6 @@ import type {
   SystemPermissionStatus,
   SystemPermissionsState,
   TextInsertionResult,
-  TitleBarOverlayTheme,
   UpdateState,
   UpdateStatus,
   VellumCommand,
@@ -194,17 +191,11 @@ declare global {
           onActivity(callback: () => void): () => void;
         };
         hotkey?: {
-          setVoiceModeChord?(
-            activator: VoiceModeChord | null,
-          ): Promise<VoiceModeChordRegistrationResult>;
           setModifierHold?(
             hold: ModifierHold,
           ): Promise<ModifierHoldRegistrationResult>;
           setChords?(binding: ChordBinding): Promise<ChordRegistrationResult>;
           readFrontSelection?(): Promise<HotkeySelectionResult>;
-          onRegistrationChange?(
-            callback: (active: boolean) => void,
-          ): () => void;
           onEvent(callback: (event: HotkeyEvent) => void): () => void;
         };
         dictation?: {
@@ -339,7 +330,6 @@ declare global {
       mainWindow: {
         ensureVisible(): Promise<void>;
         setOnboarding(active: boolean): Promise<void>;
-        setTitleBarOverlay?(colors: TitleBarOverlayTheme): Promise<void>;
       };
       power: {
         onEvent(callback: (event: PowerEvent) => void): () => void;

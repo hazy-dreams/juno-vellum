@@ -51,15 +51,6 @@ describe("eventToAccelerator", () => {
     );
   });
 
-  it("maps Ctrl to CmdOrCtrl and the Windows key to Super on Windows", () => {
-    expect(
-      eventToAccelerator(keydown({ code: "KeyK", ctrlKey: true }), "windows"),
-    ).toBe("CmdOrCtrl+K");
-    expect(
-      eventToAccelerator(keydown({ code: "KeyK", metaKey: true }), "windows"),
-    ).toBe("Super+K");
-  });
-
   it("maps Ctrl to CmdOrCtrl and Super to Super on Linux", () => {
     expect(
       eventToAccelerator(keydown({ code: "KeyK", ctrlKey: true }), "linux"),
@@ -131,10 +122,10 @@ describe("findConflict", () => {
     expect(clash?.rebindable).toBe(false);
   });
 
-  it("treats a legacy Windows Control override as CmdOrCtrl", () => {
+  it("treats a Control override on Linux as CmdOrCtrl", () => {
     const catalog = [hotkey("newConversation", "Control+Shift+N")];
     expect(
-      findConflict(catalog, "popOut", "CmdOrCtrl+Shift+N", "windows")?.key,
+      findConflict(catalog, "popOut", "CmdOrCtrl+Shift+N", "linux")?.key,
     ).toBe("newConversation");
     expect(findConflict(catalog, "popOut", "CmdOrCtrl+Shift+N")).toBeNull();
   });

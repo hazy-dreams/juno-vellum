@@ -1,5 +1,5 @@
 import { LogIn, LogOut } from "lucide-react";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 
 import { useTranslation } from "@/i18n";
@@ -13,7 +13,6 @@ import { useIsNativeAndroid } from "@/runtime/platform-detection";
 import { useHasPlatformSession } from "@/stores/auth-store";
 import { useAssistantFeatureFlagStore } from "@/stores/assistant-feature-flag-store";
 import { useResolvedAssistantsStore } from "@/stores/resolved-assistants-store";
-import { useTitleBarStore } from "@/stores/title-bar-store";
 import { routes } from "@/utils/routes";
 import { SETTINGS_SIDEBAR } from "@/utils/settings-navigation";
 import { SidebarShell } from "@/components/sidebar-shell";
@@ -30,15 +29,6 @@ export function SettingsLayout() {
     useAssistantFeatureFlagStore.use.settingsDeveloperNav();
   const vellumHostedInference =
     useAssistantFeatureFlagStore.use.vellumHostedInference();
-  // Settings brings its own full-screen chrome; the Windows in-title-bar
-  // menu bar yields while it's up (inert off the Windows shell, where the
-  // menu bar doesn't render anyway).
-  const setWindowsMenuBarSuppressed =
-    useTitleBarStore.use.setWindowsMenuBarSuppressed();
-  useEffect(() => {
-    setWindowsMenuBarSuppressed(true);
-    return () => setWindowsMenuBarSuppressed(false);
-  }, [setWindowsMenuBarSuppressed]);
   const { t } = useTranslation("settings");
   const notificationSettingsAvailable =
     useIsNativeAndroid() || isBrowserNotificationHost();

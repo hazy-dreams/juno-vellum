@@ -19,7 +19,7 @@ import { isElectron } from "@/runtime/is-electron";
  * the moment it is imported and keeps the answer, and both readers take it
  * from the same place.
  *
- * `false` everywhere there is no companion: the browser, iOS, and the Windows
+ * `false` everywhere there is no companion: the browser, iOS, and the Linux
  * shell, which has no surface to introduce.
  */
 

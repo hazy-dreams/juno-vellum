@@ -885,7 +885,6 @@
     "keyboardShortcutsTitle": "Atajos de teclado",
     "launchAtLoginAriaLabel": "Abrir al iniciar sesión",
     "launchAtLoginDescription": "Inicia Vellum automáticamente cuando inicies sesión en tu Mac.",
-    "launchAtLoginDescriptionWindows": "Inicia Vellum automáticamente cuando inicies sesión en Windows.",
     "launchAtLoginTitle": "Abrir al iniciar sesión",
     "sendWithCmdEnter": "Enviar con Cmd+Enter",
     "sendWithCmdEnterHelper": "Cuando está activado, Enter inserta una nueva línea y Cmd+Enter envía.",

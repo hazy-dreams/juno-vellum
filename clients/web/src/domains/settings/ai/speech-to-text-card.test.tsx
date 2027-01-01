@@ -194,33 +194,6 @@ describe("SpeechToTextCard — macOS Native Dictation option", () => {
     expect(configPatchCalls.length).toBe(0);
   });
 
-  test("Windows uses native provider metadata for its speech stack", () => {
-    nativeDictationSupported = true;
-    electronHostOS = "windows";
-    renderCard();
-
-    openProviderSelect();
-    expect(visibleOptions()).toContain("Windows Native Dictation");
-    expect(visibleOptions()).not.toContain("macOS Native Dictation");
-
-    selectOption("Windows Native Dictation");
-    expect(screen.getByText(/download Basic speech recognition/)).toBeTruthy();
-    expect(screen.queryByText(/System Settings/)).toBeNull();
-  });
-
-  test("Windows native provider metadata follows the active locale", async () => {
-    nativeDictationSupported = true;
-    electronHostOS = "windows";
-    await changeLocale("es");
-    renderCard();
-
-    openProviderSelect("Proveedor de STT");
-    expect(visibleOptions()).toContain("Dictado nativo de Windows");
-
-    selectOption("Dictado nativo de Windows");
-    expect(screen.getByText(/Reconocimiento de voz básico/)).toBeTruthy();
-  });
-
   test("selecting Deepgram and saving provisions the daemon (CES key + services.stt)", async () => {
     renderCard();
 

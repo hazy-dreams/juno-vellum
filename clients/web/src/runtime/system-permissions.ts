@@ -27,34 +27,15 @@ export const SYSTEM_PERMISSION_KINDS: SystemPermissionKind[] = [
   "notifications",
 ];
 
-const SYSTEM_PERMISSION_SETTINGS_URLS: Readonly<
-  Record<
-    string,
-    { hostOS: "macos" | "windows"; kind: SystemPermissionKind }
-  >
+const MACOS_PERMISSION_SETTINGS_URLS: Readonly<
+  Record<string, SystemPermissionKind>
 > = {
-  "ms-settings:privacy-microphone": {
-    hostOS: "windows",
-    kind: "microphone",
-  },
-  "ms-settings:privacy-speech": {
-    hostOS: "windows",
-    kind: "speechRecognition",
-  },
-  "ms-settings:privacy-graphicscaptureprogrammatic": {
-    hostOS: "windows",
-    kind: "screen",
-  },
-  "ms-settings:notifications": {
-    hostOS: "windows",
-    kind: "notifications",
-  },
   "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone":
-    { hostOS: "macos", kind: "microphone" },
+    "microphone",
   "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition":
-    { hostOS: "macos", kind: "speechRecognition" },
+    "speechRecognition",
   "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture":
-    { hostOS: "macos", kind: "screen" },
+    "screen",
 };
 
 export function supportsSystemPermissions(): boolean {
@@ -102,17 +83,14 @@ export type SystemPermissionSettingsUrlOutcome =
 export function dispatchSystemPermissionSettingsUrl(
   url: string,
 ): SystemPermissionSettingsUrlOutcome {
-  const target = SYSTEM_PERMISSION_SETTINGS_URLS[url];
-  if (!target) {
+  const kind = MACOS_PERMISSION_SETTINGS_URLS[url];
+  if (!kind) {
     return "unrecognized";
   }
-  if (
-    detectElectronHostOS() !== target.hostOS ||
-    !supportsSystemPermissions()
-  ) {
+  if (detectElectronHostOS() !== "macos" || !supportsSystemPermissions()) {
     return "ignored";
   }
-  void openSystemPermissionSettings(target.kind);
+  void openSystemPermissionSettings(kind);
   return "opened";
 }
 

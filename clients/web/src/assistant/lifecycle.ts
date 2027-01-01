@@ -118,27 +118,6 @@ export function shouldRecoverFromHatchFailure(status?: number): boolean {
 }
 
 /**
- * The Django hatch endpoint returns 503 + `{ code: "platform_hosted_disabled" }`
- * when platform hosting is unavailable (global capacity kill-switch). The
- * onboarding flow surfaces this as a user-friendly message instead of
- * recovering / retrying.
- */
-export const PLATFORM_HOSTED_DISABLED_CODE = "platform_hosted_disabled";
-
-export const PLATFORM_HOSTED_DISABLED_MESSAGE =
-  "We are at capacity for Vellum Managed Assistants, more will be available soon!";
-
-export function isPlatformHostedDisabled(
-  status: number | undefined,
-  error: Record<string, unknown> | undefined,
-): boolean {
-  if (status !== 503) {
-    return false;
-  }
-  return error?.code === PLATFORM_HOSTED_DISABLED_CODE;
-}
-
-/**
  * Backoff schedule for auto-retrying a transient (transport-shaped)
  * error state: 2s, 4s, 8s, … capped at 30s. Wake-time network flaps
  * usually resolve within a few seconds, so the early retries recover

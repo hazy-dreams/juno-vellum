@@ -959,7 +959,6 @@
     "keyboardShortcutsTitle": "Keyboard Shortcuts",
     "launchAtLoginAriaLabel": "Launch at Login",
     "launchAtLoginDescription": "Automatically start Vellum when you log in to your Mac.",
-    "launchAtLoginDescriptionWindows": "Automatically start Vellum when you log in to Windows.",
     "launchAtLoginTitle": "Launch at Login",
     "sendWithCmdEnter": "Send with Cmd+Enter",
     "sendWithCmdEnterHelper": "When enabled, Enter inserts a new line and Cmd+Enter sends.",

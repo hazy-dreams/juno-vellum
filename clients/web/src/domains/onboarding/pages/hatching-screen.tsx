@@ -12,8 +12,6 @@ import {
 } from "@/assistant/api";
 import { seedHatchAvatar } from "@/assistant/seed-hatch-avatar";
 import {
-  isPlatformHostedDisabled,
-  PLATFORM_HOSTED_DISABLED_MESSAGE,
   resolveAssistantLifecycleState,
   shouldRecoverFromHatchFailure,
 } from "@/assistant/lifecycle";
@@ -38,7 +36,6 @@ import {
   MAX_HATCH_WAIT_MS,
   POLL_INTERVAL_MS,
 } from "@/domains/onboarding/hatch-timing";
-import { getDesktopAppDownloadActionKey } from "@/domains/onboarding/utils/desktop-app-copy";
 import {
   isLocalClient,
   loadLockfile,
@@ -52,7 +49,6 @@ import { resolveNavigation } from "@/lib/navigation/navigation-resolver";
 import { buildNavigationState } from "@/lib/navigation/build-state";
 import { hatchLocalAssistant } from "@/runtime/local-mode-host";
 import { isElectron } from "@/runtime/is-electron";
-import { useDesktopAppPlatform } from "@/runtime/desktop-app-platform";
 import { setSelectedAssistant } from "@/assistant/selection";
 import { useAuthStore } from "@/stores/auth-store";
 import { getActiveOrganizationIdForRequests } from "@/stores/organization-store";
@@ -155,7 +151,6 @@ export function decideHatchGate(): HatchGateDecision {
 
 export function HatchingScreen() {
   const { t } = useTranslation("onboarding");
-  const desktopAppPlatform = useDesktopAppPlatform();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
@@ -197,7 +192,6 @@ export function HatchingScreen() {
   }, [hatchTraits]);
   const [phase, setPhase] = useState<HatchPhase>("initializing");
   const [error, setError] = useState<string | null>(null);
-  const [platformHostedDisabled, setPlatformHostedDisabled] = useState(false);
   // The provider rejected the entered API key (daemon-side validation). The
   // error screen swaps its retry for an "Update API key" path back to the
   // key screen; the hatch guards stay held so the corrected pass reuses the
@@ -250,7 +244,6 @@ export function HatchingScreen() {
       setSelfHostedConnection(null);
     }
 
-    setPlatformHostedDisabled(false);
     setApiKeyRejected(false);
 
     let cancelled = false;
@@ -552,11 +545,6 @@ export function HatchingScreen() {
             level: "warning",
             extra: { status: result.status, error: result.error },
           });
-          if (isPlatformHostedDisabled(result.status, result.error)) {
-            setError(PLATFORM_HOSTED_DISABLED_MESSAGE);
-            setPlatformHostedDisabled(true);
-            return;
-          }
           if (shouldRecoverFromHatchFailure(result.status)) {
             // Recoverable — fall through to polling
           } else {
@@ -765,23 +753,6 @@ export function HatchingScreen() {
           >
             {error}
           </p>
-          {platformHostedDisabled && (
-            <div className="mt-6 flex w-full max-w-sm flex-col items-center gap-3">
-              <p className="text-body-medium-default text-[var(--content-default)]">
-                {t("hatchingScreen.localFallbackPitch")}
-              </p>
-              <Button
-                asChild
-                variant="primary"
-                size={electron ? "regular" : "large"}
-                fullWidth
-              >
-                <a href={`${window.location.origin}/download`}>
-                  {t(getDesktopAppDownloadActionKey(desktopAppPlatform))}
-                </a>
-              </Button>
-            </div>
-          )}
           <img
             src={avatarSvgDataUrl}
             alt=""
@@ -822,7 +793,6 @@ export function HatchingScreen() {
                   setDisplayProgress(0);
                   setAnimationEpoch((n) => n + 1);
                   setError(null);
-                  setPlatformHostedDisabled(false);
                   setAttempt((n) => n + 1);
                 }}
               >

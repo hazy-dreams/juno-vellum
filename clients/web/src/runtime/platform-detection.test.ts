@@ -86,11 +86,6 @@ afterEach(() => {
 });
 
 describe("detectClientOs", () => {
-  test("returns 'windows' inside the Windows Electron shell", () => {
-    setElectronHost("windows");
-    expect(detectClientOs()).toBe("windows");
-  });
-
   test("returns 'macos' inside the macOS Electron shell", () => {
     setElectronHost("macos");
     expect(detectClientOs()).toBe("macos");
@@ -105,9 +100,6 @@ describe("detectClientOs", () => {
     setElectronHost();
     setPlatform("MacIntel");
     expect(detectClientOs()).toBe("macos");
-
-    setPlatform("Win32");
-    expect(detectClientOs()).toBe("windows");
 
     setPlatform("Linux x86_64");
     expect(detectClientOs()).toBe("linux");

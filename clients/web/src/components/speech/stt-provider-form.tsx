@@ -14,7 +14,6 @@ import { useDraftOverride } from "@/hooks/use-draft-override";
 import { useTranslation } from "@/i18n";
 import { useIsOrgReady } from "@/hooks/use-is-org-ready";
 import { isNativeDictationSupported } from "@/runtime/native-dictation-partials";
-import { detectElectronHostOS } from "@/runtime/platform-detection";
 import { getLocalSetting, setLocalSetting } from "@/utils/local-settings";
 import { Select } from "@vellumai/design-library/components/select";
 import { Input } from "@vellumai/design-library/components/input";
@@ -32,7 +31,7 @@ import {
 } from "@/utils/local-settings-keys";
 import {
   MACOS_NATIVE_STT_PROVIDER_ID,
-  sttProvidersForHostOS,
+  STT_PROVIDERS,
 } from "@/lib/provider-catalogs";
 import { sttLanguageLabelForCode } from "@/lib/stt/language-catalog";
 import { SelectTriggerRow } from "@/components/speech/select-trigger-row";
@@ -121,15 +120,11 @@ export function SttProviderForm({
   const { t } = useTranslation();
   const providers = useMemo(
     () =>
-      sttProvidersForHostOS(detectElectronHostOS(), {
-        displayName: t("sttProviderForm.windowsNativeDisplayName"),
-        subtitle: t("sttProviderForm.windowsNativeSubtitle"),
-        setupWarning: t("sttProviderForm.windowsNativeSetupWarning"),
-      }).filter(
+      STT_PROVIDERS.filter(
         (provider) =>
           !provider.requiresNativeDictation || isNativeDictationSupported(),
       ),
-    [t],
+    [],
   );
   const defaultProviderId = DEFAULT_PROVIDER_ID;
 

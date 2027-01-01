@@ -19,7 +19,7 @@ import { isElectron } from "@/runtime/is-electron";
  * signed-in user, its own funnel session, and a consent answer that was never
  * synced to it.
  *
- * Nothing arrives in the browser, on iOS, or in the Windows shell, none of
+ * Nothing arrives in the browser, on iOS, or in the Linux shell, none of
  * which have a surface to introduce.
  */
 export function subscribeToCompanionIntroReports(

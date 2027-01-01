@@ -2,7 +2,6 @@
   "aboutPage": {
     "build": "Build",
     "taglineMacOS": "AI assistant for your Mac",
-    "taglineWindows": "AI assistant for your PC",
     "version": "Version"
   },
   "activeAssistantGate": {
@@ -449,7 +448,6 @@
   "downloadFeedback": {
     "failed": "Download failed",
     "revealMac": "Show in Finder",
-    "revealWindows": "Show in File Explorer",
     "saved": "Saved to Downloads",
     "started": "Download started",
     "startedDescription": "Look for {filename} in your browser's downloads."
@@ -720,10 +718,7 @@
     "saveSuccess": "Speech-to-text settings saved",
     "spokenLanguage": "Spoken language",
     "spokenLanguageApplies": "Applies from your next spoken turn.",
-    "vellumTranscription": "Transcription runs through your Vellum account.",
-    "windowsNativeDisplayName": "Windows Native Dictation",
-    "windowsNativeSetupWarning": "Requires Basic speech recognition for your Windows display language: open Settings > Time & language > Language & region, select the three dots next to the display language, choose Language options, then under Language features download Basic speech recognition.",
-    "windowsNativeSubtitle": "Windows on-device speech recognition, running locally through the Windows helper. Works offline and needs no API key."
+    "vellumTranscription": "Transcription runs through your Vellum account."
   },
   "subagentAvatarChip": {
     "ariaLabel": "Subagent {subagentId}"
@@ -739,13 +734,10 @@
     "notificationBadgesLabel": "Notification Badges",
     "notificationsDescription": "Allows your assistant to send macOS alerts for approvals, messages, and task updates.",
     "notificationsLabel": "Notifications",
-    "notificationsWindowsDescription": "Allows your assistant to show Windows notifications for approvals, messages, and task updates.",
     "screenDescription": "Allows your assistant to capture screen context during computer-use tasks.",
     "screenLabel": "Screen Recording",
     "speechRecognitionDescription": "Allows your assistant to transcribe your speech into text on-device.",
     "speechRecognitionLabel": "Speech Recognition",
-    "speechRecognitionWindowsDescription": "Allows your assistant to transcribe your speech into text with Windows speech recognition.",
-    "taskbarIcon": "taskbar icon",
     "title": "System Permissions"
   },
   "telegramSetupConnectStep": {
@@ -941,12 +933,6 @@
     "userTranscriptDescription": "Live transcription while you speak.",
     "assistantTranscriptLabel": "Show the words the assistant says",
     "assistantTranscriptDescription": "Text alongside the spoken response."
-  },
-  "windowsMenuBar": {
-    "developer": "Developer",
-    "file": "File",
-    "help": "Help",
-    "view": "View"
   },
   "managedServicesBanner": {
     "body": "Managed services are metered and deducted from your Vellum account balance. <link>View pricing</link>"

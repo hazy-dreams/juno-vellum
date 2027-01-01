@@ -38,9 +38,7 @@ let requests: RecordedRequest[] = [];
 let secretsUnavailable = false;
 let storedSecrets: string[] = [];
 let isElectronValue = false;
-let electronHostOS: "macos" | "windows" | undefined;
 let electronSessionToken: string | null = null;
-let navigatorPlatform = "MacIntel";
 
 const buildVellumMutatingHeadersMock = mock(
   async (
@@ -95,15 +93,12 @@ mock.module("@/runtime/native-auth", () => ({
 
 Object.defineProperty(window, "vellum", {
   configurable: true,
-  get: () =>
-    electronHostOS
-      ? { platform: "electron", hostOS: electronHostOS }
-      : undefined,
+  value: undefined,
 });
 
 Object.defineProperty(window.navigator, "platform", {
   configurable: true,
-  get: () => navigatorPlatform,
+  value: "MacIntel",
 });
 
 mock.module("@/runtime/session-token", () => ({
@@ -197,9 +192,7 @@ beforeEach(() => {
   secretsUnavailable = false;
   storedSecrets = [];
   isElectronValue = false;
-  electronHostOS = undefined;
   electronSessionToken = null;
-  navigatorPlatform = "MacIntel";
   buildVellumMutatingHeadersMock.mockClear();
   primeLocalGatewayConnectionWithRepairMock.mockClear();
   fetchOrganizationsMock.mockClear();
@@ -630,56 +623,6 @@ describe("resolveLocalAssistantPlatformIdentity", () => {
       platformAssistantId: PLATFORM_ASSISTANT_ID,
       platformBaseUrl: STATUS_PLATFORM_BASE_URL,
       platformOrganizationId: ORGANIZATION_ID,
-    });
-  });
-
-  test("reports the Windows Electron host during platform registration", async () => {
-    isElectronValue = true;
-    electronHostOS = "windows";
-    electronSessionToken = "electron-session-token";
-    statusBody = {
-      assistantId: PLATFORM_ASSISTANT_ID,
-      baseUrl: STATUS_PLATFORM_BASE_URL,
-      organizationId: ORGANIZATION_ID,
-      hasAssistantApiKey: false,
-      clientInstallationId: HOST_INSTALLATION_ID,
-    };
-
-    await resolveLocalAssistantPlatformIdentity(RUNTIME_ASSISTANT_ID);
-
-    expect(
-      requests.find((request) =>
-        request.pathname.endsWith("/ensure-registration/"),
-      )?.body,
-    ).toEqual({
-      client_installation_id: HOST_INSTALLATION_ID,
-      runtime_assistant_id: RUNTIME_ASSISTANT_ID,
-      client_platform: "windows",
-    });
-  });
-
-  test("detects Windows for an Electron bridge without hostOS", async () => {
-    isElectronValue = true;
-    navigatorPlatform = "Win32";
-    electronSessionToken = "electron-session-token";
-    statusBody = {
-      assistantId: PLATFORM_ASSISTANT_ID,
-      baseUrl: STATUS_PLATFORM_BASE_URL,
-      organizationId: ORGANIZATION_ID,
-      hasAssistantApiKey: false,
-      clientInstallationId: HOST_INSTALLATION_ID,
-    };
-
-    await resolveLocalAssistantPlatformIdentity(RUNTIME_ASSISTANT_ID);
-
-    expect(
-      requests.find((request) =>
-        request.pathname.endsWith("/ensure-registration/"),
-      )?.body,
-    ).toEqual({
-      client_installation_id: HOST_INSTALLATION_ID,
-      runtime_assistant_id: RUNTIME_ASSISTANT_ID,
-      client_platform: "windows",
     });
   });
 

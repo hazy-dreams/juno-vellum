@@ -2,7 +2,6 @@
   "aboutPage": {
     "build": "构建",
     "taglineMacOS": "您的 Mac AI 助手",
-    "taglineWindows": "您的 Windows PC AI 助手",
     "version": "版本"
   },
   "activeAssistantGate": {
@@ -449,7 +448,6 @@
   "downloadFeedback": {
     "failed": "下载失败",
     "revealMac": "在访达中显示",
-    "revealWindows": "在文件资源管理器中显示",
     "saved": "已保存到“下载”",
     "started": "下载已开始",
     "startedDescription": "请在浏览器的下载内容中查找 {filename}。"
@@ -720,10 +718,7 @@
     "saveSuccess": "语音转文本设置已保存",
     "spokenLanguage": "口语语言",
     "spokenLanguageApplies": "从您下次语音输入开始生效。",
-    "vellumTranscription": "转录通过您的 Vellum 账户运行。",
-    "windowsNativeDisplayName": "Windows 本机听写",
-    "windowsNativeSetupWarning": "需要为您的 Windows 显示语言启用基本语音识别：打开“设置”>“时间和语言”>“语言和区域”，选择显示语言旁边的三个点，选择“语言选项”，然后在“语言功能”下下载“基本语音识别”。",
-    "windowsNativeSubtitle": "Windows 设备上的语音识别，通过 Windows 助手在本地运行。可离线工作，无需 API 密钥。"
+    "vellumTranscription": "转录通过您的 Vellum 账户运行。"
   },
   "subagentAvatarChip": {
     "ariaLabel": "子代理 {subagentId}"
@@ -739,13 +734,10 @@
     "notificationBadgesLabel": "通知标记",
     "notificationsDescription": "允许您的助手发送 macOS 提醒，用于审批、消息和任务更新。",
     "notificationsLabel": "通知",
-    "notificationsWindowsDescription": "允许您的助手显示 Windows 通知，用于审批、消息和任务更新。",
     "screenDescription": "允许您的助手在计算机使用任务期间捕获屏幕上下文。",
     "screenLabel": "屏幕录制",
     "speechRecognitionDescription": "允许您的助手在设备上将您的语音转录为文本。",
     "speechRecognitionLabel": "语音识别",
-    "speechRecognitionWindowsDescription": "允许您的助手使用 Windows 语音识别将您的语音转录为文本。",
-    "taskbarIcon": "任务栏图标",
     "title": "系统权限"
   },
   "telegramSetupConnectStep": {
@@ -941,12 +933,6 @@
     "userTranscriptDescription": "在你说话时实时转录文字。",
     "assistantTranscriptLabel": "显示助手说的话",
     "assistantTranscriptDescription": "在语音回复旁同步显示文本。"
-  },
-  "windowsMenuBar": {
-    "developer": "开发者",
-    "file": "文件",
-    "help": "帮助",
-    "view": "视图"
   },
   "managedServicesBanner": {
     "body": "托管服务按量计费，并从您的 Vellum 账户余额中扣除。<link>查看定价</link>"

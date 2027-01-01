@@ -72,19 +72,13 @@ const required = VELLUM_BRIDGE_KEYS.filter(
   (key) => !NOT_APPLICABLE.includes(key),
 );
 
-const LINUX_ONLY_SURFACE = [
-  "helper.hotkey.onRegistrationChange",
-  "helper.hotkey.setVoiceModeChord",
-  "menu.popup",
-  "menu.titles",
-];
 // The macOS helper watches the raw keyboard, which is where the voice key's
-// hold comes from. The Linux sidecar has no such monitor, so its hotkey
-// surface is the shortcut chord alone.
+// hold comes from. The Linux sidecar has no such monitor.
 const MACOS_ONLY_SURFACE = [
   "helper.apps.frontmost",
   "helper.apps.quit",
   "helper.apps.running",
+  "helper.hotkey.onEvent",
   "helper.hotkey.readFrontSelection",
   "helper.hotkey.setChords",
   "helper.hotkey.setModifierHold",
@@ -124,6 +118,6 @@ test("the Linux bridge matches the macOS bridge surface up to the documented del
 
   const linuxOnly = linuxSurface.filter((p) => !macSurface.includes(p));
   const macOnly = macSurface.filter((p) => !linuxSurface.includes(p));
-  expect(linuxOnly.sort()).toEqual(LINUX_ONLY_SURFACE);
+  expect(linuxOnly.sort()).toEqual([]);
   expect(macOnly.sort()).toEqual(MACOS_ONLY_SURFACE);
 });

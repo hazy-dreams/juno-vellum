@@ -2,9 +2,17 @@ import { Capacitor } from "@capacitor/core";
 import type { ElectronHostOS } from "@vellumai/ipc-contract";
 import { useSyncExternalStore } from "react";
 
-import { getBrowserPlatform } from "@/runtime/desktop-app-platform";
 import { isElectron } from "@/runtime/is-electron";
 import { isNativePlatform } from "@/runtime/native-auth";
+
+function getBrowserPlatform(): string {
+  const uaData = (
+    navigator as Navigator & {
+      userAgentData?: { platform?: string };
+    }
+  ).userAgentData;
+  return uaData?.platform || navigator.platform;
+}
 
 /**
  * Returns true when the current browser is running on iOS (iPhone, iPod, or iPad).
@@ -90,7 +98,6 @@ export type { ElectronHostOS };
 
 const CLIENT_OS_DISPLAY_NAMES: Readonly<Record<ClientOs, string>> = {
   macos: "macOS",
-  windows: "Windows",
   linux: "Linux",
   ios: "iOS",
   android: "Android",
@@ -104,7 +111,7 @@ export function clientOsDisplayName(clientOs: ClientOs): string {
 
 /**
  * Detect the Electron host OS. Older preloads omit `hostOS`, so use the
- * renderer platform to distinguish their Windows hosts from macOS.
+ * renderer platform to distinguish their Linux hosts from macOS.
  */
 export function detectElectronHostOS(): ElectronHostOS | null {
   if (!isElectron()) {
@@ -114,18 +121,10 @@ export function detectElectronHostOS(): ElectronHostOS | null {
     return window.vellum.hostOS;
   }
   const platform = navigator.platform.toLowerCase();
-  if (platform.includes("win")) {
-    return "windows";
-  }
   if (platform.includes("linux")) {
     return "linux";
   }
   return "macos";
-}
-
-/** Resolve desktop copy to macOS unless the Windows client is detected. */
-export function resolveDesktopHostOS(): ElectronHostOS {
-  return detectElectronHostOS() ?? "macos";
 }
 
 /**

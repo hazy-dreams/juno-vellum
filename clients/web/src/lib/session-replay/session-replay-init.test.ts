@@ -82,13 +82,6 @@ describe("initSessionReplay surface selection", () => {
     expect(syncedConfig?.surface).toBe("macos");
   });
 
-  test("uses Windows in Electron", () => {
-    electron = true;
-    clientOs = "windows";
-    initSessionReplay();
-    expect(syncedConfig?.surface).toBe("windows");
-  });
-
   test("uses iOS in the native iOS shell", () => {
     nativePlatform = true;
     clientOs = "ios";

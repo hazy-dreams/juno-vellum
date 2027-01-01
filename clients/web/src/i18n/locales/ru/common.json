@@ -2,7 +2,6 @@
   "aboutPage": {
     "build": "Сборка",
     "taglineMacOS": "ИИ-ассистент для вашего Mac",
-    "taglineWindows": "ИИ-ассистент для вашего ПК",
     "version": "Версия"
   },
   "copyButton": {
@@ -221,7 +220,6 @@
   "downloadFeedback": {
     "failed": "Не удалось скачать файл",
     "revealMac": "Показать в Finder",
-    "revealWindows": "Показать в проводнике",
     "saved": "Сохранено в папку «Загрузки»",
     "started": "Скачивание началось",
     "startedDescription": "Файл {filename} появится в загрузках браузера."
@@ -256,11 +254,7 @@
     "modeToggleAriaLabel": "Режим сервиса",
     "yourOwnLabel": "Свои"
   },
-  "sttProviderForm": {
-    "windowsNativeDisplayName": "Windows Native Dictation",
-    "windowsNativeSubtitle": "Распознавание речи Windows на устройстве, локально через вспомогательную программу Windows. Работает без сети и не требует API-ключа.",
-    "windowsNativeSetupWarning": "Нужно базовое распознавание речи для языка интерфейса Windows: Параметры > Время и язык > Язык и регион, три точки рядом с языком интерфейса, Параметры языка, в разделе Возможности языка: Базовое распознавание речи."
-  },
+  "sttProviderForm": {},
   "useAppDelete": {
     "deleteFailed": "Не удалось удалить приложение"
   },
@@ -314,12 +308,6 @@
   },
   "useWorkspaceTheme": {
     "updated": "Тема обновлена"
-  },
-  "windowsMenuBar": {
-    "file": "Файл",
-    "view": "Вид",
-    "developer": "Разработчик",
-    "help": "Справка"
   },
   "detailPrimitives": {
     "expandedValue": "Развёрнутое значение",

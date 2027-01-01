@@ -5,7 +5,7 @@
  * same convention as `menu-bar-glyph.ts`.
  *
  * Each icon is rendered black-on-transparent from the canonical Lucide SVG
- * source. Windows menus never invert template images, so `menu-icon.ts`
+ * source. Linux menus never invert template images, so `menu-icon.ts`
  * recolors the glyph for the active theme instead. Shared with
  * `clients/macos/src/main/assets/menu-icons.ts`.
  *

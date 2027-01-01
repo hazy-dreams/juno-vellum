@@ -2,7 +2,6 @@
   "aboutPage": {
     "build": "Compilación",
     "taglineMacOS": "Asistente de IA para tu Mac",
-    "taglineWindows": "Asistente de IA para tu PC",
     "version": "Versión"
   },
   "activeAssistantGate": {
@@ -447,7 +446,6 @@
   "downloadFeedback": {
     "failed": "No se pudo descargar el archivo",
     "revealMac": "Mostrar en Finder",
-    "revealWindows": "Mostrar en el Explorador de archivos",
     "saved": "Guardado en Descargas",
     "started": "Descarga iniciada",
     "startedDescription": "Busca {filename} en las descargas de tu navegador."
@@ -721,10 +719,7 @@
     "saveSuccess": "Ajustes de voz a texto guardados",
     "spokenLanguage": "Idioma hablado",
     "spokenLanguageApplies": "Se aplica a partir de tu próximo turno hablado.",
-    "vellumTranscription": "La transcripción se realiza a través de tu cuenta de Vellum.",
-    "windowsNativeDisplayName": "Dictado nativo de Windows",
-    "windowsNativeSetupWarning": "Requiere Reconocimiento de voz básico para el idioma de visualización de Windows: abre Configuración > Hora e idioma > Idioma y región, selecciona los tres puntos junto al idioma de visualización, elige Opciones de idioma y, en Características de idioma, descarga Reconocimiento de voz básico.",
-    "windowsNativeSubtitle": "Reconocimiento de voz integrado de Windows, ejecutado localmente mediante el asistente nativo de Windows. Funciona sin conexión y no necesita una clave de API."
+    "vellumTranscription": "La transcripción se realiza a través de tu cuenta de Vellum."
   },
   "subagentAvatarChip": {
     "ariaLabel": "Subagente {subagentId}"
@@ -740,13 +735,10 @@
     "notificationBadgesLabel": "Insignias de notificación",
     "notificationsDescription": "Permite que tu asistente envíe alertas de macOS para aprobaciones, mensajes y actualizaciones de tareas.",
     "notificationsLabel": "Notificaciones",
-    "notificationsWindowsDescription": "Permite que tu asistente muestre notificaciones de Windows para aprobaciones, mensajes y actualizaciones de tareas.",
     "screenDescription": "Permite que tu asistente capture el contexto de la pantalla durante tareas de uso del ordenador.",
     "screenLabel": "Grabación de pantalla",
     "speechRecognitionDescription": "Permite que tu asistente transcriba tu voz a texto en el dispositivo.",
     "speechRecognitionLabel": "Reconocimiento de voz",
-    "speechRecognitionWindowsDescription": "Permite que tu asistente transcriba tu voz a texto con el reconocimiento de voz de Windows.",
-    "taskbarIcon": "icono de la barra de tareas",
     "title": "Permisos del sistema"
   },
   "telegramSetupConnectStep": {
@@ -938,12 +930,6 @@
   },
   "voiceTranscriptToggles": {
     "recommendedOff": "Recomendado desactivado"
-  },
-  "windowsMenuBar": {
-    "developer": "Desarrollador",
-    "file": "Archivo",
-    "help": "Ayuda",
-    "view": "Ver"
   },
   "managedServicesBanner": {
     "body": "Los servicios administrados se miden y se deducen del saldo de tu cuenta de Vellum. <link>Ver precios</link>"

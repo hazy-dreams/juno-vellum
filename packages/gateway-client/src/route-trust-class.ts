@@ -1,10 +1,8 @@
 /**
- * Which trust classes a route admits, shared by the daemon's HTTP router and
- * the gateway's IPC proxy so both enforcement points apply one rule.
+ * Which trust classes a route admits, applied by the daemon's HTTP router.
  *
- * A route policy's `allowedTrustClasses` reaches the gateway on the IPC route
- * schema as plain strings, and is absent from a null policy or a schema served
- * by a daemon that predates the field. Absent means guardian only.
+ * A route policy's `allowedTrustClasses` is absent when the route names none.
+ * Absent means guardian only.
  */
 
 import { isTrustClass, type TrustClass } from "./trust-verdict-contract.js";

@@ -62,8 +62,6 @@ describe("route policy coverage", () => {
     // GROUP A — design-intentional:
     //   - health/healthz — liveness probes used before auth bootstraps
     //   - audio/:audioId — Twilio fetches audio via a capability-token URL
-    //   - _internal/route-schema — gateway IPC bootstrap, served before
-    //     any actor scope is in play
     //
     // GROUP B — gated by feature flag at runtime, scope check moot:
     //   - conversations/:id/playground/* and playground/* — every
@@ -75,7 +73,6 @@ describe("route policy coverage", () => {
       "health",
       "healthz",
       "audio/:audioId",
-      "_internal/route-schema",
       // B — feature-flag-gated playground surface
       "conversations/:id/playground/compact",
       "conversations/:id/playground/inject-compaction-failures",

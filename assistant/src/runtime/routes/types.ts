@@ -192,9 +192,8 @@ export interface RouteDefinition {
    * probes, public capability-token endpoints, and the like.
    *
    * A `RoutePolicy` object declares the scopes a caller must hold
-   * and which principal types are allowed. Both the HTTP server
-   * (`enforcePolicy()`) and the gateway IPC proxy (via the route
-   * schema served from `get_route_schema`) read this field.
+   * and which principal types are allowed. The HTTP server enforces
+   * it (`enforcePolicy()`).
    *
    * Its optional `allowedTrustClasses` names whose turn may call the
    * route; absent means guardian only.

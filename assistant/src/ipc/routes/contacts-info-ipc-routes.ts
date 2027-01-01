@@ -10,8 +10,7 @@
  *
  * Like the invite IPC methods, they have no HTTP surface: they are registered
  * directly on the IPC server (see `assistant-server.ts`) and never enter the
- * shared `ROUTES` array, so they can never reach the gateway's HTTP IPC proxy
- * route schema.
+ * shared `ROUTES` array.
  */
 
 import { and, desc, eq, inArray, like, sql } from "drizzle-orm";

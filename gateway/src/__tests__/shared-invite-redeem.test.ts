@@ -3,9 +3,8 @@
  * invite link token for a trusted-contact principal and token pair, and what
  * that principal can then do.
  *
- * The gateway DB, token minting, the trust verdict resolver and the IPC
- * runtime proxy are real. The daemon IPC socket and feature flags are
- * stubbed.
+ * The gateway DB, token minting and the trust verdict resolver are real. The
+ * daemon IPC socket and feature flags are stubbed.
  */
 
 import {
@@ -24,42 +23,10 @@ import {
 } from "@vellumai/gateway-client";
 import { and, eq } from "drizzle-orm";
 
-// The route schema the daemon serves: the guardian-only chat route as a
-// current daemon ships it, and a route admitting trusted contacts that exists
-// only here, to observe an admitted contact reach the daemon.
-const ROUTE_SCHEMA = [
-  {
-    operationId: "messages_post",
-    endpoint: "messages",
-    method: "POST",
-    policy: {
-      requiredScopes: ["chat.write"],
-      allowedPrincipalTypes: ["actor", "svc_gateway", "svc_daemon", "local"],
-      allowedTrustClasses: ["guardian"],
-    },
-  },
-  {
-    operationId: "contact_probe",
-    endpoint: "contact-probe",
-    method: "POST",
-    policy: {
-      requiredScopes: ["chat.write"],
-      allowedPrincipalTypes: ["actor"],
-      allowedTrustClasses: ["guardian", "trusted_contact"],
-    },
-  },
-];
-
-type IpcCall = { method: string; params: unknown };
-let ipcCalls: IpcCall[] = [];
 const actualAssistantClient = await import("../ipc/assistant-client.js");
 mock.module("../ipc/assistant-client.js", () => ({
   ...actualAssistantClient,
-  ipcCallAssistant: async (method: string, params?: unknown) => {
-    ipcCalls.push({ method, params });
-    if (method === "get_route_schema") return ROUTE_SCHEMA;
-    return { ok: true };
-  },
+  ipcCallAssistant: async () => ({ ok: true }),
 }));
 
 let trustedContactsEnabled = true;
@@ -112,8 +79,6 @@ const { handleSharedInviteRedeem, resetSharedInviteRedeemRateLimiterForTests } =
   await import("../http/routes/shared-invite-redeem.js");
 const { handleGuardianRefresh } =
   await import("../http/routes/guardian-refresh.js");
-const { tryIpcProxy } = await import("../http/routes/ipc-runtime-proxy.js");
-const { refreshRouteSchema } = await import("../ipc/route-schema-cache.js");
 const { trustVerdictRoutes } = await import("../ipc/trust-verdict-handlers.js");
 const { seedContact } = await import("./helpers/contact-fixtures.js");
 
@@ -185,22 +150,6 @@ function expectInviteUnconsumed(id: string): void {
   expect(sharedChannelRows()).toHaveLength(0);
 }
 
-function proxyRequest(path: string, accessToken: string): Request {
-  return new Request(`http://localhost${path}`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${accessToken}`,
-      "content-type": "application/json",
-      "x-vellum-proxy-server": "ipc",
-    },
-    body: "{}",
-  });
-}
-
-const PROXY_CONFIG = {
-  runtimeProxyRequireAuth: true,
-} as unknown as Parameters<typeof tryIpcProxy>[1];
-
 async function resolveInboundTrust(principalId: string) {
   const route = trustVerdictRoutes.find(
     (r) => r.method === "resolve_inbound_trust",
@@ -214,7 +163,6 @@ async function resolveInboundTrust(principalId: string) {
 
 beforeAll(async () => {
   await initGatewayDb();
-  await refreshRouteSchema();
 });
 
 afterAll(() => {
@@ -235,7 +183,6 @@ beforeEach(() => {
     principalId: "guardian-principal",
   });
   seedContact({ id: CONTACT_ID, displayName: "Alice" });
-  ipcCalls = [];
   trustedContactsEnabled = true;
   failNextMint = false;
   resetSharedInviteRedeemRateLimiterForTests();
@@ -562,25 +509,6 @@ describe("a failure after the claim leaves the invite redeemable", () => {
 });
 
 describe("the redeemed principal", () => {
-  test("resolves as trusted_contact through the gateway proxy lookup", async () => {
-    const grant = await redeemOk(await createInvite());
-    ipcCalls = [];
-
-    const res = await tryIpcProxy(
-      proxyRequest("/v1/contact-probe", grant.accessToken),
-      PROXY_CONFIG,
-    );
-
-    expect(res!.status).toBe(200);
-    const forwarded = ipcCalls.find((c) => c.method === "contact_probe");
-    expect(forwarded).toBeDefined();
-    expect(
-      (forwarded!.params as { headers: Record<string, string> }).headers[
-        "x-vellum-actor-principal-id"
-      ],
-    ).toBe(grant.principalId);
-  });
-
   test("resolves as trusted_contact through the daemon's shared-principal lookup", async () => {
     const grant = await redeemOk(await createInvite());
 
@@ -590,19 +518,6 @@ describe("the redeemed principal", () => {
     expect(verdict.resolutionFailed).toBeUndefined();
     expect(verdict.contactId).toBe(CONTACT_ID);
     expect(verdict.memberDisplayName).toBe("Alice");
-  });
-
-  test("gets 404 on POST /v1/messages", async () => {
-    const grant = await redeemOk(await createInvite());
-    ipcCalls = [];
-
-    const res = await tryIpcProxy(
-      proxyRequest("/v1/messages", grant.accessToken),
-      PROXY_CONFIG,
-    );
-
-    expect(res!.status).toBe(404);
-    expect(ipcCalls.find((c) => c.method === "messages_post")).toBeUndefined();
   });
 
   test("refreshes through /v1/guardian/refresh into a contact token", async () => {
@@ -645,37 +560,17 @@ describe("the redeemed principal", () => {
       )
       .all();
     expect(active.map((r) => r.role)).toEqual(["contact"]);
-
-    const probe = await tryIpcProxy(
-      proxyRequest("/v1/contact-probe", rotated.accessToken),
-      PROXY_CONFIG,
-    );
-    expect(probe!.status).toBe(200);
   });
 
-  test("is refused on its next request once its channel is revoked", async () => {
+  test("no longer resolves as trusted_contact once its channel is revoked", async () => {
     const grant = await redeemOk(await createInvite());
-    const before = await tryIpcProxy(
-      proxyRequest("/v1/contact-probe", grant.accessToken),
-      PROXY_CONFIG,
-    );
-    expect(before!.status).toBe(200);
-
     const [channel] = sharedChannelRows();
     await updateContactChannelCore({
       contactChannelId: channel!.id,
       status: "revoked",
       reason: "access removed",
     });
-    ipcCalls = [];
 
-    const after = await tryIpcProxy(
-      proxyRequest("/v1/contact-probe", grant.accessToken),
-      PROXY_CONFIG,
-    );
-
-    expect(after!.status).toBe(404);
-    expect(ipcCalls.find((c) => c.method === "contact_probe")).toBeUndefined();
     const { verdict } = await resolveInboundTrust(grant.principalId);
     expect(verdict.trustClass).toBe("unknown");
   });

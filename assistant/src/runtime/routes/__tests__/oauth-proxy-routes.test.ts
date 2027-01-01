@@ -950,8 +950,6 @@ describe("transport guard", () => {
       headers: { "x-vellum-subject": SUBJECT },
     };
 
-    // The gateway's IPC proxy reads this code as "retry over HTTP", so the
-    // caller is served rather than hard-failed.
     await expect(
       Promise.resolve(ROUTES[0].handler(args)),
     ).rejects.toMatchObject({

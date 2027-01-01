@@ -27,7 +27,6 @@ import { isContactTrustClass } from "../../trust-class.js";
 import {
   CONTACT_ALLOWED,
   enforcePolicy,
-  GUARDIAN_ONLY,
   type RoutePolicy,
   trustClassAllowed,
 } from "../route-policy.js";
@@ -311,9 +310,8 @@ describe("ROUTES policy declarations", () => {
   });
 
   test("a plugin's notices/ namespace is gateway-only, ahead of the /x catch-all", async () => {
-    // Both routers take the first definition that matches, and the gateway's
-    // IPC proxy compiles the schema in ROUTES order, so the reservation holds
-    // only while every notice definition precedes its catch-all sibling.
+    // The router takes the first definition that matches, so the reservation
+    // holds only while every notice definition precedes its catch-all sibling.
     const { ROUTES } = await import("../../routes/index.js");
     const methods = [
       "GET",
@@ -576,23 +574,6 @@ describe("trustClassAllowed", () => {
     expect(trustClassAllowed(policy, "trusted_contact")).toBe(true);
     expect(trustClassAllowed(policy, "guardian")).toBe(false);
     expect(trustClassAllowed(policy, "unknown")).toBe(false);
-  });
-
-  test("an explicit GUARDIAN_ONLY list matches the absent-field default", () => {
-    const policy: RoutePolicy = {
-      ...basePolicy,
-      allowedTrustClasses: GUARDIAN_ONLY,
-    };
-    for (const trustClass of [
-      "guardian",
-      "trusted_contact",
-      "unverified_contact",
-      "unknown",
-    ] as const) {
-      expect(trustClassAllowed(policy, trustClass)).toBe(
-        trustClassAllowed(basePolicy, trustClass),
-      );
-    }
   });
 
   test("a value outside the vocabulary is refused", () => {

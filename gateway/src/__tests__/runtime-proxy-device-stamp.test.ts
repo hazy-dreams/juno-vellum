@@ -1,12 +1,10 @@
 /**
- * Device last-used stamping on the paths a paired browser's traffic actually
+ * Device last-used stamping on the path a paired browser's traffic actually
  * takes.
  *
  * `POST /v1/messages` is not in the gateway route table, so it never reaches
  * the `auth: "edge"` middleware: it falls through to the runtime-proxy
- * catch-all, or to the IPC fast path when the client sends
- * `X-Vellum-Proxy-Server: ipc`. Both validate the edge JWT inline and stamp on
- * their own, so both need their own coverage.
+ * catch-all, which validates the edge JWT inline and stamps on its own.
  */
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { createHash } from "node:crypto";
@@ -45,41 +43,6 @@ mock.module("../fetch.js", () => ({
   fetchImpl: (...args: Parameters<FetchFn>) => upstreamFetch(...args),
 }));
 
-/** Matches `POST /v1/messages` so the IPC path can serve the chat route. */
-const ROUTE_SCHEMA = [
-  {
-    operationId: "messages_create",
-    endpoint: "messages",
-    method: "POST",
-    policy: {
-      requiredScopes: ["chat.write"],
-      allowedPrincipalTypes: ["actor"],
-    },
-  },
-];
-
-type IpcCallFn = (
-  method: string,
-  params?: Record<string, unknown>,
-) => Promise<unknown>;
-
-const defaultIpcImpl: IpcCallFn = async (method) => {
-  if (method === "get_route_schema") {
-    return ROUTE_SCHEMA;
-  }
-  return { ok: true };
-};
-
-let ipcCall: ReturnType<typeof mock<IpcCallFn>> = mock(defaultIpcImpl);
-
-// Spread the actual module so IpcHandlerError / IpcTransportError and the
-// other exports stay importable by the proxy under test.
-const actualAssistantClient = await import("../ipc/assistant-client.js");
-mock.module("../ipc/assistant-client.js", () => ({
-  ...actualAssistantClient,
-  ipcCallAssistant: (...args: Parameters<IpcCallFn>) => ipcCall(...args),
-}));
-
 // --- Modules under test ---------------------------------------------------
 
 const { initGatewayDb, resetGatewayDb, getGatewayDb } =
@@ -87,11 +50,8 @@ const { initGatewayDb, resetGatewayDb, getGatewayDb } =
 const { actorTokenRecords } = await import("../db/schema.js");
 const { actorTokenRecordHash, __resetLastUsedDebounceForTests } =
   await import("../auth/actor-token-revocation.js");
-const { refreshRouteSchema } = await import("../ipc/route-schema-cache.js");
 const { createRuntimeProxyHandler } =
   await import("../http/routes/runtime-proxy.js");
-
-await refreshRouteSchema();
 
 // --- Helpers --------------------------------------------------------------
 
@@ -180,15 +140,12 @@ function makeConfig(overrides: Partial<GatewayConfig> = {}): GatewayConfig {
   };
 }
 
-function messageRequest(token?: string, opts: { ipc?: boolean } = {}): Request {
+function messageRequest(token?: string): Request {
   const headers: Record<string, string> = {
     "content-type": "application/json",
   };
   if (token) {
     headers.authorization = `Bearer ${token}`;
-  }
-  if (opts.ipc) {
-    headers["x-vellum-proxy-server"] = "ipc";
   }
   return new Request("http://127.0.0.1:7830/v1/messages", {
     method: "POST",
@@ -206,7 +163,6 @@ beforeEach(async () => {
   await initGatewayDb();
   __resetLastUsedDebounceForTests();
   upstreamFetch = mock(async () => okJson());
-  ipcCall = mock(defaultIpcImpl);
 });
 
 afterEach(() => {
@@ -223,11 +179,7 @@ afterEach(() => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// HTTP runtime proxy
-// ---------------------------------------------------------------------------
-
-describe("runtime proxy (HTTP) device stamping", () => {
+describe("runtime proxy device stamping", () => {
   test("stamps the presenting device's active row", async () => {
     const jwt = mintEdge(ACTOR_SUB);
     insertTokenRecord(jwt, "active");
@@ -326,44 +278,5 @@ describe("runtime proxy (HTTP) device stamping", () => {
 
     expect(res.status).toBe(200);
     expect(readRow(jwt)?.lastUsedAt).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// IPC fast path
-// ---------------------------------------------------------------------------
-
-describe("runtime proxy (IPC) device stamping", () => {
-  test("stamps the presenting device's active row", async () => {
-    const jwt = mintEdge(ACTOR_SUB);
-    insertTokenRecord(jwt, "active");
-    const before = Date.now();
-
-    const handler = createRuntimeProxyHandler(makeConfig());
-    const res = await handler(messageRequest(jwt, { ipc: true }), CLIENT_IP);
-
-    expect(res.status).toBe(200);
-    expect(ipcCall).toHaveBeenCalledTimes(1);
-    expect(upstreamFetch).not.toHaveBeenCalled();
-    expect(readRow(jwt)?.lastUsedAt).toBeGreaterThanOrEqual(before);
-  });
-
-  test("a revoked token is rejected and stamps nothing", async () => {
-    const revokedJwt = mintEdge(ACTOR_SUB, 3600);
-    const activeJwt = mintEdge(ACTOR_SUB, 1800);
-    insertTokenRecord(revokedJwt, "revoked");
-    insertTokenRecord(activeJwt, "active");
-
-    const handler = createRuntimeProxyHandler(makeConfig());
-    const res = await handler(
-      messageRequest(revokedJwt, { ipc: true }),
-      CLIENT_IP,
-    );
-
-    expect(res.status).toBe(401);
-    expect(ipcCall).not.toHaveBeenCalled();
-    expect(upstreamFetch).not.toHaveBeenCalled();
-    expect(readRow(revokedJwt)?.lastUsedAt).toBeNull();
-    expect(readRow(activeJwt)?.lastUsedAt).toBeNull();
   });
 });

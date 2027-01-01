@@ -303,6 +303,111 @@ describe("searchConversationSource (qdrant lexical index)", () => {
     );
   });
 
+  describe("the chat recall is used from", () => {
+    const search = async (
+      recapAfter: (olderCreatedAt: number) => Record<string, number>,
+    ) => {
+      const older = seedConversation({ content: "The sofatoken came Friday." });
+      const id = older.conversation.id;
+      const newer = seedMessage(id, "Asking about the sofatoken again.");
+      for (const [column, value] of Object.entries(
+        recapAfter(older.message.createdAt),
+      )) {
+        rawRun(
+          "test:setRecap",
+          `UPDATE conversations SET ${column} = ? WHERE id = ?`,
+          value,
+          id,
+        );
+      }
+      lexicalMockImpl = async () => [
+        { messageId: older.message.id, score: 0.9 },
+        { messageId: newer.id, score: 0.8 },
+      ];
+      const { evidence } = await searchConversationSource(
+        "sofatoken",
+        makeContext({ conversationId: id }),
+        5,
+      );
+      return evidence.map((item) => item.excerpt);
+    };
+    const OLDER = ["The sofatoken came Friday."];
+
+    test("nothing while every message is still in view", async () => {
+      expect(await search(() => ({}))).toEqual([]);
+    });
+
+    test("what a saved recap covers", async () => {
+      expect(
+        await search(() => ({
+          context_compacted_message_count: 1,
+          context_compacted_at: 2,
+          history_stripped_at: 1,
+        })),
+      ).toEqual(OLDER);
+    });
+
+    test("what came before a recap only ChatGPT can read", async () => {
+      expect(await search((at) => ({ history_stripped_at: at + 1 }))).toEqual(
+        OLDER,
+      );
+    });
+  });
+
+  describe("what counts as a match by words", () => {
+    const COMMON = "What does Alex think about the new release?";
+    const search = async (query: string, contents: string[]) => {
+      const seeded = contents.map((content) => seedConversation({ content }));
+      lexicalMockImpl = async () =>
+        seeded.map(({ message }) => ({ messageId: message.id, score: 0.5 }));
+      const { evidence } = await searchConversationSource(
+        query,
+        makeContext(),
+        5,
+      );
+      return evidence.map((item) => item.excerpt);
+    };
+
+    test("not a few common words out of a question", async () => {
+      expect(
+        await search("does Alex own a motorcycle or a boat", [
+          COMMON,
+          "Alex does that every day.",
+        ]),
+      ).toEqual([]);
+    });
+
+    test("a name or a single word", async () => {
+      const content = "Jordan is watching the cats.";
+      expect(await search("Jordan", [COMMON, content])).toEqual([content]);
+    });
+
+    test("an accented name, and a search of only small words", async () => {
+      const name = "Zoë is watching the cats.";
+      expect(await search("Zoë", [COMMON, name])).toEqual([name]);
+      const band = "Saw The Who last night.";
+      expect(await search("the who", ["Hello there.", band])).toEqual([band]);
+    });
+
+    test("words far into a long message", async () => {
+      const content = `${Array.from({ length: 40 }, (_, i) => `filler${i}`).join(" ")} the couch delivery`;
+      const [excerpt] = await search("couch delivery", [content]);
+      expect(excerpt).toContain("the couch delivery");
+    });
+
+    test("not an earlier search for the same thing", async () => {
+      const query = "couch delivery";
+      expect(
+        await search(query, [
+          JSON.stringify([
+            { type: "text", text: "Let me look." },
+            { type: "tool_use", id: "t1", name: "recall", input: { query } },
+          ]),
+        ]),
+      ).toEqual([]);
+    });
+  });
+
   test("a match by meaning shows the piece that matched, behind a match on every word", async () => {
     const byWords = await seedConversation({
       title: "Shopping",
@@ -667,6 +772,20 @@ function seedConversation(opts: {
   );
 
   return { conversation, message };
+}
+
+function seedMessage(conversationId: string, content: string) {
+  const id = ++seedId;
+  const message = { id: `test-message-${id}`, createdAt: Date.now() + id * 10 };
+  rawRun(
+    "test:insertLaterMessage",
+    "INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, 'user', ?, ?)",
+    message.id,
+    conversationId,
+    content,
+    message.createdAt,
+  );
+  return message;
 }
 
 function slackMetadata(

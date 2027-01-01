@@ -86,6 +86,9 @@ const BASELINE: Record<string, readonly string[]> = {
     "../../../../../messaging/providers/slack/message-metadata.js",
     "../../../../../persistence/auto-analysis-constants.js",
     "../../../../../persistence/checkpoints.js",
+    // Recall leaves out messages the model still sees, and only the store knows
+    // where a chat's last recap ends. No plugin-api equivalent.
+    "../../../../../persistence/conversation-crud.js",
     "../../../../../persistence/conversation-types.js",
     "../../../../../persistence/db-connection.js",
     "../../../../../persistence/embeddings/embed.js",
@@ -93,6 +96,8 @@ const BASELINE: Record<string, readonly string[]> = {
     "../../../../../persistence/embeddings/embedding-types.js",
     "../../../../../persistence/embeddings/qdrant-circuit-breaker.js",
     "../../../../../persistence/embeddings/qdrant-client.js",
+    // Recall scores words split the way the message index splits them.
+    "../../../../../persistence/embeddings/sparse-tokenize.js",
     "../../../../../persistence/job-utils.js",
     "../../../../../persistence/jobs-store.js",
     "../../../../../persistence/raw-query.js",

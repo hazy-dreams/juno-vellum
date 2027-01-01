@@ -75,7 +75,7 @@ const TOOL_BLOCK_TYPES: ReadonlySet<string> = new Set([
   "web_search_tool_result",
 ]);
 
-interface MessageText {
+export interface MessageText {
   role: string;
   content: string;
   metadata: string | null;
@@ -92,7 +92,7 @@ export interface MeaningPiece {
  * when it is not something either side wrote. Text ahead of the last tool call
  * is working notes.
  */
-function spokenTexts(message: MessageText): string[] {
+export function spokenTexts(message: MessageText): string[] {
   const metadata = parseMessageMetadata(message.metadata);
   const isScaffolding =
     message.role === "user"
@@ -266,7 +266,7 @@ export interface MeaningMatch {
 export async function searchMessagesByMeaning(
   config: AssistantConfig,
   query: string,
-  excludedConversationId: string,
+  excludedMessageIds: string[],
 ): Promise<MeaningMatch[]> {
   try {
     const model = isMemoryEnabled() ? await localModel(config) : null;
@@ -276,7 +276,7 @@ export async function searchMessagesByMeaning(
     const [vector] = await model.embed([query]);
     const hits = await getMessagesDenseIndex(config).search(
       vector,
-      excludedConversationId,
+      excludedMessageIds,
     );
     const matches = new Map<string, MeaningMatch>();
     for (const { messageId, pointId, score } of hits) {

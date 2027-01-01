@@ -127,7 +127,7 @@ export class MessagesDenseIndex {
   /** Pieces close enough to count as matches, best first. */
   async search(
     vector: number[],
-    excludedConversationId: string,
+    excludedMessageIds: string[],
   ): Promise<MessageDenseHit[]> {
     const { backgroundRank, minScore, minLead } = MESSAGES_DENSE_MODEL;
     const result = await this.unlessMissing(() =>
@@ -135,12 +135,7 @@ export class MessagesDenseIndex {
         query: vector,
         limit: backgroundRank,
         filter: {
-          must_not: [
-            {
-              key: "conversation_id",
-              match: { value: excludedConversationId },
-            },
-          ],
+          must_not: [{ key: "message_id", match: { any: excludedMessageIds } }],
         },
         with_payload: ["message_id"],
       }),

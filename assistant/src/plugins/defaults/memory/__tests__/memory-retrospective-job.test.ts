@@ -1690,39 +1690,36 @@ describe("memoryRetrospectiveJob", () => {
     expect(wakeCalls[0]!.opts.toolGateMode).toBe("execution");
   });
 
-  test("a chat only Codex can still read whole runs under its own profile", async () => {
-    conversationOverrides["src-conv-1"] = {
-      source: "user",
-      forkParentMessageId: null,
-      title: "Source conversation",
-      conversationType: "standard",
-      inferenceProfile: "chatgpt-profile",
-    };
-    mockWakeResult = { invoked: false, reason: "context_overflow" };
-    mockWakeFitsProfile = "chatgpt-profile";
-    const llm = (provider: string) =>
-      LLMSchema.parse({
-        profiles: { "chatgpt-profile": { provider, model: "gpt-5.5" } },
+  test.each([
+    ["chatgpt", [undefined, "chat-profile"]],
+    ["openai", [undefined, "chat-profile"]],
+    ["anthropic", [undefined]],
+  ])(
+    "a chat too long for the retrospective's model runs under its own profile if it has an OpenAI session (%s)",
+    async (provider, expectedProfiles) => {
+      conversationOverrides["src-conv-1"] = {
+        source: "user",
+        forkParentMessageId: null,
+        title: "Source conversation",
+        conversationType: "standard",
+        inferenceProfile: "chat-profile",
+      };
+      mockWakeResult = { invoked: false, reason: "context_overflow" };
+      mockWakeFitsProfile = "chat-profile";
+
+      const outcome = await memoryRetrospectiveJob(makeJob(), {
+        ...stubConfig,
+        llm: LLMSchema.parse({
+          profiles: { "chat-profile": { provider, model: "gpt-5.5" } },
+        }),
       });
 
-    const outcome = await memoryRetrospectiveJob(makeJob(), {
-      ...stubConfig,
-      llm: llm("chatgpt"),
-    });
-
-    expect(outcome.kind).toBe("invoked");
-    expect(wakeCalls.map(({ opts }) => opts.forceOverrideProfile)).toEqual([
-      undefined,
-      "chatgpt-profile",
-    ]);
-
-    wakeCalls = [];
-    await memoryRetrospectiveJob(makeJob(), {
-      ...stubConfig,
-      llm: llm("openai"),
-    });
-    expect(wakeCalls).toHaveLength(1);
-  });
+      expect(outcome.kind === "invoked").toBe(expectedProfiles.length === 2);
+      expect(wakeCalls.map(({ opts }) => opts.forceOverrideProfile)).toEqual(
+        expectedProfiles,
+      );
+    },
+  );
 
   test("matchConversationProfile off (default) → wake carries no forceOverrideProfile", async () => {
     conversationOverrides["src-conv-1"] = {

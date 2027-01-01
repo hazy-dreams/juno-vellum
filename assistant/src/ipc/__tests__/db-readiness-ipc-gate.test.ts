@@ -41,7 +41,7 @@ describe("AssistantIpcServer DB migration readiness gate", () => {
 
   test("refuses ORM-touching methods with a retryable 503 while migrating", () => {
     setDbMigrating();
-    const response = gate("db_proxy");
+    const response = gate("credentials_set");
 
     expect(response).not.toBeNull();
     expect(response?.id).toBe("req-1");
@@ -68,7 +68,7 @@ describe("AssistantIpcServer DB migration readiness gate", () => {
 
   test("allows all methods once migrations are ready", () => {
     setDbReady(true);
-    expect(gate("db_proxy")).toBeNull();
+    expect(gate("credentials_set")).toBeNull();
     expect(gate("get_conversations")).toBeNull();
   });
 
@@ -112,6 +112,6 @@ describe("AssistantIpcServer DB migration readiness gate", () => {
     expect(gate("backups_restore")).toBeNull();
     expect(gate("migrations_importpreflight_post")).toBeNull();
     // Everything else stays gated in the failed state.
-    expect(gate("db_proxy")?.statusCode).toBe(503);
+    expect(gate("credentials_set")?.statusCode).toBe(503);
   });
 });

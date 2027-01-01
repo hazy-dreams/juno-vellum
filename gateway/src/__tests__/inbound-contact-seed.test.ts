@@ -29,16 +29,16 @@ import { join } from "node:path";
 import "./test-preload.js";
 
 const socketDir = mkdtempSync(join(tmpdir(), "inbound-contact-seed-"));
-const socketPath = join(socketDir, "assistant.sock");
-// Per-test switch: when false, resolveIpcSocketPath points at a missing file,
+const socketPath = join(socketDir, "assistant-http.sock");
+// Per-test switch: when false, getAssistantLinePath points at a missing file,
 // modeling a daemon that is not running.
 let socketPresent = true;
 
-mock.module("../ipc/endpoint.js", () => ({
-  resolveIpcSocketPath: () => ({
-    path: socketPresent ? socketPath : join(socketDir, "absent.sock"),
-    source: "test",
-  }),
+const actualAssistantLine = await import("../runtime/assistant-line.js");
+mock.module("../runtime/assistant-line.js", () => ({
+  ...actualAssistantLine,
+  getAssistantLinePath: () =>
+    socketPresent ? socketPath : join(socketDir, "absent.sock"),
 }));
 
 /** Recorded contacts_mirror_* IPC calls, in order. */

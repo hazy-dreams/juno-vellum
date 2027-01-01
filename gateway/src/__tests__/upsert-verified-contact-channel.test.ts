@@ -206,8 +206,10 @@ mock.module("../verification/identity.js", () => ({
   canonicalizeInboundIdentity: (_channel: string, id: string) => id,
 }));
 
-mock.module("../ipc/endpoint.js", () => ({
-  resolveIpcSocketPath: () => ({ path: TEST_SOCKET_PATH }),
+const actualAssistantLine = await import("../runtime/assistant-line.js");
+mock.module("../runtime/assistant-line.js", () => ({
+  ...actualAssistantLine,
+  getAssistantLinePath: () => TEST_SOCKET_PATH,
 }));
 
 // Import after mocks

@@ -30,10 +30,12 @@ import "./test-preload.js";
 
 // A real socket file so the mirror counts as reachable and the probe runs.
 const socketDir = mkdtempSync(join(tmpdir(), "orphan-gc-"));
-const socketPath = join(socketDir, "assistant.sock");
+const socketPath = join(socketDir, "assistant-http.sock");
 writeFileSync(socketPath, "");
-mock.module("../ipc/endpoint.js", () => ({
-  resolveIpcSocketPath: () => ({ path: socketPath, source: "test" }),
+const actualAssistantLine = await import("../runtime/assistant-line.js");
+mock.module("../runtime/assistant-line.js", () => ({
+  ...actualAssistantLine,
+  getAssistantLinePath: () => socketPath,
 }));
 
 type MirrorProbe = {

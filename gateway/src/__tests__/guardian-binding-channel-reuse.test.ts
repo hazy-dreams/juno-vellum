@@ -39,8 +39,10 @@ const TEST_SOCKET_PATH = join(
   tmpdir(),
   `vellum-guardian-binding-reuse-test-${process.pid}.sock`,
 );
-mock.module("../ipc/endpoint.js", () => ({
-  resolveIpcSocketPath: () => ({ path: TEST_SOCKET_PATH }),
+const actualAssistantLine = await import("../runtime/assistant-line.js");
+mock.module("../runtime/assistant-line.js", () => ({
+  ...actualAssistantLine,
+  getAssistantLinePath: () => TEST_SOCKET_PATH,
 }));
 
 mock.module("../db/assistant-db-proxy.js", () => ({

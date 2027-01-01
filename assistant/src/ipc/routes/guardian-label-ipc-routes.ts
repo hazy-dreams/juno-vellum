@@ -8,7 +8,7 @@
  * gateway can present the same guardian label the daemon's read relay does.
  *
  * Like the other gateway-facing methods here, it has no HTTP surface: it is
- * registered directly on the IPC server (see `assistant-server.ts`) and never
+ * registered directly for the gateway's calls (see `runtime/gateway-calls.ts`) and never
  * enters the shared `ROUTES` array.
  */
 
@@ -32,7 +32,7 @@ export function handleResolveGuardianLabel({ body = {} }: RouteHandlerArgs) {
 
 /**
  * IPC-only guardian-label methods, keyed by IPC operationId. Registered
- * directly on the assistant IPC server (see `assistant-server.ts`).
+ * directly for the gateway's calls (see `runtime/gateway-calls.ts`).
  */
 export const GUARDIAN_LABEL_IPC_METHODS: Record<
   string,

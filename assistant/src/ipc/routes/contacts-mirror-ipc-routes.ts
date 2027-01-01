@@ -7,8 +7,8 @@
  * the `contact-store` upsert/delete primitives, which write info-only columns
  * and never touch the gateway-owned ACL columns.
  *
- * No HTTP surface: registered directly on the IPC server (see
- * `assistant-server.ts`), never in the shared `ROUTES` array.
+ * No HTTP surface: registered directly for the gateway's calls (see
+ * `runtime/gateway-calls.ts`), never in the shared `ROUTES` array.
  */
 
 import { z } from "zod";
@@ -264,7 +264,7 @@ export function handleContactsMirrorApply({ body = {} }: RouteHandlerArgs) {
 
 /**
  * IPC-only contact identity-mirror methods, keyed by IPC operationId.
- * Registered directly on the assistant IPC server (see `assistant-server.ts`).
+ * Registered directly for the gateway's calls (see `runtime/gateway-calls.ts`).
  */
 export const CONTACTS_MIRROR_IPC_METHODS: Record<
   string,

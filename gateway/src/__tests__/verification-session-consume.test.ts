@@ -89,11 +89,10 @@ mock.module("../ipc/contacts-info-client.js", () => ({
 }));
 
 // The assistant socket is absent (orphan-GC probes and similar short-circuit).
-mock.module("../ipc/endpoint.js", () => ({
-  resolveIpcSocketPath: () => ({
-    path: "/nonexistent/assistant.sock",
-    source: "test",
-  }),
+const actualAssistantLine = await import("../runtime/assistant-line.js");
+mock.module("../runtime/assistant-line.js", () => ({
+  ...actualAssistantLine,
+  getAssistantLinePath: () => "/nonexistent/assistant-http.sock",
 }));
 
 const { getGatewayDb, initGatewayDb, resetGatewayDb } =

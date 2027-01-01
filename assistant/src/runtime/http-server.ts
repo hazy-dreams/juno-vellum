@@ -57,6 +57,7 @@ import { authenticateRequest } from "./auth/middleware.js";
 import { parseSub } from "./auth/subject.js";
 import { verifyToken } from "./auth/token-service.js";
 import { sweepFailedEvents } from "./channel-retry-sweep.js";
+import { GatewayCalls } from "./gateway-calls.js";
 import { GatewayLine, getGatewayLinePath } from "./gateway-line.js";
 import type { HostCaptureTarget } from "./host-observe.js";
 import { httpError, type HttpErrorCode } from "./http-errors.js";
@@ -264,6 +265,7 @@ function asLocalRequests(server: BunServer): RequestServer {
 export class RuntimeHttpServer {
   private server: BunServer | null = null;
   private gatewayLine: GatewayLine | null = null;
+  private readonly gatewayCalls = new GatewayCalls();
   private port: number;
   private hostname: string;
 
@@ -338,10 +340,10 @@ export class RuntimeHttpServer {
       idleTimeout: 0,
       maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
       fetch: (req, server) =>
-        this.handleRequest(
-          req,
-          "unix" in address ? asLocalRequests(server) : server,
-        ),
+        "unix" in address
+          ? (this.gatewayCalls.handle(req) ??
+            this.handleRequest(req, asLocalRequests(server)))
+          : this.handleRequest(req, server),
       websocket: {
         open: (ws) => {
           const data = ws.data as AllWebSocketData;

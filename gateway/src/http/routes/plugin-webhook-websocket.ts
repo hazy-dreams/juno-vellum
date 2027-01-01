@@ -4,10 +4,8 @@
  * A plugin declaring `kind: "websocket"` gets a socket the caller dials, but
  * plugin routes are HTTP-only — there is no second socket to hand off to. So
  * the gateway terminates the connection at the edge and hands each frame to
- * the plugin's route over IPC, one at a time per connection so the plugin
- * observes frames in the order they arrived. IPC rather than a loopback HTTP
- * hop because the socket is the trust boundary: the assistant does not
- * re-verify a caller the gateway has already authorised.
+ * the plugin's route as a POST, one at a time per connection so the plugin
+ * observes frames in the order they arrived.
  *
  * Frames travel upstream; nothing travels back. Giving the route's response a
  * meaning on the wire would be inventing a protocol neither side has agreed
@@ -29,11 +27,9 @@ import {
   resolveCredentialWithRefresh,
   verifySecretWithRefresh,
 } from "../../credential-refresh.js";
-import {
-  ipcCallAssistant,
-  type IpcCallOptions,
-} from "../../ipc/assistant-client.js";
+import { mintServiceToken } from "../../auth/token-exchange.js";
 import { getLogger } from "../../logger.js";
+import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { verifySignedQueryHandshake } from "../plugin-ingress-handshake.js";
 import {
   VELLUM_TIMESTAMP_HEADER,
@@ -41,6 +37,7 @@ import {
   timestampWithinTolerance,
   verifyVellumSignature,
 } from "../vellum-signature.js";
+import { pluginRouteUpstreamPath } from "./plugin-webhook.js";
 
 const log = getLogger("plugin-webhook-ws");
 
@@ -68,12 +65,7 @@ function frameByteLength(frame: string | Uint8Array): number {
     : frame.byteLength;
 }
 
-/** Signature of {@link ipcCallAssistant}, injectable for tests. */
-export type IpcCall = (
-  method: string,
-  params?: Record<string, unknown>,
-  opts?: IpcCallOptions,
-) => Promise<unknown>;
+type FetchImpl = (url: string, init: RequestInit) => Promise<Response>;
 
 export type PluginWebhookSocketData = {
   wsType: "plugin-webhook";
@@ -87,7 +79,7 @@ export type PluginWebhookSocketData = {
   /** True while a delivery is outstanding, so they stay serialised. */
   delivering: boolean;
   closed: boolean;
-  ipcCall?: IpcCall;
+  fetchImpl?: FetchImpl;
 };
 
 export function isPluginWebhookSocketData(
@@ -111,7 +103,7 @@ export interface PluginWebhookWsDeps {
   config: GatewayConfig;
   resolve: () => PluginIngressResolution;
   credentials: CredentialCache | undefined;
-  ipcCall?: IpcCall;
+  fetchImpl?: FetchImpl;
 }
 
 /**
@@ -123,7 +115,7 @@ export interface PluginWebhookWsDeps {
  * checked first.
  */
 export function createPluginWebhookWebsocketHandler(deps: PluginWebhookWsDeps) {
-  const { config, resolve, credentials, ipcCall } = deps;
+  const { config, resolve, credentials, fetchImpl } = deps;
 
   return async function handleUpgrade(
     req: Request,
@@ -235,7 +227,7 @@ export function createPluginWebhookWebsocketHandler(deps: PluginWebhookWsDeps) {
         queuedBytes: 0,
         delivering: false,
         closed: false,
-        ipcCall,
+        fetchImpl,
       } satisfies PluginWebhookSocketData,
     });
     if (!upgraded) {
@@ -246,7 +238,7 @@ export function createPluginWebhookWebsocketHandler(deps: PluginWebhookWsDeps) {
 }
 
 /**
- * Hand one frame to the plugin's route over IPC.
+ * Hand one frame to the plugin's route.
  *
  * The frame travels as the request's raw body, so the plugin receives the
  * bytes the caller sent: text or binary, well-formed JSON or not. Deciding
@@ -257,24 +249,30 @@ async function deliverFrame(
   frame: string | Uint8Array,
 ): Promise<void> {
   const { config, plugin, path } = data;
-  const call = data.ipcCall ?? ipcCallAssistant;
-  const bytes =
-    typeof frame === "string" ? new TextEncoder().encode(frame) : frame;
+  const send = data.fetchImpl ?? fetchAssistant;
   try {
-    await call(
-      "user_route_post",
+    const response = await send(
+      `${config.assistantRuntimeBaseUrl}${pluginRouteUpstreamPath(plugin, path)}`,
       {
-        pathParams: { path: `plugins/${plugin}/${path}` },
-        queryParams: {},
+        method: "POST",
         headers: {
+          authorization: `Bearer ${mintServiceToken()}`,
           "content-type":
             typeof frame === "string"
               ? "text/plain; charset=utf-8"
               : "application/octet-stream",
         },
+        body: frame as BodyInit,
+        signal: AbortSignal.timeout(config.runtimeTimeoutMs),
       },
-      { timeoutMs: config.runtimeTimeoutMs, binary: bytes },
     );
+    if (!response.ok) {
+      log.warn(
+        { plugin, path, status: response.status },
+        "Plugin webhook frame was refused",
+      );
+    }
+    await response.body?.cancel();
   } catch (err) {
     log.warn({ err, plugin, path }, "Plugin webhook frame delivery failed");
   }

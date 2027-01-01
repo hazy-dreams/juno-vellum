@@ -33,7 +33,7 @@ import {
   probeContactMirror,
 } from "../ipc/contacts-info-client.js";
 import { getLogger } from "../logger.js";
-import { resolveIpcSocketPath } from "../ipc/endpoint.js";
+import { getAssistantLinePath } from "../runtime/assistant-line.js";
 import { canonicalizeInboundIdentity } from "./identity.js";
 
 const log = getLogger("verification-contacts");
@@ -283,8 +283,7 @@ export async function deleteContactIfOrphaned(
   // (cascade-deleted with the contact) — vetoes the whole delete so both
   // stores keep the contact and nothing user-authored is discarded.
   let mirrorRowPresent = false;
-  const { path: socketPath } = resolveIpcSocketPath("assistant");
-  const mirrorReachable = existsSync(socketPath);
+  const mirrorReachable = existsSync(getAssistantLinePath());
   if (mirrorReachable) {
     try {
       const probe = await probeContactMirror(contactId);
@@ -972,8 +971,7 @@ export async function upsertContactChannel(params: {
     return;
   }
 
-  const { path: socketPath } = resolveIpcSocketPath("assistant");
-  if (!existsSync(socketPath)) {
+  if (!existsSync(getAssistantLinePath())) {
     return;
   }
 

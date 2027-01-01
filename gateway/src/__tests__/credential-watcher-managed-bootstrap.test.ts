@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createServer, type Server } from "node:net";
+import { createServer } from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { startFakeAssistantIpc } from "./fake-assistant-ipc.js";
+import { startFakeAssistant } from "./fake-assistant.js";
 
 const TEST_SERVICE_TOKEN = "test-ces-service-token";
 
@@ -20,7 +20,7 @@ let gatewayProc: ChildProcess | null = null;
 let gatewayPort = 0;
 let cesPort = 0;
 let cesServer: ReturnType<typeof Bun.serve> | null = null;
-let fakeAssistantIpc: Server | null = null;
+let fakeAssistant: ReturnType<typeof startFakeAssistant> | null = null;
 
 /** Ask the OS for a free port by briefly binding to port 0. */
 function getFreePort(): Promise<number> {
@@ -63,7 +63,7 @@ async function startGateway(): Promise<void> {
   gatewayPort = await getFreePort();
 
   const workspaceDir = join(testDir, ".vellum", "workspace");
-  fakeAssistantIpc = startFakeAssistantIpc(workspaceDir);
+  fakeAssistant = startFakeAssistant(workspaceDir);
 
   gatewayProc = spawn("bun", ["run", gatewayEntry], {
     env: {
@@ -197,8 +197,8 @@ function startFakeCes(opts: {
 }
 
 afterEach(async () => {
-  fakeAssistantIpc?.close();
-  fakeAssistantIpc = null;
+  fakeAssistant?.stop(true);
+  fakeAssistant = null;
   cesServer?.stop(true);
   cesServer = null;
   gatewayPort = 0;

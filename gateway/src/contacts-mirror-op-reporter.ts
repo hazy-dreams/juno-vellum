@@ -21,7 +21,7 @@ export const MIRROR_OP_MISSING_CHECK_NAME = "contacts_mirror_op_missing";
 /**
  * True when a daemon IPC failure is the IPC server's unknown-method rejection
  * (`error: "Unknown method: <m>"`, surfaced by ipcCallAssistant as an
- * IpcTransportError carrying that message verbatim).
+ * IpcHandlerError carrying that message verbatim).
  */
 export function isUnknownIpcMethodError(err: unknown): boolean {
   return err instanceof Error && err.message.startsWith("Unknown method:");

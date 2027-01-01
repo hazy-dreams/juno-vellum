@@ -722,7 +722,7 @@ describe("runAgenticRecall", () => {
         toolResponse("finish_recall", {
           answer: "Unsupported by prompted evidence.",
           confidence: "high",
-          citation_ids: ["workspace:omitted"],
+          citation_ids: ["conversations:omitted"],
         }),
       ],
       providerCalls,
@@ -755,28 +755,28 @@ describe("runAgenticRecall", () => {
             makeAdapter(
               {
                 "launch notes": [
-                  makeEvidence("conversations:included", {
-                    source: "conversations",
+                  makeEvidence("workspace:included", {
+                    source: "workspace",
                     excerpt: longExcerpt,
                     score: 0.8,
                   }),
                 ],
               },
               [],
-              "conversations",
+              "workspace",
             ),
             makeAdapter(
               {
                 "launch notes": [
-                  makeEvidence("workspace:omitted", {
-                    source: "workspace",
+                  makeEvidence("conversations:omitted", {
+                    source: "conversations",
                     excerpt: longExcerpt,
                     score: 0.7,
                   }),
                 ],
               },
               [],
-              "workspace",
+              "conversations",
             ),
           ],
         },
@@ -789,9 +789,9 @@ describe("runAgenticRecall", () => {
     }>;
     const prompt = messages[0]?.content[0]?.text ?? "";
     expect(prompt).toContain(
-      "Allowed citation_ids: conversations:included, memory:included",
+      "Allowed citation_ids: memory:included, workspace:included",
     );
-    expect(prompt).not.toContain("workspace:omitted");
+    expect(prompt).not.toContain("conversations:omitted");
     expect(result.debug).toMatchObject({
       mode: "deterministic_fallback",
       fallbackReason: "citation_validation_failed",

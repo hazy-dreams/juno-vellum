@@ -190,12 +190,12 @@ describe("runDeterministicRecallSearch", () => {
     );
 
     expect(result.evidence.map((item) => item.id)).toEqual([
-      "conversations:0.7",
-      "conversations:0.5",
-      "conversations:0.4",
       "workspace:2.3",
       "workspace:2.2",
       "memory:0.6",
+      "conversations:0.7",
+      "conversations:0.5",
+      "conversations:0.4",
     ]);
   });
 

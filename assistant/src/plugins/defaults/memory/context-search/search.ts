@@ -75,18 +75,18 @@ export async function runDeterministicRecallSearch(
 
   const { maxResults, sources } = normalizedInput;
   const otherSources = sources.filter((source) => source !== "conversations");
-  // Messages go first: the judge reads up to a set length, and long files
-  // would use it up.
+  // Messages go last: the judge reads up to a set length, and they matter less
+  // than memory and files.
   const evidence = [
+    ...bestEvidence(
+      otherSources.flatMap((source) => evidenceBySource.get(source) ?? []),
+      maxResults,
+    ),
     ...bestEvidence(
       evidenceBySource.get("conversations") ?? [],
       otherSources.length > 0
         ? Math.min(maxResults, RECALL_CONVERSATION_RESULTS)
         : maxResults,
-    ),
-    ...bestEvidence(
-      otherSources.flatMap((source) => evidenceBySource.get(source) ?? []),
-      maxResults,
     ),
   ];
 

@@ -42,6 +42,13 @@ function writeAssistantPid(value: string): string {
   return pidPath;
 }
 
+function writeGatewayPid(value: string): string {
+  const pidPath = path.join(instanceDir, ".vellum", "gateway.pid");
+  mkdirSync(path.dirname(pidPath), { recursive: true });
+  writeFileSync(pidPath, value);
+  return pidPath;
+}
+
 function markStale(filePath: string): void {
   const stale = new Date(Date.now() - 120_000);
   utimesSync(filePath, stale, stale);
@@ -141,73 +148,128 @@ describe("getLocalAssistantStatus", () => {
     }
   });
 
-  test("returns starting when a fresh assistant PID is alive but health is not ready yet", async () => {
-    writeLocalLockfile({
-      resources: {
-        instanceDir,
-        daemonPort: await unusedPort(),
-        gatewayPort: 30102,
-        qdrantPort: 30103,
-      },
-    });
+  test("returns starting while the gateway has not started for a fresh assistant", async () => {
+    writeLocalLockfile();
     writeAssistantPid(String(process.pid));
 
-    const result = await getLocalAssistantStatus([lockfilePath], "local-1");
-
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.state).toBe("starting");
-      expect(result.pid).toBe(process.pid);
-    }
+    expect(await getLocalAssistantStatus([lockfilePath], "local-1")).toEqual({
+      ok: true,
+      state: "starting",
+      pid: process.pid,
+    });
   });
 
-  test("returns crashed when an old live assistant PID is still not responding", async () => {
+  test("returns crashed when the gateway is not running for an old assistant", async () => {
+    writeLocalLockfile();
+    markStale(writeAssistantPid(String(process.pid)));
+
+    const result = await getLocalAssistantStatus([lockfilePath], "local-1");
+
+    expect(result).toMatchObject({
+      state: "crashed",
+      detail: "gateway process is not running",
+    });
+  });
+
+  test("blames the gateway when it is the one not answering", async () => {
     writeLocalLockfile({
-      resources: {
-        instanceDir,
-        daemonPort: await unusedPort(),
-        gatewayPort: 30102,
-        qdrantPort: 30103,
-      },
+      resources: { instanceDir, gatewayPort: await unusedPort() },
     });
-    const pidPath = writeAssistantPid(String(process.pid));
-    markStale(pidPath);
+    markStale(writeAssistantPid(String(process.pid)));
+    const gatewayPid = writeGatewayPid(String(process.pid));
 
-    const result = await getLocalAssistantStatus([lockfilePath], "local-1");
+    expect(
+      await getLocalAssistantStatus([lockfilePath], "local-1"),
+    ).toMatchObject({ state: "starting" });
 
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.state).toBe("crashed");
-      expect(result.detail).toContain("not responding");
-    }
+    markStale(gatewayPid);
+
+    expect(
+      await getLocalAssistantStatus([lockfilePath], "local-1"),
+    ).toMatchObject({
+      state: "crashed",
+      detail: "gateway process is not responding",
+    });
   });
 
-  test("returns starting while the gateway is coming up for a freshly started assistant", async () => {
-    const server = createServer((_req, res) => {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ status: "healthy" }));
+  // Bodies and status codes as the gateway's /readyz sends them.
+  test.each([
+    ["ready", 200, { status: "ok", ready: true }, "healthy"],
+    [
+      "migrations running",
+      200,
+      {
+        status: "migrating",
+        ready: false,
+        dbMigrations: { state: "running" },
+      },
+      "starting",
+    ],
+    [
+      "gateway still starting",
+      503,
+      { status: "starting", ready: false },
+      "starting",
+    ],
+    ["gateway shutting down", 503, { status: "draining" }, "starting"],
+    [
+      "migrations failed",
+      503,
+      {
+        status: "upstream_unhealthy",
+        upstream: 503,
+        dbMigrations: { state: "failed" },
+      },
+      "unhealthy",
+    ],
+    [
+      "assistant not answering",
+      503,
+      { status: "upstream_unreachable" },
+      "crashed",
+    ],
+  ])(
+    "reports an old assistant from the gateway's answer: %s",
+    async (_label, statusCode, body, state) => {
+      const gateway = createServer((req, res) => {
+        res.writeHead(req.url === "/readyz" ? statusCode : 404, {
+          "Content-Type": "application/json",
+        });
+        res.end(JSON.stringify(body));
+      });
+      try {
+        writeLocalLockfile({
+          resources: { instanceDir, gatewayPort: await listen(gateway) },
+        });
+        markStale(writeAssistantPid(String(process.pid)));
+        markStale(writeGatewayPid(String(process.pid)));
+
+        expect(
+          await getLocalAssistantStatus([lockfilePath], "local-1"),
+        ).toMatchObject({ ok: true, state, pid: process.pid });
+      } finally {
+        await close(gateway);
+      }
+    },
+  );
+
+  test("returns starting when a fresh assistant is not answering the gateway yet", async () => {
+    const gateway = createServer((_req, res) => {
+      res.writeHead(503, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ status: "upstream_unreachable" }));
     });
-    const daemonPort = await listen(server);
     try {
       writeLocalLockfile({
-        resources: {
-          instanceDir,
-          daemonPort,
-          gatewayPort: await unusedPort(),
-          qdrantPort: 30103,
-        },
+        resources: { instanceDir, gatewayPort: await listen(gateway) },
       });
       writeAssistantPid(String(process.pid));
+      markStale(writeGatewayPid(String(process.pid)));
 
-      const result = await getLocalAssistantStatus([lockfilePath], "local-1");
-
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.state).toBe("starting");
-        expect(result.pid).toBe(process.pid);
-      }
+      expect(
+        await getLocalAssistantStatus([lockfilePath], "local-1"),
+      ).toMatchObject({ state: "starting" });
     } finally {
-      await close(server);
+      await close(gateway);
     }
   });
 

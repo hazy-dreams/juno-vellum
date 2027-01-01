@@ -147,7 +147,7 @@ function getRemoteGatewayLockfile(): Lockfile {
         cloud: "local",
         runtimeUrl: window.location.origin,
         hatchedAt: "1970-01-01T00:00:00.000Z",
-        resources: { gatewayPort: 0, daemonPort: 0 },
+        resources: { gatewayPort: 0 },
       },
     ],
     activeAssistant: "self",

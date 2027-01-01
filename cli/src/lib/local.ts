@@ -563,7 +563,6 @@ function applyDaemonEnvOverrides(
       ".vellum",
       "protected",
     );
-    env.RUNTIME_HTTP_PORT = String(resources.daemonPort);
     env.GATEWAY_PORT = String(resources.gatewayPort);
     env.QDRANT_HTTP_PORT = String(resources.qdrantPort);
     delete env.QDRANT_URL;
@@ -815,7 +814,6 @@ async function startDaemonFromSource(
 
   const env: Record<string, string | undefined> = {
     ...process.env,
-    RUNTIME_HTTP_PORT: process.env.RUNTIME_HTTP_PORT || "7821",
     VELLUM_CLOUD: "local",
     VELLUM_ENVIRONMENT: process.env.VELLUM_ENVIRONMENT || "local",
   };
@@ -908,7 +906,6 @@ async function startDaemonWatchFromSource(
 
   const env: Record<string, string | undefined> = {
     ...process.env,
-    RUNTIME_HTTP_PORT: process.env.RUNTIME_HTTP_PORT || "7821",
     VELLUM_DEV: "1",
     VELLUM_ENVIRONMENT: process.env.VELLUM_ENVIRONMENT || "local",
   };
@@ -1579,7 +1576,6 @@ export async function startLocalDaemon(
         "VELLUM_PLATFORM_URL",
         "QDRANT_HTTP_PORT",
         "QDRANT_URL",
-        "RUNTIME_HTTP_PORT",
         "SENTRY_DSN_ASSISTANT",
         "TMPDIR",
         "USER",
@@ -1764,13 +1760,9 @@ export async function startGateway(
 
   console.log("🌐 Starting gateway...");
 
-  const effectiveDaemonPort =
-    resources?.daemonPort ?? Number(process.env.RUNTIME_HTTP_PORT || "7821");
-
   const gatewayEnv: Record<string, string> = {
     ...(process.env as Record<string, string>),
     ...options?.envOverrides,
-    RUNTIME_HTTP_PORT: String(effectiveDaemonPort),
     GATEWAY_PORT: String(effectiveGatewayPort),
     // Pass gateway operational settings via env vars so the CLI does not
     // need direct access to the workspace config file.

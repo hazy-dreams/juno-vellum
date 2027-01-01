@@ -26,7 +26,7 @@ import { probePort } from "./port-probe.js";
  * Per-instance resource paths and ports. Each local assistant instance gets its
  * own directory tree, ports, and socket so multiple instances can run
  * side-by-side without conflicts. Extends the renderer-safe resources contract
- * (`instanceDir`, `gatewayPort`, `daemonPort`) with the host-only ports and the
+ * (`instanceDir`, `gatewayPort`) with the host-only ports and the
  * signing key. Host-only and same-process, so it is a plain type — the
  * renderer-facing shape is the one with a Zod contract.
  */
@@ -73,14 +73,6 @@ export interface ContainerInfo {
   cesDigest?: string;
   /** Docker network name for the service group */
   networkName?: string;
-  /**
-   * Host-side port the assistant HTTP API is published on. Dynamically
-   * allocated at hatch time so concurrent instances don't collide on the
-   * default (7821). Stored so rollback/upgrade can rebind the same port
-   * instead of re-allocating (which could grab a different port if another
-   * process took it in the interim).
-   */
-  assistantPort?: number;
 }
 
 /**
@@ -278,7 +270,6 @@ export function migrateLegacyEntry(raw: Record<string, unknown>): boolean {
     );
     raw.resources = {
       instanceDir,
-      daemonPort: defaultPorts.daemon,
       gatewayPort,
       qdrantPort: defaultPorts.qdrant,
       cesPort: defaultPorts.ces,
@@ -294,10 +285,6 @@ export function migrateLegacyEntry(raw: Record<string, unknown>): boolean {
           ? raw.assistantId
           : DAEMON_INTERNAL_ASSISTANT_ID,
       );
-      mutated = true;
-    }
-    if (typeof res.daemonPort !== "number") {
-      res.daemonPort = defaultPorts.daemon;
       mutated = true;
     }
     if (typeof res.gatewayPort !== "number") {
@@ -696,7 +683,6 @@ export async function allocateLocalResources(
   for (const entry of loadAllAssistants()) {
     if (entry.cloud !== "local" || !entry.resources) continue;
     reservedPorts.push(
-      entry.resources.daemonPort,
       entry.resources.gatewayPort,
       entry.resources.qdrantPort,
       entry.resources.cesPort,
@@ -707,26 +693,19 @@ export async function allocateLocalResources(
   // running prod and staging assistants side-by-side doesn't collide. See
   // the `@vellumai/environments` `portBlock` layout.
   const basePorts = getDefaultPorts(env);
-  const daemonPort = await findAvailablePort(basePorts.daemon, reservedPorts);
-  const gatewayPort = await findAvailablePort(basePorts.gateway, [
-    ...reservedPorts,
-    daemonPort,
-  ]);
+  const gatewayPort = await findAvailablePort(basePorts.gateway, reservedPorts);
   const qdrantPort = await findAvailablePort(basePorts.qdrant, [
     ...reservedPorts,
-    daemonPort,
     gatewayPort,
   ]);
   const cesPort = await findAvailablePort(basePorts.ces, [
     ...reservedPorts,
-    daemonPort,
     gatewayPort,
     qdrantPort,
   ]);
 
   return {
     instanceDir,
-    daemonPort,
     gatewayPort,
     qdrantPort,
     cesPort,

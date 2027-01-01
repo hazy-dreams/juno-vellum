@@ -8,13 +8,16 @@
 
 import { existsSync } from "fs";
 
-import {
-  ASSISTANT_INTERNAL_PORT,
-  GATEWAY_INTERNAL_PORT,
-} from "./environments/paths.js";
+import { GATEWAY_INTERNAL_PORT } from "./environments/paths.js";
 import { PROVIDER_ENV_VAR_NAMES } from "../shared/provider-env-vars.js";
 
 const AVATAR_DEVICE_ENV_VAR = "VELLUM_AVATAR_DEVICE";
+
+/**
+ * Images up to 1.0.25 talk over this port, and each of the two has a different
+ * default. Later ones use the shared socket folder and ignore it.
+ */
+const OLD_IMAGE_ASSISTANT_PORT = "7821";
 
 /**
  * In-container path the assistant's extra CA bundle is mounted at when
@@ -85,9 +88,9 @@ interface VolumeMount {
 interface PortSpec {
   containerPort: number;
   /**
-   * Host-side port. Literal string = use as-is. `"{{ gatewayPort }}"` and
-   * `"{{ assistantPort }}"` are sentinels replaced with the instance-specific
-   * gateway / assistant host ports at build time.
+   * Host-side port. Literal string = use as-is. `"{{ gatewayPort }}"` is a
+   * sentinel replaced with the instance-specific gateway host port at build
+   * time.
    */
   hostPort?: string;
   description?: string;
@@ -171,18 +174,12 @@ export const DOCKER_STATEFUL_SET_SPEC: DockerStatefulSetSpec = {
           hostPort: "{{ gatewayPort }}",
           description: "Gateway reverse-proxy (published to host)",
         },
-        {
-          containerPort: ASSISTANT_INTERNAL_PORT,
-          hostPort: "{{ assistantPort }}",
-          description: "Assistant HTTP API",
-        },
       ],
       env: [
         { kind: "static", name: "IS_CONTAINERIZED",         value: "true" },
         { kind: "static", name: "DEBUG_STDOUT_LOGS",         value: "1" },
         { kind: "static", name: "VELLUM_CLOUD",              value: "docker" },
-        { kind: "static", name: "RUNTIME_HTTP_HOST",         value: "0.0.0.0" },
-        { kind: "static", name: "RUNTIME_HTTP_PORT",         value: `${ASSISTANT_INTERNAL_PORT}` },
+        { kind: "static", name: "RUNTIME_HTTP_PORT",         value: OLD_IMAGE_ASSISTANT_PORT },
         { kind: "static", name: "VELLUM_WORKSPACE_DIR",      value: "/workspace" },
         { kind: "static", name: "VELLUM_BACKUP_DIR",         value: "/workspace/.backups" },
         { kind: "static", name: "VELLUM_BACKUP_KEY_PATH",    value: "/workspace/.backup.key" },
@@ -216,12 +213,11 @@ export const DOCKER_STATEFUL_SET_SPEC: DockerStatefulSetSpec = {
       env: [
         { kind: "static", name: "VELLUM_WORKSPACE_DIR",      value: "/workspace" },
         { kind: "static", name: "GATEWAY_SECURITY_DIR",      value: "/gateway-security" },
-        { kind: "static", name: "ASSISTANT_HOST",            value: "localhost" },
         { kind: "static", name: "CES_CREDENTIAL_URL",        value: "http://localhost:8090" },
         { kind: "static", name: "GATEWAY_IPC_SOCKET_DIR",    value: "/run/gateway-ipc" },
         { kind: "static", name: "ASSISTANT_IPC_SOCKET_DIR",  value: "/run/assistant-ipc" },
         { kind: "static", name: "GATEWAY_PORT",              value: `${GATEWAY_INTERNAL_PORT}` },
-        { kind: "static", name: "RUNTIME_HTTP_PORT",         value: `${ASSISTANT_INTERNAL_PORT}` },
+        { kind: "static", name: "RUNTIME_HTTP_PORT",         value: OLD_IMAGE_ASSISTANT_PORT },
         { kind: "secret", name: "CES_SERVICE_TOKEN",         secret: "cesServiceToken" },
         { kind: "secret", name: "ACTOR_TOKEN_SIGNING_KEY",   secret: "signingKey" },
         { kind: "secret", name: "GUARDIAN_BOOTSTRAP_SECRET", secret: "bootstrapSecret" },
@@ -263,13 +259,6 @@ export const DOCKER_STATEFUL_SET_SPEC: DockerStatefulSetSpec = {
 
 export interface BuildServiceRunArgsOpts extends DockerRunSecrets {
   gatewayPort: number;
-  /**
-   * Host-side port for the assistant HTTP API. Allocated dynamically by
-   * `hatchDocker` (mirroring `gatewayPort`) so concurrent instances on the
-   * same host don't collide on a fixed port bind. Unused when
-   * `netnsContainer` is set (no host ports are published in that mode).
-   */
-  assistantPort: number;
   imageTags: Record<ServiceName, string>;
   instanceName: string;
   res: DockerResourceNames;
@@ -362,7 +351,6 @@ export function buildServiceRunArgs(
 ): Record<ServiceName, () => string[]> {
   const {
     gatewayPort,
-    assistantPort,
     imageTags,
     instanceName,
     res,
@@ -406,9 +394,7 @@ export function buildServiceRunArgs(
           const hostSide =
             port.hostPort === "{{ gatewayPort }}"
               ? `${gatewayPort}`
-              : port.hostPort === "{{ assistantPort }}"
-                ? `${assistantPort}`
-                : port.hostPort;
+              : port.hostPort;
           if (hostSide !== undefined) {
             args.push("-p", `${hostSide}:${port.containerPort}`);
           }

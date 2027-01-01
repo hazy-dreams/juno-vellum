@@ -26,7 +26,6 @@ function writeLocalLockfile(overrides: Record<string, unknown> = {}): void {
     cloud: "local",
     resources: {
       instanceDir,
-      daemonPort: 30101,
       gatewayPort: 30102,
       qdrantPort: 30103,
     },

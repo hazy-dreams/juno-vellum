@@ -22,7 +22,6 @@ describe("getBuilderManagedEnvKeys", () => {
     const expected = [
       "VELLUM_WORKSPACE_DIR",
       "GATEWAY_SECURITY_DIR",
-      "ASSISTANT_HOST",
       "CES_CREDENTIAL_URL",
       "GATEWAY_IPC_SOCKET_DIR",
       "ASSISTANT_IPC_SOCKET_DIR",
@@ -46,7 +45,6 @@ describe("getBuilderManagedEnvKeys", () => {
       ...SECRET_KEYS,
       "VELLUM_ASSISTANT_NAME",
       "GATEWAY_INTERNAL_URL",
-      "RUNTIME_HTTP_HOST",
       "PATH",
     ];
     for (const key of expected) {
@@ -113,7 +111,6 @@ describe("getBuilderManagedEnvKeys", () => {
 describe("buildServiceRunArgs extra env routing", () => {
   const opts: BuildServiceRunArgsOpts = {
     gatewayPort: 18080,
-    assistantPort: 18081,
     imageTags: {
       assistant: "assistant:test",
       gateway: "gateway:test",

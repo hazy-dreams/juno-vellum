@@ -393,7 +393,6 @@ describe("migrateLegacyEntry", () => {
     // AND resources should be fully populated
     const resources = entry.resources as Record<string, unknown>;
     expect(resources.instanceDir).toContain("old-assistant");
-    expect(resources.daemonPort).toBe(7821);
     expect(resources.gatewayPort).toBe(7830);
     expect(resources.qdrantPort).toBe(6333);
     expect(resources.cesPort).toBe(8090);
@@ -465,7 +464,6 @@ describe("migrateLegacyEntry", () => {
     // AND all missing resources fields should be filled in
     const resources = entry.resources as Record<string, unknown>;
     expect(resources.instanceDir).toBe("/custom/path");
-    expect(resources.daemonPort).toBe(7821);
     expect(resources.gatewayPort).toBe(7830);
     expect(resources.qdrantPort).toBe(6333);
     expect(resources.cesPort).toBe(8090);
@@ -483,7 +481,6 @@ describe("migrateLegacyEntry", () => {
       cloud: "local",
       resources: {
         instanceDir: "/my/path",
-        daemonPort: 8000,
         gatewayPort: 8001,
         qdrantPort: 8002,
         cesPort: 8003,
@@ -498,7 +495,6 @@ describe("migrateLegacyEntry", () => {
 
     // AND existing values should be preserved
     const resources = entry.resources as Record<string, unknown>;
-    expect(resources.daemonPort).toBe(8000);
     expect(resources.gatewayPort).toBe(8001);
     expect(resources.qdrantPort).toBe(8002);
     expect(resources.cesPort).toBe(8003);
@@ -518,7 +514,6 @@ describe("migrateLegacyEntry", () => {
       baseDataDir: "/old/path",
       resources: {
         instanceDir: "/new/path",
-        daemonPort: 7821,
         gatewayPort: 7830,
         qdrantPort: 6333,
       },
@@ -544,7 +539,6 @@ describe("migrateLegacyEntry", () => {
       cloud: "local",
       resources: {
         instanceDir: "/custom/path",
-        daemonPort: 7821,
         gatewayPort: 7830,
         qdrantPort: 6333,
       },
@@ -564,7 +558,6 @@ describe("migrateLegacyEntry", () => {
       cloud: "local",
       resources: {
         instanceDir: "/my/path",
-        daemonPort: 8000,
         gatewayPort: 8001,
         qdrantPort: 8002,
         cesPort: 9090,

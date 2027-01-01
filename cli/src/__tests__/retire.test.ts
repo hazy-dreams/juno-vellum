@@ -99,7 +99,6 @@ function makeEntry(
     cloud: "local",
     resources: {
       instanceDir: join(testDir, assistantId),
-      daemonPort: 7801,
       gatewayPort: 7831,
       qdrantPort: 6334,
       cesPort: 7790,

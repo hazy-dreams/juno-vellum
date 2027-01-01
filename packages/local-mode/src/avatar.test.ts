@@ -56,7 +56,7 @@ describe("readLockfileAssistantAvatar", () => {
       "data",
       "avatar",
     );
-    writeLockfileEntry({ instanceDir, gatewayPort: 1, daemonPort: 2 });
+    writeLockfileEntry({ instanceDir, gatewayPort: 1 });
   });
 
   afterEach(() => {
@@ -139,7 +139,7 @@ describe("readLockfileAssistantAvatar", () => {
   });
 
   test("entry without an instanceDir reads the default instance dir", () => {
-    writeLockfileEntry({ gatewayPort: 1, daemonPort: 2 });
+    writeLockfileEntry({ gatewayPort: 1 });
     const defaultAvatarDir = path.join(
       env.XDG_DATA_HOME,
       "vellum",
@@ -163,7 +163,7 @@ describe("readLockfileAssistantAvatar", () => {
   });
 
   test("entry without an instanceDir and no default workspace yields null", () => {
-    writeLockfileEntry({ gatewayPort: 1, daemonPort: 2 });
+    writeLockfileEntry({ gatewayPort: 1 });
 
     expect(read()).toEqual({ ok: true, avatar: null });
   });

@@ -81,7 +81,6 @@ function makeEntry(assistantId: string, instanceDir: string): AssistantEntry {
     guardianBootstrapSecret: "existing-bootstrap",
     resources: {
       instanceDir,
-      daemonPort: 7801,
       gatewayPort: 7831,
       qdrantPort: 6334,
       cesPort: 7790,

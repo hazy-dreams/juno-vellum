@@ -1073,7 +1073,6 @@ export interface AppVersionInfo {
 export interface LocalAssistantResources {
   instanceDir?: string;
   gatewayPort: number;
-  daemonPort: number;
   runtimeVersion?: string;
   runtimeInstallDir?: string;
 }

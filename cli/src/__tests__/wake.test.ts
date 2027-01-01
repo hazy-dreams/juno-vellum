@@ -225,7 +225,6 @@ function makeLocalEntry(): AssistantEntry {
     cloud: "local",
     resources: {
       instanceDir: tempDir,
-      daemonPort: 7821,
       gatewayPort: 7830,
       qdrantPort: 6333,
       cesPort: 7822,

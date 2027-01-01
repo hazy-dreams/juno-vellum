@@ -304,8 +304,8 @@ function capturePresencePosts(): { url: string; body: string }[] {
 /** A lockfile with two local assistants. */
 const TWO_LOCAL_LOCKFILE: Lockfile = {
   assistants: [
-    { assistantId: "local-1", cloud: "local", resources: { gatewayPort: 9001, daemonPort: 9002 } },
-    { assistantId: "local-2", cloud: "local", resources: { gatewayPort: 9003, daemonPort: 9004 } },
+    { assistantId: "local-1", cloud: "local", resources: { gatewayPort: 9001 } },
+    { assistantId: "local-2", cloud: "local", resources: { gatewayPort: 9003 } },
   ],
   activeAssistant: "local-1",
 };
@@ -359,7 +359,7 @@ describe("host-proxy-router", () => {
           {
             assistantId: "a1",
             cloud: "local",
-            resources: { gatewayPort: 9001, daemonPort: 9002 },
+            resources: { gatewayPort: 9001 },
           },
         ],
         activeAssistant: "a1",
@@ -380,7 +380,7 @@ describe("host-proxy-router", () => {
       // Appear
       lockfileListener?.({
         assistants: [
-          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001, daemonPort: 9002 } },
+          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001 } },
         ],
         activeAssistant: "a1",
       });
@@ -410,7 +410,7 @@ describe("host-proxy-router", () => {
 
       const lockfile: Lockfile = {
         assistants: [
-          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001, daemonPort: 9002 } },
+          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001 } },
         ],
         activeAssistant: "a1",
       };
@@ -430,7 +430,7 @@ describe("host-proxy-router", () => {
 
       lockfileListener?.({
         assistants: [
-          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001, daemonPort: 9002 } },
+          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001 } },
         ],
         activeAssistant: "a1",
       });
@@ -457,7 +457,7 @@ describe("host-proxy-router", () => {
 
       lockfileListener?.({
         assistants: [
-          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001, daemonPort: 9002 } },
+          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001 } },
         ],
         activeAssistant: "a1",
       });
@@ -484,7 +484,7 @@ describe("host-proxy-router", () => {
 
       lockfileListener?.({
         assistants: [
-          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001, daemonPort: 9002 } },
+          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001 } },
         ],
         activeAssistant: "a1",
       });
@@ -510,7 +510,7 @@ describe("host-proxy-router", () => {
 
       lockfileListener?.({
         assistants: [
-          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001, daemonPort: 9002 } },
+          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001 } },
         ],
         activeAssistant: "a1",
       });
@@ -534,7 +534,7 @@ describe("host-proxy-router", () => {
 
       lockfileListener?.({
         assistants: [
-          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001, daemonPort: 9002 } },
+          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001 } },
         ],
         activeAssistant: "a1",
       });
@@ -560,7 +560,7 @@ describe("host-proxy-router", () => {
 
       lockfileListener?.({
         assistants: [
-          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001, daemonPort: 9002 } },
+          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001 } },
         ],
         activeAssistant: "a1",
       });
@@ -586,7 +586,7 @@ describe("host-proxy-router", () => {
 
       lockfileListener?.({
         assistants: [
-          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001, daemonPort: 9002 } },
+          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001 } },
         ],
         activeAssistant: "a1",
       });
@@ -610,7 +610,7 @@ describe("host-proxy-router", () => {
 
       lockfileListener?.({
         assistants: [
-          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001, daemonPort: 9002 } },
+          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001 } },
         ],
         activeAssistant: "a1",
       });
@@ -637,7 +637,7 @@ describe("host-proxy-router", () => {
       try {
         lockfileListener?.({
           assistants: [
-            { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001, daemonPort: 9002 } },
+            { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001 } },
           ],
           activeAssistant: "a1",
         });
@@ -654,7 +654,7 @@ describe("host-proxy-router", () => {
       installHostProxyBridge(testRuntime);
       const lockfileOnPort = (gatewayPort: number): Lockfile => ({
         assistants: [
-          { assistantId: "a1", cloud: "local", resources: { gatewayPort, daemonPort: 9002 } },
+          { assistantId: "a1", cloud: "local", resources: { gatewayPort } },
         ],
         activeAssistant: "a1",
       });
@@ -682,7 +682,7 @@ describe("host-proxy-router", () => {
           assistantId: "cloud-1",
           cloud: "vellum",
           runtimeUrl: "https://platform.example.com",
-          resources: { gatewayPort: 9001, daemonPort: 9002 },
+          resources: { gatewayPort: 9001 },
         },
         { assistantId: "custom-1", cloud: "custom", runtimeUrl: "https://my-server.example.com" },
       ],
@@ -710,7 +710,7 @@ describe("host-proxy-router", () => {
           assistantId: "paired-https",
           cloud: "paired",
           runtimeUrl: "https://tunnel.example.com",
-          resources: { gatewayPort: 9001, daemonPort: 9002 },
+          resources: { gatewayPort: 9001 },
         },
         {
           assistantId: "paired-http",
@@ -958,7 +958,7 @@ describe("host-proxy-router", () => {
       presenceReporter?.("idle");
       lockfileListener?.({
         assistants: [
-          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001, daemonPort: 9002 } },
+          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9001 } },
         ],
         activeAssistant: "a1",
       });
@@ -1527,7 +1527,7 @@ describe("host-proxy-router", () => {
       // while the old post is still out.
       lockfileListener?.({
         assistants: [
-          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9003, daemonPort: 9004 } },
+          { assistantId: "a1", cloud: "local", resources: { gatewayPort: 9003 } },
         ],
         activeAssistant: "a1",
       });

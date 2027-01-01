@@ -12,7 +12,6 @@ import {
 } from "@vellumai/local-mode";
 
 const DEFAULT_PORTS: Readonly<PortMap> = {
-  daemon: 7821,
   gateway: 7830,
   qdrant: 6333,
   ces: 8090,
@@ -111,11 +110,9 @@ export function getInputHistoryPath(): string {
 }
 
 /**
- * Named port constants derived from `DEFAULT_PORTS`.
- * These are the ports the assistant and gateway services bind to *inside*
- * their container (or process). They are stable across environments.
+ * The port the gateway binds to *inside* its container (or process). Stable
+ * across environments.
  */
-export const ASSISTANT_INTERNAL_PORT = DEFAULT_PORTS.daemon;
 export const GATEWAY_INTERNAL_PORT = DEFAULT_PORTS.gateway;
 
 function xdgStateHome(): string {

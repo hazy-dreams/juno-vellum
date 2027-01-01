@@ -233,7 +233,7 @@ describe("upsertLockfileAssistant", () => {
       cloud: "local",
       runtimeUrl: "http://a",
       name: "Old Name",
-      resources: { gatewayPort: 7830, daemonPort: 7831, dataDir: "/tmp/x" },
+      resources: { gatewayPort: 7830, dataDir: "/tmp/x" },
       signingKey: "sk-on-disk-secret",
       bearerToken: "bt-on-disk-secret",
       guardianBootstrapSecret: "gb-on-disk-secret",
@@ -368,7 +368,7 @@ describe("renameLockfileAssistantIfPresent", () => {
     cloud: "local",
     runtimeUrl: "http://a",
     name: "Old Name",
-    resources: { gatewayPort: 7830, daemonPort: 7831, dataDir: "/tmp/x" },
+    resources: { gatewayPort: 7830, dataDir: "/tmp/x" },
     signingKey: "sk-on-disk-secret",
     bearerToken: "bt-on-disk-secret",
   };
@@ -583,7 +583,6 @@ describe("upsertRendererLockfileAssistant", () => {
       resources: {
         instanceDir: "/example/instance",
         gatewayPort: 7830,
-        daemonPort: 7831,
         signingKey: "ab".repeat(32),
         cesPort: 7832,
         futureHostField: "keep",
@@ -618,7 +617,6 @@ describe("upsertRendererLockfileAssistant", () => {
         instanceDir: "/example/current",
         signingKey: "ab".repeat(32),
         gatewayPort: 7830,
-        daemonPort: 7831,
       },
     };
     writeOnDisk({ assistants: [entry], activeAssistant: null });

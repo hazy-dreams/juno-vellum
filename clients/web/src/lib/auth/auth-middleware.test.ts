@@ -100,7 +100,7 @@ const fakeUser = { id: "user-123" } as AuthUser;
 const localAssistant: LockfileAssistant = {
   assistantId: "local-a",
   cloud: "local",
-  resources: { gatewayPort: 51234, daemonPort: 51235 },
+  resources: { gatewayPort: 51234 },
 };
 
 const researchEntry = `${routes.onboarding.research}?hosting=vellum-cloud`;

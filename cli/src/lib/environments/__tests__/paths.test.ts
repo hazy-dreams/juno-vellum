@@ -210,7 +210,6 @@ describe("path helpers", () => {
   describe("getDefaultPorts", () => {
     test("returns production defaults for production", () => {
       const ports = getDefaultPorts(prod);
-      expect(ports.daemon).toBe(7821);
       expect(ports.gateway).toBe(7830);
       expect(ports.qdrant).toBe(6333);
       expect(ports.ces).toBe(8090);
@@ -227,10 +226,10 @@ describe("path helpers", () => {
     test("merges env.portsOverride on top of defaults", () => {
       const env: EnvironmentDefinition = {
         ...dev,
-        portsOverride: { daemon: 9999, gateway: 9998 },
+        portsOverride: { qdrant: 9999, gateway: 9998 },
       };
       const ports = getDefaultPorts(env);
-      expect(ports.daemon).toBe(9999);
+      expect(ports.qdrant).toBe(9999);
       expect(ports.gateway).toBe(9998);
       expect(ports.qdrant).toBe(6333);
       expect(ports.ces).toBe(8090);
@@ -238,9 +237,9 @@ describe("path helpers", () => {
 
     test("returns a fresh object — mutations do not affect future calls", () => {
       const first = getDefaultPorts(prod);
-      first.daemon = 1;
+      first.gateway = 1;
       const second = getDefaultPorts(prod);
-      expect(second.daemon).toBe(7821);
+      expect(second.gateway).toBe(7830);
     });
   });
 });

@@ -67,31 +67,6 @@ def build_ffmpeg_command(
             "-i",
             f"{screen}:{audio}",
         ]
-    elif system == "Windows":
-        screen = screen_device or "desktop"
-        command += [
-            "-f",
-            "gdigrab",
-            "-draw_mouse",
-            "0",
-            "-framerate",
-            "30",
-            "-i",
-            screen,
-        ]
-        if has_audio:
-            command += [
-                "-thread_queue_size",
-                "512",
-                "-f",
-                "dshow",
-                "-i",
-                f"audio={audio_device}",
-                "-map",
-                "0:v:0",
-                "-map",
-                "1:a:0",
-            ]
     elif system == "Linux":
         screen = screen_device or env.get("DISPLAY")
         if not screen:
@@ -211,12 +186,12 @@ def parse_args():
     parser.add_argument(
         "screen_device",
         nargs="?",
-        help="macOS AVFoundation index, Windows gdigrab target, or Linux X11 display",
+        help="macOS AVFoundation index or Linux X11 display",
     )
     parser.add_argument(
         "audio_device",
         nargs="?",
-        help="macOS AVFoundation index, Windows DirectShow name, or Linux Pulse source",
+        help="macOS AVFoundation index or Linux Pulse source",
     )
     return parser.parse_args()
 

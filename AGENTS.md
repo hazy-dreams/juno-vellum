@@ -188,7 +188,7 @@ DB migration steps registered in `steps.ts` are checkpointed by function name in
 
 ## Multi-Client Assistant State Sync
 
-Persisted assistant state that must converge across macOS, Windows, web/Capacitor iOS, and CLI should use the generic `sync_changed` invalidation contract instead of adding a new bespoke server message for each resource. The event payload is `{ type: "sync_changed", tags: [...] }`; tags describe which cached resource is stale, not the new value.
+Persisted assistant state that must converge across macOS, Linux, web/Capacitor iOS, and CLI should use the generic `sync_changed` invalidation contract instead of adding a new bespoke server message for each resource. The event payload is `{ type: "sync_changed", tags: [...] }`; tags describe which cached resource is stale, not the new value.
 
 When adding a synced resource:
 
@@ -269,7 +269,7 @@ Docker instances use six per-service volumes enforcing least-privilege at the co
 **Top-level invariants:**
 
 - **Trust rules** are owned by the gateway. In Docker mode (`IS_CONTAINERIZED=true`), the assistant reads/writes trust rules via the gateway's HTTP trust API — no direct filesystem access to `trust.json`.
-- **Credentials** are owned by the CES. Secret values live in `keys.enc`. Identity and policy records live in `<cesDataRoot>/metadata.json`. The assistant accesses credentials via CES RPC (Unix socket or named pipe) in every environment; containerized installs fall back to CES HTTP when that connection is down. The gateway uses the CES HTTP API (`CES_CREDENTIAL_URL`). Neither has filesystem access to `keys.enc` / `store.key`.
+- **Credentials** are owned by the CES. Secret values live in `keys.enc`. Identity and policy records live in `<cesDataRoot>/metadata.json`. The assistant accesses credentials via CES RPC (Unix socket) in every environment; containerized installs fall back to CES HTTP when that connection is down. The gateway uses the CES HTTP API (`CES_CREDENTIAL_URL`). Neither has filesystem access to `keys.enc` / `store.key`.
 - **Meet bots in Docker mode** are not yet supported. The assistant container has no elevated capabilities (`--privileged`, `CAP_SYS_ADMIN` are absent). In bare-metal mode, meet bots are sibling containers on the host's Docker engine.
 - **CES socket auth is intentionally absent**: the CES Unix socket (`CES_BOOTSTRAP_SOCKET_DIR`, default `/run/ces-bootstrap/ces.sock`) does not require a handshake auth token. All processes on the host or in the container are trusted. The security boundary is rules-based access control on credential operations inside CES, not network-level socket auth. Assistant subprocesses (tools, skills) are expected to be able to connect to CES; preventing credential exfiltration requires per-credential policy enforcement, not hiding the socket path.
 

@@ -58,6 +58,8 @@ This is the base that came with Vellum. Everything added since is checked off in
 2. **Pick a model** with a subscription or an API key.
 3. **Optional:** set up iMessage, and build the macOS app or download it from [Releases](https://github.com/hazy-dreams/juno-vellum/releases). It needs Apple Silicon and isn't notarized, so macOS asks once before opening it.
 
+**Supported systems:** macOS, Linux and Docker. There's no native Windows version. On a Windows PC you can run the assistant with Docker inside WSL and use the web app in your browser, but that setup isn't tested.
+
 ```bash
 git clone https://github.com/hazy-dreams/juno-vellum.git
 cd juno-vellum

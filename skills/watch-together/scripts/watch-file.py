@@ -51,20 +51,6 @@ SRT_TIME = re.compile(
 )
 
 
-def read_when_available(
-    read, available, timeout, clock=time.monotonic, sleep=time.sleep
-):
-    deadline = clock() + timeout
-    while True:
-        byte_count = available()
-        if byte_count > 0:
-            return read(min(byte_count, 65536))
-        remaining = deadline - clock()
-        if remaining <= 0:
-            return None
-        sleep(min(0.02, remaining))
-
-
 def parse_srt(path):
     """Parse an .srt into [(start_seconds, text)], tags stripped."""
     entries = []
@@ -163,74 +149,33 @@ def load_subtitles(media, session_dir):
 
 
 class MpvIpc:
-    """Minimal client for mpv JSON IPC over a Unix socket or Windows pipe."""
+    """Minimal client for mpv JSON IPC over a Unix socket."""
 
     def __init__(self, endpoint, timeout=20.0):
         deadline = time.monotonic() + timeout
         while True:
             try:
-                if os.name == "nt":
-                    self.stream = open(endpoint, "r+b", buffering=0)
-                else:
-                    self.stream = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                    self.stream.connect(str(endpoint))
+                self.stream = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                self.stream.connect(str(endpoint))
                 break
             except OSError:
-                if os.name != "nt" and hasattr(self, "stream"):
+                if hasattr(self, "stream"):
                     self.stream.close()
                 if time.monotonic() > deadline:
                     raise
                 time.sleep(0.3)
-        if os.name != "nt":
-            self.stream.settimeout(5.0)
+        self.stream.settimeout(5.0)
         self.buf = b""
         self.req = 0
 
     def close(self):
         self.stream.close()
 
-    def send(self, data):
-        if os.name == "nt":
-            self.stream.write(data)
-            self.stream.flush()
-        else:
-            self.stream.sendall(data)
-
-    def windows_pipe_available(self):
-        import ctypes
-        import msvcrt
-        from ctypes import wintypes
-
-        available = wintypes.DWORD()
-        peek_named_pipe = ctypes.windll.kernel32.PeekNamedPipe
-        peek_named_pipe.argtypes = [
-            wintypes.HANDLE,
-            ctypes.c_void_p,
-            wintypes.DWORD,
-            ctypes.POINTER(wintypes.DWORD),
-            ctypes.POINTER(wintypes.DWORD),
-            ctypes.POINTER(wintypes.DWORD),
-        ]
-        peek_named_pipe.restype = wintypes.BOOL
-        handle = msvcrt.get_osfhandle(self.stream.fileno())
-        if not peek_named_pipe(handle, None, 0, None, ctypes.byref(available), None):
-            raise ctypes.WinError()
-        return available.value
-
-    def receive(self, timeout):
-        if os.name == "nt":
-            return read_when_available(
-                self.stream.read,
-                self.windows_pipe_available,
-                timeout,
-            )
-        return self.stream.recv(65536)
-
     def get_property(self, name):
         """Returns the property value, or None if unavailable."""
         self.req += 1
         msg = json.dumps({"command": ["get_property", name], "request_id": self.req})
-        self.send(msg.encode() + b"\n")
+        self.stream.sendall(msg.encode() + b"\n")
         deadline = time.monotonic() + 5.0
         while time.monotonic() < deadline:
             while b"\n" in self.buf:
@@ -245,10 +190,8 @@ class MpvIpc:
                         return obj.get("data")
                     return None
             try:
-                data = self.receive(max(0, deadline - time.monotonic()))
+                data = self.stream.recv(65536)
             except socket.timeout:
-                return None
-            if data is None:
                 return None
             if not data:
                 raise ConnectionError("mpv socket closed")
@@ -273,37 +216,7 @@ def parse_args():
 def install_hint(command):
     if sys.platform == "darwin":
         return f"install with: brew install {command}"
-    if os.name == "nt":
-        return f"install {command} and add it to PATH"
     return f"install {command} with your system package manager"
-
-
-def split_mpv_args(value):
-    if not value:
-        return []
-    if os.name != "nt":
-        return shlex.split(value)
-
-    import ctypes
-    from ctypes import wintypes
-
-    command_line_to_argv = ctypes.windll.shell32.CommandLineToArgvW
-    command_line_to_argv.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int)]
-    command_line_to_argv.restype = ctypes.POINTER(wintypes.LPWSTR)
-    local_free = ctypes.windll.kernel32.LocalFree
-    local_free.argtypes = [ctypes.c_void_p]
-    local_free.restype = ctypes.c_void_p
-
-    argument_count = ctypes.c_int()
-    arguments = command_line_to_argv(
-        f"watch-together {value}", ctypes.byref(argument_count)
-    )
-    if not arguments:
-        raise OSError(ctypes.get_last_error(), "could not parse WATCH_MPV_ARGS")
-    try:
-        return [arguments[index] for index in range(1, argument_count.value)]
-    finally:
-        local_free(arguments)
 
 
 def process_window(media, session_dir, conv, chunk_s, idx, subs, duration=None):
@@ -355,13 +268,10 @@ def main():
 
     subs = load_subtitles(media, session_dir)
 
-    if os.name == "nt":
-        ipc_endpoint = rf"\\.\pipe\vellum-watch-{os.getpid()}"
-    else:
-        ipc_endpoint = session_dir / "mpv.sock"
-        ipc_endpoint.unlink(missing_ok=True)
+    ipc_endpoint = session_dir / "mpv.sock"
+    ipc_endpoint.unlink(missing_ok=True)
     mpv_cmd = ["mpv", "--fs", f"--input-ipc-server={ipc_endpoint}", str(media)]
-    mpv_cmd += split_mpv_args(os.environ.get("WATCH_MPV_ARGS", ""))
+    mpv_cmd += shlex.split(os.environ.get("WATCH_MPV_ARGS", ""))
     mpv = subprocess.Popen(mpv_cmd)
 
     print("━" * 41)

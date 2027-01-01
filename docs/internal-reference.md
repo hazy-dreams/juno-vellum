@@ -41,7 +41,7 @@ Detailed reference documentation for the Vellum Assistant platform. For an overv
 
 ### Prerequisites
 
-- **Docker** is required. The sandbox uses Docker as its default backend for container-level isolation. Install [Docker Desktop](https://docs.docker.com/get-docker/) (macOS/Windows) or Docker Engine (Linux) and ensure Docker is running before starting the assistant.
+- **Docker** is required. The sandbox uses Docker as its default backend for container-level isolation. Install [Docker Desktop](https://docs.docker.com/get-docker/) (macOS) or Docker Engine (Linux) and ensure Docker is running before starting the assistant.
 
 ### Git Hooks
 

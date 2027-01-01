@@ -170,11 +170,6 @@ export function SkillsReferenceComputerUseContent() {
               <strong>Session caps.</strong> Sessions are capped at 50 steps with loop detection.
             </li>
             <li>
-              <strong>Platform differences.</strong> Dragging, opening apps by name, and AppleScript
-              are available on macOS. Windows exposes only actions its desktop helper supports, so
-              unsupported tools are not offered to the assistant.
-            </li>
-            <li>
               <strong>Scripting first on macOS.</strong> When an app can be driven by AppleScript,
               the assistant runs a script instead of moving your pointer. It asks the app&apos;s
               own scripting commands for what it wants where the app has them, falls back to

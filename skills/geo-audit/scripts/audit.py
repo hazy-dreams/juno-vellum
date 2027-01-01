@@ -963,8 +963,6 @@ def write_and_open_html(host: str, results: list[CheckResult], no_open: bool = F
                 subprocess.run(["open", path], check=False)
             elif sys.platform.startswith("linux"):
                 subprocess.run(["xdg-open", path], check=False)
-            elif sys.platform.startswith("win"):
-                os.startfile(path)  # type: ignore[attr-defined]
         except Exception:
             pass
     return path

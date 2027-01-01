@@ -124,7 +124,7 @@ function hasRecentInput(lastInteractionAt: number): boolean {
  * wrapper under it no-ops in a browser and in the Capacitor shell.
  *
  * `power.resume` deliberately leaves this alone. A machine that wakes from
- * sleep on macOS or Windows wakes to its lock screen, so clearing here on a
+ * sleep on macOS wakes to its lock screen, so clearing here on a
  * wake would hand the reconciliation tick back the "visible" answer the latch
  * exists to override, and suppression would resume for the rest of the idle
  * window with nobody at the machine. A latch left set by a missed unlock errs
@@ -137,7 +137,7 @@ let screenLocked = false;
  * Whether the machine is suspended, latched until it wakes.
  *
  * Tracked apart from {@link screenLocked} because the two edges clear on
- * different signals. Electron only emits `unlock-screen` on macOS and Windows,
+ * different signals. Electron only emits `unlock-screen` on macOS,
  * so a single flag set by both `power.lock` and `power.suspend` and cleared by
  * `power.unlock` alone would latch a Linux desktop away on its first system
  * sleep and report `visible: false` for the life of the renderer, sending a

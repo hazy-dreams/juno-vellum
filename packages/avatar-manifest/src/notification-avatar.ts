@@ -3,7 +3,7 @@
  * disc, the icon a native notification shows as the sender.
  *
  * The disc is inscribed in the square, so the four corners stay transparent.
- * That is deliberate: iOS, Android, and the Windows toast logo slot all
+ * That is deliberate: iOS and Android both
  * circle-crop what they are handed, and a square of colour behind the disc
  * would only show through as a ring on any surface that does not crop. The
  * disc itself is fully opaque, and so is everything inside it.

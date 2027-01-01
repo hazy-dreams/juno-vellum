@@ -4,7 +4,7 @@ Licences and notices for third-party code distributed with the Vellum web
 client. Served from the build root so the notice travels with the distributed
 bundle.
 
-The macOS and Windows clients package this same web build, so they carry this
+The macOS and Linux clients package this same web build, so they carry this
 file inside the application. The iOS and Android clients load the hosted web
 app rather than embedding a bundle, so they reach this file over the network
 from whichever deployment they are pointed at.

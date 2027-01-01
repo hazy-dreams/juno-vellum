@@ -10,10 +10,7 @@
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
 
-import {
-  isNamedPipePath,
-  removeIpcEndpointFile,
-} from "@vellumai/ipc-server-utils";
+import { removeIpcEndpointFile } from "@vellumai/ipc-server-utils";
 
 import { makeAddrInUseError } from "../daemon/startup-error.js";
 
@@ -40,8 +37,7 @@ const PROBE_CONNECT_TIMEOUT_MS = 2000;
  *   - Any other socket error → propagate.
  */
 export async function ensureSocketPathFree(socketPath: string): Promise<void> {
-  const namedPipe = isNamedPipePath(socketPath);
-  if (!namedPipe && !existsSync(socketPath)) {
+  if (!existsSync(socketPath)) {
     return;
   }
   await new Promise<void>((resolve, reject) => {

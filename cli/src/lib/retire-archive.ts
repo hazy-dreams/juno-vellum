@@ -1,20 +1,6 @@
 import { mkdirSync } from "fs";
 import { homedir } from "os";
-import { join, posix, win32 } from "path";
-
-function isPathInside(
-  parent: string,
-  candidate: string,
-  pathApi: typeof posix,
-): boolean {
-  const relativePath = pathApi.relative(parent, candidate);
-  return (
-    relativePath !== "" &&
-    relativePath !== ".." &&
-    !relativePath.startsWith(`..${pathApi.sep}`) &&
-    !pathApi.isAbsolute(relativePath)
-  );
-}
+import { basename, join, resolve } from "path";
 
 export function getRetiredDir(): string {
   const xdgData =
@@ -37,37 +23,21 @@ export function validateAssistantName(name: string): void {
   }
 }
 
-function safeName(
-  assistantId: string,
-  retiredDir: string,
-  pathApi: typeof posix,
-): string {
+function safeName(assistantId: string): string {
   validateAssistantName(assistantId);
   // Canonicalize and verify the result stays inside the retired directory
-  const candidate = pathApi.resolve(retiredDir, pathApi.basename(assistantId));
-  if (!isPathInside(retiredDir, candidate, pathApi)) {
+  const retiredDir = getRetiredDir();
+  const candidate = resolve(retiredDir, basename(assistantId));
+  if (!candidate.startsWith(retiredDir + "/")) {
     throw new Error(`Invalid assistant name: '${assistantId}'`);
   }
-  return pathApi.basename(assistantId);
-}
-
-export function resolveRetiredFilePath(
-  assistantId: string,
-  extension: "tar.gz" | "json",
-  retiredDir: string,
-  hostPlatform: NodeJS.Platform = process.platform,
-): string {
-  const pathApi = hostPlatform === "win32" ? win32 : posix;
-  return pathApi.join(
-    retiredDir,
-    `${safeName(assistantId, retiredDir, pathApi)}.${extension}`,
-  );
+  return basename(assistantId);
 }
 
 export function getArchivePath(assistantId: string): string {
-  return resolveRetiredFilePath(assistantId, "tar.gz", getRetiredDir());
+  return join(getRetiredDir(), `${safeName(assistantId)}.tar.gz`);
 }
 
 export function getMetadataPath(assistantId: string): string {
-  return resolveRetiredFilePath(assistantId, "json", getRetiredDir());
+  return join(getRetiredDir(), `${safeName(assistantId)}.json`);
 }

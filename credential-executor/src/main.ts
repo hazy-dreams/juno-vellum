@@ -29,7 +29,6 @@ import {
 import type { SecureKeyBackend } from "@vellumai/credential-storage";
 import {
   ipcListenOptions,
-  isNamedPipePath,
   removeIpcEndpointFile,
 } from "@vellumai/ipc-server-utils";
 
@@ -167,9 +166,7 @@ function serveStandaloneSocket(opts: {
     onApiKeyUpdate,
   } = opts;
 
-  if (!isNamedPipePath(socketPath)) {
-    mkdirSync(dirname(socketPath), { recursive: true });
-  }
+  mkdirSync(dirname(socketPath), { recursive: true });
   removeIpcEndpointFile(socketPath);
 
   const netServer = createNetServer();

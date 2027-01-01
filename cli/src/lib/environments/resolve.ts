@@ -4,7 +4,6 @@ import { dirname } from "path";
 import { SEEDS, type EnvironmentDefinition } from "@vellumai/environments";
 import {
   defaultEnvironmentFilePath,
-  defaultEnvironmentFilePaths,
   readDefaultEnvironment as readPersistedDefaultEnvironment,
 } from "@vellumai/local-mode";
 
@@ -31,12 +30,10 @@ export function writeDefaultEnvironment(name: string): void {
  * Remove the persisted default environment file, falling back to production.
  */
 export function clearDefaultEnvironment(): void {
-  for (const filePath of defaultEnvironmentFilePaths(process.env)) {
-    try {
-      unlinkSync(filePath);
-    } catch {
-      // Already absent.
-    }
+  try {
+    unlinkSync(defaultEnvironmentFilePath(process.env));
+  } catch {
+    // Already absent.
   }
 }
 

@@ -14,8 +14,8 @@ const dependencies = (
   app: { getAppMetrics: () => [] },
   powerMonitor: { getSystemIdleTime: () => 12 },
   os: {
-    release: () => "10.0.26100",
-    type: () => "Windows_NT",
+    release: () => "27.3.0",
+    type: () => "Darwin",
     totalmem: () => 16_000,
     freemem: () => 8_000,
   },
@@ -32,7 +32,7 @@ const dependencies = (
 });
 
 describe("collectDiagnostics", () => {
-  test("reports Windows release metadata", () => {
+  test("reports release metadata", () => {
     configureFeedback(dependencies());
     const result = collectDiagnostics();
 
@@ -44,8 +44,8 @@ describe("collectDiagnostics", () => {
     });
     expect(result.platform).toMatchObject({
       arch: process.arch,
-      release: "10.0.26100",
-      type: "Windows_NT",
+      release: "27.3.0",
+      type: "Darwin",
     });
   });
 });
@@ -62,7 +62,7 @@ describe("collectRedactedLogs", () => {
           return [
             "session_token=private-value",
             "user@example.com",
-            "C:\\Users\\Alice\\AppData\\Local\\Vellum",
+            "/Users/Alice/Library/Logs/Vellum",
           ].join("\n");
         },
       }),
@@ -71,7 +71,7 @@ describe("collectRedactedLogs", () => {
 
     expect(result).toContain("session_token=[REDACTED]");
     expect(result).toContain("[REDACTED_EMAIL]");
-    expect(result).toContain("~\\AppData\\Local\\Vellum");
+    expect(result).toContain("~/Library/Logs/Vellum");
     expect(result).not.toContain("private-value");
   });
 });

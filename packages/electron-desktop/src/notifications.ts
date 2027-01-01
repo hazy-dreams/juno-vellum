@@ -68,8 +68,8 @@ import {
 
 /**
  * The slice of `electron.Notification` this module drives. Clients whose OS
- * needs a different delivery path (e.g. Windows toasts posted by the native
- * helper for action-button support) provide a `create` factory returning an
+ * needs a different delivery path (e.g. macOS notifications posted by the native
+ * helper to show the sender) provide a `create` factory returning an
  * adapter with this shape; events map 1:1 onto Electron's notification
  * events so the ack and routing logic stays shared.
  */
@@ -469,8 +469,7 @@ const resolveNotificationSender = (
  * from the desktop entry, which is the treatment the feature asks for. macOS
  * draws it as a right-side thumbnail beside the app icon instead, so the
  * avatar never reaches this path there: a client that renders the sender on
- * macOS or Windows supplies its own `create` factory, and this path ignores
- * `sender` on both. Windows toasts have no icon slot on this path at all.
+ * macOS supplies its own `create` factory, and this path ignores `sender`.
  *
  * Exported so a `create` factory that only handles some notifications can hand
  * the rest back to Electron's presenter.

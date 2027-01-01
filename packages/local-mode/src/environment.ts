@@ -1,33 +1,20 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
-import {
-  joinLocalPath,
-  resolveConfigHomes,
-  type LocalPathOptions,
-} from "./paths";
+import { resolveConfigHome, type LocalPathOptions } from "./paths";
 
 const PRODUCTION_ENVIRONMENT_NAME = "production";
 
 /**
  * Location of the persisted default-environment file, written by
  * `vellum env set`. It lives at a fixed, environment-agnostic path so it can
- * be read before the environment is known. Uses AppData on Windows and the
- * XDG config home on macOS and Linux.
+ * be read before the environment is known.
  */
-export function defaultEnvironmentFilePaths(
-  env: Record<string, string | undefined>,
-  options: LocalPathOptions = {},
-): string[] {
-  return resolveConfigHomes(env, options).map((home) =>
-    joinLocalPath(options, home, "vellum", "environment"),
-  );
-}
-
 export function defaultEnvironmentFilePath(
   env: Record<string, string | undefined>,
   options: LocalPathOptions = {},
 ): string {
-  return defaultEnvironmentFilePaths(env, options)[0]!;
+  return path.join(resolveConfigHome(env, options), "vellum", "environment");
 }
 
 /**
@@ -38,20 +25,14 @@ export function readDefaultEnvironment(
   env: Record<string, string | undefined>,
   options: LocalPathOptions = {},
 ): string | undefined {
-  for (const filePath of defaultEnvironmentFilePaths(env, options)) {
-    try {
-      if (!existsSync(filePath)) {
-        continue;
-      }
-      const content = readFileSync(filePath, "utf-8").trim();
-      if (content.length > 0) {
-        return content;
-      }
-    } catch {
-      // Try the next compatible location.
-    }
+  try {
+    return (
+      readFileSync(defaultEnvironmentFilePath(env, options), "utf-8").trim() ||
+      undefined
+    );
+  } catch {
+    return undefined;
   }
-  return undefined;
 }
 
 /**

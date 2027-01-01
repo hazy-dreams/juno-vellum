@@ -1,7 +1,7 @@
 import { spawn } from "child_process";
 import { homedir } from "os";
 import { existsSync, mkdirSync, renameSync, writeFileSync } from "fs";
-import { basename, dirname, join, win32 } from "path";
+import { basename, dirname, join } from "path";
 
 import {
   getDaemonPidPath,
@@ -31,61 +31,6 @@ export interface RetireLocalResult {
   archivePath?: string;
   /** True when another local assistant shared the data dir, so it was kept. */
   sharedDataDir?: boolean;
-}
-
-interface RetireArchiveCommand {
-  command: string;
-  args: string[];
-  env?: Record<string, string>;
-}
-
-const WINDOWS_RETIRE_ARCHIVE_SCRIPT = [
-  "$ErrorActionPreference = 'Stop'",
-  "& tar.exe -czf $env:VELLUM_RETIRE_ARCHIVE_PATH -C $env:VELLUM_RETIRE_ARCHIVE_PARENT $env:VELLUM_RETIRE_STAGING_NAME",
-  "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
-  "Remove-Item -LiteralPath $env:VELLUM_RETIRE_STAGING_DIR -Recurse -Force",
-].join("; ");
-
-export function getRetireArchiveCommand(
-  archivePath: string,
-  stagingDir: string,
-  hostPlatform: NodeJS.Platform = process.platform,
-): RetireArchiveCommand {
-  const archiveParent =
-    hostPlatform === "win32" ? win32.dirname(stagingDir) : dirname(stagingDir);
-  const stagingName =
-    hostPlatform === "win32"
-      ? win32.basename(stagingDir)
-      : basename(stagingDir);
-  if (hostPlatform === "win32") {
-    return {
-      command: "powershell.exe",
-      args: [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        WINDOWS_RETIRE_ARCHIVE_SCRIPT,
-      ],
-      env: {
-        VELLUM_RETIRE_ARCHIVE_PATH: archivePath,
-        VELLUM_RETIRE_ARCHIVE_PARENT: archiveParent,
-        VELLUM_RETIRE_STAGING_NAME: stagingName,
-        VELLUM_RETIRE_STAGING_DIR: stagingDir,
-      },
-    };
-  }
-  return {
-    command: "sh",
-    args: [
-      "-c",
-      'tar czf "$1" -C "$2" "$3" && rm -rf "$4"',
-      "vellum-retire",
-      archivePath,
-      archiveParent,
-      stagingName,
-      stagingDir,
-    ],
-  };
 }
 
 export async function retireLocal(
@@ -214,15 +159,19 @@ export async function retireLocal(
 
   // Spawn tar + cleanup in the background and detach so the CLI can exit
   // immediately. The staging directory is removed once the archive is written.
-  const archiveCommand = getRetireArchiveCommand(archivePath, stagingDir);
-  const child = spawn(archiveCommand.command, archiveCommand.args, {
-    stdio: "ignore",
-    detached: true,
-    windowsHide: true,
-    ...(archiveCommand.env
-      ? { env: { ...process.env, ...archiveCommand.env } }
-      : {}),
-  });
+  const child = spawn(
+    "sh",
+    [
+      "-c",
+      'tar czf "$1" -C "$2" "$3" && rm -rf "$4"',
+      "vellum-retire",
+      archivePath,
+      dirname(stagingDir),
+      basename(stagingDir),
+      stagingDir,
+    ],
+    { stdio: "ignore", detached: true, windowsHide: true },
+  );
   child.unref();
 
   reporter.log(`📦 Archiving to ${archivePath} in the background.`);

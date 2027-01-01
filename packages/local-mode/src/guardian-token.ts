@@ -7,7 +7,7 @@ import {
   isLoopbackPublicUrl,
 } from "@vellumai/service-contracts/remote-web-pairing";
 
-import { guardianTokenPath, resolveConfigDirPaths } from "./config";
+import { guardianTokenPath, resolveConfigDir } from "./config";
 import type { CliInvocation } from "./util";
 
 const GUARDIAN_TOKEN_REFRESH_TIMEOUT_MS = 15_000;
@@ -202,7 +202,7 @@ export function getGuardianAccessToken(
   try {
     const configDirs = [
       configDir,
-      ...resolveConfigDirPaths({ ...process.env, ...env }),
+      resolveConfigDir({ ...process.env, ...env }),
     ];
     tokenPaths = [...new Set(configDirs)].map((dir) =>
       guardianTokenPath(dir, assistantId),

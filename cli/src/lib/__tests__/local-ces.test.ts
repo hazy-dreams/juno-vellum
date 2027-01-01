@@ -146,22 +146,12 @@ describe("startCes", () => {
     const cesPidFile = join(vellumDir, "ces.pid");
     expect(existsSync(cesPidFile)).toBe(true);
   }, 15_000);
-  test("uses a Windows named pipe for the local CES seam", () => {
-    const resources = {
-      instanceDir: "C:\\Users\\Example\\Vellum\\assistant-123",
-    } as Parameters<typeof resolveCesSocketPath>[0];
-
-    const socketPath = resolveCesSocketPath(resources, "win32");
-    expect(socketPath.startsWith("\\\\.\\pipe\\vellum-ces-")).toBe(true);
-    expect(socketPath).not.toContain("Example");
-  });
-
-  test("POSIX local CES seam matches resolveIpcEndpoint", () => {
+  test("local CES seam matches resolveIpcEndpoint", () => {
     const resources = {
       instanceDir: "/tmp/assistant-123",
     } as Parameters<typeof resolveCesSocketPath>[0];
 
-    const socketPath = resolveCesSocketPath(resources, "linux");
+    const socketPath = resolveCesSocketPath(resources);
     expect(socketPath).toBe(
       resolveIpcEndpoint("ces", {
         workspaceDir: join(
@@ -170,7 +160,6 @@ describe("startCes", () => {
           "protected",
           "credential-executor",
         ),
-        platform: "linux",
       }).path,
     );
   });

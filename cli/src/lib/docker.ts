@@ -105,11 +105,7 @@ const COLIMA_DEFAULT_MEMORY_GIB = 8;
 
 /** Directory for user-local binary installs (no sudo required). */
 
-const LOCAL_BIN_DIR = join(
-  process.env.HOME || process.env.USERPROFILE || ".",
-  ".local",
-  "bin",
-);
+const LOCAL_BIN_DIR = join(process.env.HOME || ".", ".local", "bin");
 
 /**
  * Returns the macOS architecture suffix used by GitHub release artifacts.

@@ -38,7 +38,7 @@ export interface QuickInputWindowDependencies {
   dispatchToMain: (command: VellumCommand) => void;
   ensureMainWindowVisible: () => void | Promise<void>;
   handle: IpcHandle;
-  platform: "darwin" | "win32" | "linux";
+  platform: "darwin" | "linux";
   resolveRoute: (route: string) => string;
 }
 

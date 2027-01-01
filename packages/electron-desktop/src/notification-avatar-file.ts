@@ -15,15 +15,14 @@ import { NOTIFICATION_AVATAR_HASH_PATTERN } from "@vellumai/ipc-contract";
 
 /**
  * The notification avatar on disk, because the OS draws a notification's
- * sender image from a file: Windows toast XML points its app-logo slot at a
- * `file://` URI the shell reads after the toast is posted.
+ * sender image from a file it reads after the notification is posted.
  *
  * The file is named by the avatar's SHA-256, so the same picture is written
  * once and re-used by every later notification, and a new avatar lands beside
- * the old one rather than replacing a file a live toast is still reading. The
+ * the old one rather than replacing a file a live notification is still reading. The
  * name is only safe as a name if it is also true of the bytes, so the digest
  * is recomputed here rather than trusted: a mismatch throws and the caller
- * posts the app-icon toast. A cache entry counts as a hit only while its own
+ * posts with the app icon. A cache entry counts as a hit only while its own
  * bytes still hash to its name, so a truncated, corrupted, or substituted
  * file is rewritten instead of served forever. Each entry is read for that
  * digest once per process, and served from {@link verifiedFiles} after.
@@ -42,8 +41,7 @@ const MAX_FILES = 16;
 /**
  * How long a posted notification may still be reading its avatar off disk.
  * It covers the post itself, not how long the OS keeps the notification
- * around: a toast the Action Center holds for days re-reads nothing, and an
- * entry pruned under it simply loses its picture there.
+ * around.
  */
 const PRUNE_MIN_AGE_MS = 10 * 60 * 1000;
 

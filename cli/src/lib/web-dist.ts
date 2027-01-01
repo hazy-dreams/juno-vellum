@@ -5,8 +5,6 @@ import { dirname, join } from "node:path";
 const loadModule = createRequire(import.meta.url);
 
 interface WebDistOptions {
-  execPath?: string;
-  platform?: NodeJS.Platform;
   resolvePackage?: () => string;
   startDir?: string;
 }
@@ -23,14 +21,6 @@ export function findWebDistDir(options: WebDistOptions = {}): string | null {
       return distDir;
     }
   } catch {}
-
-  if ((options.platform ?? process.platform) === "win32") {
-    const runtimeDir = dirname(options.execPath ?? process.execPath);
-    const packagedDist = join(runtimeDir, "web-dist");
-    if (existsSync(join(packagedDist, "index.html"))) {
-      return packagedDist;
-    }
-  }
 
   let dir = options.startDir ?? import.meta.dir;
   for (let depth = 0; depth < 8; depth++) {

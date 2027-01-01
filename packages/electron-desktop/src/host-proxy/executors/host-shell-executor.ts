@@ -3,8 +3,7 @@
  * and posts results back to the daemon via the host proxy poster.
  *
  * The wire contract (request and result shapes) is shared; the shell binary
- * and argument shape are injected per client, so macOS runs Bash while
- * Windows runs PowerShell, with no implicit fallback between shells.
+ * and argument shape are injected per client.
  *
  * Supports timeout (SIGTERM → SIGKILL cascade) and cancellation.
  */

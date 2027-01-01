@@ -106,7 +106,7 @@ const BOOTSTRAP_SOCKET_DIR = "/run/ces-bootstrap";
  *
  * Uses `CES_BOOTSTRAP_SOCKET_DIR` when set, otherwise `/run/ces-bootstrap`.
  * `ces.sock` is resolved through `resolveIpcEndpoint` so macOS AF_UNIX
- * limits and Windows named pipes stay consistent.
+ * limits stay consistent.
  *
  * The pod template and local CLI export `CES_BOOTSTRAP_SOCKET_DIR`.
  */

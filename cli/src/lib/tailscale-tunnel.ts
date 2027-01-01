@@ -1,5 +1,4 @@
 import { spawnSync } from "node:child_process";
-import { win32 } from "node:path";
 
 import { GATEWAY_PORT } from "./constants.js";
 import {
@@ -18,42 +17,17 @@ const MACOS_TAILSCALE_FALLBACK_PATHS = [
   "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
 ];
 
-export function getTailscaleBinaryCandidates(
-  hostPlatform: NodeJS.Platform = process.platform,
-  env: NodeJS.ProcessEnv = process.env,
-): string[] {
-  if (hostPlatform === "darwin") {
-    return ["tailscale", ...MACOS_TAILSCALE_FALLBACK_PATHS];
-  }
-  if (hostPlatform !== "win32") {
-    return ["tailscale"];
-  }
-
-  const installRoots = [
-    env.ProgramW6432,
-    env.ProgramFiles,
-    env["ProgramFiles(x86)"],
-    env.LOCALAPPDATA,
-  ].filter((value): value is string => Boolean(value));
-  return [
-    "tailscale.exe",
-    ...new Set(
-      installRoots.map((root) =>
-        win32.join(root, "Tailscale", "tailscale.exe"),
-      ),
-    ),
-  ];
+function getTailscaleBinaryCandidates(): string[] {
+  return process.platform === "darwin"
+    ? ["tailscale", ...MACOS_TAILSCALE_FALLBACK_PATHS]
+    : ["tailscale"];
 }
 
-export function getTailscaleInstallMessage(
-  hostPlatform: NodeJS.Platform = process.platform,
-): string {
+function getTailscaleInstallMessage(): string {
   const platformInstructions =
-    hostPlatform === "win32"
-      ? "  Windows: winget install Tailscale.Tailscale"
-      : hostPlatform === "darwin"
-        ? "  macOS:  brew install tailscale   (or install the Tailscale app)"
-        : "  Linux:  https://tailscale.com/download/linux";
+    process.platform === "darwin"
+      ? "  macOS:  brew install tailscale   (or install the Tailscale app)"
+      : "  Linux:  https://tailscale.com/download/linux";
   return [
     "Tailscale is not installed or could not be found.",
     "",

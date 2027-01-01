@@ -9,10 +9,7 @@
 import { existsSync } from "node:fs";
 
 import { assertTestPathIsEphemeral } from "@vellumai/environments/test-path-guard";
-import {
-  isNamedPipePath,
-  resolveIpcEndpoint,
-} from "@vellumai/ipc-server-utils";
+import { resolveIpcEndpoint } from "@vellumai/ipc-server-utils";
 
 import { getLogger } from "../util/logger.js";
 
@@ -63,7 +60,7 @@ export type DiscoveryResult = ManagedDiscoverySuccess | DiscoveryFailure;
 export function discoverCes(): DiscoveryResult {
   const socketPath = getCesSocketPath();
 
-  if (!isNamedPipePath(socketPath) && !existsSync(socketPath)) {
+  if (!existsSync(socketPath)) {
     const reason = `CES bootstrap socket not found at ${socketPath}`;
     log.warn(reason);
     return { mode: "unavailable", reason };

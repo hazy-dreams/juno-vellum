@@ -1,3 +1,4 @@
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -88,22 +89,22 @@ describe("resolveIpcSocketPath", () => {
     delete process.env.EXAMPLE_SERVICE_IPC_SOCKET_DIR;
   });
 
-  test.skipIf(process.platform !== "win32")(
-    "rejects an occupied named pipe",
-    async () => {
-      const pipe = `\\\\.\\pipe\\vellum-ipc-test-${process.pid}`;
-      const server = createServer();
-      await new Promise<void>((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(pipe, resolve);
+  test("refuses a socket path another process is listening on", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "vellum-ipc-test-"));
+    const socketPath = join(dir, "assistant.sock");
+    const server = createServer();
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(socketPath, resolve);
+    });
+    try {
+      await expect(ensureSocketPathFree(socketPath)).rejects.toMatchObject({
+        code: "EADDRINUSE",
       });
-      try {
-        await expect(ensureSocketPathFree(pipe)).rejects.toMatchObject({
-          code: "EADDRINUSE",
-        });
-      } finally {
-        server.close();
-      }
-    },
-  );
+      expect(existsSync(socketPath)).toBe(true);
+    } finally {
+      server.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

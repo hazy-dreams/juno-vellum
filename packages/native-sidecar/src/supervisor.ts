@@ -319,8 +319,8 @@ export class NativeSidecarClient {
   }
 
   private ensureChild(): ChildProcessWithoutNullStreams {
-    if (this.platform !== "darwin" && this.platform !== "win32") {
-      throw new Error(`${this.name} requires macOS or Windows`);
+    if (this.platform !== "darwin") {
+      throw new Error(`${this.name} requires macOS`);
     }
 
     const child = this.supervisor.ensureRunning();

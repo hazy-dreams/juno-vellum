@@ -28,37 +28,6 @@ afterEach(() => {
   }
 });
 
-test("finds web assets beside a packaged Windows CLI", () => {
-  const root = makeTempDir();
-  const runtimeDir = join(root, "runtime");
-  const webDistDir = join(runtimeDir, "web-dist");
-  writeWebDist(webDistDir);
-
-  expect(
-    findWebDistDir({
-      execPath: join(runtimeDir, "vellum.exe"),
-      platform: "win32",
-      resolvePackage: missingPackage,
-      startDir: join(root, "source"),
-    }),
-  ).toBe(webDistDir);
-});
-
-test("does not use the Windows runtime path on macOS", () => {
-  const root = makeTempDir();
-  const runtimeDir = join(root, "runtime");
-  writeWebDist(join(runtimeDir, "web-dist"));
-
-  expect(
-    findWebDistDir({
-      execPath: join(runtimeDir, "vellum"),
-      platform: "darwin",
-      resolvePackage: missingPackage,
-      startDir: join(root, "source"),
-    }),
-  ).toBeNull();
-});
-
 test("preserves installed package and source checkout resolution", () => {
   const root = makeTempDir();
   const packageDir = join(root, "package");
@@ -68,7 +37,6 @@ test("preserves installed package and source checkout resolution", () => {
 
   expect(
     findWebDistDir({
-      platform: "linux",
       resolvePackage: () => join(packageDir, "package.json"),
       startDir: join(root, "missing-source"),
     }),
@@ -78,7 +46,6 @@ test("preserves installed package and source checkout resolution", () => {
   writeWebDist(sourceDist);
   expect(
     findWebDistDir({
-      platform: "linux",
       resolvePackage: missingPackage,
       startDir: join(root, "repo", "cli", "src"),
     }),

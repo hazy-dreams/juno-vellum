@@ -3,6 +3,7 @@ import http from "node:http";
 import path from "node:path";
 
 import { SEEDS } from "@vellumai/environments";
+import { z } from "zod";
 
 import { resolveInstanceDir } from "./config";
 import { resolveEnvironmentName } from "./environment";
@@ -11,13 +12,11 @@ import { getLockfileData } from "./lockfile";
 import { assertSafePathSegment } from "./paths";
 import { isPidAlive } from "@vellumai/environments/process-liveness";
 
-const HEALTH_TIMEOUT_MS = 1_500;
+/** Longer than the 3 seconds the gateway gives the assistant to answer. */
+const READINESS_TIMEOUT_MS = 4_000;
 const STARTING_GRACE_MS = 60_000;
 const PRODUCTION_ENVIRONMENT_NAME = "production";
-const DEFAULT_PORTS = {
-  daemon: 7821,
-  gateway: 7830,
-};
+const DEFAULT_GATEWAY_PORT = 7830;
 
 export type LocalAssistantRuntimeState =
   | "healthy"
@@ -48,7 +47,6 @@ type PidState =
 interface StatusResources {
   instanceDir: string;
   gatewayPort: number;
-  daemonPort: number;
 }
 
 function getDaemonPidPath(instanceDir: string): string {
@@ -82,105 +80,72 @@ function isFreshPidState(pidState: PidState, observedAtMs: number): boolean {
   );
 }
 
-function httpHealthCheck(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const req = http.get(
-      {
-        hostname: "127.0.0.1",
-        port,
-        path: "/healthz",
-        timeout: HEALTH_TIMEOUT_MS,
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (chunk: Buffer) => chunks.push(chunk));
-        res.on("end", () => {
-          if (res.statusCode !== 200) {
-            resolve(false);
-            return;
-          }
+type Readiness =
+  | "ready"
+  | "starting"
+  | "migrations_failed"
+  | "assistant_unreachable"
+  | "gateway_unreachable";
 
-          try {
-            const body = JSON.parse(Buffer.concat(chunks).toString()) as {
-              status?: string;
-            };
-            resolve(
-              body.status === undefined ||
-                body.status === "healthy" ||
-                body.status === "ok",
-            );
-          } catch {
-            resolve(true);
-          }
-        });
-      },
-    );
+const ReadinessBodySchema = z.object({
+  status: z.string().optional(),
+  ready: z.boolean().optional(),
+  dbMigrations: z.object({ state: z.string() }).optional(),
+});
 
-    req.on("timeout", () => {
-      req.destroy();
-      resolve(false);
-    });
-    req.on("error", () => resolve(false));
-  });
+/** Null when the answer isn't the gateway's, such as another program on its port. */
+function parseReadinessBody(
+  text: string,
+): z.infer<typeof ReadinessBodySchema> | null {
+  try {
+    return ReadinessBodySchema.safeParse(JSON.parse(text)).data ?? null;
+  } catch {
+    return null;
+  }
 }
 
-type DaemonReadyzClassification =
-  | "ready"
-  | "migrating"
-  | "failed"
-  | "no_answer";
-
 /**
- * Classify the daemon's DB migration readiness from the `/readyz` BODY.
- * `/healthz` is a static probe that never carries migration state, and the
- * `/readyz` status code stays 200 while migrations run (the k8s keep-the-pod
- * contract) — so only the body distinguishes ready / migrating / failed.
- * Legacy daemons' strict 503 startup body (no `dbMigrations` field) classifies
- * as "migrating", which renders as the starting state.
+ * Ask the gateway whether the whole assistant is ready. Its `/readyz` checks
+ * the assistant too and forwards the answer. The status code is 200 while
+ * database migrations run, so only the body tells that apart from ready.
  */
-function probeDaemonReadyz(port: number): Promise<DaemonReadyzClassification> {
+function probeReadiness(gatewayPort: number): Promise<Readiness> {
   return new Promise((resolve) => {
     const req = http.get(
       {
         hostname: "127.0.0.1",
-        port,
+        port: gatewayPort,
         path: "/readyz",
-        timeout: HEALTH_TIMEOUT_MS,
+        timeout: READINESS_TIMEOUT_MS,
       },
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        res.on("error", () => resolve("gateway_unreachable"));
         res.on("end", () => {
-          let body: {
-            ready?: boolean;
-            dbMigrations?: { state?: string };
-          } | null = null;
-          try {
-            body = JSON.parse(Buffer.concat(chunks).toString()) as {
-              ready?: boolean;
-              dbMigrations?: { state?: string };
-            };
-          } catch {
-            // Non-JSON body — classify from the status code alone.
-          }
-          if (body?.dbMigrations?.state === "failed") {
-            resolve("failed");
+          const body = parseReadinessBody(Buffer.concat(chunks).toString());
+          if (!body) {
+            resolve("gateway_unreachable");
             return;
           }
-          if (res.statusCode === 200 && body?.ready !== false) {
+          if (body.status === "upstream_unreachable") {
+            resolve("assistant_unreachable");
+          } else if (body.dbMigrations?.state === "failed") {
+            resolve("migrations_failed");
+          } else if (res.statusCode === 200 && body.ready !== false) {
             resolve("ready");
-            return;
+          } else {
+            resolve("starting");
           }
-          resolve("migrating");
         });
       },
     );
 
     req.on("timeout", () => {
       req.destroy();
-      resolve("no_answer");
+      resolve("gateway_unreachable");
     });
-    req.on("error", () => resolve("no_answer"));
+    req.on("error", () => resolve("gateway_unreachable"));
   });
 }
 
@@ -206,16 +171,10 @@ function parsePortFromUrl(url: unknown): number | undefined {
   }
 }
 
-function defaultPorts(env: Record<string, string | undefined>): {
-  daemon: number;
-  gateway: number;
-} {
+function defaultGatewayPort(env: Record<string, string | undefined>): number {
   const envName = resolveEnvironmentName(env);
   const seed = SEEDS[envName] ?? SEEDS[PRODUCTION_ENVIRONMENT_NAME];
-  return {
-    daemon: seed?.portsOverride?.daemon ?? DEFAULT_PORTS.daemon,
-    gateway: seed?.portsOverride?.gateway ?? DEFAULT_PORTS.gateway,
-  };
+  return seed?.portsOverride?.gateway ?? DEFAULT_GATEWAY_PORT;
 }
 
 function firstString(...values: unknown[]): string | undefined {
@@ -306,20 +265,16 @@ function resolveStatusResources(
   const rawResources = isRecord(rawEntry?.resources)
     ? rawEntry.resources
     : undefined;
-  const ports = defaultPorts(env);
   const instanceDir =
     lockfileInstanceDir(entry, rawEntry) ??
     resolveInstanceDir(env, entry.assistantId);
   return {
     instanceDir,
-    daemonPort:
-      firstNumber(entry.resources?.daemonPort, rawResources?.daemonPort) ??
-      ports.daemon,
     gatewayPort:
       firstNumber(entry.resources?.gatewayPort, rawResources?.gatewayPort) ??
       parsePortFromUrl(rawEntry?.localUrl) ??
       parsePortFromUrl(rawEntry?.runtimeUrl ?? entry.runtimeUrl) ??
-      ports.gateway,
+      defaultGatewayPort(env),
   };
 }
 
@@ -349,19 +304,6 @@ async function runtimeStatusForEntry(
     };
   }
 
-  const assistantHealthy = await httpHealthCheck(resources.daemonPort);
-  if (!assistantHealthy) {
-    if (isFreshPidState(assistantPid, observedAtMs)) {
-      return { ok: true, state: "starting", pid: assistantPid.pid };
-    }
-    return {
-      ok: true,
-      state: "crashed",
-      pid: assistantPid.pid,
-      detail: "assistant process is not responding",
-    };
-  }
-
   const gatewayPid = readPidState(getGatewayPidPath(resources.instanceDir));
   if (gatewayPid.state === "starting") {
     return { ok: true, state: "starting", pid: assistantPid.pid };
@@ -381,43 +323,39 @@ async function runtimeStatusForEntry(
     };
   }
 
-  const gatewayHealthy = await httpHealthCheck(resources.gatewayPort);
-  if (!gatewayHealthy) {
-    if (isFreshPidState(gatewayPid, observedAtMs)) {
-      return { ok: true, state: "starting", pid: gatewayPid.pid };
-    }
-    return {
-      ok: true,
-      state: "crashed",
-      pid: gatewayPid.pid,
-      detail: "gateway process is not responding",
-    };
+  switch (await probeReadiness(resources.gatewayPort)) {
+    case "ready":
+      return { ok: true, state: "healthy", pid: assistantPid.pid };
+    case "starting":
+      return { ok: true, state: "starting", pid: assistantPid.pid };
+    case "migrations_failed":
+      return {
+        ok: true,
+        state: "unhealthy",
+        pid: assistantPid.pid,
+        detail: "assistant database migrations failed — restart to recover",
+      };
+    case "assistant_unreachable":
+      if (isFreshPidState(assistantPid, observedAtMs)) {
+        return { ok: true, state: "starting", pid: assistantPid.pid };
+      }
+      return {
+        ok: true,
+        state: "crashed",
+        pid: assistantPid.pid,
+        detail: "assistant process is not responding",
+      };
+    case "gateway_unreachable":
+      if (isFreshPidState(gatewayPid, observedAtMs)) {
+        return { ok: true, state: "starting", pid: gatewayPid.pid };
+      }
+      return {
+        ok: true,
+        state: "crashed",
+        pid: gatewayPid.pid,
+        detail: "gateway process is not responding",
+      };
   }
-
-  // Both processes answer their health checks, but the daemon's DB migrations
-  // may still be running (in-progress startup) or terminally failed (every
-  // DB-backed route 503s until a restart). Classify from the /readyz body so
-  // desktop/web hosts don't report a broken daemon as healthy.
-  const readiness = await probeDaemonReadyz(resources.daemonPort);
-  if (readiness === "failed") {
-    return {
-      ok: true,
-      state: "unhealthy",
-      pid: assistantPid.pid,
-      detail: "assistant database migrations failed — restart to recover",
-    };
-  }
-  if (readiness === "migrating") {
-    return {
-      ok: true,
-      state: "starting",
-      pid: assistantPid.pid,
-      detail: "assistant database migrations are running",
-    };
-  }
-  // "no_answer" while /healthz just passed is a transient hiccup — keep the
-  // health check authoritative rather than flapping to a worse state.
-  return { ok: true, state: "healthy", pid: assistantPid.pid };
 }
 
 export async function getLocalAssistantStatus(

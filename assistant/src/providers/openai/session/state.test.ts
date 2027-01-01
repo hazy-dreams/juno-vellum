@@ -187,6 +187,22 @@ describe("the saved session", () => {
     expect(opened(history)).toEqual({ items: [], unseen: history });
   });
 
+  test.each([
+    { type: "message", role: "user", content: { text: "not a list" } },
+    { type: "function_call_output", call_id: "call_a", output: 1 },
+    { type: "function_call" },
+  ])("starts over when it holds a malformed item: %j", (item) => {
+    const { session } = OpenAISession.open(directory, history);
+    session.add([item as never]);
+    session.mark(history, {
+      replied: false,
+      turnOpen: false,
+      contextTokens: 1,
+    });
+
+    expect(opened(history)).toEqual({ items: [], unseen: history });
+  });
+
   test("is deleted along with its record", () => {
     deleteOpenAISession(directory);
     expect(readdirSync(recordsDir)).toEqual([]);

@@ -109,7 +109,9 @@ export class OpenAISessionProvider implements Provider {
     unseen: Message[],
   ): Promise<ResponsesInputItem[]> {
     const unanswered = unansweredCalls(items);
-    const added = await this.direct.toResponsesInput(unseen, unanswered);
+    const added = await this.direct.toResponsesInput(unseen, {
+      priorCallIds: unanswered,
+    });
     const answered = new Set(
       added.flatMap(({ type, call_id }) =>
         type === "function_call_output" ? [call_id] : [],

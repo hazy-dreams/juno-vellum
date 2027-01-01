@@ -995,12 +995,12 @@ export class OpenAIResponsesProvider implements Provider {
    * Convert neutral messages to Responses API input items.
    *
    * System prompt is NOT included here: it goes into the `instructions` param.
-   * `priorCallIds` are calls the recipient already holds, so results for them
-   * pair up even though `messages` starts after the call.
+   * In a session, `priorCallIds` are calls the model already holds, so results
+   * for them pair up even though `messages` starts after the call.
    */
   async toResponsesInput(
     messages: Message[],
-    priorCallIds?: Iterable<string>,
+    session?: { priorCallIds: Iterable<string> },
   ): Promise<ResponsesInputItem[]> {
     // Swap any persisted attachment references back to inline base64 before
     // serializing, so the block transforms below can read `source.data`.
@@ -1011,12 +1011,14 @@ export class OpenAIResponsesProvider implements Provider {
     // The API rejects a `function_call_output` whose `call_id` has no
     // preceding `function_call`, so tool results are only serialized as
     // outputs when their call was emitted first (backward matches only).
-    const emittedCallIds = new Set<string>(priorCallIds);
+    const emittedCallIds = new Set<string>(session?.priorCallIds);
     for (const msg of messages) {
       if (msg.role === "assistant") {
         this.appendAssistantItems(result, msg, emittedCallIds);
       } else {
-        this.appendUserItems(result, msg, emittedCallIds);
+        this.appendUserItems(result, msg, emittedCallIds, {
+          inSession: session !== undefined,
+        });
       }
     }
 
@@ -1198,11 +1200,15 @@ export class OpenAIResponsesProvider implements Provider {
    * earlier in this request (`emittedCallIds`) is orphaned; the API rejects
    * an unmatched `function_call_output`, so its content is degraded into the
    * plain user message instead of dropped.
+   *
+   * A session sends images from tools again on every call, so it has OpenAI
+   * scale big ones down, which the newest models don't do by default.
    */
   private appendUserItems(
     result: ResponsesInputItem[],
     msg: Message,
     emittedCallIds: Set<string>,
+    { inSession }: { inSession: boolean },
   ): void {
     // Separate tool results from other blocks
     const toolResults = msg.content.filter(
@@ -1247,12 +1253,19 @@ export class OpenAIResponsesProvider implements Provider {
       ...toolResultImages,
     ];
     if (userContent.length > 0) {
-      result.push(this.toResponsesUserMessage(userContent));
+      result.push(
+        this.toResponsesUserMessage(userContent, {
+          scaledDown: inSession ? toolResultImages : [],
+        }),
+      );
     }
   }
 
   /** Convert user content blocks to a Responses API user message. */
-  private toResponsesUserMessage(blocks: ContentBlock[]): ResponsesInputItem {
+  private toResponsesUserMessage(
+    blocks: ContentBlock[],
+    { scaledDown }: { scaledDown: ContentBlock[] },
+  ): ResponsesInputItem {
     // Single text block — simple message
     if (blocks.length === 1 && blocks[0].type === "text") {
       return {
@@ -1284,6 +1297,7 @@ export class OpenAIResponsesProvider implements Provider {
             parts.push({
               type: "input_image",
               image_url: `data:${imageSrc.media_type};base64,${imageSrc.data}`,
+              ...(scaledDown.includes(block) ? { detail: "high" } : {}),
             });
           }
           break;

@@ -57,7 +57,29 @@ const StateSchema = z.object({
   marks: z.array(MarkSchema).min(1),
 });
 
-const ItemSchema = z.looseObject({ type: z.string() });
+/** The items whose contents Vellum reads, rather than only sends again. */
+const ReadItemSchema = z.discriminatedUnion("type", [
+  z.looseObject({
+    type: z.literal("message"),
+    role: z.string(),
+    content: z.array(z.looseObject({ text: z.string().optional() })),
+  }),
+  z.looseObject({ type: z.literal("function_call"), call_id: z.string() }),
+  z.looseObject({
+    type: z.literal("function_call_output"),
+    call_id: z.string(),
+    output: z.string(),
+  }),
+]);
+
+const READ_TYPES = new Set(
+  ReadItemSchema.options.map(({ shape }) => shape.type.value as string),
+);
+
+const ItemSchema = z.union([
+  ReadItemSchema,
+  z.looseObject({ type: z.string().refine((type) => !READ_TYPES.has(type)) }),
+]);
 
 export type SessionMark = z.infer<typeof MarkSchema>;
 

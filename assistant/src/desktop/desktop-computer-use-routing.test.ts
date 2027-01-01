@@ -126,7 +126,7 @@ test("screen annotations stay on the host path", async () => {
 });
 
 test("native, unidentified and non-guardian turns do not select the virtual desktop", () => {
-  for (const clientOs of ["macos", "windows", "linux"] as const) {
+  for (const clientOs of ["macos", "linux"] as const) {
     expect(shouldUseVirtualDesktop({ ...context, clientOs })).toBe(false);
   }
   expect(
@@ -145,7 +145,7 @@ test("web skill tools include supported desktop actions without a native client"
   ).toBe(true);
   expect(
     supportsClientOsForSkillTool(
-      ["macos", "windows"],
+      ["macos", "linux"],
       "computer_use_drag",
       context,
     ),
@@ -201,7 +201,7 @@ for (const input of [
 }
 
 for (const platform of [true, false]) {
-  for (const clientOs of ["web", "macos", "windows", "linux"] as const) {
+  for (const clientOs of ["web", "macos", "linux"] as const) {
     test(`bundled tool policy and dispatch agree for ${platform ? "platform" : "local"} ${clientOs}`, async () => {
       process.env.IS_PLATFORM = String(platform);
       const skillDir = join(getBundledSkillsDir(), "computer-use");

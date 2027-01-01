@@ -341,12 +341,6 @@ describe("collectWorkspaceData — conversations entry", () => {
   });
 
   test("canonical-named symlinks are rejected before the message-window scan runs", () => {
-    // Symlink creation requires elevated permissions on Windows; skip
-    // there to avoid spurious failures in CI on Windows hosts.
-    if (process.platform === "win32") {
-      return;
-    }
-
     // Create an external directory containing a messages.jsonl whose
     // single message timestamp falls inside the requested window. If
     // the message-window scan ever follows the symlink, it would
@@ -615,12 +609,6 @@ describe("collectWorkspaceData — conversations entry", () => {
   });
 
   test("skips symlinked directories to avoid infinite loops", () => {
-    // Symlink creation requires elevated permissions on Windows; skip
-    // there to avoid spurious failures in CI on Windows hosts.
-    if (process.platform === "win32") {
-      return;
-    }
-
     // Seed a single canonical conversation directory and stick a
     // symlink loop inside it (`loop -> .`). `dirSizeWithinBudget` uses
     // `lstatSync` so that symlinks are skipped rather than dereferenced;
@@ -665,12 +653,6 @@ describe("collectWorkspaceData — conversations entry", () => {
   });
 
   test("rejects top-level symlinks pointing outside the conversations dir", () => {
-    // Symlink creation requires elevated permissions on Windows; skip
-    // there to avoid spurious failures in CI on Windows hosts.
-    if (process.platform === "win32") {
-      return;
-    }
-
     // Create a directory OUTSIDE `conversations/` that masquerades as a
     // valid conversation dir (with a `meta.json`). The allowlist guard
     // must not allow a symlink with a canonical name to escape the

@@ -51,33 +51,22 @@ export function isLinux(): boolean {
   return process.platform === "linux";
 }
 
-export function isWindows(): boolean {
-  return process.platform === "win32";
-}
-
 /**
  * Per-user application data root: `~/Library/Application Support` on macOS,
- * `%APPDATA%` on Windows, `$XDG_DATA_HOME` (default `~/.local/share`) elsewhere.
+ * `$XDG_DATA_HOME` (default `~/.local/share`) elsewhere.
  */
 export function getUserAppDataDir(): string {
   if (isMacOS()) {
     return join(homedir(), "Library", "Application Support");
-  }
-  if (isWindows()) {
-    return process.env.APPDATA ?? join(homedir(), "AppData", "Roaming");
   }
   return process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share");
 }
 
 /**
  * Extra directories to prepend to PATH so daemon-spawned tools are found
- * even when launched from a minimal environment (macOS .app bundle). Empty
- * on Windows, where PATH already carries the installer-managed entries.
+ * even when launched from a minimal environment (macOS .app bundle).
  */
 export function getExtraToolPathDirs(): string[] {
-  if (isWindows()) {
-    return [];
-  }
   return [
     "/opt/homebrew/bin",
     "/usr/local/bin",
@@ -86,9 +75,7 @@ export function getExtraToolPathDirs(): string[] {
 }
 
 /**
- * Add missing `dirs` to the PATH entry of `env` in place, using the platform
- * delimiter. Windows keys the variable as `Path`, so the existing key is
- * matched case-insensitively rather than assuming `PATH`.
+ * Add missing `dirs` to the PATH entry of `env` in place.
  */
 export function addToPathEnv(
   env: Record<string, string | undefined>,
@@ -98,21 +85,19 @@ export function addToPathEnv(
   if (dirs.length === 0) {
     return;
   }
-  const key =
-    Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
-  const entries = (env[key] ?? "").split(delimiter).filter(Boolean);
+  const entries = (env.PATH ?? "").split(delimiter).filter(Boolean);
   const missing = dirs.filter((d) => !entries.includes(d));
   if (missing.length === 0) {
     return;
   }
-  env[key] =
+  env.PATH =
     position === "front"
       ? [...missing, ...entries].join(delimiter)
       : [...entries, ...missing].join(delimiter);
 }
 
 /**
- * Returns the raw platform string from Node.js (e.g. 'darwin', 'linux', 'win32').
+ * Returns the raw platform string from Node.js (e.g. 'darwin', 'linux').
  * Prefer this over accessing process.platform directly so all platform
  * detection is routed through this module.
  */
@@ -434,27 +419,20 @@ export function getWorkspaceDirDisplay(): string {
   return formatHomeRelativePath(getWorkspaceDir(), homedir());
 }
 
-interface PathOperations {
-  isAbsolute(path: string): boolean;
-  relative(from: string, to: string): string;
-  sep: string;
-}
-
-export function formatHomeRelativePath(
+function formatHomeRelativePath(
   absolutePath: string,
   homePath: string,
-  pathOperations: PathOperations = { isAbsolute, relative, sep },
 ): string {
-  const relativeToHome = pathOperations.relative(homePath, absolutePath);
+  const relativeToHome = relative(homePath, absolutePath);
   if (relativeToHome === "") {
     return "~";
   }
   if (
     relativeToHome !== ".." &&
-    !relativeToHome.startsWith(`..${pathOperations.sep}`) &&
-    !pathOperations.isAbsolute(relativeToHome)
+    !relativeToHome.startsWith(`..${sep}`) &&
+    !isAbsolute(relativeToHome)
   ) {
-    return `~${pathOperations.sep}${relativeToHome}`;
+    return `~${sep}${relativeToHome}`;
   }
   return absolutePath;
 }

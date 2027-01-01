@@ -79,13 +79,11 @@ if (isTest) {
   // A package's own preload runs before this one and may already have replaced
   // process.env. A child started without an explicit env still receives the
   // original values, so ask one what it sees.
-  const printEnv =
-    process.platform === "win32" ? ["cmd.exe", "/d", "/c", "set"] : ["/usr/bin/env"];
   let inherited;
   try {
-    inherited = Bun.spawnSync(printEnv, { windowsHide: true }).stdout.toString();
+    inherited = Bun.spawnSync(["/usr/bin/env"], { windowsHide: true }).stdout.toString();
   } catch (error) {
-    console.error("Refusing to run tests: could not check for live settings with " + printEnv[0] + ".", error);
+    console.error("Refusing to run tests: could not check for live settings with /usr/bin/env.", error);
     process.exit(1);
   }
   const live = ${JSON.stringify(LIVE_ENV_VARS)}.filter(

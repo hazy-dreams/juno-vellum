@@ -186,7 +186,7 @@ export interface TurnTelemetryClientInfo {
   browser_version?: string;
   /**
    * OS surface reported by the client at message time
-   * ("web" | "ios" | "macos" | "windows" | "android"). Browser, mobile, and
+   * ("web" | "ios" | "macos" | "linux" | "android"). Browser, mobile, and
    * desktop apps all run the same renderer and report `interface_id: "web"`.
    * This field is the only per-platform attribution in turn telemetry.
    */

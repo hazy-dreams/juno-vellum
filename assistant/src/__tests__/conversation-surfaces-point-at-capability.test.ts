@@ -70,8 +70,8 @@ describe("resolving a point-at request", () => {
     });
     registerHubClient({
       hub: assistantEventHub,
-      clientId: "win",
-      interfaceId: "windows",
+      clientId: "linux",
+      interfaceId: "linux",
       capabilities: ["host_cu"],
       actorPrincipalId: ACTOR,
     });
@@ -94,8 +94,8 @@ describe("resolving a point-at request", () => {
     const { proxy, request } = proxyDouble();
     registerHubClient({
       hub: assistantEventHub,
-      clientId: "win",
-      interfaceId: "windows",
+      clientId: "linux",
+      interfaceId: "linux",
       capabilities: ["host_cu"],
       actorPrincipalId: ACTOR,
     });
@@ -103,7 +103,7 @@ describe("resolving a point-at request", () => {
     const result = await surfaceProxyResolver(
       context(proxy),
       POINT_AT_PROXY_TOOL,
-      { ...MARKS, target_client_id: "win" },
+      { ...MARKS, target_client_id: "linux" },
     );
 
     expect(result.isError).toBe(true);
@@ -122,8 +122,8 @@ describe("resolving a point-at request", () => {
     const { proxy, request } = proxyDouble();
     registerHubClient({
       hub: assistantEventHub,
-      clientId: "win",
-      interfaceId: "windows",
+      clientId: "linux",
+      interfaceId: "linux",
       capabilities: ["host_cu"],
       actorPrincipalId: ACTOR,
     });
@@ -144,8 +144,8 @@ describe("resolving a point-at request", () => {
     const { proxy, request } = proxyDouble();
     registerHubClient({
       hub: assistantEventHub,
-      clientId: "win",
-      interfaceId: "windows",
+      clientId: "linux",
+      interfaceId: "linux",
       capabilities: ["host_cu"],
       actorPrincipalId: ACTOR,
     });

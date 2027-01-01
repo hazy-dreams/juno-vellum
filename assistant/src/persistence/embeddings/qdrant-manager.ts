@@ -147,15 +147,7 @@ export function describeQdrantStartFailure(
   return { kind: err.kind, exit_code: err.exitCode, panic: reason };
 }
 
-export function resolveQdrantReleaseAsset(
-  os: NodeJS.Platform,
-  cpu: string,
-): {
-  binaryName: string;
-  filename: string;
-  format: "tar.gz" | "zip";
-  sha256?: string;
-} {
+function qdrantReleaseFilename(os: NodeJS.Platform, cpu: string): string {
   let target: string;
   if (os === "darwin" && cpu === "arm64") {
     target = "aarch64-apple-darwin";
@@ -165,27 +157,13 @@ export function resolveQdrantReleaseAsset(
     target = "x86_64-unknown-linux-musl";
   } else if (os === "linux" && cpu === "arm64") {
     target = "aarch64-unknown-linux-musl";
-  } else if (os === "win32" && (cpu === "x64" || cpu === "arm64")) {
-    // Qdrant ships no arm64 Windows build; Windows 11 on ARM runs the x64
-    // binary via transparent emulation.
-    return {
-      binaryName: "qdrant.exe",
-      filename: "qdrant-x86_64-pc-windows-msvc.zip",
-      format: "zip",
-      sha256:
-        "9d3b1d1fa58566bc71709347c4c9b83a0111d23a550daa93c3ee48e3150c4470",
-    };
   } else {
     throw new Error(
       `Unsupported platform: ${os}/${cpu}. ` +
         "Set QDRANT_URL to use an external Qdrant instance.",
     );
   }
-  return {
-    binaryName: "qdrant",
-    filename: `qdrant-${target}.tar.gz`,
-    format: "tar.gz",
-  };
+  return `qdrant-${target}.tar.gz`;
 }
 
 export interface QdrantManagerConfig {
@@ -362,10 +340,7 @@ export class QdrantManager {
   }
 
   private async installBinary(binaryPath: string): Promise<void> {
-    const os = platform();
-    const cpu = arch();
-    const release = resolveQdrantReleaseAsset(os, cpu);
-    const { filename } = release;
+    const filename = qdrantReleaseFilename(platform(), arch());
     const baseUrl = `https://github.com/qdrant/qdrant/releases/download/v${QDRANT_VERSION}`;
     const url = `${baseUrl}/${filename}`;
     const checksumUrl = `${baseUrl}/${filename}.sha256`;
@@ -375,7 +350,7 @@ export class QdrantManager {
     // Fetch the archive and its SHA-256 checksum in parallel
     const [response, checksumResponse] = await Promise.all([
       fetch(url),
-      release.sha256 ? Promise.resolve(null) : fetch(checksumUrl),
+      fetch(checksumUrl),
     ]);
 
     if (!response.ok) {
@@ -386,11 +361,9 @@ export class QdrantManager {
 
     const archive = await response.arrayBuffer();
 
-    // Verify SHA-256 integrity if a pinned or published checksum is available
-    if (release.sha256 || checksumResponse?.ok) {
-      const checksumText = release.sha256
-        ? release.sha256
-        : (await checksumResponse!.text()).trim();
+    // Verify SHA-256 integrity if the published checksum is available
+    if (checksumResponse.ok) {
+      const checksumText = (await checksumResponse.text()).trim();
       // Checksum files contain "<hex>  <filename>" or just "<hex>"
       const expectedHash = checksumText.split(/\s+/)[0].toLowerCase();
       const actualHash = createHash("sha256")
@@ -406,46 +379,34 @@ export class QdrantManager {
       log.info({ hash: actualHash }, "Qdrant binary checksum verified");
     } else {
       log.warn(
-        { checksumUrl, status: checksumResponse?.status },
+        { checksumUrl, status: checksumResponse.status },
         "Could not fetch Qdrant checksum; skipping integrity check",
       );
     }
 
     const binDir = dirname(binaryPath);
     mkdirSync(binDir, { recursive: true });
-    if (release.format === "zip") {
-      const { default: JSZip } = await import("jszip");
-      const zip = await JSZip.loadAsync(archive);
-      const entry = zip.file(release.binaryName);
-      if (!entry) {
-        throw new Error(`${filename} does not contain ${release.binaryName}.`);
+    const tmpTar = join(binDir, `qdrant-download-${Date.now()}.tar.gz`);
+    writeFileSync(tmpTar, Buffer.from(archive));
+    try {
+      const proc = Bun.spawn({
+        cmd: ["tar", "xzf", tmpTar, "-C", binDir, "qdrant"],
+        stdout: "ignore",
+        stderr: "pipe",
+        windowsHide: true,
+      });
+      await proc.exited;
+      if (proc.exitCode !== 0) {
+        const stderr = await new Response(proc.stderr).text();
+        throw new Error(`Failed to extract Qdrant binary: ${stderr}`);
       }
-      writeFileSync(binaryPath, await entry.async("nodebuffer"));
-    } else {
-      const tmpTar = join(binDir, `qdrant-download-${Date.now()}.tar.gz`);
-      writeFileSync(tmpTar, Buffer.from(archive));
+    } finally {
       try {
-        const proc = Bun.spawn({
-          cmd: ["tar", "xzf", tmpTar, "-C", binDir, release.binaryName],
-          stdout: "ignore",
-          stderr: "pipe",
-          windowsHide: true,
-        });
-        await proc.exited;
-        if (proc.exitCode !== 0) {
-          const stderr = await new Response(proc.stderr).text();
-          throw new Error(`Failed to extract Qdrant binary: ${stderr}`);
-        }
-      } finally {
-        try {
-          unlinkSync(tmpTar);
-        } catch {}
-      }
+        unlinkSync(tmpTar);
+      } catch {}
     }
 
-    if (os !== "win32") {
-      chmodSync(binaryPath, 0o755);
-    }
+    chmodSync(binaryPath, 0o755);
     log.info(
       { binaryPath, version: QDRANT_VERSION },
       "Qdrant binary installed",
@@ -597,8 +558,7 @@ export class QdrantManager {
   }
 
   private getBinaryPath(): string {
-    const binaryName = platform() === "win32" ? "qdrant.exe" : "qdrant";
-    return join(getDataDir(), "qdrant", "bin", binaryName);
+    return join(getDataDir(), "qdrant", "bin", "qdrant");
   }
 
   private cleanupStaleProcess(): void {
@@ -650,9 +610,6 @@ export class QdrantManager {
    * discoverable by tools that scan for "vellum" in process names.
    */
   private ensureVellumSymlink(binaryPath: string): string {
-    if (platform() === "win32") {
-      return binaryPath;
-    }
     const symlinkPath = join(dirname(binaryPath), "vellum-qdrant");
     const expectedTarget = realpathSync(binaryPath);
 

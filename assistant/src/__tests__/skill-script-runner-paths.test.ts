@@ -6,17 +6,11 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { runSkillToolScript } from "../tools/skills/skill-script-runner.js";
 import type { ToolContext } from "../tools/types.js";
 
-// Regression tests for platform-specific path handling in the skill directory
-// escape check (skill-script-runner.ts / sandbox-runner.ts).
-//
-// On win32, path.resolve() returns backslash-separated paths. A containment
-// check that appends "/" to the resolved skill directory rejects every
-// legitimate script path with nested segments (e.g. "tools/tool.ts"), which
-// made all bundled skill tool scripts fail on Windows. These tests exercise
-// nested executor paths: they pass on POSIX trivially and catch the win32
-// defect. See skill-script-runner.test.ts for general behavior.
+// The skill directory escape check for host and sandbox runs, including
+// executors in a subdirectory. See skill-script-runner.test.ts for general
+// behavior.
 
-const testDir = mkdtempSync(join(tmpdir(), "skill-runner-win-test-"));
+const testDir = mkdtempSync(join(tmpdir(), "skill-runner-paths-test-"));
 
 afterAll(() => {
   try {
@@ -38,7 +32,7 @@ function makeSkillDir(name: string): string {
   return dir;
 }
 
-describe("skill script path check (platform separators)", () => {
+describe("skill script path check", () => {
   test("allows a script in a subdirectory of the skill directory (host)", async () => {
     const skillDir = makeSkillDir("subdir-skill");
     mkdirSync(join(skillDir, "tools"), { recursive: true });

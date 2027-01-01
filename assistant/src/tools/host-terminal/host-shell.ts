@@ -26,7 +26,6 @@ import {
   buildShellSpawnFlags,
   prependUniquePathEntries,
   terminateProcessTree,
-  watchShellProcessStart,
 } from "../../util/host-process.js";
 import { getLogger } from "../../util/logger.js";
 import type { CompletedBackgroundTool } from "../background-tool-registry.js";
@@ -465,7 +464,6 @@ export const hostShellTool = {
         stdio: ["ignore", "pipe", "pipe"],
         ...buildShellSpawnFlags(),
       });
-      const launch = watchShellProcessStart(child);
 
       const collector = attachBoundedStdio(child);
       let timedOut = false;
@@ -492,7 +490,6 @@ export const hostShellTool = {
         completed = true;
         clearTimeout(timer);
         const result = collector.format(code, timedOut, timeoutSec, {
-          started: launch.didStart(),
           signal: aborted ? null : signal,
         });
         // Cancel takes precedence over the SIGKILL-induced error result.
@@ -647,7 +644,6 @@ export const hostShellTool = {
         stdio: ["ignore", "pipe", "pipe"],
         ...buildShellSpawnFlags(),
       });
-      const launch = watchShellProcessStart(child);
       const collector = attachBoundedStdio(child, {
         onOutput: context.onOutput,
       });
@@ -674,7 +670,6 @@ export const hostShellTool = {
         context.signal?.removeEventListener("abort", onAbort);
 
         const result = collector.format(code, timedOut, timeoutSec, {
-          started: launch.didStart(),
           signal: context.signal?.aborted ? null : signal,
         });
 

@@ -11,7 +11,7 @@
  *
  * **Pointing is not routed like an action.** It rides the `computer_use_` wire
  * so it arrives at this proxy, but only a client drawing the overlay can serve
- * it, and Windows and Linux forward what they get to a native helper with no
+ * it, and Linux forwards what it gets to a native helper with no
  * such action. So the capability is chosen from the tool rather than assumed
  * from the transport, and it governs execution here as well as exposure at
  * preactivation.

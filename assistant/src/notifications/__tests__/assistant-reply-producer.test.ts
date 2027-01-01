@@ -267,17 +267,6 @@ function makeMacOriginatedMessage(): MessageRow {
   });
 }
 
-function makeWindowsOriginatedMessage(): MessageRow {
-  return makeMessage({
-    metadata: JSON.stringify({
-      userMessageChannel: "vellum",
-      userMessageInterface: "web",
-      client: { os: "windows" },
-      clientOsFromRequest: true,
-    }),
-  });
-}
-
 /**
  * A turn opened from a plain browser tab, as opposed to the Electron desktop
  * renderer sharing the same web bundle: `client.os` is `"web"` only when
@@ -708,19 +697,14 @@ describe("emitAssistantReplyNotification", () => {
       desktopAttended = true;
     });
 
-    for (const [name, makeRow] of [
-      ["macOS", makeMacOriginatedMessage],
-      ["Windows", makeWindowsOriginatedMessage],
-    ] as const) {
-      test(`notifies an unseen ${name} reply while the user is in another app`, async () => {
-        initiatingRow = makeRow();
-        await run();
+    test("notifies an unseen macOS reply while the user is in another app", async () => {
+      initiatingRow = makeMacOriginatedMessage();
+      await run();
 
-        expect(emitCalls).toHaveLength(1);
-        expect(emitCalls[0].attentionHints.visibleInSourceNow).toBe(false);
-        expect(desktopPresenceArgs).toEqual([]);
-      });
-    }
+      expect(emitCalls).toHaveLength(1);
+      expect(emitCalls[0].attentionHints.visibleInSourceNow).toBe(false);
+      expect(desktopPresenceArgs).toEqual([]);
+    });
 
     test("ignores whole-computer presence even when its read would fail", async () => {
       initiatingRow = makeMacOriginatedMessage();

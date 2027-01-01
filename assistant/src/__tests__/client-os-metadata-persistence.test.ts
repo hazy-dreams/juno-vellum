@@ -126,7 +126,7 @@ describe("client OS surface metadata persistence", () => {
     addMessageCalls.length = 0;
   });
 
-  test.each(["macos", "windows", "linux", "ios", "android", "web"])(
+  test.each(["macos", "linux", "ios", "android", "web"])(
     "stamps client.os = %s from the conversation's clientOs",
     async (os) => {
       const ctx = createWebTurnContext(os);
@@ -242,18 +242,6 @@ describe("client OS per-row evidence marker", () => {
     expect(lastUserMetadata().clientOsFromRequest).toBe(true);
   });
 
-  test("persists a Windows app turn's reported OS", async () => {
-    const ctx = createWebTurnContext("windows");
-    await persistQueuedMessageBody(ctx, {
-      content: "hello",
-      requestId: "req-transport-os-windows",
-      requestClientOs: "windows",
-    });
-
-    expect(lastUserMetadata().client).toEqual({ os: "windows" });
-    expect(lastUserMetadata().clientOsFromRequest).toBe(true);
-  });
-
   test("persists a Linux app turn's reported OS", async () => {
     const ctx = createWebTurnContext("linux");
     await persistQueuedMessageBody(ctx, {
@@ -341,7 +329,7 @@ describe("client OS per-row evidence marker", () => {
     await persistQueuedMessageBody(ctx, {
       content: "hello",
       requestId: "req-unknown-os",
-      requestClientOs: "windows",
+      requestClientOs: "plan9",
     });
 
     expect(lastUserMetadata().client).toBeUndefined();

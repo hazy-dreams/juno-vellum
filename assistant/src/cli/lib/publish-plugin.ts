@@ -236,9 +236,7 @@ export async function resolveGitContext(dir: string): Promise<GitContext> {
 
   // Compute the repo-relative path to the plugin directory.
   const repoRoot = await runGit(dir, ["rev-parse", "--show-toplevel"]);
-  const pluginPath = resolve(dir)
-    .slice(resolve(repoRoot).length + 1)
-    .replace(/\\/g, "/");
+  const pluginPath = resolve(dir).slice(resolve(repoRoot).length + 1);
 
   // Check if the commit is pushed
   let pushed = true;

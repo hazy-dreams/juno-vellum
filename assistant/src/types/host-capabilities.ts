@@ -38,7 +38,7 @@ const DESKTOP_SHARED_CAPABILITIES = HOST_PROXY_CAPABILITIES.filter(
  * Interfaces that support desktop host-proxy tools. Used by the discriminated
  * transport metadata union and by the `supportsHostProxy(id)` type predicate.
  */
-export type HostProxyInterfaceId = "macos" | "windows" | "linux";
+export type HostProxyInterfaceId = "macos" | "linux";
 
 /**
  * Capabilities each client provides.
@@ -48,7 +48,7 @@ export type HostProxyInterfaceId = "macos" | "windows" | "linux";
  * desktop-only call sites use still rejects it. Clients absent from this table
  * (web, ios, android, and every messaging transport) provide none.
  *
- * Windows and Linux run the same host proxy as macOS minus app control. The
+ * Linux runs the same host proxy as macOS minus app control. The
  * negotiated CU capabilities ride the host_cu transport and are claimed per
  * connection; only the macOS native helper answers them, so a
  * request elsewhere would reach that helper as an unknown action.
@@ -59,7 +59,6 @@ export type HostProxyInterfaceId = "macos" | "windows" | "linux";
  */
 export const HOST_PROXY_SUPPORT = {
   macos: HOST_PROXY_CAPABILITIES,
-  windows: DESKTOP_SHARED_CAPABILITIES,
   linux: DESKTOP_SHARED_CAPABILITIES,
   "chrome-extension": ["host_browser"],
 } as const satisfies Record<string, readonly HostProxyCapability[]>;
@@ -69,7 +68,7 @@ export const HOST_PROXY_SUPPORT = {
 const _everyDesktopInterfaceHasCapabilities: Record<
   HostProxyInterfaceId,
   keyof typeof HOST_PROXY_SUPPORT
-> = { macos: "macos", windows: "windows", linux: "linux" };
+> = { macos: "macos", linux: "linux" };
 void _everyDesktopInterfaceHasCapabilities;
 
 /**
@@ -78,7 +77,7 @@ void _everyDesktopInterfaceHasCapabilities;
  * not a desktop client, so desktop-only call sites reject it.
  */
 export function isHostProxyInterfaceId(id: string): id is HostProxyInterfaceId {
-  return id === "macos" || id === "windows" || id === "linux";
+  return id === "macos" || id === "linux";
 }
 
 /**

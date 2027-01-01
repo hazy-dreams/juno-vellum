@@ -788,7 +788,7 @@ export const ALLOWLIST_ONLY_TOOL_NAMES = new Set<string>([
 ]);
 
 /**
- * Windows parity gate: skill tools may declare `supported_client_os`; drop
+ * Client OS gate: skill tools may declare `supported_client_os`; drop
  * them when the turn's client OS (or pinned OS for wakes) is not listed.
  */
 function isToolSupportedOnClientOs(name: string, ctx: Conversation): boolean {
@@ -944,9 +944,7 @@ function isToolEligibleForContext(
     // In Docker the daemon runs on Linux but the connected client may be macOS.
     const { clientOs } = resolveTurnClientOs(ctx);
     return (
-      (clientOs === "macos" ||
-        clientOs === "windows" ||
-        clientOs === "linux") &&
+      (clientOs === "macos" || clientOs === "linux") &&
       (purpose === "wire" || canRequestUserInput)
     );
   }

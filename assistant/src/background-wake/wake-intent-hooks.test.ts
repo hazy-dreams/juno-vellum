@@ -74,7 +74,6 @@ mock.module("../util/platform.js", () => ({
   getConversationsDir: () => workspacePath("conversations"),
   isMacOS: () => false,
   isLinux: () => true,
-  isWindows: () => false,
   getPlatformName: () => "linux",
   normalizeAssistantId: (id: string) => id,
   getEmbeddingModelsDir: () => workspacePath("embedding-models"),

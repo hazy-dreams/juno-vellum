@@ -14,7 +14,6 @@ import {
 } from "../../api/surfaces.js";
 import { RiskLevel } from "../../permissions/types.js";
 import { isWeakOpenModel } from "../../providers/weak-open-model.js";
-import { desktopClientName } from "../client-os.js";
 import { throwIfCancelled } from "../shared/abort.js";
 import type {
   ToolContext,
@@ -98,7 +97,7 @@ function proxyExecute(toolName: string) {
 
     if (!context.proxyToolResolver) {
       return {
-        content: `No proxy resolver configured for proxy tool "${toolName}". This tool requires an external resolver (e.g. a connected ${desktopClientName(context)} client).`,
+        content: `No proxy resolver configured for proxy tool "${toolName}". This tool requires an external resolver (e.g. a connected macOS client).`,
         isError: true,
       };
     }

@@ -11,7 +11,6 @@
 
 import {
   listProcessTableAsync,
-  type ProcessTableRow,
   readRawProcessCommand,
 } from "./process-table.js";
 
@@ -52,12 +51,6 @@ export interface ProcTreeNode {
   children: ProcTreeNode[];
 }
 
-interface ProcessTreeBuilder {
-  build: (pid: number) => ProcTreeNode;
-  byPid: Map<number, ProcInfo>;
-  visited: Set<number>;
-}
-
 /** Interpreters whose script argument is more descriptive than argv[0]. */
 const RUNTIMES = new Set([
   "bun",
@@ -70,14 +63,7 @@ const RUNTIMES = new Set([
   "env",
 ]);
 
-const basename = (p: string): string => p.split(/[\\/]/).pop() || p;
-
-function splitCommand(command: string): string[] {
-  return Array.from(
-    command.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g),
-    (match) => match[1] ?? match[2] ?? match[3],
-  );
-}
+const basename = (p: string): string => p.split("/").pop() || p;
 
 /** Script extensions whose path we summarize as `<parent>-<file>`. */
 const SCRIPT_EXT_RE = /\.(ts|js|mjs|cjs|py)$/;
@@ -89,7 +75,7 @@ const SCRIPT_EXT_RE = /\.(ts|js|mjs|cjs|py)$/;
  * filename when the script sits at the filesystem root.
  */
 function scriptName(scriptPath: string): string {
-  const parts = scriptPath.split(/[\\/]/).filter(Boolean);
+  const parts = scriptPath.split("/").filter(Boolean);
   const file = parts[parts.length - 1].replace(SCRIPT_EXT_RE, "");
   const parent = parts.length >= 2 ? parts[parts.length - 2] : "";
   return parent ? `${parent}-${file}` : file;
@@ -106,13 +92,13 @@ function scriptName(scriptPath: string): string {
  * (`/…/vellum-qdrant`) keep their bare executable name.
  */
 export function deriveName(command: string): string {
-  const tokens = splitCommand(command.trim());
+  const tokens = command.trim().split(/\s+/).filter(Boolean);
   if (tokens.length === 0) {
     return "(unknown)";
   }
 
   const argv0 = basename(tokens[0]);
-  const runtimeName = argv0.replace(/\.exe$/i, "").toLowerCase();
+  const runtimeName = argv0.toLowerCase();
   if (RUNTIMES.has(runtimeName)) {
     const args = tokens.slice(1);
     const script = args.find((t) => SCRIPT_EXT_RE.test(t));
@@ -153,8 +139,7 @@ export function readProcessCommand(pid: number): string | null {
  * (`.../plugins/defaults/<name>/`). The `plugins-data/` state directory is
  * deliberately not matched — the slash after `plugins` excludes it.
  */
-const PLUGIN_PATH_RE =
-  /(?:^|[\\/])plugins[\\/]([^\\/\s]+)(?:[\\/]([^\\/\s]+))?/;
+const PLUGIN_PATH_RE = /(?:^|\/)plugins\/([^/\s]+)(?:\/([^/\s]+))?/;
 
 /**
  * Classify whether a raw command line belongs to plugin-owned code, and if so
@@ -182,13 +167,11 @@ export function deriveOrigin(command: string): ProcessOrigin {
 
 /**
  * Enumerate the live process table as `(pid, ppid, command)` rows. Prefers
- * Linux `/proc`, uses `ps` on macOS, and queries Win32_Process on Windows.
+ * Linux `/proc` and uses `ps` elsewhere.
  */
-export async function listProcesses(
-  rows?: ProcessTableRow[],
-): Promise<ProcInfo[]> {
-  const processRows = rows ?? (await listProcessTableAsync());
-  return processRows.map(({ pid, ppid, command }) => ({
+export async function listProcesses(): Promise<ProcInfo[]> {
+  const rows = await listProcessTableAsync();
+  return rows.map(({ pid, ppid, command }) => ({
     pid,
     ppid,
     command: deriveName(command),
@@ -196,7 +179,15 @@ export async function listProcesses(
   }));
 }
 
-function createProcessTreeBuilder(procs: ProcInfo[]): ProcessTreeBuilder {
+/**
+ * Build the process subtree rooted at `rootPid` from a flat process list.
+ * Children are ordered by PID. Self-references and already-visited PIDs are
+ * skipped so a malformed table cannot produce an infinite tree.
+ */
+export function buildProcessTree(
+  procs: ProcInfo[],
+  rootPid: number,
+): ProcTreeNode {
   const byPid = new Map<number, ProcInfo>();
   const childrenOf = new Map<number, number[]>();
   for (const p of procs) {
@@ -228,49 +219,5 @@ function createProcessTreeBuilder(procs: ProcInfo[]): ProcessTreeBuilder {
     };
   };
 
-  return { build, byPid, visited };
-}
-
-/**
- * Build the process subtree rooted at `rootPid` from a flat process list.
- * Children are ordered by PID. Self-references and already-visited PIDs are
- * skipped so a malformed table cannot produce an infinite tree.
- */
-export function buildProcessTree(
-  procs: ProcInfo[],
-  rootPid: number,
-): ProcTreeNode {
-  return createProcessTreeBuilder(procs).build(rootPid);
-}
-
-/** Build a synthetic system root containing every enumerated process once. */
-export function buildSystemProcessTree(procs: ProcInfo[]): ProcTreeNode {
-  const { build, byPid, visited } = createProcessTreeBuilder(procs);
-  const children: ProcTreeNode[] = [];
-  const orderedProcesses = [...byPid.values()].sort((a, b) => a.pid - b.pid);
-
-  for (const processInfo of orderedProcesses) {
-    if (
-      processInfo.ppid !== processInfo.pid &&
-      !byPid.has(processInfo.ppid) &&
-      !visited.has(processInfo.pid)
-    ) {
-      children.push(build(processInfo.pid));
-    }
-  }
-
-  // Malformed process tables can contain parent cycles with no natural root.
-  for (const processInfo of orderedProcesses) {
-    if (!visited.has(processInfo.pid)) {
-      children.push(build(processInfo.pid));
-    }
-  }
-
-  return {
-    pid: 0,
-    name: "system",
-    command: "",
-    origin: "workspace",
-    children,
-  };
+  return build(rootPid);
 }

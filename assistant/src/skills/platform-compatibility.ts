@@ -1,3 +1,4 @@
+// "windows" stays so published Windows-only skills are recognized and hidden.
 export const SKILL_PLATFORM_VALUES = ["macos", "windows", "linux"] as const;
 
 export type SkillPlatform = (typeof SKILL_PLATFORM_VALUES)[number];
@@ -27,9 +28,6 @@ export function skillPlatformForNodePlatform(
 ): SkillPlatform | null {
   if (platform === "darwin") {
     return "macos";
-  }
-  if (platform === "win32") {
-    return "windows";
   }
   if (platform === "linux") {
     return "linux";

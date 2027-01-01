@@ -281,47 +281,6 @@ describe("request_system_permission platform and fallback gates", () => {
     expect((await promise).isError).toBe(true);
   });
 
-  test.each(["microphone", "screen_recording"])(
-    "supported Windows %s prompts with Windows guidance",
-    async (permission_type) => {
-      const promise = requestSystemPermissionTool.execute(
-        { permission_type },
-        context({ clientOs: "windows" }),
-      );
-      const event = expectPending();
-      expect(event.description).toContain(
-        "Windows Settings > Privacy & security",
-      );
-      expect(event.description).toContain("ms-settings:");
-      expect(event.description).not.toContain("x-apple");
-      submit(event, { questionId: "q1", kind: "option", optionId: "done" });
-      expect((await promise).content).toContain("not verified");
-    },
-  );
-
-  test.each([
-    "camera",
-    "full_disk_access",
-    "accessibility",
-    "calendar",
-    "contacts",
-    "photos",
-    "location",
-  ])(
-    "unsupported Windows %s creates no pending request",
-    async (permission_type) => {
-      const result = await requestSystemPermissionTool.execute(
-        { permission_type },
-        context({ clientOs: "windows" }),
-      );
-      expect(result.isError).toBe(true);
-      expect(questionEvents).toHaveLength(0);
-      expect(
-        pendingInteractions.getByConversation(context().conversationId),
-      ).toHaveLength(0);
-    },
-  );
-
   test.each(["linux", "ios", "android", "web"] as const)(
     "unsupported OS %s creates no pending request",
     async (clientOs) => {
@@ -364,12 +323,6 @@ describe("request_system_permission platform and fallback gates", () => {
     expect(resolveSystemPermissionSettingsUrl("camera", undefined)).toContain(
       "x-apple.systempreferences",
     );
-    expect(resolveSystemPermissionSettingsUrl("microphone", "windows")).toBe(
-      "ms-settings:privacy-microphone",
-    );
-    expect(
-      resolveSystemPermissionSettingsUrl("camera", "windows"),
-    ).toBeUndefined();
   });
 
   test("does not advertise automatic Settings opening or change the model-input contract", () => {

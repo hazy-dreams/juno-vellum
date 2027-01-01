@@ -134,7 +134,6 @@ describe.each([
     ["macos", "0", false],
     ["macos", "unknown", false],
     ["macos", "1", true],
-    ["windows", "1", false],
     ["linux", "1", false],
     ["chrome-extension", "1", false],
   ] as const)(

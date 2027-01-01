@@ -123,7 +123,7 @@
     },
     {
       "name": "computer_use_key",
-      "description": "Press a key or keyboard shortcut. Supported: enter, tab, escape, backspace, delete, up, down, left, right, space, cmd+a, cmd+c, cmd+v, cmd+z, cmd+tab, cmd+w, shift+tab, option+tab. On Windows use ctrl/alt in place of cmd/option.",
+      "description": "Press a key or keyboard shortcut. Supported: enter, tab, escape, backspace, delete, up, down, left, right, space, cmd+a, cmd+c, cmd+v, cmd+z, cmd+tab, cmd+w, shift+tab, option+tab.",
       "category": "computer-use",
       "risk": "medium",
       "input_schema": {
@@ -262,7 +262,7 @@
       },
       "executor": "tools/computer-use-drag.ts",
       "execution_target": "host",
-      "supported_client_os": ["macos", "windows"]
+      "supported_client_os": ["macos"]
     },
     {
       "name": "computer_use_wait",
@@ -329,7 +329,7 @@
       },
       "executor": "tools/computer-use-open-app.ts",
       "execution_target": "host",
-      "supported_client_os": ["macos", "windows"]
+      "supported_client_os": ["macos"]
     },
     {
       "name": "computer_use_run_applescript",

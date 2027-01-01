@@ -62,7 +62,6 @@ async function runCheckSubprocess(
 ): Promise<IntegritySampleResult | null> {
   const command = resolveWorkerCommand(
     new URL("./db-integrity-check.ts", import.meta.url),
-    "db-integrity",
   );
   const child = Bun.spawn({
     cmd: [...command, dbPath],

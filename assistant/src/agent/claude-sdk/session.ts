@@ -372,13 +372,11 @@ export class ClaudeSdkSessionStore {
         await file.close();
       }
       await rename(temporaryPath, this.path);
-      if (process.platform !== "win32") {
-        const directory = await open(this.directory, "r");
-        try {
-          await directory.sync();
-        } finally {
-          await directory.close();
-        }
+      const directory = await open(this.directory, "r");
+      try {
+        await directory.sync();
+      } finally {
+        await directory.close();
       }
     } finally {
       await unlink(temporaryPath).catch((error: unknown) => {

@@ -10,21 +10,19 @@ import {
 describe("skill platform compatibility", () => {
   test("maps Node platforms to skill platform names", () => {
     expect(skillPlatformForNodePlatform("darwin")).toBe("macos");
-    expect(skillPlatformForNodePlatform("win32")).toBe("windows");
     expect(skillPlatformForNodePlatform("linux")).toBe("linux");
     expect(skillPlatformForNodePlatform("freebsd")).toBeNull();
   });
 
   test("treats missing platform metadata as portable", () => {
-    expect(isSkillCompatibleWithPlatform({}, "win32")).toBe(true);
+    expect(isSkillCompatibleWithPlatform({}, "darwin")).toBe(true);
     expect(isSkillCompatibleWithPlatform({}, "linux")).toBe(true);
   });
 
   test("matches declared host platforms", () => {
-    const skill = { platforms: ["macos", "linux"] as const };
+    const skill = { platforms: ["macos"] as const };
     expect(isSkillCompatibleWithPlatform(skill, "darwin")).toBe(true);
-    expect(isSkillCompatibleWithPlatform(skill, "linux")).toBe(true);
-    expect(isSkillCompatibleWithPlatform(skill, "win32")).toBe(false);
+    expect(isSkillCompatibleWithPlatform(skill, "linux")).toBe(false);
   });
 
   test("filters incompatible skills from offer surfaces", () => {
@@ -35,8 +33,8 @@ describe("skill platform compatibility", () => {
     ];
 
     expect(
-      filterSkillsByPlatform(skills, "win32").map((skill) => skill.id),
-    ).toEqual(["portable", "windows-only"]);
+      filterSkillsByPlatform(skills, "darwin").map((skill) => skill.id),
+    ).toEqual(["portable", "mac-only"]);
   });
 
   test("normalizes valid unique metadata values", () => {

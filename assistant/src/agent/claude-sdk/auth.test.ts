@@ -167,7 +167,6 @@ describe("Claude Agent auth preflight", () => {
       MAX_STRUCTURED_OUTPUT_RETRIES: "2",
       XDG_CONFIG_HOME: "/home/user/config",
       ANTHROPIC_CONFIG_DIR: "/home/user/anthropic-profile",
-      SystemRoot: "C:\\Windows",
       https_proxy: "https://proxy.example.com",
       NODE_EXTRA_CA_CERTS: "/home/user/ca.pem",
       APP_SECRET: "private-app-credential",
@@ -189,7 +188,6 @@ describe("Claude Agent auth preflight", () => {
       MAX_STRUCTURED_OUTPUT_RETRIES: env.MAX_STRUCTURED_OUTPUT_RETRIES,
       XDG_CONFIG_HOME: env.XDG_CONFIG_HOME,
       ANTHROPIC_CONFIG_DIR: env.ANTHROPIC_CONFIG_DIR,
-      SystemRoot: env.SystemRoot,
       https_proxy: env.https_proxy,
       NODE_EXTRA_CA_CERTS: env.NODE_EXTRA_CA_CERTS,
     });

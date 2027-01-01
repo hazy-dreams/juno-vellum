@@ -19,15 +19,6 @@ interface HostClientContext {
   sourceActorPrincipalId?: string;
 }
 
-export function desktopClientName(
-  context: HostClientContext,
-): "Windows" | "macOS" {
-  return context.clientOs === "windows" ||
-    context.transportInterface === "windows"
-    ? "Windows"
-    : "macOS";
-}
-
 export function supportsClientOs(
   supportedClientOs: readonly ClientOs[] | undefined,
   clientOs: ClientOs | undefined,
@@ -58,7 +49,6 @@ export function getEligibleHostClientOs(
   const eligible = new Set<ClientOs>();
   const sourceClientOs =
     context.transportInterface === "macos" ||
-    context.transportInterface === "windows" ||
     context.transportInterface === "linux"
       ? context.transportInterface
       : context.clientOs;

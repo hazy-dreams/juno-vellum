@@ -7,12 +7,7 @@
  */
 import { readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, win32 } from "node:path";
-
-import {
-  pathListDelimiter,
-  prependUniquePathEntries,
-} from "@vellumai/environments/shell";
+import { delimiter } from "node:path";
 
 import { getGatewayInternalBaseUrl } from "../../config/env.js";
 import { getDataDir, getWorkspaceDir } from "../../util/platform.js";
@@ -89,18 +84,6 @@ export const SAFE_ENV_VARS = [
   // owning plugin install name after sanitizing the child environment.
   // Inheriting a parent-supplied value would let an arbitrary process
   // claim another plugin's credential scope.
-] as const;
-
-export const WINDOWS_SAFE_ENV_VARS = [
-  "SystemRoot",
-  "COMSPEC",
-  "USERPROFILE",
-  "APPDATA",
-  "LOCALAPPDATA",
-  "TEMP",
-  "TMP",
-  "PATHEXT",
-  "SystemDrive",
 ] as const;
 
 export const KATA_SAFE_ENV_VARS = [
@@ -190,29 +173,19 @@ function kataPythonPaths(dataRoot: string): string[] {
 // install (Bun only, no Node) removing it would break every `#!/usr/bin/env
 // node` CLI outright.
 function bunNodeShimParents(sourceEnv: NodeJS.ProcessEnv): string[] {
-  const roots = [
-    tmpdir(),
-    "/tmp",
-    sourceEnv.TMPDIR,
-    sourceEnv.TEMP,
-    sourceEnv.TMP,
-  ];
+  const roots = [tmpdir(), "/tmp", sourceEnv.TMPDIR];
   return roots
     .filter((root): root is string => Boolean(root))
-    .map((root) => root.replace(/[\\/]+$/, ""));
+    .map((root) => root.replace(/\/+$/, ""));
 }
 
 function hasNodeExecutable(dir: string): boolean {
-  for (const name of ["node", "node.exe"]) {
-    try {
-      if (statSync(`${dir}/${name}`).isFile()) {
-        return true;
-      }
-    } catch {
-      // Entry missing or unreadable: not a Node interpreter we can use.
-    }
+  try {
+    return statSync(`${dir}/node`).isFile();
+  } catch {
+    // Entry missing or unreadable: not a Node interpreter we can use.
+    return false;
   }
-  return false;
 }
 
 function stripBunNodeShimDirs(
@@ -220,14 +193,10 @@ function stripBunNodeShimDirs(
   sourceEnv: NodeJS.ProcessEnv,
 ): string {
   const parents = bunNodeShimParents(sourceEnv);
-  const separator = pathListDelimiter();
-  const entries = value.split(separator);
+  const entries = value.split(delimiter);
   const kept = entries.filter((entry) => {
-    const normalized = entry.replace(/[\\/]+$/, "");
-    const cut = Math.max(
-      normalized.lastIndexOf("/"),
-      normalized.lastIndexOf("\\"),
-    );
+    const normalized = entry.replace(/\/+$/, "");
+    const cut = normalized.lastIndexOf("/");
     if (cut < 0) {
       return true;
     }
@@ -242,7 +211,7 @@ function stripBunNodeShimDirs(
   if (!kept.some(hasNodeExecutable)) {
     return value;
   }
-  return kept.join(separator);
+  return kept.join(delimiter);
 }
 
 /**
@@ -260,41 +229,26 @@ export const ALWAYS_INJECTED_ENV_VARS = [
 function appendUniquePathEntries(
   value: string | undefined,
   entries: readonly string[],
-  separator = pathListDelimiter(),
 ): string {
-  const parts = value ? value.split(separator).filter(Boolean) : [];
+  const parts = value ? value.split(delimiter).filter(Boolean) : [];
   for (const entry of entries) {
     if (!parts.includes(entry)) {
       parts.push(entry);
     }
   }
-  return parts.join(separator);
+  return parts.join(delimiter);
 }
 
 export function buildSanitizedEnv(
-  hostPlatform: NodeJS.Platform = process.platform,
   sourceEnv: NodeJS.ProcessEnv = process.env,
-  options?: { execPath?: string },
 ): Record<string, string> {
   const env: Record<string, string> = {};
   const isKataRuntime = isKataFamilyRuntime(sourceEnv.VELLUM_SANDBOX_RUNTIME);
-  const platformVars =
-    hostPlatform === "win32" ? WINDOWS_SAFE_ENV_VARS : ([] as const);
   const safeEnvVars = isKataRuntime
-    ? [...SAFE_ENV_VARS, ...platformVars, ...KATA_SAFE_ENV_VARS]
-    : [...SAFE_ENV_VARS, ...platformVars];
-
-  const windowsEnv =
-    hostPlatform === "win32"
-      ? new Map(
-          Object.entries(sourceEnv).map(([key, value]) => [
-            key.toLowerCase(),
-            value,
-          ]),
-        )
-      : null;
+    ? [...SAFE_ENV_VARS, ...KATA_SAFE_ENV_VARS]
+    : SAFE_ENV_VARS;
   for (const key of safeEnvVars) {
-    const value = windowsEnv?.get(key.toLowerCase()) ?? sourceEnv[key];
+    const value = sourceEnv[key];
     if (value != null) {
       env[key] = value;
     }
@@ -319,7 +273,7 @@ export function buildSanitizedEnv(
       env.BUN_INSTALL = `${env.HOME}/.bun`;
       env.PATH = appendUniquePathEntries(
         `${env.PYTHONUSERBASE}/bin:${env.BUN_INSTALL}/bin`,
-        env.PATH.split(pathListDelimiter()).filter(Boolean),
+        env.PATH.split(delimiter).filter(Boolean),
       );
     }
   }
@@ -351,47 +305,5 @@ export function buildSanitizedEnv(
   if (!env.LC_ALL) {
     env.LC_ALL = utf8Locale;
   }
-  // Windows: guarantee the system directories are reachable. The daemon can
-  // be spawned with a minimal PATH (app dirs + SystemRoot dirs) that omits
-  // `System32\WindowsPowerShell\v1.0` — the directory powershell.exe actually
-  // lives in — so bare-name spawns of the Windows shell fail with
-  // `Executable not found in $PATH: "powershell.exe"`. Unique-prepend is a
-  // no-op for entries already present, so this is safe to always run.
-  if (hostPlatform === "win32" && env.SystemRoot) {
-    const systemRoot = env.SystemRoot;
-    env.PATH = prependUniquePathEntries(
-      env.PATH,
-      [
-        win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0"),
-        win32.join(systemRoot, "System32"),
-        win32.join(systemRoot, "System32", "Wbem"),
-      ],
-      hostPlatform,
-    );
-  }
-  prependWindowsAssistantDir(
-    env,
-    hostPlatform,
-    options?.execPath ?? process.execPath,
-  );
   return withTestEnvGuard(env);
-}
-
-function prependWindowsAssistantDir(
-  env: Record<string, string>,
-  hostPlatform: NodeJS.Platform,
-  execPath: string,
-): void {
-  if (hostPlatform !== "win32") {
-    return;
-  }
-  const execDir = dirname(execPath);
-  try {
-    if (!statSync(join(execDir, "assistant.exe")).isFile()) {
-      return;
-    }
-  } catch {
-    return;
-  }
-  env.PATH = prependUniquePathEntries(env.PATH, [execDir], hostPlatform);
 }

@@ -292,11 +292,7 @@ function resolveStatusCommand(context: SlashContext): SlashResolution {
 
 const CLEAN_HELP_LINE =
   "/clean — Strip injected runtime context and reset memory injection state (no summarization)";
-const FORK_CAPABLE_INTERFACES = new Set<InterfaceId>([
-  "macos",
-  "windows",
-  "ios",
-]);
+const FORK_CAPABLE_INTERFACES = new Set<InterfaceId>(["macos", "ios"]);
 
 function resolveCommandsList(context?: SlashContext): string[] {
   const fallbackLines = [

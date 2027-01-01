@@ -131,7 +131,7 @@ Browser operations are executed through the running assistant.
 Virtual desktop is available only for platform-hosted assistants.
 In the web client, automatic selection prefers virtual desktop Chrome when
 its feature is enabled and the conversation has an
-identified guardian. The macOS and Windows apps keep their existing browser
+identified guardian. The macOS app keeps its existing browser
 selection and fallback behavior; use --virtual-desktop to select it there.
 Existing sessions and explicit backend/client choices take priority.
 --browser-mode local (alias playwright) means the assistant's Playwright browser,

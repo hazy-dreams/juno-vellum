@@ -839,7 +839,6 @@ export function buildChannelCapabilityBlock(
     caps.supportsVoiceInput &&
     !isGroupChatType(caps.chatType) &&
     clientOs !== "macos" &&
-    clientOs !== "windows" &&
     clientOs !== "linux"
   ) {
     return null;
@@ -859,13 +858,6 @@ export function buildChannelCapabilityBlock(
     lines.push("");
     lines.push(
       "On macOS, drive apps with the computer-use skill; `host_bash` is for shell commands.",
-    );
-  }
-
-  if (clientOs === "windows") {
-    lines.push("");
-    lines.push(
-      "On Windows, `host_bash` runs PowerShell. Use PowerShell syntax and Windows paths. Prefer PowerShell or CLI automation over foreground computer use when either can complete the task reliably.",
     );
   }
 

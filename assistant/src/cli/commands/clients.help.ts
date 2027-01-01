@@ -9,7 +9,6 @@ import type { CliCommandHelp } from "../lib/cli-command-help.js";
 
 const CLIENT_LABELS: Record<keyof typeof HOST_PROXY_SUPPORT, string> = {
   macos: "macOS desktop",
-  windows: "Windows desktop",
   linux: "Linux desktop",
   "chrome-extension": "Chrome extension",
 };
@@ -37,7 +36,7 @@ export const clientsHelp: CliCommandHelp = {
   description: "Discover and manage connected clients",
   helpText: `
 Clients are the applications currently connected to the assistant -
-macOS, Windows or Linux desktop, iOS, Android, web, Chrome extension,
+macOS or Linux desktop, iOS, Android, web, Chrome extension,
 or CLI. Each client has a set of capabilities (e.g. host_bash,
 host_file) that determine which tools the assistant can route through
 it.

@@ -40,12 +40,10 @@ export interface ScriptResult {
 /**
  * Run a shell command and capture its output.
  *
- * Uses the platform shell so the command string supports pipes, redirects,
- * and shell builtins. Windows uses PowerShell and POSIX hosts use Bash. Output
- * is truncated to {@link MAX_OUTPUT_BYTES} to keep schedule_runs rows bounded.
+ * Uses Bash so the command string supports pipes, redirects, and shell
+ * builtins. Output is truncated to {@link MAX_OUTPUT_BYTES} to keep schedule_runs rows bounded.
  *
- * The command runs in its own process group or Windows process tree. The tree
- * is terminated on timeout and swept after exit so background children cannot
+ * The command runs in its own process group. The tree is terminated on timeout and swept after exit so background children cannot
  * outlive the run.
  */
 export async function runScript(

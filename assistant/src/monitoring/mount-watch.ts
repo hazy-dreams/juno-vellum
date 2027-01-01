@@ -9,7 +9,7 @@
  * watched set actually changes: a virtiofs bind that disappears, a fstype
  * swap, or a statfs size collapse on `/workspace` or `/data`.
  *
- * Windows and macOS have no `/proc/self/mountinfo`; those platforms no-op.
+ * macOS has no `/proc/self/mountinfo`, so it no-ops there.
  */
 
 import { readFileSync, statfsSync } from "node:fs";
@@ -124,7 +124,8 @@ export function isWatchedMount(
     return true;
   }
   return watchedMountPoints.some(
-    (point) => entry.mountPoint === point || entry.mountPoint.startsWith(`${point}/`),
+    (point) =>
+      entry.mountPoint === point || entry.mountPoint.startsWith(`${point}/`),
   );
 }
 
@@ -236,14 +237,14 @@ function defaultStatPath(path: string): PathFsSnapshot {
 }
 
 /**
- * Snapshot the assistant container's watched mounts. Returns null on Windows
- * and macOS, or when `/proc/self/mountinfo` is unreadable.
+ * Snapshot the assistant container's watched mounts. Returns null on macOS,
+ * or when `/proc/self/mountinfo` is unreadable.
  */
 export function collectMountSnapshot(
   options: CollectMountSnapshotOptions = {},
 ): MountSnapshot | null {
   const platform = options.platform ?? process.platform;
-  if (platform === "win32" || platform === "darwin") {
+  if (platform === "darwin") {
     return null;
   }
 

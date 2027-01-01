@@ -45,10 +45,10 @@ describe("isDesktopAttended", () => {
     expect(isDesktopAttended()).toBe(true);
   });
 
-  test("fresh active windows client is attended", () => {
+  test("fresh active linux client is attended", () => {
     registerClient({
-      clientId: "windows-1",
-      interfaceId: "windows",
+      clientId: "linux-1",
+      interfaceId: "linux",
       presence: "active",
     });
     expect(isDesktopAttended()).toBe(true);
@@ -104,8 +104,8 @@ describe("isDesktopAttended", () => {
   test("one active desktop client among several is enough", () => {
     registerClient({ clientId: "mac-1", presence: "away" });
     registerClient({
-      clientId: "windows-1",
-      interfaceId: "windows",
+      clientId: "linux-1",
+      interfaceId: "linux",
       presence: "active",
     });
     expect(isDesktopAttended()).toBe(true);
@@ -122,10 +122,10 @@ describe("isDesktopAttended scoped to an actor principal", () => {
     expect(isDesktopAttended({ actorPrincipalId: "actor-a" })).toBe(true);
   });
 
-  test("matching actor principal on windows is attended", () => {
+  test("matching actor principal on linux is attended", () => {
     registerClient({
-      clientId: "windows-1",
-      interfaceId: "windows",
+      clientId: "linux-1",
+      interfaceId: "linux",
       presence: "active",
       actorPrincipalId: "actor-a",
     });

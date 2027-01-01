@@ -653,11 +653,6 @@ describe("skill_load tool", () => {
   });
 
   test("references/ directory skips symlinked markdown files that escape the skill directory", async () => {
-    if (process.platform === "win32") {
-      // Symlink creation is not consistently available in Windows test environments.
-      return;
-    }
-
     const skillDir = join(TEST_DIR, "skills", "refs-symlink");
     mkdirSync(skillDir, { recursive: true });
     mkdirSync(join(skillDir, "references"), { recursive: true });
@@ -853,10 +848,7 @@ describe("skill_load tool", () => {
       },
     ]);
 
-    const result = await executeSkillLoad(
-      { skill: "platform-tools" },
-      "windows",
-    );
+    const result = await executeSkillLoad({ skill: "platform-tools" }, "linux");
 
     expect(result.content).not.toContain("mac_only_action");
     expect(result.content).toContain("desktop_action");

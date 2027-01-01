@@ -16,7 +16,7 @@ import {
   readFileSync,
   unlinkSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { isPidAlive } from "@vellumai/environments/process-liveness";
@@ -54,10 +54,7 @@ function isEsrchError(err: unknown): boolean {
 }
 
 /** Kill-0 plus command-line identity for a PID file. */
-function probePidFile(
-  path: string,
-  signature: readonly string[],
-): WorkerProcessStatus {
+function probePidFile(path: string, signature: string): WorkerProcessStatus {
   if (!existsSync(path)) {
     return { status: "not_running" };
   }
@@ -99,7 +96,7 @@ function probePidFile(
 /**
  * Read a PID file and report whether this worker is actually running there.
  *
- * Identity comes from the same `entry` / `packagedEntry` spawn uses. A missing
+ * Identity comes from the same `entry` spawn uses. A missing
  * or malformed file reports not_running. A file pointing at a dead process, or
  * at a live process whose command line is not this worker (a recycled PID
  * after a container restart), is cleaned up and reported as not_running. A
@@ -110,9 +107,8 @@ function probePidFile(
 export function probeWorkerPidFile(
   pidPath: string,
   entry: URL,
-  packagedEntry?: PackagedWorkerEntry,
 ): WorkerProcessStatus {
-  return probePidFile(pidPath, workerKindSignature(entry, packagedEntry));
+  return probePidFile(pidPath, workerKindSignature(entry));
 }
 
 /** Thrown when a worker process fails to come up within the wait window. */
@@ -156,52 +152,11 @@ export interface SpawnWorkerProcessOptions {
   terminateOnTimeout?: boolean;
 }
 
-export type PackagedWorkerEntry =
-  | "monitoring"
-  | "memory"
-  | "routes"
-  | "db-integrity";
-
-interface WorkerCommandRuntime {
-  platform: NodeJS.Platform;
-  execPath: string;
-  executableExists: (path: string) => boolean;
-}
-
-function defaultWorkerCommandRuntime(): WorkerCommandRuntime {
-  return {
-    platform: process.platform,
-    execPath: process.execPath,
-    executableExists: existsSync,
-  };
-}
-
-/**
- * How a packaged Windows runtime spawns this worker, or null when the worker
- * runs from source. Only packaged Windows runtimes ship the executable.
- */
-function packagedWorkerSpawn(
-  packagedEntry: PackagedWorkerEntry | undefined,
-  runtime: WorkerCommandRuntime,
-): { executable: string; entry: PackagedWorkerEntry } | null {
-  if (runtime.platform === "win32" && packagedEntry) {
-    const executable = join(dirname(runtime.execPath), "vellum-worker.exe");
-    if (runtime.executableExists(executable)) {
-      return { executable, entry: packagedEntry };
-    }
-  }
-  return null;
-}
-
-export function resolveWorkerCommand(
-  entry: URL,
-  packagedEntry: PackagedWorkerEntry | undefined,
-  runtime: WorkerCommandRuntime = defaultWorkerCommandRuntime(),
-): string[] {
-  const packaged = packagedWorkerSpawn(packagedEntry, runtime);
-  if (packaged) {
-    return [packaged.executable, packaged.entry];
-  }
+export function resolveWorkerCommand(entry: URL): string[] {
+  // `fileURLToPath`, not `.pathname`: a URL's pathname is percent-encoded, so
+  // an install path containing a space (every macOS desktop install lives
+  // under "Application Support") would reach bun as "Application%20Support"
+  // and the entry would not be found.
   return ["bun", "--smol", "run", fileURLToPath(entry)];
 }
 
@@ -246,54 +201,18 @@ async function waitForWorkerPidFile(
   return existsSync(pidPath) ? "ready" : "timeout";
 }
 
-/** Path separators differ by platform; compare command lines on one form. */
-function normalizeSeparators(value: string): string {
-  return value.replaceAll("\\", "/");
-}
-
-/** Whether a command line carries every fragment that marks this worker. */
-function matchesSignature(
-  command: string,
-  signature: readonly string[],
-): boolean {
-  const normalized = normalizeSeparators(command);
-  return signature.every((part) =>
-    normalized.includes(normalizeSeparators(part)),
-  );
-}
-
 /**
- * Fragments of a command line that together mark a process as this worker,
- * whichever install it came from. All must be present.
+ * The fragment of a command line that marks a process as this worker,
+ * whichever install it came from.
  *
  * This is a safety guard, not the ownership test. Ownership is decided by
  * parentage; this only keeps us from signalling a process that happens to hold
  * a recycled PID. Three trailing path segments are specific enough
  * (`src/monitoring/worker.ts`, `defaults/memory/worker.ts`) that an unrelated
- * program running some other `worker.ts` does not match. Packaged workers all
- * run one executable and are told apart by the subcommand, so the signature
- * carries both: matching on the executable alone would let one packaged
- * worker's slot reclaim another's process.
+ * program running some other `worker.ts` does not match.
  */
-export function workerKindSignature(
-  entry: URL,
-  packagedEntry: PackagedWorkerEntry | undefined,
-  runtime: WorkerCommandRuntime = defaultWorkerCommandRuntime(),
-): readonly string[] {
-  const packaged = packagedWorkerSpawn(packagedEntry, runtime);
-  if (packaged) {
-    // Matched as separate fragments rather than one adjacent string: a Windows
-    // command line may quote the executable path, so the two are not reliably
-    // neighbours.
-    return ["vellum-worker", packaged.entry];
-  }
-  return [
-    normalizeSeparators(fileURLToPath(entry))
-      .split("/")
-      .filter(Boolean)
-      .slice(-3)
-      .join("/"),
-  ];
+export function workerKindSignature(entry: URL): string {
+  return fileURLToPath(entry).split("/").filter(Boolean).slice(-3).join("/");
 }
 
 /**
@@ -315,7 +234,7 @@ export type OrphanFate = "gone" | "orphan" | "identity-unreadable";
 export function classifyOrphanAfterWait(
   alive: boolean,
   command: string | null,
-  signature: readonly string[],
+  signature: string,
 ): OrphanFate {
   if (!alive) {
     return "gone";
@@ -323,11 +242,11 @@ export function classifyOrphanAfterWait(
   if (command == null) {
     return "identity-unreadable";
   }
-  return matchesSignature(command, signature) ? "orphan" : "gone";
+  return command.includes(signature) ? "orphan" : "gone";
 }
 
 /** Re-read the orphan's fate for `pid` from the live process table. */
-function orphanFate(pid: number, signature: readonly string[]): OrphanFate {
+function orphanFate(pid: number, signature: string): OrphanFate {
   return classifyOrphanAfterWait(
     isPidAlive(pid),
     readRawProcessCommand(pid),
@@ -381,7 +300,7 @@ async function stopOrphanedWorker(
   pid: number,
   pidPath: string,
   workerLabel: string,
-  signature: readonly string[],
+  signature: string,
 ): Promise<boolean> {
   try {
     process.kill(pid, "SIGTERM");
@@ -460,7 +379,7 @@ export type WorkerSlotDecision =
 export function decideWorkerSlot(
   status: WorkerProcessStatus,
   row: Pick<ProcessTableRow, "pid" | "ppid" | "command"> | null,
-  signature: readonly string[],
+  signature: string,
   selfPid: number,
   isOwnerAlive: (pid: number) => boolean,
   pid1OwnsWorkers: boolean,
@@ -471,7 +390,7 @@ export function decideWorkerSlot(
   if (!row) {
     return { action: "adopt", pid: status.pid };
   }
-  if (!matchesSignature(row.command, signature)) {
+  if (!row.command.includes(signature)) {
     return { action: "spawn" };
   }
   const ownership = classifyWorkerOwnership(
@@ -493,7 +412,7 @@ export function decideWorkerSlot(
  */
 function inspectWorkerSlot(
   pidPath: string,
-  signature: readonly string[],
+  signature: string,
 ): WorkerSlotDecision {
   const status = probePidFile(pidPath, signature);
   if (status.status !== "running" || status.pid == null) {
@@ -513,7 +432,7 @@ function inspectWorkerSlot(
     table.find((row) => row.pid === pid)?.command ?? null;
 
   const row = table.find((entry) => entry.pid === status.pid) ?? null;
-  if (row && !matchesSignature(row.command, signature)) {
+  if (row && !row.command.includes(signature)) {
     log.info(
       { pid: row.pid, pidPath },
       "Worker PID file names a live process this runtime does not recognise as its worker; releasing the slot rather than treating it as running",
@@ -545,7 +464,7 @@ async function reclaimWorkerSlot(
   pid: number,
   pidPath: string,
   workerLabel: string,
-  signature: readonly string[],
+  signature: string,
 ): Promise<number | null> {
   if (!(await stopOrphanedWorker(pid, pidPath, workerLabel, signature))) {
     // Still running and beyond our reach. One stale worker beats two live ones.
@@ -614,8 +533,6 @@ export async function spawnWorkerProcess(args: {
   pidPath: string;
   /** Worker entry script, e.g. `new URL("./worker.ts", import.meta.url)`. */
   entry: URL;
-  /** Entry bundled into vellum-worker.exe for packaged Windows runtimes. */
-  packagedEntry?: PackagedWorkerEntry;
   /** Human-readable name used in spawn-failure messages, e.g. "Memory worker". */
   workerLabel: string;
   options?: SpawnWorkerProcessOptions;
@@ -625,7 +542,7 @@ export async function spawnWorkerProcess(args: {
   const pidWaitTimeoutMs = opts.pidWaitTimeoutMs ?? PID_FILE_WAIT_TIMEOUT_MS;
   const pidPollIntervalMs = opts.pidPollIntervalMs ?? PID_FILE_POLL_INTERVAL_MS;
 
-  const signature = workerKindSignature(args.entry, args.packagedEntry);
+  const signature = workerKindSignature(args.entry);
   const decision = inspectWorkerSlot(args.pidPath, signature);
   if (decision.action === "adopt") {
     return { pid: decision.pid, alreadyRunning: true };
@@ -659,15 +576,8 @@ export async function spawnWorkerProcess(args: {
     // output is at least visible to the spawning process.
   }
 
-  // Source workers use bun's small-heap mode. Packaged Windows workers use the
-  // compiled worker executable. Both receive the RAM hint from worker-memory.
-  //
-  // `fileURLToPath`, not `.pathname`: a URL's pathname is percent-encoded, so
-  // an install path containing a space (every macOS desktop install lives
-  // under "Application Support") would reach bun as "Application%20Support"
-  // and the entry would not be found.
   const child = Bun.spawn({
-    cmd: resolveWorkerCommand(args.entry, args.packagedEntry),
+    cmd: resolveWorkerCommand(args.entry),
     env: workerMemoryEnv(),
     stdio: ["ignore", "ignore", stderrFd],
     // Every worker is a direct child of the daemon. That parentage is the
@@ -735,9 +645,8 @@ export async function spawnWorkerProcess(args: {
 export function stopWorkerProcess(
   pidPath: string,
   entry: URL,
-  packagedEntry?: PackagedWorkerEntry,
 ): WorkerProcessStatus {
-  const current = probeWorkerPidFile(pidPath, entry, packagedEntry);
+  const current = probeWorkerPidFile(pidPath, entry);
   if (current.status === "running" && current.pid != null) {
     process.kill(current.pid, "SIGTERM");
   }

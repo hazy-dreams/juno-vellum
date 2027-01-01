@@ -149,10 +149,6 @@ describe("resolveOffsiteDestinations", () => {
     expect(result[0].encrypt).toBe(true);
   });
 
-  test("returns no implicit destination on Windows", () => {
-    expect(resolveOffsiteDestinations(null, "win32")).toEqual([]);
-  });
-
   test("returns an empty array unchanged", () => {
     expect(resolveOffsiteDestinations([])).toEqual([]);
   });

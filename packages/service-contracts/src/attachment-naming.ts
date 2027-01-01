@@ -78,11 +78,8 @@ export function inferMimeType(filename: string): string {
  * extension (`desktop.png`), staying unique per link even when several
  * links share a basename; the raw basename is the last resort.
  *
- * The basename fallback splits on both `/` and `\\` so it handles POSIX
- * sandbox paths, `vellum://` URL paths, and Windows host paths alike.
- * Splitting on both separators regardless of the runtime platform also
- * covers Windows host paths resolved by a non-Windows daemon, which
- * platform-selected `node:path` semantics cannot.
+ * The basename fallback splits on `/`, which covers file paths and
+ * `vellum://` URL paths alike.
  */
 export function resolveAttachmentFilename(
   preferred: string | undefined,
@@ -90,7 +87,7 @@ export function resolveAttachmentFilename(
   filenameSource: "explicit" | "label" = "explicit",
 ): string {
   const fallback =
-    resolvedPath.split(/[\\/]/).filter(Boolean).pop() ?? resolvedPath;
+    resolvedPath.split("/").filter(Boolean).pop() ?? resolvedPath;
   if (!preferred) {
     return fallback;
   }

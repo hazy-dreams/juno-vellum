@@ -301,7 +301,7 @@ async function buildPkbReminderWithHints(
           if (inContext.has(abs)) {
             return false;
           }
-          const threshold = r.path.replace(/\\/g, "/").startsWith("archive/")
+          const threshold = r.path.startsWith("archive/")
             ? PKB_HINT_ARCHIVE_THRESHOLD
             : PKB_HINT_THRESHOLD;
           return r.denseScore >= threshold;

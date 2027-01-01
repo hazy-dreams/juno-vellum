@@ -1157,12 +1157,11 @@ export function listAppFiles(appId: string): string[] {
       const fullPath = join(dir, entry);
       const relPath = relative(appDir, fullPath);
       // Skip records/ directory
-      const normalized = relPath.replace(/\\/g, "/");
-      if (normalized === "records" || normalized.startsWith("records/")) {
+      if (relPath === "records" || relPath.startsWith("records/")) {
         continue;
       }
       // Skip app.json
-      if (normalized === "app.json") {
+      if (relPath === "app.json") {
         continue;
       }
 
@@ -1170,7 +1169,7 @@ export function listAppFiles(appId: string): string[] {
       if (stat.isDirectory()) {
         walk(fullPath);
       } else {
-        results.push(normalized);
+        results.push(relPath);
       }
     }
   }

@@ -4,18 +4,9 @@
  * Extracts `Authorization: Bearer <token>`, verifies the JWT, and
  * builds an AuthContext from the claims.
  *
- * Accepts two JWT audiences:
- *   - `vellum-daemon` — primary audience, used by the gateway's runtime
- *     proxy after token exchange.
- *   - `vellum-gateway` — fallback audience, used by direct local clients
- *     (e.g., the macOS app's SettingsStore) that hold a guardian-issued
- *     JWT but call daemon endpoints directly without routing through the
- *     gateway's runtime proxy. Both daemon and gateway share the same
- *     HMAC signing key (~/.vellum/protected/actor-token-signing-key),
- *     so the signature is valid regardless of audience.
- *
- * Replaces both the legacy bearer shared-secret check and the
- * actor-token HMAC middleware with a single JWT verification path.
+ * Only accepts tokens minted for the assistant (`vellum-daemon`). A client's
+ * own token (`vellum-gateway`) works at the gateway, which verifies it and
+ * mints the one sent here.
  */
 
 import { getLogger } from "../../util/logger.js";
@@ -67,30 +58,7 @@ export function authenticateRequest(req: Request): AuthenticateResult {
 
   const path = new URL(req.url).pathname;
 
-  // Verify the JWT — prefer vellum-daemon audience (gateway-proxied requests
-  // and daemon-minted tokens), but also accept vellum-gateway audience for
-  // direct local clients (macOS SettingsStore) that hold a guardian-issued JWT
-  // and call daemon endpoints without routing through the gateway runtime proxy.
-  let verifyResult = verifyToken(rawToken, "vellum-daemon");
-  if (
-    !verifyResult.ok &&
-    verifyResult.reason?.startsWith("audience_mismatch")
-  ) {
-    verifyResult = verifyToken(rawToken, "vellum-gateway");
-    // Normalize gateway-audience claims to daemon context so that
-    // buildAuthContext applies the same assistantId normalization
-    // (aud=vellum-daemon → assistantId='self') that gateway-exchanged
-    // tokens receive. Without this rewrite, the external assistant ID
-    // from the guardian-issued JWT would leak into daemon-internal
-    // scoping (storage keys, routing), violating the invariant
-    // documented in context.ts:30-33.
-    if (verifyResult.ok) {
-      verifyResult = {
-        ok: true,
-        claims: { ...verifyResult.claims, aud: "vellum-daemon" },
-      };
-    }
-  }
+  const verifyResult = verifyToken(rawToken, "vellum-daemon");
   if (!verifyResult.ok) {
     // Stale policy epoch gets a specific error code so clients can refresh
     if (verifyResult.reason === "stale_policy_epoch") {

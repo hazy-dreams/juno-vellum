@@ -233,21 +233,22 @@ vellum ps`}</code>
             </SectionHeading>
             <p className="mb-3 text-zinc-600">
               The runtime exposes a versioned REST API at{" "}
-              <code>/v1</code>. On a local install the daemon listens
-              on a loopback port; the CLI handles auth for you, but you
-              can also call the API directly with a JWT bearer token.
+              <code>/v1</code>, reached through the gateway. On a local
+              install the gateway listens on a loopback port; the CLI
+              handles auth for you, but you can also call it directly
+              with a JWT bearer token.
             </p>
             <pre className="mb-3 overflow-x-auto rounded-lg bg-zinc-900 p-4 text-sm text-zinc-100">
               <code>{`# list conversations
 curl -H "Authorization: Bearer $VELLUM_JWT" \\
-     http://127.0.0.1:7821/v1/conversations
+     http://127.0.0.1:7830/v1/conversations
 
 # post a message into a conversation
 curl -X POST \\
      -H "Authorization: Bearer $VELLUM_JWT" \\
      -H "Content-Type: application/json" \\
      -d '{"text": "hello"}' \\
-     http://127.0.0.1:7821/v1/messages`}</code>
+     http://127.0.0.1:7830/v1/messages`}</code>
             </pre>
             <p className="mb-0 text-zinc-600">
               Auth is JWT-only: every request needs an{" "}
@@ -275,7 +276,7 @@ curl -X POST \\
             <pre className="mb-3 overflow-x-auto rounded-lg bg-zinc-900 p-4 text-sm text-zinc-100">
               <code>{`curl -N \\
      -H "Authorization: Bearer $VELLUM_JWT" \\
-     http://127.0.0.1:7821/v1/events`}</code>
+     http://127.0.0.1:7830/v1/events`}</code>
             </pre>
             <p className="mb-0 text-zinc-600">
               See{" "}

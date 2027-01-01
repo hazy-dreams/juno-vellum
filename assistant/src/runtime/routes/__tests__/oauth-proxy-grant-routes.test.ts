@@ -11,6 +11,7 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
 import type { OAuthConnection } from "../../../oauth/connection.js";
+import type { TokenClaims } from "../../auth/types.js";
 import type { RouteError } from "../errors.js";
 
 // ── Module mocks ────────────────────────────────────────────────────────────
@@ -74,7 +75,7 @@ mock.module("../../../util/logger.js", () => ({
     }),
 }));
 
-const { authenticateRequest } = await import("../../auth/middleware.js");
+const { buildAuthContext } = await import("../../auth/context.js");
 const { enforcePolicy, LOCAL_PRINCIPALS } =
   await import("../../auth/route-policy.js");
 const { initAuthSigningKey, verifyToken } =
@@ -116,11 +117,7 @@ async function grantError(body: Record<string, unknown>): Promise<RouteError> {
   throw new Error("Expected the grant to be refused");
 }
 
-function claimsOf(token: string): {
-  sub: string;
-  scope_profile: string;
-  exp: number;
-} {
+function claimsOf(token: string): TokenClaims {
   const result = verifyToken(token, "vellum-gateway");
   expect(result.ok).toBe(true);
   if (!result.ok) {
@@ -372,15 +369,13 @@ describe("connection failures", () => {
 // ── Reach of the grant ──────────────────────────────────────────────────────
 
 describe("what the grant opens", () => {
+  // The gateway verifies the grant and mints the assistant's token with the
+  // same subject and profile.
   function authContextFor(token: string) {
-    const result = authenticateRequest(
-      new Request(
-        "http://daemon.local/v1/oauth/proxy/stripe_link/v1/accounts",
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        },
-      ),
-    );
+    const result = buildAuthContext({
+      ...claimsOf(token),
+      aud: "vellum-daemon",
+    });
     expect(result.ok).toBe(true);
     if (!result.ok) {
       throw new Error("The grant did not authenticate");

@@ -207,7 +207,7 @@ describe("authenticateRequest", () => {
   });
 
   test("rejects token with wrong audience", () => {
-    // Mint a token with an unrecognized audience (neither vellum-daemon nor vellum-gateway)
+    // An audience neither service uses
     const token = mintValidToken({ aud: "vellum-other" as TokenAudience });
 
     const req = new Request("http://localhost/v1/messages", {
@@ -323,7 +323,7 @@ describe("authenticateRequest Authorization header forms", () => {
     }
   });
 
-  test("accepts a gateway-audience token through the fallback", () => {
+  test("refuses a client's gateway token", () => {
     const token = mintValidToken({
       aud: "vellum-gateway",
       sub: "actor:self:local-client",
@@ -335,10 +335,9 @@ describe("authenticateRequest Authorization header forms", () => {
     });
 
     const result = authenticateRequest(req);
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.context.actorPrincipalId).toBe("local-client");
-      expect(result.context.assistantId).toBe(DAEMON_INTERNAL_ASSISTANT_ID);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.response.status).toBe(401);
     }
   });
 
@@ -403,35 +402,31 @@ describe("authenticateRequest Authorization header forms", () => {
 
 // ---------------------------------------------------------------------------
 // oauth_proxy_v1 grants: the narrow bearer a third-party CLI presents to the
-// OAuth passthrough route. Accepted on either audience, and carrying nothing
+// OAuth passthrough route, as the gateway re-mints it. It carries nothing
 // but oauth.proxy.
 // ---------------------------------------------------------------------------
 
 describe("authenticateRequest for oauth_proxy_v1 grants", () => {
-  test.each(["vellum-daemon", "vellum-gateway"] as const)(
-    "accepts an %s-audience grant and grants only oauth.proxy",
-    (aud) => {
-      const token = mintValidToken({
-        aud,
-        sub: "local:self:oauth-proxy.stripe_link",
-        scope_profile: "oauth_proxy_v1",
-        policy_epoch: CURRENT_POLICY_EPOCH,
-        ttlSeconds: 60,
-      });
+  test("accepts a grant and grants only oauth.proxy", () => {
+    const token = mintValidToken({
+      sub: "local:self:oauth-proxy.stripe_link",
+      scope_profile: "oauth_proxy_v1",
+      policy_epoch: CURRENT_POLICY_EPOCH,
+      ttlSeconds: 60,
+    });
 
-      const req = new Request(
-        "http://localhost/v1/oauth/proxy/stripe_link/v1/accounts",
-        { method: "GET", headers: { Authorization: `Bearer ${token}` } },
-      );
+    const req = new Request(
+      "http://localhost/v1/oauth/proxy/stripe_link/v1/accounts",
+      { method: "GET", headers: { Authorization: `Bearer ${token}` } },
+    );
 
-      const result = authenticateRequest(req);
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.context.principalType).toBe("local");
-        expect(result.context.conversationId).toBe("oauth-proxy.stripe_link");
-        expect(result.context.scopes.has("oauth.proxy")).toBe(true);
-        expect(result.context.scopes.has("settings.write")).toBe(false);
-      }
-    },
-  );
+    const result = authenticateRequest(req);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.context.principalType).toBe("local");
+      expect(result.context.conversationId).toBe("oauth-proxy.stripe_link");
+      expect(result.context.scopes.has("oauth.proxy")).toBe(true);
+      expect(result.context.scopes.has("settings.write")).toBe(false);
+    }
+  });
 });

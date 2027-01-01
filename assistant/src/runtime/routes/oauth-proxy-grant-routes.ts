@@ -98,8 +98,7 @@ export async function handleOAuthProxyGrant({
   );
 
   // The gateway validates the edge token and re-mints a daemon token with the
-  // same subject and profile; the daemon middleware also accepts this audience
-  // directly.
+  // same subject and profile.
   const token = mintToken({
     aud: "vellum-gateway",
     sub: proxyGrantSubject(provider, pinnedAccount ?? undefined),

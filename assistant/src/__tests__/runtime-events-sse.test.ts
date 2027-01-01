@@ -12,10 +12,14 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { getOrCreateConversation } from "../persistence/conversation-key-store.js";
 import { getDb } from "../persistence/db-connection.js";
 import { initializeDb } from "../persistence/db-init.js";
+import {
+  ASSISTANT_URL,
+  type RuntimeTestServer,
+  serveRuntime,
+} from "../runtime/__tests__/runtime-test-server.js";
 import { buildAssistantEvent } from "../runtime/assistant-event.js";
 import { assistantEventHub } from "../runtime/assistant-event-hub.js";
 import { mintToken } from "../runtime/auth/token-service.js";
-import { RuntimeHttpServer } from "../runtime/http-server.js";
 
 await initializeDb();
 
@@ -29,8 +33,7 @@ const TEST_JWT = mintToken({
 const AUTH_HEADERS = { Authorization: `Bearer ${TEST_JWT}` };
 
 describe("SSE assistant-events endpoint", () => {
-  let server: RuntimeHttpServer;
-  let port: number;
+  let server: RuntimeTestServer;
 
   beforeEach(() => {
     const db = getDb();
@@ -39,9 +42,7 @@ describe("SSE assistant-events endpoint", () => {
   });
 
   async function startServer(): Promise<void> {
-    server = new RuntimeHttpServer({ port: 0 });
-    await server.start();
-    port = server.actualPort;
+    server = await serveRuntime();
   }
 
   async function stopServer(): Promise<void> {
@@ -49,7 +50,7 @@ describe("SSE assistant-events endpoint", () => {
   }
 
   function eventsUrl(params = ""): string {
-    return `http://127.0.0.1:${port}/v1/events${params ? `?${params}` : ""}`;
+    return `${ASSISTANT_URL}/v1/events${params ? `?${params}` : ""}`;
   }
 
   // ── Auth ──────────────────────────────────────────────────────────────────
@@ -57,7 +58,7 @@ describe("SSE assistant-events endpoint", () => {
   test("401 when bearer token is missing", async () => {
     await startServer();
 
-    const res = await fetch(eventsUrl("conversationKey=test-noauth"));
+    const res = await server.fetch(eventsUrl("conversationKey=test-noauth"));
     expect(res.status).toBe(401);
     // Consume body to prevent resource leak
     await res.body?.cancel();
@@ -68,7 +69,7 @@ describe("SSE assistant-events endpoint", () => {
   test("401 when bearer token is wrong", async () => {
     await startServer();
 
-    const res = await fetch(eventsUrl("conversationKey=test-badauth"), {
+    const res = await server.fetch(eventsUrl("conversationKey=test-badauth"), {
       headers: { Authorization: "Bearer wrong-token" },
     });
     expect(res.status).toBe(401);
@@ -82,7 +83,7 @@ describe("SSE assistant-events endpoint", () => {
   test("200 when conversationKey is omitted (unfiltered subscription)", async () => {
     await startServer();
 
-    const res = await fetch(eventsUrl(), { headers: AUTH_HEADERS });
+    const res = await server.fetch(eventsUrl(), { headers: AUTH_HEADERS });
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/event-stream");
     await res.body?.cancel();

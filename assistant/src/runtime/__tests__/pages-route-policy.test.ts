@@ -9,7 +9,6 @@
  */
 
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
@@ -45,7 +44,8 @@ mock.module("../../apps/app-store.js", () => ({
 const { setDbReady } = await import("../../daemon/daemon-readiness.js");
 const { CURRENT_POLICY_EPOCH } = await import("../auth/policy.js");
 const { mintToken } = await import("../auth/token-service.js");
-const { RuntimeHttpServer } = await import("../http-server.js");
+const { ASSISTANT_URL, serveRuntime } =
+  await import("./runtime-test-server.js");
 
 /** A desktop/web client token: `actor_client_v1` carries settings.read. */
 const ACTOR_JWT = mintToken({
@@ -66,14 +66,11 @@ const PROXY_GRANT_JWT = mintToken({
 });
 
 describe("GET /pages/:appId enforces its route policy", () => {
-  let server: InstanceType<typeof RuntimeHttpServer>;
-  let port = 0;
+  let server: Awaited<ReturnType<typeof serveRuntime>>;
 
   beforeAll(async () => {
     setDbReady(true);
-    server = new RuntimeHttpServer({ port: await getFreePort() });
-    await server.start();
-    port = server.actualPort;
+    server = await serveRuntime();
   });
 
   afterAll(async () => {
@@ -81,7 +78,7 @@ describe("GET /pages/:appId enforces its route policy", () => {
   });
 
   function fetchPage(token: string, appId = APP_ID): Promise<Response> {
-    return fetch(`http://127.0.0.1:${port}/pages/${appId}`, {
+    return server.fetch(`${ASSISTANT_URL}/pages/${appId}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
   }
@@ -108,7 +105,7 @@ describe("GET /pages/:appId enforces its route policy", () => {
   });
 
   test("refuses a request with no token at all", async () => {
-    const response = await fetch(`http://127.0.0.1:${port}/pages/${APP_ID}`);
+    const response = await server.fetch(`${ASSISTANT_URL}/pages/${APP_ID}`);
 
     expect(response.status).toBe(401);
   });
@@ -129,20 +126,3 @@ describe("GET /pages/:appId enforces its route policy", () => {
     expect(await response.text()).not.toContain("..");
   });
 });
-
-function getFreePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const address = probe.address();
-      probe.close(() => {
-        if (address && typeof address === "object") {
-          resolve(address.port);
-        } else {
-          reject(new Error("Failed to allocate free port"));
-        }
-      });
-    });
-  });
-}

@@ -210,7 +210,7 @@ When you need shared logic across packages, extract it into a `packages/` shared
 
 ## Public API / Webhook Ingress
 
-All inbound HTTP endpoints must be routed through the gateway (`gateway/`). See `gateway/AGENTS.md` for full rules including gateway-only API consumption, SKILL.md patterns, and channel identity vocabulary. Guard test: `gateway-only-guard.test.ts`.
+All inbound HTTP endpoints must be routed through the gateway (`gateway/`). See `gateway/AGENTS.md` for full rules including gateway-only API consumption, SKILL.md patterns, and channel identity vocabulary.
 
 ## Assistant Identity Boundary
 

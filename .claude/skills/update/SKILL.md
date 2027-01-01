@@ -46,7 +46,6 @@ The user may pass `$ARGUMENTS` to control branch behavior:
    pkill -x "vellum-assistant" || true
    pkill -f "gateway/src/index" || true
    lsof -ti :7830 | xargs kill -9 2>/dev/null || true
-   lsof -ti :7821 | xargs kill -9 2>/dev/null || true
    ```
    After fallback cleanup, run `vellum ps` again to confirm all processes are stopped.
 

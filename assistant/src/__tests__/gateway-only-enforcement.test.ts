@@ -5,9 +5,7 @@
  * - Runtime does not expose any Telegram webhook ingress routes
  * - Direct Twilio webhook routes return 410
  * - Internal forwarding routes (gateway→runtime) still work
- * - Relay WebSocket upgrade blocked for non-private-network origins (isPrivateNetworkOrigin)
- * - Relay WebSocket upgrade allowed from private network peers/origins
- * - Startup warning when RUNTIME_HTTP_HOST is not loopback
+ * - Stream WebSocket upgrades need a gateway service token
  */
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 
@@ -78,8 +76,12 @@ mock.module("../calls/call-store.js", () => ({
   expirePendingQuestions: () => {},
 }));
 
+import {
+  ASSISTANT_URL,
+  type RuntimeTestServer,
+  serveRuntime,
+} from "../runtime/__tests__/runtime-test-server.js";
 import { mintToken } from "../runtime/auth/token-service.js";
-import { isPrivateAddress, RuntimeHttpServer } from "../runtime/http-server.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -116,19 +118,13 @@ function makeFormBody(params: Record<string, string>): string {
 // ---------------------------------------------------------------------------
 
 describe("gateway-only ingress enforcement", () => {
-  let server: RuntimeHttpServer;
-  let port: number;
+  let server: RuntimeTestServer;
 
   // Share a single server across all tests to avoid EADDRINUSE flakes from
   // rapid port allocation/deallocation when creating a server per test.
   // All tests are read-only (HTTP requests checking status codes) so sharing is safe.
   beforeAll(async () => {
-    server = new RuntimeHttpServer({
-      port: 0,
-      hostname: "127.0.0.1",
-    });
-    await server.start();
-    port = server.actualPort;
+    server = await serveRuntime();
   });
 
   afterAll(async () => {
@@ -139,7 +135,7 @@ describe("gateway-only ingress enforcement", () => {
 
   describe("runtime has no Telegram webhook routes", () => {
     test("POST /webhooks/telegram is rejected (not handled by runtime)", async () => {
-      const res = await fetch(`http://127.0.0.1:${port}/webhooks/telegram`, {
+      const res = await server.fetch(`${ASSISTANT_URL}/webhooks/telegram`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ update_id: 1, message: { text: "hello" } }),
@@ -151,13 +147,13 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("GET /webhooks/telegram is rejected", async () => {
-      const res = await fetch(`http://127.0.0.1:${port}/webhooks/telegram`);
+      const res = await server.fetch(`${ASSISTANT_URL}/webhooks/telegram`);
       expect(res.status).toBe(401);
     });
 
     test("POST /webhooks/telegram/test is rejected", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/webhooks/telegram/test`,
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/webhooks/telegram/test`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -168,7 +164,7 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("POST /webhooks/telegram returns 404 when authenticated (no handler exists)", async () => {
-      const res = await fetch(`http://127.0.0.1:${port}/webhooks/telegram`, {
+      const res = await server.fetch(`${ASSISTANT_URL}/webhooks/telegram`, {
         method: "POST",
         headers: { ...AUTH_HEADERS, "Content-Type": "application/json" },
         body: JSON.stringify({ update_id: 1, message: { text: "hello" } }),
@@ -179,8 +175,8 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("POST /webhooks/telegram/test returns 404 when authenticated (no handler exists)", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/webhooks/telegram/test`,
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/webhooks/telegram/test`,
         {
           method: "POST",
           headers: { ...AUTH_HEADERS, "Content-Type": "application/json" },
@@ -197,14 +193,11 @@ describe("gateway-only ingress enforcement", () => {
 
   describe("direct webhook routes are blocked", () => {
     test("POST /webhooks/twilio/voice returns 410", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/webhooks/twilio/voice`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: makeFormBody({ CallSid: "CA123", AccountSid: "AC_test" }),
-        },
-      );
+      const res = await server.fetch(`${ASSISTANT_URL}/webhooks/twilio/voice`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: makeFormBody({ CallSid: "CA123", AccountSid: "AC_test" }),
+      });
       expect(res.status).toBe(410);
       const body = (await res.json()) as {
         error: { code: string; message: string };
@@ -214,8 +207,8 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("POST /webhooks/twilio/status returns 410", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/webhooks/twilio/status`,
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/webhooks/twilio/status`,
         {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -230,8 +223,8 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("POST /v1/calls/twilio/voice-webhook returns 410", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/calls/twilio/voice-webhook`,
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/v1/calls/twilio/voice-webhook`,
         {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -246,8 +239,8 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("POST /v1/calls/twilio/status returns 410", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/calls/twilio/status`,
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/v1/calls/twilio/status`,
         {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -266,8 +259,8 @@ describe("gateway-only ingress enforcement", () => {
 
   describe("internal forwarding routes are not blocked", () => {
     test("POST /v1/internal/twilio/voice-webhook is NOT blocked", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/internal/twilio/voice-webhook`,
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/v1/internal/twilio/voice-webhook`,
         {
           method: "POST",
           headers: {
@@ -276,7 +269,7 @@ describe("gateway-only ingress enforcement", () => {
           },
           body: JSON.stringify({
             params: { CallSid: "CA123", AccountSid: "AC_test" },
-            originalUrl: `http://127.0.0.1:${port}/v1/internal/twilio/voice-webhook?callSessionId=sess-123`,
+            originalUrl: `${ASSISTANT_URL}/v1/internal/twilio/voice-webhook?callSessionId=sess-123`,
           }),
         },
       );
@@ -286,8 +279,8 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("POST /v1/internal/twilio/status is NOT blocked", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/internal/twilio/status`,
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/v1/internal/twilio/status`,
         {
           method: "POST",
           headers: {
@@ -303,8 +296,8 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("POST /v1/internal/oauth/callback is NOT blocked", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/internal/oauth/callback`,
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/v1/internal/oauth/callback`,
         {
           method: "POST",
           headers: {
@@ -325,156 +318,16 @@ describe("gateway-only ingress enforcement", () => {
   // ── Media-stream WebSocket upgrade ─────────────────────────────────
 
   describe("media-stream WebSocket upgrade", () => {
-    test("blocks non-private-network origin", async () => {
-      // The peer address (127.0.0.1) passes the private network check,
-      // but the external Origin header triggers the secondary defense-in-depth block.
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/calls/media-stream?callSessionId=sess-123`,
-        {
-          headers: {
-            Upgrade: "websocket",
-            Connection: "Upgrade",
-            Origin: "https://external.example.com",
-            "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
-            "Sec-WebSocket-Version": "13",
-          },
-        },
-      );
-      expect(res.status).toBe(403);
-      const body = (await res.json()) as {
-        error: { code: string; message: string };
-      };
-      expect(body.error.code).toBe("FORBIDDEN");
-      expect(body.error.message).toContain(
-        "Direct media-stream access disabled",
-      );
-    });
-
-    test("allows request with no origin header (private network peer)", async () => {
-      // Without an origin header, isPrivateNetworkOrigin returns true.
-      // The peer address (127.0.0.1) passes the private network peer check.
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/calls/media-stream?callSessionId=sess-123`,
-        {
-          headers: {
-            Upgrade: "websocket",
-            Connection: "Upgrade",
-            "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
-            "Sec-WebSocket-Version": "13",
-          },
-        },
-      );
-      // Should NOT be 403 — WebSocket upgrade may or may not succeed
-      // depending on test environment, but the gateway guard should pass.
-      expect(res.status).not.toBe(403);
-    });
-
-    test("allows localhost origin from loopback peer", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/calls/media-stream?callSessionId=sess-123`,
-        {
-          headers: {
-            Upgrade: "websocket",
-            Connection: "Upgrade",
-            Origin: "http://127.0.0.1:3000",
-            "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
-            "Sec-WebSocket-Version": "13",
-          },
-        },
-      );
-      // Should NOT be 403
-      expect(res.status).not.toBe(403);
-    });
-
     test("returns 401 when service token is missing", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/calls/media-stream`,
-        {
-          headers: {
-            Upgrade: "websocket",
-            Connection: "Upgrade",
-            "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
-            "Sec-WebSocket-Version": "13",
-          },
+      const res = await server.fetch(`${ASSISTANT_URL}/v1/calls/media-stream`, {
+        headers: {
+          Upgrade: "websocket",
+          Connection: "Upgrade",
+          "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+          "Sec-WebSocket-Version": "13",
         },
-      );
+      });
       expect(res.status).toBe(401);
-    });
-  });
-
-  // ── isPrivateAddress unit tests ─────────────────────────────────────
-
-  describe("isPrivateAddress", () => {
-    // Loopback
-    test.each([
-      "127.0.0.1",
-      "127.0.0.2",
-      "127.255.255.255",
-      "::1",
-      "::ffff:127.0.0.1",
-    ])("accepts loopback address %s", (addr) => {
-      expect(isPrivateAddress(addr)).toBe(true);
-    });
-
-    // RFC 1918 private ranges
-    test.each([
-      "10.0.0.1",
-      "10.255.255.255",
-      "172.16.0.1",
-      "172.31.255.255",
-      "192.168.0.1",
-      "192.168.1.100",
-    ])("accepts RFC 1918 private address %s", (addr) => {
-      expect(isPrivateAddress(addr)).toBe(true);
-    });
-
-    // Link-local
-    test.each(["169.254.0.1", "169.254.255.255"])(
-      "accepts link-local address %s",
-      (addr) => {
-        expect(isPrivateAddress(addr)).toBe(true);
-      },
-    );
-
-    // IPv6 unique local (fc00::/7)
-    test.each(["fc00::1", "fd12:3456:789a::1", "fdff::1"])(
-      "accepts IPv6 unique local address %s",
-      (addr) => {
-        expect(isPrivateAddress(addr)).toBe(true);
-      },
-    );
-
-    // IPv6 link-local (fe80::/10)
-    test.each(["fe80::1", "fe80::abcd:1234"])(
-      "accepts IPv6 link-local address %s",
-      (addr) => {
-        expect(isPrivateAddress(addr)).toBe(true);
-      },
-    );
-
-    // IPv4-mapped IPv6 private addresses
-    test.each([
-      "::ffff:10.0.0.1",
-      "::ffff:172.16.0.1",
-      "::ffff:192.168.1.1",
-      "::ffff:169.254.0.1",
-    ])("accepts IPv4-mapped IPv6 private address %s", (addr) => {
-      expect(isPrivateAddress(addr)).toBe(true);
-    });
-
-    // Public addresses — should be rejected
-    test.each([
-      "8.8.8.8",
-      "1.1.1.1",
-      "203.0.113.1",
-      "172.32.0.1",
-      "172.15.255.255",
-      "11.0.0.1",
-      "192.169.0.1",
-      "::ffff:8.8.8.8",
-      "2001:db8::1",
-    ])("rejects public address %s", (addr) => {
-      expect(isPrivateAddress(addr)).toBe(false);
     });
   });
 
@@ -482,7 +335,7 @@ describe("gateway-only ingress enforcement", () => {
 
   describe("channel sync endpoints require authentication", () => {
     test("POST /v1/channels/inbound without auth returns 401", async () => {
-      const res = await fetch(`http://127.0.0.1:${port}/v1/channels/inbound`, {
+      const res = await server.fetch(`${ASSISTANT_URL}/v1/channels/inbound`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -496,8 +349,8 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("DELETE /v1/channels/conversation without auth returns 401", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/channels/conversation`,
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/v1/channels/conversation`,
         {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
@@ -511,8 +364,8 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("POST /v1/channels/delivery-ack without auth returns 401", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/channels/delivery-ack`,
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/v1/channels/delivery-ack`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -534,7 +387,7 @@ describe("gateway-only ingress enforcement", () => {
 
   describe("route policy enforcement on /channels/inbound", () => {
     test("POST /v1/channels/inbound with actor JWT returns 403 (requires svc_gateway)", async () => {
-      const res = await fetch(`http://127.0.0.1:${port}/v1/channels/inbound`, {
+      const res = await server.fetch(`${ASSISTANT_URL}/v1/channels/inbound`, {
         method: "POST",
         headers: {
           ...AUTH_HEADERS,
@@ -555,7 +408,7 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("POST /v1/channels/inbound with gateway JWT passes policy check", async () => {
-      const res = await fetch(`http://127.0.0.1:${port}/v1/channels/inbound`, {
+      const res = await server.fetch(`${ASSISTANT_URL}/v1/channels/inbound`, {
         method: "POST",
         headers: {
           ...GATEWAY_AUTH_HEADERS,
@@ -575,7 +428,7 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("POST /v1/channels/inbound without auth returns 401 (auth before policy)", async () => {
-      const res = await fetch(`http://127.0.0.1:${port}/v1/channels/inbound`, {
+      const res = await server.fetch(`${ASSISTANT_URL}/v1/channels/inbound`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -593,7 +446,7 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("POST /v1/channels/inbound with slack and actor JWT returns 403", async () => {
-      const res = await fetch(`http://127.0.0.1:${port}/v1/channels/inbound`, {
+      const res = await server.fetch(`${ASSISTANT_URL}/v1/channels/inbound`, {
         method: "POST",
         headers: {
           ...AUTH_HEADERS,
@@ -615,7 +468,7 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("POST /v1/channels/inbound with slack and gateway JWT passes", async () => {
-      const res = await fetch(`http://127.0.0.1:${port}/v1/channels/inbound`, {
+      const res = await server.fetch(`${ASSISTANT_URL}/v1/channels/inbound`, {
         method: "POST",
         headers: {
           ...GATEWAY_AUTH_HEADERS,
@@ -636,30 +489,9 @@ describe("gateway-only ingress enforcement", () => {
   // ── STT stream WebSocket upgrade ────────────────────────────────────
 
   describe("STT stream WebSocket upgrade", () => {
-    test("blocks non-private-network origin", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/stt/stream?provider=deepgram&mimeType=audio/webm`,
-        {
-          headers: {
-            Upgrade: "websocket",
-            Connection: "Upgrade",
-            Origin: "https://external.example.com",
-            "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
-            "Sec-WebSocket-Version": "13",
-          },
-        },
-      );
-      expect(res.status).toBe(403);
-      const body = (await res.json()) as {
-        error: { code: string; message: string };
-      };
-      expect(body.error.code).toBe("FORBIDDEN");
-      expect(body.error.message).toContain("Direct STT stream access disabled");
-    });
-
     test("rejects upgrade without a token", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/stt/stream?provider=deepgram&mimeType=audio/webm`,
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/v1/stt/stream?provider=deepgram&mimeType=audio/webm`,
         {
           headers: {
             Upgrade: "websocket",
@@ -673,8 +505,8 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("rejects upgrade with actor JWT (requires gateway service token)", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/stt/stream?token=${TEST_JWT}&provider=deepgram&mimeType=audio/webm`,
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/v1/stt/stream?token=${TEST_JWT}&provider=deepgram&mimeType=audio/webm`,
         {
           headers: {
             Upgrade: "websocket",
@@ -688,9 +520,9 @@ describe("gateway-only ingress enforcement", () => {
       expect(res.status).toBe(401);
     });
 
-    test("accepts upgrade with gateway service token from private network", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/stt/stream?token=${GATEWAY_JWT}&provider=deepgram&mimeType=audio/webm`,
+    test("accepts upgrade with gateway service token", async () => {
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/v1/stt/stream?token=${GATEWAY_JWT}&provider=deepgram&mimeType=audio/webm`,
         {
           headers: {
             Upgrade: "websocket",
@@ -707,8 +539,8 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("succeeds when provider is omitted (config-authoritative)", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/stt/stream?token=${GATEWAY_JWT}&mimeType=audio/webm`,
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/v1/stt/stream?token=${GATEWAY_JWT}&mimeType=audio/webm`,
         {
           headers: {
             Upgrade: "websocket",
@@ -723,8 +555,8 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("returns 400 when mimeType is missing", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/stt/stream?token=${GATEWAY_JWT}&provider=deepgram`,
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/v1/stt/stream?token=${GATEWAY_JWT}&provider=deepgram`,
         {
           headers: {
             Upgrade: "websocket",
@@ -738,8 +570,8 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("returns 400 when both provider and mimeType are missing", async () => {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/v1/stt/stream?token=${GATEWAY_JWT}`,
+      const res = await server.fetch(
+        `${ASSISTANT_URL}/v1/stt/stream?token=${GATEWAY_JWT}`,
         {
           headers: {
             Upgrade: "websocket",
@@ -750,30 +582,6 @@ describe("gateway-only ingress enforcement", () => {
         },
       );
       expect(res.status).toBe(400);
-    });
-  });
-
-  // ── Startup warning for non-loopback host ──────────────────────────
-
-  describe("startup guard — non-loopback host", () => {
-    test("server starts successfully when hostname is not loopback", async () => {
-      const warnServer = new RuntimeHttpServer({
-        port: 0,
-        hostname: "0.0.0.0",
-      });
-      await warnServer.start();
-      expect(warnServer.actualPort).toBeGreaterThan(0);
-      await warnServer.stop();
-    });
-
-    test("server starts successfully when hostname is loopback", async () => {
-      const loopbackServer = new RuntimeHttpServer({
-        port: 0,
-        hostname: "127.0.0.1",
-      });
-      await loopbackServer.start();
-      expect(loopbackServer.actualPort).toBeGreaterThan(0);
-      await loopbackServer.stop();
     });
   });
 });

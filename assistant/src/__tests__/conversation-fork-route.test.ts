@@ -3,8 +3,6 @@ import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 mock.module("../config/env.js", () => ({
   getGatewayInternalBaseUrl: () => "http://127.0.0.1:7830",
   getGatewayPort: () => 7830,
-  getRuntimeHttpPort: () => 7821,
-  getRuntimeHttpHost: () => "127.0.0.1",
   getRuntimeGatewayOriginSecret: () => undefined,
   getIngressPublicBaseUrl: () => undefined,
   setIngressPublicBaseUrl: () => {},
@@ -25,8 +23,12 @@ function routePolicy(endpoint: string, method?: string) {
   );
   return route?.policy ?? null;
 }
+import {
+  ASSISTANT_URL,
+  type RuntimeTestServer,
+  serveRuntime,
+} from "../runtime/__tests__/runtime-test-server.js";
 import { mintToken } from "../runtime/auth/token-service.js";
-import { RuntimeHttpServer } from "../runtime/http-server.js";
 import { resetDbForTesting } from "./db-test-helpers.js";
 
 await initializeDb();
@@ -65,11 +67,10 @@ type ConversationSummary = {
 };
 
 describe("POST /v1/conversations/fork", () => {
-  let server: RuntimeHttpServer | null = null;
+  let server: RuntimeTestServer;
 
   beforeEach(async () => {
     await server?.stop();
-    server = null;
     clearTables();
   });
 
@@ -92,7 +93,7 @@ describe("POST /v1/conversations/fork", () => {
 
     await startServer();
 
-    const forkResponse = await fetch(url("/conversations/fork"), {
+    const forkResponse = await server.fetch(url("/conversations/fork"), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -117,7 +118,7 @@ describe("POST /v1/conversations/fork", () => {
       },
     });
 
-    const detailResponse = await fetch(
+    const detailResponse = await server.fetch(
       url(`/conversations/${forkBody.conversation.id}`),
       { headers: AUTH_HEADERS },
     );
@@ -134,7 +135,7 @@ describe("POST /v1/conversations/fork", () => {
 
     await startServer();
 
-    const response = await fetch(url("/conversations/fork"), {
+    const response = await server.fetch(url("/conversations/fork"), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({ conversationId: source.id }),
@@ -152,7 +153,7 @@ describe("POST /v1/conversations/fork", () => {
   test("returns NOT_FOUND when the source conversation does not exist", async () => {
     await startServer();
 
-    const response = await fetch(url("/conversations/fork"), {
+    const response = await server.fetch(url("/conversations/fork"), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({ conversationId: "missing-conversation" }),
@@ -182,14 +183,17 @@ describe("POST /v1/conversations/fork", () => {
 
     await startServer();
 
-    const missingMessageResponse = await fetch(url("/conversations/fork"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
-      body: JSON.stringify({
-        conversationId: source.id,
-        throughMessageId: "missing-message-id",
-      }),
-    });
+    const missingMessageResponse = await server.fetch(
+      url("/conversations/fork"),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
+        body: JSON.stringify({
+          conversationId: source.id,
+          throughMessageId: "missing-message-id",
+        }),
+      },
+    );
 
     expect(missingMessageResponse.status).toBe(404);
     expect(await missingMessageResponse.json()).toEqual({
@@ -199,14 +203,17 @@ describe("POST /v1/conversations/fork", () => {
       },
     });
 
-    const crossConversationResponse = await fetch(url("/conversations/fork"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
-      body: JSON.stringify({
-        conversationId: source.id,
-        throughMessageId: otherMessage.id,
-      }),
-    });
+    const crossConversationResponse = await server.fetch(
+      url("/conversations/fork"),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
+        body: JSON.stringify({
+          conversationId: source.id,
+          throughMessageId: otherMessage.id,
+        }),
+      },
+    );
 
     expect(crossConversationResponse.status).toBe(404);
     expect(await crossConversationResponse.json()).toEqual({
@@ -222,7 +229,7 @@ describe("POST /v1/conversations/fork", () => {
 
     await startServer();
 
-    const response = await fetch(url("/conversations/fork"), {
+    const response = await server.fetch(url("/conversations/fork"), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...READ_ONLY_HEADERS },
       body: JSON.stringify({ conversationId: source.id }),
@@ -242,8 +249,7 @@ describe("POST /v1/conversations/fork", () => {
   });
 
   async function startServer(): Promise<void> {
-    server = new RuntimeHttpServer({ port: 0 });
-    await server.start();
+    server = await serveRuntime();
   }
 
   function clearTables(): void {
@@ -256,9 +262,6 @@ describe("POST /v1/conversations/fork", () => {
   }
 
   function url(pathname: string): string {
-    if (!server) {
-      throw new Error("server not started");
-    }
-    return `http://127.0.0.1:${server.actualPort}/v1${pathname}`;
+    return `${ASSISTANT_URL}/v1${pathname}`;
   }
 });

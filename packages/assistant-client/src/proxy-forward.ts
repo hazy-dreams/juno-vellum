@@ -23,7 +23,7 @@ import {
 // ---------------------------------------------------------------------------
 
 export type ProxyForwardOptions = {
-  /** Base URL of the assistant runtime (e.g. `http://localhost:7821`). */
+  /** Base URL of the assistant runtime. */
   baseUrl: string;
   /** Path on the upstream server (e.g. `/v1/health`). */
   path: string;

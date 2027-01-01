@@ -105,8 +105,12 @@ import type { AssistantEventEnvelope } from "../api/index.js";
 import { __resetGuardianDeliveryCacheForTest } from "../contacts/guardian-delivery-reader.js";
 import { getDb, getSqlite } from "../persistence/db-connection.js";
 import { initializeDb } from "../persistence/db-init.js";
+import {
+  ASSISTANT_URL,
+  type RuntimeTestServer,
+  serveRuntime,
+} from "../runtime/__tests__/runtime-test-server.js";
 import { mintActorToken } from "../runtime/__tests__/runtime-ws-test-utils.js";
-import { RuntimeHttpServer } from "../runtime/http-server.js";
 import type { ApprovalConversationGenerator } from "../runtime/http-types.js";
 import * as pendingInteractions from "../runtime/pending-interactions.js";
 
@@ -306,8 +310,7 @@ const AUTH_HEADERS = {
 };
 
 describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
-  let server: RuntimeHttpServer;
-  let port: number;
+  let server: RuntimeTestServer;
   beforeEach(() => {
     const db = getDb();
     db.run("DELETE FROM messages");
@@ -338,11 +341,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
   ): Promise<void> {
     _conversationFactory = conversationFactory;
     _approvalGenerator = options?.approvalConversationGenerator;
-    server = new RuntimeHttpServer({
-      port: 0,
-    });
-    await server.start();
-    port = server.actualPort;
+    server = await serveRuntime();
   }
 
   async function stopServer(): Promise<void> {
@@ -350,7 +349,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
   }
 
   function messagesUrl(): string {
-    return `http://127.0.0.1:${port}/v1/messages`;
+    return `${ASSISTANT_URL}/v1/messages`;
   }
 
   // ── Idle conversation: immediate processing ─────────────────────────
@@ -461,7 +460,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
       await startServer(() => ctx);
 
       const send = () =>
-        fetch(messagesUrl(), {
+        server.fetch(messagesUrl(), {
           method: "POST",
           headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
           body: JSON.stringify({
@@ -511,7 +510,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
   test("returns 202 with accepted: true and messageId when conversation is idle", async () => {
     await startServer(() => makeCompletingConversation());
 
-    const res = await fetch(messagesUrl(), {
+    const res = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -551,7 +550,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
       },
     });
 
-    const res = await fetch(messagesUrl(), {
+    const res = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -605,7 +604,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
 
     await startServer(() => conversation);
 
-    const res = await fetch(messagesUrl(), {
+    const res = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -672,7 +671,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
 
     await startServer(() => conversation, { approvalConversationGenerator });
 
-    const res = await fetch(messagesUrl(), {
+    const res = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -731,7 +730,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
 
     await startServer(() => conversation);
 
-    const res = await fetch(messagesUrl(), {
+    const res = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -790,7 +789,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
 
     await startServer(() => conversation);
 
-    const res = await fetch(messagesUrl(), {
+    const res = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -849,7 +848,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
 
     await startServer(() => conversation);
 
-    const res = await fetch(messagesUrl(), {
+    const res = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -906,7 +905,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
 
     await startServer(() => conversation);
 
-    const res = await fetch(messagesUrl(), {
+    const res = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -939,7 +938,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
     await startServer(() => conversation);
 
     // First message starts the agent loop and makes the conversation busy
-    const res1 = await fetch(messagesUrl(), {
+    const res1 = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -961,7 +960,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
     await new Promise((r) => setTimeout(r, 30));
 
     // Second message should be queued, not rejected
-    const res2 = await fetch(messagesUrl(), {
+    const res2 = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -994,7 +993,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
     });
     await startServer(() => conversation);
     const send = async (content: string) => {
-      const res = await fetch(messagesUrl(), {
+      const res = await server.fetch(messagesUrl(), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({
@@ -1026,7 +1025,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
   test("returns 400 when sourceChannel is missing", async () => {
     await startServer(() => makeCompletingConversation());
 
-    const res = await fetch(messagesUrl(), {
+    const res = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({ conversationKey: "conv-val", content: "Hello" }),
@@ -1039,7 +1038,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
   test("returns 400 when content is empty", async () => {
     await startServer(() => makeCompletingConversation());
 
-    const res = await fetch(messagesUrl(), {
+    const res = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -1057,7 +1056,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
   test("accepts message when conversationKey is omitted (vellum channel mints fresh)", async () => {
     await startServer(() => makeCompletingConversation());
 
-    const res = await fetch(messagesUrl(), {
+    const res = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -1085,7 +1084,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
   test("two empty-handed vellum sends each mint distinct conversations", async () => {
     await startServer(() => makeCompletingConversation());
 
-    const res1 = await fetch(messagesUrl(), {
+    const res1 = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -1097,7 +1096,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
     expect(res1.status).toBe(202);
     const body1 = (await res1.json()) as { conversationId: string };
 
-    const res2 = await fetch(messagesUrl(), {
+    const res2 = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -1119,7 +1118,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
   test("two empty-handed phone sends share the default channel thread", async () => {
     await startServer(() => makeCompletingConversation());
 
-    const res1 = await fetch(messagesUrl(), {
+    const res1 = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -1131,7 +1130,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
     expect(res1.status).toBe(202);
     const body1 = (await res1.json()) as { conversationId: string };
 
-    const res2 = await fetch(messagesUrl(), {
+    const res2 = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({
@@ -1186,7 +1185,7 @@ describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
     // pending confirmation. "do something else" is not an approval phrase,
     // so tryConsumeGuardianReply won't consume it, and the
     // auto-deny path will fire.
-    const res = await fetch(messagesUrl(), {
+    const res = await server.fetch(messagesUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({

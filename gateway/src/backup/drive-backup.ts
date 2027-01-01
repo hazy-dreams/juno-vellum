@@ -81,7 +81,7 @@ const GoogleErrorSchema = z.object({
 export type DriveFile = z.infer<typeof FileListSchema>["files"][number];
 
 interface DriveDeps {
-  /** Base URL of the assistant daemon (e.g. http://localhost:7821). */
+  /** Base URL of the assistant daemon. */
   assistantRuntimeBaseUrl: string;
   /** Stops an upload when the switch changes. */
   signal?: AbortSignal;

@@ -1,8 +1,8 @@
 /**
- * Optional HTTP server that exposes the canonical runtime API.
+ * HTTP server that exposes the canonical runtime API.
  *
- * Runs in the same process as the daemon. Always started on the
- * configured port (default: 7821).
+ * Runs in the same process as the daemon and has no network port: it serves on
+ * the gateway's private line (see `gateway-line.ts`).
  */
 
 import type { ServerWebSocket } from "bun";
@@ -19,14 +19,13 @@ import {
   handleStatusCallback,
   handleVoiceWebhook,
 } from "../calls/twilio-routes.js";
-import { getRuntimeHttpHost, getRuntimeHttpPort } from "../config/env.js";
 import { getConfig } from "../config/loader.js";
+import { trackDaemonActivity } from "../daemon/activity-trail.js";
 import {
   getDbMigrationReadiness,
   isDbMigrationGateBypassed,
 } from "../daemon/daemon-readiness.js";
 import { processMessage } from "../daemon/process-message.js";
-import { makeAddrInUseError } from "../daemon/startup-error.js";
 import {
   DESKTOP_CLOSE,
   destroyDesktopSessionManager,
@@ -62,12 +61,7 @@ import { GatewayLine, getGatewayLinePath } from "./gateway-line.js";
 import type { HostCaptureTarget } from "./host-observe.js";
 import { httpError, type HttpErrorCode } from "./http-errors.js";
 import { dispatchRoute, HttpRouter, type RouteMatch } from "./http-router.js";
-import {
-  extractBearerToken,
-  isLoopbackHost,
-  isPrivateNetworkOrigin,
-  isPrivateNetworkPeer,
-} from "./middleware/auth.js";
+import { extractBearerToken } from "./middleware/auth.js";
 import {
   extractClientIp,
   ipRateLimiter,
@@ -108,16 +102,7 @@ import {
   WatchStreamSession,
 } from "./routes/watch-routes.js";
 
-// Re-export for consumers
-export { isPrivateAddress } from "./middleware/auth.js";
-
-import { trackDaemonActivity } from "../daemon/activity-trail.js";
-import type { RuntimeHttpServerOptions } from "./http-types.js";
-
 const log = getLogger("runtime-http");
-
-const DEFAULT_PORT = 7821;
-const DEFAULT_HOSTNAME = "127.0.0.1";
 
 /** Global hard cap on request body size (512 MB — accommodates large .vbundle backup imports). */
 const MAX_REQUEST_BODY_BYTES = 512 * 1024 * 1024;
@@ -245,29 +230,9 @@ function virtualDesktopEnabled(): boolean {
 
 type BunServer = ReturnType<typeof Bun.serve>;
 
-/** What a request handler uses of the server the request arrived on. */
-type RequestServer = Pick<BunServer, "requestIP" | "timeout" | "upgrade">;
-
-type ListenAddress = { port: number; hostname: string } | { unix: string };
-
-/**
- * Connections to a socket file have no network address. Only the gateway on
- * this computer opens it, so its requests count as coming from here.
- */
-function asLocalRequests(server: BunServer): RequestServer {
-  return {
-    requestIP: () => ({ address: "127.0.0.1", family: "IPv4", port: 0 }),
-    timeout: (req, seconds) => server.timeout(req, seconds),
-    upgrade: (req, options) => server.upgrade(req, options),
-  };
-}
-
 export class RuntimeHttpServer {
-  private server: BunServer | null = null;
-  private gatewayLine: GatewayLine | null = null;
+  private line: GatewayLine | null = null;
   private readonly gatewayCalls = new GatewayCalls();
-  private port: number;
-  private hostname: string;
 
   private retrySweepTimer: ReturnType<typeof setInterval> | null = null;
   private sweepInProgress = false;
@@ -286,64 +251,31 @@ export class RuntimeHttpServer {
 
   private readonly router = new HttpRouter();
 
-  constructor(options: RuntimeHttpServerOptions = {}) {
-    this.port = options.port ?? DEFAULT_PORT;
-    this.hostname = options.hostname ?? DEFAULT_HOSTNAME;
-  }
-
-  /** The port the server is actually listening on (resolved after start). */
-  get actualPort(): number {
-    return this.server?.port ?? this.port;
-  }
-
-  async start(): Promise<void> {
-    this.server = this.listen({ port: this.port, hostname: this.hostname });
-
-    // Background sweeps are intentionally NOT started here. The HTTP server
-    // binds early in startup (so /healthz answers ASAP) — before DB migrations
-    // run. The sweeps touch the ORM (retry sweep → processMessage, guardian
-    // expiry, profile reaper), so starting them now would race async migrations
-    // and hit "no such table". The daemon calls
-    // startRuntimeHttpServerBackgroundSweeps() only after migrations settle
-    // (success or failed degraded mode). See daemon/lifecycle.ts.
-
-    log.info(
-      "Running in gateway-only ingress mode. Direct webhook routes disabled.",
-    );
-    if (!isLoopbackHost(this.hostname)) {
-      log.warn(
-        "RUNTIME_HTTP_HOST is not bound to loopback. This may expose the runtime to direct public access.",
-      );
-    }
-
-    log.info(
-      {
-        port: this.actualPort,
-        hostname: this.hostname,
-      },
-      "Runtime HTTP server listening",
-    );
-  }
-
-  /** Open the gateway's private line. Throws when it can't be opened safely. */
-  async startGatewayLine(path: string): Promise<void> {
-    const line = new GatewayLine(path, (unix) => this.listen({ unix }));
+  /**
+   * Serve on the socket file at `path`. Throws when it can't be opened safely.
+   *
+   * Background sweeps are intentionally NOT started here. The HTTP server
+   * starts early (so /healthz answers ASAP), before DB migrations run. The
+   * sweeps touch the ORM (retry sweep, guardian expiry, profile reaper), so
+   * starting them now would race async migrations and hit "no such table". The
+   * daemon calls startRuntimeHttpServerBackgroundSweeps() only after migrations
+   * settle (success or failed degraded mode). See daemon/lifecycle.ts.
+   */
+  async start(path: string): Promise<void> {
+    const line = new GatewayLine(path, (unix) => this.listen(unix));
     await line.start();
-    this.gatewayLine = line;
+    this.line = line;
   }
 
-  private listen(address: ListenAddress): BunServer {
+  private listen(unix: string): BunServer {
     return Bun.serve<AllWebSocketData>({
+      unix,
       // Bun's types leave out `idleTimeout` for a socket file, but it applies
       // there too: without it, a quiet stream is cut after 10 seconds.
-      ...(address as { port: number; hostname: string }),
-      idleTimeout: 0,
+      ...({ idleTimeout: 0 } as object),
       maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
       fetch: (req, server) =>
-        "unix" in address
-          ? (this.gatewayCalls.handle(req) ??
-            this.handleRequest(req, asLocalRequests(server)))
-          : this.handleRequest(req, server),
+        this.gatewayCalls.handle(req) ?? this.handleRequest(req, server),
       websocket: {
         open: (ws) => {
           const data = ws.data as AllWebSocketData;
@@ -781,19 +713,13 @@ export class RuntimeHttpServer {
       );
     }
 
-    this.gatewayLine?.stop();
-    this.gatewayLine = null;
-
-    if (this.server) {
-      this.server.stop(true);
-      this.server = null;
-      log.info("Runtime HTTP server stopped");
-    }
+    this.line?.stop();
+    this.line = null;
   }
 
   private async handleRequest(
     req: Request,
-    server: RequestServer,
+    server: BunServer,
   ): Promise<Response> {
     server.timeout(req, 1800);
     const url = new URL(req.url);
@@ -819,7 +745,7 @@ export class RuntimeHttpServer {
 
   private async routeRequest(
     req: Request,
-    server: RequestServer,
+    server: BunServer,
     url: URL,
     endpoint: string | null,
     match: RouteMatch | null,
@@ -834,8 +760,8 @@ export class RuntimeHttpServer {
     }
 
     // WebSocket upgrade for Twilio Media Streams — before auth check because
-    // Twilio WebSocket connections don't use bearer tokens; restricted to
-    // private-network peers with a gateway service token.
+    // Twilio WebSocket connections don't use bearer tokens; requires a gateway
+    // service token.
     if (
       path.startsWith("/v1/calls/media-stream") &&
       req.headers.get("upgrade")?.toLowerCase() === "websocket"
@@ -843,8 +769,8 @@ export class RuntimeHttpServer {
       return this.handleMediaStreamUpgrade(req, server);
     }
 
-    // WebSocket upgrade for STT streaming — private-network restrictions
-    // and explicit gateway-service token verification before upgrade.
+    // WebSocket upgrade for STT streaming, with explicit gateway-service token
+    // verification before upgrade.
     if (
       path === "/v1/stt/stream" &&
       req.headers.get("upgrade")?.toLowerCase() === "websocket"
@@ -852,8 +778,8 @@ export class RuntimeHttpServer {
       return this.handleSttStreamUpgrade(req, server);
     }
 
-    // WebSocket upgrade for live voice — same private-network restrictions
-    // and gateway-service token verification as STT streaming.
+    // WebSocket upgrade for live voice, with the same gateway-service token
+    // verification as STT streaming.
     if (
       path === "/v1/live-voice" &&
       req.headers.get("upgrade")?.toLowerCase() === "websocket"
@@ -861,9 +787,8 @@ export class RuntimeHttpServer {
       return this.handleLiveVoiceUpgrade(req, server);
     }
 
-    // WebSocket upgrade for watch narration capture, under the same
-    // private-network restrictions and gateway-service token verification as
-    // STT streaming.
+    // WebSocket upgrade for watch narration capture, with the same
+    // gateway-service token verification as STT streaming.
     if (
       path === "/v1/watch/stream" &&
       req.headers.get("upgrade")?.toLowerCase() === "websocket"
@@ -871,8 +796,8 @@ export class RuntimeHttpServer {
       return this.handleWatchStreamUpgrade(req, server);
     }
 
-    // WebSocket upgrade for the assistant desktop RFB stream, under the same
-    // private-network restrictions and gateway-service token verification.
+    // WebSocket upgrade for the assistant desktop RFB stream, with the same
+    // gateway-service token verification.
     if (
       path === "/v1/desktop/stream" &&
       req.headers.get("upgrade")?.toLowerCase() === "websocket"
@@ -937,7 +862,7 @@ export class RuntimeHttpServer {
     // and liveness endpoints isRateLimitExemptEndpoint names.
     let rateLimit: ReturnType<typeof ipRateLimiter.check> | null = null;
     if (path.startsWith("/v1/") && !isRateLimitExemptEndpoint(endpoint)) {
-      const clientIp = extractClientIp(req, server);
+      const clientIp = extractClientIp(req);
       const token = extractBearerToken(req);
       // Authenticated loopback clients (desktop app, CLI — anything on the
       // daemon's own host) get a higher budget than remote clients.
@@ -993,26 +918,18 @@ export class RuntimeHttpServer {
   }
 
   /**
-   * Shared path for gateway-proxied WebSocket upgrades: private network peers
-   * and origins only, then a gateway service token, then `parse` builds the
-   * socket data (or a 4xx Response) and the upgrade happens. The gateway owns
-   * downstream client auth and dials these upstreams on the client's behalf.
+   * Shared path for gateway-proxied WebSocket upgrades: a gateway service
+   * token is required, then `parse` builds the socket data (or a 4xx Response)
+   * and the upgrade happens. The gateway owns downstream client auth and dials
+   * these upstreams on the client's behalf.
    * Returns a Response on failure. On success Bun has consumed the request and
    * nothing is returned; the type is `Response` only to fit the router.
    */
   private upgradeRuntimeStream(
     req: Request,
-    server: RequestServer,
-    label: string,
+    server: BunServer,
     parse: (query: URLSearchParams) => AllWebSocketData | Response,
   ): Response {
-    if (!isPrivateNetworkPeer(server, req) || !isPrivateNetworkOrigin(req)) {
-      return httpError(
-        "FORBIDDEN",
-        `Direct ${label} access disabled: only private network peers allowed`,
-        403,
-      );
-    }
     const tokenError = this.verifyGatewayServiceToken(req);
     if (tokenError) {
       return tokenError;
@@ -1027,11 +944,8 @@ export class RuntimeHttpServer {
     return undefined!;
   }
 
-  private handleMediaStreamUpgrade(
-    req: Request,
-    server: RequestServer,
-  ): Response {
-    return this.upgradeRuntimeStream(req, server, "media-stream", (query) => {
+  private handleMediaStreamUpgrade(req: Request, server: BunServer): Response {
+    return this.upgradeRuntimeStream(req, server, (query) => {
       const callSessionId = query.get("callSessionId");
       if (!callSessionId) {
         return new Response("Missing callSessionId", { status: 400 });
@@ -1045,11 +959,8 @@ export class RuntimeHttpServer {
   }
 
   /** Handle WebSocket upgrade for `/v1/stt/stream`. */
-  private handleSttStreamUpgrade(
-    req: Request,
-    server: RequestServer,
-  ): Response {
-    return this.upgradeRuntimeStream(req, server, "STT stream", (query) => {
+  private handleSttStreamUpgrade(req: Request, server: BunServer): Response {
+    return this.upgradeRuntimeStream(req, server, (query) => {
       // provider is optional compatibility metadata; the runtime resolves
       // the streaming transcriber from config (`services.stt.provider`).
       const provider = query.get("provider") ?? undefined;
@@ -1071,11 +982,8 @@ export class RuntimeHttpServer {
   }
 
   /** Handle WebSocket upgrade for `/v1/live-voice`. */
-  private handleLiveVoiceUpgrade(
-    req: Request,
-    server: RequestServer,
-  ): Response {
-    return this.upgradeRuntimeStream(req, server, "live voice", (query) => {
+  private handleLiveVoiceUpgrade(req: Request, server: BunServer): Response {
+    return this.upgradeRuntimeStream(req, server, (query) => {
       const guardianPrincipalId = query.get("guardianPrincipalId")?.trim();
       return {
         wsType: "live-voice",
@@ -1085,11 +993,8 @@ export class RuntimeHttpServer {
   }
 
   /** Handle WebSocket upgrade for `/v1/watch/stream`. */
-  private handleWatchStreamUpgrade(
-    req: Request,
-    server: RequestServer,
-  ): Response {
-    return this.upgradeRuntimeStream(req, server, "watch stream", (query) => {
+  private handleWatchStreamUpgrade(req: Request, server: BunServer): Response {
+    return this.upgradeRuntimeStream(req, server, (query) => {
       const mimeType = query.get("mimeType");
       if (!mimeType) {
         return new Response("Missing required query parameter: mimeType", {
@@ -1119,12 +1024,11 @@ export class RuntimeHttpServer {
    */
   private handleDesktopStreamUpgrade(
     req: Request,
-    server: RequestServer,
+    server: BunServer,
   ): Response {
     return this.upgradeRuntimeStream(
       req,
       server,
-      "desktop stream",
       () => ({ wsType: "desktop-stream" }) satisfies DesktopStreamWebSocketData,
     );
   }
@@ -1184,42 +1088,12 @@ let instance: RuntimeHttpServer | null = null;
  * Start the runtime HTTP server singleton early in daemon startup so /healthz
  * answers ASAP.
  *
- * An occupied address (`EADDRINUSE`) aborts startup: whatever holds the port
- * owns every HTTP client of this workspace, including the gateway proxy that
- * fronts `/v1/*`. Any other port failure (permission denied, fd exhaustion) is
- * non-fatal and logged.
- *
- * Any failure to open the gateway's private line aborts startup: without it the
- * gateway reaches nothing, and a line other users could open must never serve.
+ * Any failure aborts startup: without this line the gateway reaches nothing, and
+ * a line other users could open must never serve.
  */
 export async function startRuntimeHttpServer(): Promise<void> {
-  const port = getRuntimeHttpPort();
-  const hostname = getRuntimeHttpHost();
-  log.info({ port }, "Daemon startup: starting runtime HTTP server");
-  const server = new RuntimeHttpServer({ port, hostname });
-  try {
-    await server.start();
-    log.info(
-      { port, hostname },
-      "Daemon startup: runtime HTTP server listening",
-    );
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "EADDRINUSE") {
-      log.error(
-        { err, port, hostname },
-        "Runtime HTTP port already in use, aborting startup to avoid an HTTP-blind daemon",
-      );
-      throw makeAddrInUseError(
-        `Runtime HTTP port ${hostname}:${port} is already in use by another process. Stop it, or set RUNTIME_HTTP_PORT to a free port.`,
-        err,
-      );
-    }
-    log.warn(
-      { err, port },
-      "Failed to open the runtime HTTP port, continuing without it",
-    );
-  }
-  await server.startGatewayLine(getGatewayLinePath());
+  const server = new RuntimeHttpServer();
+  await server.start(getGatewayLinePath());
   instance = server;
 }
 

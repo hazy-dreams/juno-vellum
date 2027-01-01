@@ -56,8 +56,6 @@ const realEnv = await import("../config/env.js");
 mock.module("../config/env.js", () => ({
   ...realEnv,
   getGatewayInternalBaseUrl: () => "http://127.0.0.1:7830",
-  getRuntimeHttpPort: () => 7821,
-  getRuntimeHttpHost: () => "127.0.0.1",
   getRuntimeGatewayOriginSecret: () => undefined,
 }));
 

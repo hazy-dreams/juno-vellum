@@ -114,7 +114,7 @@ export function DeveloperGuideApiContent() {
             <pre className="overflow-x-auto rounded-lg bg-zinc-900 p-4 text-sm text-zinc-100">
 {`const TOKEN = '<jwt>';
 const res = await fetch(
-  'http://localhost:3001/v1/events?conversationKey=my-conversation',
+  'http://localhost:7830/v1/events?conversationKey=my-conversation',
   { headers: { Authorization: \`Bearer \${TOKEN}\` } },
 );
 

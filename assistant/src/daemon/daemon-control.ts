@@ -11,9 +11,9 @@ import { resolve } from "node:path";
 
 import { isPidAlive } from "@vellumai/environments/process-liveness";
 
-import { getRuntimeHttpHost, getRuntimeHttpPort } from "../config/env.js";
 import { getIsContainerized } from "../config/env-registry.js";
 import { loadOrCreateSigningKey } from "../runtime/auth/token-service.js";
+import { getGatewayLinePath } from "../runtime/gateway-line.js";
 import { ensureBun } from "../util/bun-runtime.js";
 import { DaemonError } from "../util/errors.js";
 import { getLogger } from "../util/logger.js";
@@ -118,31 +118,13 @@ function isVellumDaemonProcess(pid: number): boolean {
   return isDaemonCommand(readRawProcessCommand(pid));
 }
 
-/** Normalize a bind address to a connectable host for health checks.
- *  Wildcard addresses (0.0.0.0, ::) bind all interfaces but aren't
- *  connectable on all platforms — substitute loopback. IPv6 literals
- *  need brackets in URLs. */
-function healthCheckHost(host: string): string {
-  if (host === "0.0.0.0") {
-    return "127.0.0.1";
-  }
-  if (host === "::") {
-    return "[::1]";
-  }
-  if (host.includes(":")) {
-    return `[${host}]`;
-  }
-  return host;
-}
-
 /** Hit the daemon's HTTP /healthz endpoint. Returns true if it responds
  *  with HTTP 200 within the timeout — false on connection refused, timeout,
  *  or any other error. */
 async function isHttpHealthy(): Promise<boolean> {
-  const host = healthCheckHost(getRuntimeHttpHost());
-  const port = getRuntimeHttpPort();
   try {
-    const response = await fetch(`http://${host}:${port}/healthz`, {
+    const response = await fetch("http://assistant/healthz", {
+      unix: getGatewayLinePath(),
       signal: AbortSignal.timeout(HEALTH_CHECK_TIMEOUT_MS),
     });
     return response.ok;

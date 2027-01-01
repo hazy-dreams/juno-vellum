@@ -120,14 +120,6 @@ export function loadConfig(): GatewayConfig {
     throw new Error("GATEWAY_PORT must be a valid port number");
   }
 
-  // Port-based routing: each gateway instance reads RUNTIME_HTTP_PORT to
-  // discover its co-located daemon's HTTP port. In multi-instance setups,
-  // the CLI passes a per-instance daemon port so each gateway proxies to
-  // the correct daemon process (see cli/src/lib/local.ts startGateway).
-  const assistantHost = process.env.ASSISTANT_HOST || "localhost";
-  const runtimePort = process.env.RUNTIME_HTTP_PORT || "7821";
-  const assistantRuntimeBaseUrl = `http://${assistantHost}:${runtimePort}`;
-
   const gatewayInternalBaseUrl = `http://127.0.0.1:${port}`;
   const velayBaseUrl = process.env.VELAY_BASE_URL?.trim() || undefined;
 
@@ -188,7 +180,6 @@ export function loadConfig(): GatewayConfig {
 
   log.info(
     {
-      assistantRuntimeBaseUrl,
       gatewayInternalBaseUrl,
       routingEntryCount: routingEntries.length,
       hasVelayBaseUrl: !!velayBaseUrl,
@@ -201,7 +192,9 @@ export function loadConfig(): GatewayConfig {
   );
 
   return {
-    assistantRuntimeBaseUrl,
+    // Names the assistant in URLs. Requests go over its socket file, so the
+    // host is never looked up (see runtime/assistant-line.ts).
+    assistantRuntimeBaseUrl: "http://assistant",
     gatewayInternalBaseUrl,
     velayBaseUrl,
     logFile,

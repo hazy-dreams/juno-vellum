@@ -501,8 +501,8 @@ function buildSpec(
     },
     servers: [
       {
-        url: "http://127.0.0.1:7821",
-        description: "Local assistant (default port)",
+        url: "http://127.0.0.1:7830",
+        description: "Local gateway (default port)",
       },
     ],
     paths,

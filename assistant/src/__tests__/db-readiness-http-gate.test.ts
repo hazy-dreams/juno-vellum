@@ -1,11 +1,8 @@
-import { createServer } from "node:net";
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
 mock.module("../config/env.js", () => ({
   getGatewayInternalBaseUrl: () => "http://127.0.0.1:7830",
   getGatewayPort: () => 7830,
-  getRuntimeHttpPort: () => 7821,
-  getRuntimeHttpHost: () => "127.0.0.1",
   getRuntimeGatewayOriginSecret: () => undefined,
   getIngressPublicBaseUrl: () => undefined,
   setIngressPublicBaseUrl: () => {},
@@ -16,15 +13,18 @@ import {
   setDbMigrationFailed,
   setDbReady,
 } from "../daemon/daemon-readiness.js";
+import {
+  ASSISTANT_URL,
+  type RuntimeTestServer,
+  serveRuntime,
+} from "../runtime/__tests__/runtime-test-server.js";
 import { mintActorToken } from "../runtime/__tests__/runtime-ws-test-utils.js";
-import { RuntimeHttpServer } from "../runtime/http-server.js";
 import { APP_VERSION } from "../version.js";
 
 const AUTH_HEADERS = { Authorization: `Bearer ${mintActorToken()}` };
 
 describe("DB migration readiness HTTP gate", () => {
-  let server: RuntimeHttpServer | null = null;
-  let port = 0;
+  let server: RuntimeTestServer;
 
   beforeEach(() => {
     setDbReady(true);
@@ -32,7 +32,6 @@ describe("DB migration readiness HTTP gate", () => {
 
   afterEach(async () => {
     await server?.stop();
-    server = null;
     setDbReady(true);
   });
 
@@ -40,7 +39,7 @@ describe("DB migration readiness HTTP gate", () => {
     setDbMigrating();
     await startServer();
 
-    const response = await fetch(url("/conversations"), {
+    const response = await server.fetch(url("/conversations"), {
       headers: AUTH_HEADERS,
     });
     expect(response.status).toBe(503);
@@ -54,7 +53,9 @@ describe("DB migration readiness HTTP gate", () => {
     setDbMigrating();
     await startServer();
 
-    const response = await fetch(url("/health"), { headers: AUTH_HEADERS });
+    const response = await server.fetch(url("/health"), {
+      headers: AUTH_HEADERS,
+    });
     expect(response.status).toBe(200);
 
     const body = (await response.json()) as Record<string, unknown>;
@@ -69,7 +70,7 @@ describe("DB migration readiness HTTP gate", () => {
     setDbMigrating();
     await startServer();
 
-    const response = await fetch(`http://127.0.0.1:${port}/healthz`);
+    const response = await server.fetch(`${ASSISTANT_URL}/healthz`);
     expect(response.status).toBe(200);
 
     const body = (await response.json()) as Record<string, unknown>;
@@ -80,7 +81,7 @@ describe("DB migration readiness HTTP gate", () => {
     setDbMigrating();
     await startServer();
 
-    const response = await fetch(`http://127.0.0.1:${port}/readyz`);
+    const response = await server.fetch(`${ASSISTANT_URL}/readyz`);
     // 200 keeps the k8s pod in service; the body reports the real state.
     expect(response.status).toBe(200);
 
@@ -97,7 +98,7 @@ describe("DB migration readiness HTTP gate", () => {
     setDbMigrating();
     await startServer();
 
-    let response = await fetch(url("/admin/rollback-migrations"), {
+    let response = await server.fetch(url("/admin/rollback-migrations"), {
       method: "POST",
       headers: AUTH_HEADERS,
     });
@@ -108,7 +109,7 @@ describe("DB migration readiness HTTP gate", () => {
     // In the terminal FAILED state the repair surface passes the migration
     // gate (the request proceeds to auth — anything but the gate's 503 body).
     setDbMigrationFailed(new Error("boom"));
-    response = await fetch(url("/admin/rollback-migrations"), {
+    response = await server.fetch(url("/admin/rollback-migrations"), {
       method: "POST",
       headers: AUTH_HEADERS,
     });
@@ -116,7 +117,9 @@ describe("DB migration readiness HTTP gate", () => {
     expect(body.reason).not.toBe("db_migrations_failed");
 
     // Non-repair routes stay gated in the failed state.
-    response = await fetch(url("/conversations"), { headers: AUTH_HEADERS });
+    response = await server.fetch(url("/conversations"), {
+      headers: AUTH_HEADERS,
+    });
     expect(response.status).toBe(503);
     body = (await response.json()) as Record<string, unknown>;
     expect(body.reason).toBe("db_migrations_failed");
@@ -124,7 +127,7 @@ describe("DB migration readiness HTTP gate", () => {
 
   test("a backup can be restored after migrations fail, never while they run", async () => {
     const restore = () =>
-      fetch(url("/backups/restore"), {
+      server.fetch(url("/backups/restore"), {
         method: "POST",
         headers: { ...AUTH_HEADERS, "Content-Type": "application/json" },
         body: JSON.stringify({ path: "/missing.vbundle" }),
@@ -142,7 +145,7 @@ describe("DB migration readiness HTTP gate", () => {
     setDbMigrating();
     await startServer();
 
-    const response = await fetch(url("/debug/database"), {
+    const response = await server.fetch(url("/debug/database"), {
       headers: AUTH_HEADERS,
     });
     expect(response.status).toBe(200);
@@ -163,7 +166,7 @@ describe("DB migration readiness HTTP gate", () => {
     });
     await startServer();
 
-    const response = await fetch(url("/debug/database"), {
+    const response = await server.fetch(url("/debug/database"), {
       headers: AUTH_HEADERS,
     });
     expect(response.status).toBe(200);
@@ -181,7 +184,7 @@ describe("DB migration readiness HTTP gate", () => {
     ]);
     expect(body.validationError).toBe("schema mismatch");
 
-    const conversations = await fetch(url("/conversations"), {
+    const conversations = await server.fetch(url("/conversations"), {
       headers: AUTH_HEADERS,
     });
     expect(conversations.status).toBe(503);
@@ -191,7 +194,7 @@ describe("DB migration readiness HTTP gate", () => {
     setDbMigrating();
     await startServer();
 
-    const response = await fetch(url("/config/schema"), {
+    const response = await server.fetch(url("/config/schema"), {
       headers: AUTH_HEADERS,
     });
     expect(response.status).toBe(503);
@@ -205,7 +208,7 @@ describe("DB migration readiness HTTP gate", () => {
     setDbMigrating();
     await startServer();
 
-    const response = await fetch(url("/calls/twilio/voice-webhook"), {
+    const response = await server.fetch(url("/calls/twilio/voice-webhook"), {
       method: "POST",
     });
     expect(response.status).toBe(503);
@@ -219,7 +222,7 @@ describe("DB migration readiness HTTP gate", () => {
     setDbMigrating();
     await startServer();
 
-    const response = await fetch(`http://127.0.0.1:${port}/pages/app-123`);
+    const response = await server.fetch(`${ASSISTANT_URL}/pages/app-123`);
     expect(response.status).toBe(503);
 
     const body = (await response.json()) as Record<string, unknown>;
@@ -228,32 +231,10 @@ describe("DB migration readiness HTTP gate", () => {
   });
 
   async function startServer(): Promise<void> {
-    server = new RuntimeHttpServer({ port: await getFreePort() });
-    await server.start();
-    port = server.actualPort;
+    server = await serveRuntime();
   }
 
   function url(pathname: string): string {
-    if (!server) {
-      throw new Error("server not started");
-    }
-    return `http://127.0.0.1:${port}/v1${pathname}`;
+    return `${ASSISTANT_URL}/v1${pathname}`;
   }
 });
-
-function getFreePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const address = probe.address();
-      probe.close(() => {
-        if (address && typeof address === "object") {
-          resolve(address.port);
-        } else {
-          reject(new Error("Failed to allocate free port"));
-        }
-      });
-    });
-  });
-}

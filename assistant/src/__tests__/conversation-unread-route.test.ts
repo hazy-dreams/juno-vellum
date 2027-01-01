@@ -3,8 +3,6 @@ import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 mock.module("../config/env.js", () => ({
   getGatewayInternalBaseUrl: () => "http://127.0.0.1:7830",
   getGatewayPort: () => 7830,
-  getRuntimeHttpPort: () => 7821,
-  getRuntimeHttpHost: () => "127.0.0.1",
   getRuntimeGatewayOriginSecret: () => undefined,
   getIngressPublicBaseUrl: () => undefined,
   setIngressPublicBaseUrl: () => {},
@@ -35,15 +33,18 @@ function routePolicy(endpoint: string, method?: string) {
   );
   return route?.policy ?? null;
 }
+import {
+  ASSISTANT_URL,
+  type RuntimeTestServer,
+  serveRuntime,
+} from "../runtime/__tests__/runtime-test-server.js";
 import { mintActorToken } from "../runtime/__tests__/runtime-ws-test-utils.js";
-import { RuntimeHttpServer } from "../runtime/http-server.js";
 import { UserError } from "../util/errors.js";
 
 const AUTH_HEADERS = { Authorization: `Bearer ${mintActorToken()}` };
 
 describe("POST /v1/conversations/unread", () => {
-  let server: RuntimeHttpServer;
-  let port: number;
+  let server: RuntimeTestServer;
 
   beforeEach(() => {
     mockMarkConversationUnread.mockClear();
@@ -54,9 +55,7 @@ describe("POST /v1/conversations/unread", () => {
   });
 
   async function startServer(): Promise<void> {
-    port = 20000 + Math.floor(Math.random() * 1000);
-    server = new RuntimeHttpServer({ port });
-    await server.start();
+    server = await serveRuntime();
   }
 
   async function stopServer(): Promise<void> {
@@ -64,7 +63,7 @@ describe("POST /v1/conversations/unread", () => {
   }
 
   function unreadUrl(): string {
-    return `http://127.0.0.1:${port}/v1/conversations/unread`;
+    return `${ASSISTANT_URL}/v1/conversations/unread`;
   }
 
   test("registers the unread route with chat.write policy", () => {
@@ -77,7 +76,7 @@ describe("POST /v1/conversations/unread", () => {
   test("returns BAD_REQUEST when conversationId is missing", async () => {
     await startServer();
 
-    const res = await fetch(unreadUrl(), {
+    const res = await server.fetch(unreadUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({}),
@@ -98,7 +97,7 @@ describe("POST /v1/conversations/unread", () => {
   test("marks a conversation unread", async () => {
     await startServer();
 
-    const res = await fetch(unreadUrl(), {
+    const res = await server.fetch(unreadUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({ conversationId: "conv-123" }),
@@ -121,7 +120,7 @@ describe("POST /v1/conversations/unread", () => {
 
     await startServer();
 
-    const res = await fetch(unreadUrl(), {
+    const res = await server.fetch(unreadUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
       body: JSON.stringify({ conversationId: "conv-no-assistant" }),

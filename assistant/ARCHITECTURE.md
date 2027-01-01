@@ -232,7 +232,7 @@ Channel verification is initiated through gateway HTTP endpoints (which forward 
 | `/v1/channel-verification-sessions/revoke` | POST   | Cancel all active sessions and revoke the guardian binding. Body: `{ channel? }`                                                                                                                                                                                                                          |
 | `/v1/channel-verification-sessions/status` | GET    | Check guardian binding status. Query: `?channel=<channel>`                                                                                                                                                                                                                                                |
 
-All endpoints are JWT-authenticated via `Authorization: Bearer <jwt>`. Skills and user-facing tooling should target the gateway URL (default `http://localhost:7830`), not the runtime port.
+All endpoints are JWT-authenticated via `Authorization: Bearer <jwt>`. Skills and user-facing tooling should target the gateway URL (default `http://localhost:7830`).
 
 **Shared Business Logic:**
 
@@ -982,7 +982,7 @@ plugin-sourced rows read-only except the enabled toggle.
 
 ## Client-Server Communication — HTTP + SSE
 
-Clients use HTTP for request/response operations and Server-Sent Events (SSE) for streaming server-to-client events. The runtime HTTP server (`src/runtime/http-server.ts`) listens on `RUNTIME_HTTP_PORT`.
+Clients use HTTP for request/response operations and Server-Sent Events (SSE) for streaming server-to-client events. The runtime HTTP server (`src/runtime/http-server.ts`) has no network port: clients call the gateway, which forwards over the private socket file `assistant-http.sock`.
 
 **Client → Server (HTTP POST):** Clients send messages, conversation operations, configuration changes, and approval decisions via HTTP endpoints (e.g., `POST /v1/messages`, `POST /v1/confirm`, `POST /v1/conversations`).
 

@@ -57,7 +57,7 @@ test("a failed call says what went wrong", async () => {
     status: 404,
     body: { error: { message: "Unknown method: no_such_method" } },
   });
-  expect(await call("contacts_mirror_apply", { body: {} })).toMatchObject({
+  expect(await call("healthz", { headers: "none" })).toMatchObject({
     status: 400,
     body: { error: { code: "BAD_REQUEST" } },
   });

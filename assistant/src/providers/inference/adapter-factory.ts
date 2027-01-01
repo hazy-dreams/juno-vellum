@@ -96,12 +96,14 @@ const ADAPTER_FACTORIES: Record<string, AdapterFactory> = {
     useNativeWebSearch,
     codexSubscription,
   }) =>
-    new OpenAIResponsesProvider(apiKey, model, {
-      useNativeWebSearch,
-      streamTimeoutMs,
-      codexSubscription,
-      ...(baseURL ? { baseURL } : {}),
-    }),
+    new OpenAISessionProvider(
+      new OpenAIResponsesProvider(apiKey, model, {
+        useNativeWebSearch,
+        streamTimeoutMs,
+        codexSubscription,
+        ...(baseURL ? { baseURL } : {}),
+      }),
+    ),
   gemini: ({ apiKey, model, streamTimeoutMs, baseURL }) =>
     new GeminiProvider(apiKey, model, {
       streamTimeoutMs,
@@ -336,18 +338,13 @@ function buildConnectionAdapter(
       ? resolvedAuth.baseUrl
       : undefined;
 
-  const codexSubscription =
-    connection.auth.type === "oauth_subscription" && provider === "openai";
-
-  const adapter = buildProviderAdapter(provider, {
+  return buildProviderAdapter(provider, {
     apiKey,
     model: opts.model,
     streamTimeoutMs: opts.streamTimeoutMs ?? 1_800_000,
     baseURL,
     useNativeWebSearch: opts.useNativeWebSearch ?? false,
-    codexSubscription,
+    codexSubscription:
+      connection.auth.type === "oauth_subscription" && provider === "openai",
   });
-  return adapter instanceof OpenAIResponsesProvider && codexSubscription
-    ? new OpenAISessionProvider(adapter)
-    : adapter;
 }

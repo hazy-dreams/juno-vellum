@@ -3147,7 +3147,7 @@ export class Conversation {
   }
 
   /**
-   * ChatGPT chats continue a session of OpenAI's own items, which the model
+   * OpenAI chats continue a session of OpenAI's own items, which the model
    * compacts itself. Only OpenAI can read the result, so Vellum's copy of the
    * history keeps every turn. Null when no session holds the conversation, so
    * Vellum's compactor runs.

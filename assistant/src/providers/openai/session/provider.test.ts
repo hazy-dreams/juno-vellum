@@ -1,4 +1,4 @@
-/** Runs chats against a stand-in for the ChatGPT endpoint. */
+/** Runs chats against a stand-in for OpenAI's endpoint. */
 import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,7 +72,7 @@ function events(list: Array<Record<string, unknown>>): string {
     .join("");
 }
 
-const chatgpt = Bun.serve({
+const openai = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
   idleTimeout: 0,
@@ -246,7 +246,7 @@ function newProvider(
 ): OpenAISessionProvider {
   return new OpenAISessionProvider(
     new OpenAIResponsesProvider("test-key", MODEL, {
-      baseURL: `http://127.0.0.1:${chatgpt.port}`,
+      baseURL: `http://127.0.0.1:${openai.port}`,
       ...options,
     }),
   );
@@ -283,11 +283,11 @@ afterEach(() => {
 });
 
 afterAll(async () => {
-  await chatgpt.stop(true);
+  await openai.stop(true);
   rmSync(directory, { recursive: true, force: true });
 });
 
-describe("a ChatGPT chat", () => {
+describe("an OpenAI chat", () => {
   test("sends only Vellum's prompt and tools, and streams the reply", async () => {
     const seen: ProviderEvent[] = [];
     const reply = await send([user("hello")], {
@@ -372,7 +372,7 @@ describe("a ChatGPT chat", () => {
     expect(requests[2]!.instructions).toBe("A changed prompt.");
   });
 
-  test("keeps the searches ChatGPT ran itself", async () => {
+  test("keeps the searches OpenAI ran itself", async () => {
     const search = {
       type: "web_search_call",
       id: "ws_1",
@@ -501,12 +501,15 @@ describe("a ChatGPT chat", () => {
     expect(seenBy(requests[1]!)).toEqual(["hello"]);
   });
 
-  test("forgets a session the model rejects as too long", async () => {
-    replies = [{ status: 400, code: "context_length_exceeded" }];
-    await expect(send([user("hello")])).rejects.toThrow(
-      "context_length_exceeded",
-    );
-    expect(readMarks(directory)).toEqual([]);
+  test("forgets a session OpenAI will not take again", async () => {
+    for (const [status, code] of [
+      [400, "context_length_exceeded"],
+      [404, "item_not_found"],
+    ] as const) {
+      replies = [{ status, code }];
+      await expect(send([user("hello")])).rejects.toThrow(code);
+      expect(readMarks(directory)).toEqual([]);
+    }
   });
 
   test("stops mid-reply and carries on with what the person saw", async () => {

@@ -51,8 +51,11 @@ const log = getLogger("openai-responses");
 const CODEX_SESSION_HEADER = "session-id";
 const CODEX_THREAD_HEADER = "thread-id";
 
-/** Lets a session ask the endpoint for a compaction, and send it back later. */
-const SESSION_HEADERS = {
+/**
+ * Lets a session ask the Codex subscription endpoint for a compaction, and send
+ * it back later. OpenAI's public API takes both without it.
+ */
+const CODEX_COMPACTION_HEADERS = {
   "x-codex-beta-features": "remote_compaction_v2",
 };
 
@@ -433,8 +436,12 @@ export class OpenAIResponsesProvider implements Provider {
       // stay off there. Codex runs in implicit prefix-cache mode. Replica
       // affinity comes from the `session-id` and `thread-id` headers, which
       // repeat this same key.
+      //
+      // A session resends its items unchanged, so implicit mode suits it: the
+      // breakpoint also follows tool results, which markers can't go on.
       if (
         !this.codexSubscription &&
+        (!inSession || disableCache) &&
         PROMPT_CACHE_BREAKPOINT_MODEL_IDS.has(effectiveModel)
       ) {
         params.prompt_cache_options = { mode: "explicit" };
@@ -492,9 +499,11 @@ export class OpenAIResponsesProvider implements Provider {
         // Spread last so a caller-supplied header cannot split the replica
         // pin away from `prompt_cache_key`.
         ...(this.codexSubscription
-          ? codexPromptCacheHeaders(promptCacheKey)
+          ? {
+              ...codexPromptCacheHeaders(promptCacheKey),
+              ...(inSession ? CODEX_COMPACTION_HEADERS : {}),
+            }
           : {}),
-        ...(inSession ? SESSION_HEADERS : {}),
       },
     });
   }

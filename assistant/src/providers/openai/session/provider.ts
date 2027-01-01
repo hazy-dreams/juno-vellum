@@ -21,9 +21,10 @@ import {
 import { deleteOpenAISession, OpenAISession } from "./state.js";
 
 /**
- * The ChatGPT subscription, keeping each conversation in a session of its own:
- * the model gets its encrypted reasoning back, and compacts its own context.
- * Calls that belong to no conversation go straight to the endpoint.
+ * OpenAI's models, by API key or ChatGPT subscription, keeping each
+ * conversation in a session of its own: the model gets its encrypted reasoning
+ * back, and compacts its own context. Calls that belong to no conversation go
+ * straight to the endpoint.
  */
 export class OpenAISessionProvider implements Provider {
   readonly name: string;
@@ -51,9 +52,11 @@ export class OpenAISessionProvider implements Provider {
     } catch (error) {
       if (
         error instanceof ContextOverflowError ||
-        (error instanceof ProviderError && error.statusCode === 400)
+        (error instanceof ProviderError &&
+          (error.statusCode === 400 || error.statusCode === 404))
       ) {
-        // The model will not take this session again, but may take history.
+        // OpenAI will not take this session again, but may take history. A 404
+        // can mean it no longer knows one of the session's items.
         deleteOpenAISession(openaiSession.directory);
       }
       throw error;

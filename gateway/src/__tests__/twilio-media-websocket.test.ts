@@ -439,9 +439,8 @@ describe("getMediaStreamWebsocketHandlers", () => {
       globalThis.WebSocket as unknown as ReturnType<typeof mock>
     ).mock.calls[0] as unknown[];
     const url = ctorCall[0] as string;
-    // The URL includes a service JWT token parameter for runtime auth
-    expect(url).toStartWith(
-      `ws+unix://${getAssistantLinePath()}:/v1/calls/media-stream?callSessionId=s%26id%3D1&token=`,
+    expect(url).toBe(
+      `ws+unix://${getAssistantLinePath()}:/v1/calls/media-stream?callSessionId=s%26id%3D1`,
     );
   });
 

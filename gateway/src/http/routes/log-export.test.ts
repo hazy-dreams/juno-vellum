@@ -39,15 +39,6 @@ mock.module("../../fetch.js", () => ({
   fetchImpl: fetchMock,
 }));
 
-const mintServiceTokenMock = mock(() => "mock-service-token");
-
-mock.module("../../auth/token-exchange.js", () => ({
-  mintServiceToken: mintServiceTokenMock,
-  validateEdgeToken: () => ({ ok: true, claims: {} }),
-  mintExchangeToken: () => "mock-exchange",
-  mintIngressToken: () => "mock-ingress",
-}));
-
 mock.module("../../logger.js", () => {
   const noop = () => {};
   const noopLogger = {
@@ -208,7 +199,6 @@ beforeEach(() => {
   tmpLogDir = mkdtempSync(join(tmpdir(), "gw-log-export-test-"));
   fetchMock.mockClear();
   fetchCesLogExportMock.mockClear();
-  mintServiceTokenMock.mockClear();
 });
 
 afterEach(() => {

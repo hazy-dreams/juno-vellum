@@ -1,7 +1,7 @@
 /**
  * Integration tests verifying that gateway routes use the shared
  * @vellumai/assistant-client helpers correctly for upstream transport
- * construction. Asserts URL/token generation, close/error behavior,
+ * construction. Asserts URL generation, close/error behavior,
  * and that route-specific security gates remain untouched.
  */
 
@@ -9,7 +9,6 @@ import { describe, expect, test } from "bun:test";
 import {
   buildUpstreamUrl,
   prepareUpstreamHeaders,
-  buildWsUpstreamUrl,
   createTimeoutController,
   isTimeoutError,
   stripHopByHop,
@@ -88,10 +87,10 @@ describe("HTTP proxy header preparation via assistant-client", () => {
       connection: "keep-alive",
     });
 
-    const prepared = prepareUpstreamHeaders(source, "service-token-xyz");
+    const prepared = prepareUpstreamHeaders(source);
 
-    // Service token replaces edge token
-    expect(prepared.get("authorization")).toBe("Bearer service-token-xyz");
+    // The client's edge token stops at the gateway
+    expect(prepared.has("authorization")).toBe(false);
     // Host removed (upstream uses its own)
     expect(prepared.has("host")).toBe(false);
     // Hop-by-hop stripped
@@ -106,7 +105,7 @@ describe("HTTP proxy header preparation via assistant-client", () => {
       "x-forwarded-for": "spoofed-value",
     });
 
-    const prepared = prepareUpstreamHeaders(source, "svc-tok");
+    const prepared = prepareUpstreamHeaders(source);
     // prepareUpstreamHeaders does not strip x-forwarded-for — the route does
     prepared.set("x-forwarded-for", "192.168.1.100");
 
@@ -149,102 +148,5 @@ describe("HTTP proxy timeout/error via assistant-client", () => {
     expect(cleaned.has("transfer-encoding")).toBe(false);
     expect(cleaned.get("content-type")).toBe("application/json");
     expect(cleaned.get("x-request-id")).toBe("abc123");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// WebSocket route patterns — upstream URL/token generation
-// ---------------------------------------------------------------------------
-
-/** Split `ws+unix://<socket file>:<path>?<query>` into its path and query. */
-function parseUpstream(url: string): URL {
-  return new URL(url.slice(url.indexOf(".sock:") + 6), "http://assistant");
-}
-
-describe("WS upstream URL construction via assistant-client", () => {
-  const socketPath = "/tmp/vellum/assistant-http.sock";
-
-  test("twilio-media builds correct upstream WS URL with callSessionId", () => {
-    const result = buildWsUpstreamUrl({
-      socketPath,
-      path: "/v1/calls/media-stream",
-      serviceToken: "svc-jwt-token",
-      extraParams: { callSessionId: "media-session-456" },
-    });
-
-    const url = parseUpstream(result.url);
-    expect(url.pathname).toBe("/v1/calls/media-stream");
-    expect(url.searchParams.get("token")).toBe("svc-jwt-token");
-    expect(url.searchParams.get("callSessionId")).toBe("media-session-456");
-  });
-
-  test("stt-stream builds correct upstream WS URL with provider and mimeType", () => {
-    const result = buildWsUpstreamUrl({
-      socketPath,
-      path: "/v1/stt/stream",
-      serviceToken: "svc-jwt-token",
-      extraParams: {
-        mimeType: "audio/webm;codecs=opus",
-        provider: "deepgram",
-        sampleRate: "16000",
-      },
-    });
-
-    const url = parseUpstream(result.url);
-    expect(url.pathname).toBe("/v1/stt/stream");
-    expect(url.searchParams.get("token")).toBe("svc-jwt-token");
-    expect(url.searchParams.get("mimeType")).toBe("audio/webm;codecs=opus");
-    expect(url.searchParams.get("provider")).toBe("deepgram");
-    expect(url.searchParams.get("sampleRate")).toBe("16000");
-  });
-
-  test("stt-stream omits optional params when absent", () => {
-    const result = buildWsUpstreamUrl({
-      socketPath,
-      path: "/v1/stt/stream",
-      serviceToken: "svc-jwt-token",
-      extraParams: {
-        mimeType: "audio/webm",
-      },
-    });
-
-    const url = parseUpstream(result.url);
-    expect(url.searchParams.get("mimeType")).toBe("audio/webm");
-    expect(url.searchParams.has("provider")).toBe(false);
-    expect(url.searchParams.has("sampleRate")).toBe(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// WS upstream — log-safe URL redacts token
-// ---------------------------------------------------------------------------
-
-describe("WS upstream log-safe URL", () => {
-  test("all WS routes produce log-safe URLs with redacted token", () => {
-    const routes: Array<{
-      path: string;
-      params: Record<string, string>;
-    }> = [
-      { path: "/v1/calls/media-stream", params: { callSessionId: "m1" } },
-      { path: "/v1/stt/stream", params: { mimeType: "audio/webm" } },
-    ];
-
-    for (const route of routes) {
-      const result = buildWsUpstreamUrl({
-        socketPath: "/tmp/vellum/assistant-http.sock",
-        path: route.path,
-        serviceToken: "secret-token-should-not-appear",
-        extraParams: route.params,
-      });
-
-      expect(result.logSafeUrl).not.toContain("secret-token-should-not-appear");
-      expect(result.logSafeUrl).toContain("redacted");
-
-      // But non-token params are preserved in log-safe URL
-      for (const [key, value] of Object.entries(route.params)) {
-        expect(result.logSafeUrl).toContain(key);
-        expect(result.logSafeUrl).toContain(encodeURIComponent(value));
-      }
-    }
   });
 });

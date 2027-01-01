@@ -2,13 +2,12 @@
  * Gateway proxy for the daemon rollback-migrations control-plane endpoint.
  *
  * Follows the same forwarding pattern as workspace-commit-proxy.ts:
- * strips hop-by-hop headers, replaces the client's edge JWT with a
- * minted service token, and proxies the request to the daemon.
+ * strips hop-by-hop headers and the client's edge JWT, and proxies the
+ * request to the daemon as the gateway.
  */
 
 import { proxyForwardToResponse } from "@vellumai/assistant-client";
 
-import { mintServiceToken } from "../../auth/token-exchange.js";
 import type { GatewayConfig } from "../../config.js";
 import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { getLogger } from "../../logger.js";
@@ -27,7 +26,6 @@ export function createMigrationRollbackProxyHandler(config: GatewayConfig) {
     const response = await proxyForwardToResponse(req, {
       baseUrl: config.assistantRuntimeBaseUrl,
       path: "/v1/admin/rollback-migrations",
-      serviceToken: mintServiceToken(),
       timeoutMs: MIGRATION_ROLLBACK_TIMEOUT_MS,
       fetchImpl: fetchAssistant,
     });

@@ -1,13 +1,9 @@
-import { buildWsUpstreamUrl } from "@vellumai/assistant-client";
 import { TWILIO_MEDIA_STREAM_WEBHOOK_PATH } from "@vellumai/service-contracts/twilio-ingress";
 
-import {
-  validateEdgeToken,
-  mintServiceToken,
-} from "../../auth/token-exchange.js";
+import { validateEdgeToken } from "../../auth/token-exchange.js";
 import type { ScopeProfile } from "../../auth/types.js";
 import { getLogger } from "../../logger.js";
-import { getAssistantLinePath } from "../../runtime/assistant-line.js";
+import { openAssistantStream } from "../../runtime/assistant-line.js";
 import { closeWebSocket } from "../../velay/bridge-utils.js";
 
 const log = getLogger("twilio-media-ws");
@@ -183,20 +179,14 @@ export function getMediaStreamWebsocketHandlers() {
       // Initialize message buffer for frames arriving before upstream connects
       ws.data.pendingMessages = [];
 
-      // Build upstream URL to runtime with JWT service token for auth
-      const { url: upstreamUrl, logSafeUrl: logSafeUpstreamUrl } =
-        buildWsUpstreamUrl({
-          socketPath: getAssistantLinePath(),
-          path: "/v1/calls/media-stream",
-          serviceToken: mintServiceToken(),
-          extraParams: { callSessionId },
-        });
       log.info(
-        { callSessionId, upstreamUrl: logSafeUpstreamUrl },
+        { callSessionId },
         "Opening upstream media-stream WS to runtime",
       );
 
-      const upstream = new WebSocket(upstreamUrl);
+      const upstream = openAssistantStream("/v1/calls/media-stream", {
+        callSessionId,
+      });
       ws.data.upstream = upstream;
 
       upstream.addEventListener("open", () => {

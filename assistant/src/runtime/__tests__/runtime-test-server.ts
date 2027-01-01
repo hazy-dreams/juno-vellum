@@ -20,8 +20,11 @@ export async function serveRuntime() {
     path,
     fetch: (url: string, init?: RequestInit) =>
       fetch(url, { ...init, unix: path }),
-    openWebSocket: (route: string) =>
-      new WebSocket(`ws+unix://${path}:${route}`),
+    openWebSocket: (route: string, headers?: Record<string, string>) =>
+      // The DOM type knows only protocols here; Bun also takes headers.
+      new WebSocket(`ws+unix://${path}:${route}`, {
+        headers,
+      } as unknown as string[]),
     stop: async () => {
       await server.stop();
       rmSync(dir, { recursive: true, force: true });

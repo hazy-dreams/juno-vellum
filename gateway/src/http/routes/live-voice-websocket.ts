@@ -1,15 +1,10 @@
-import { buildWsUpstreamUrl } from "@vellumai/assistant-client";
-
-import {
-  validateEdgeToken,
-  mintServiceToken,
-} from "../../auth/token-exchange.js";
+import { validateEdgeToken } from "../../auth/token-exchange.js";
 import { admitActorToken } from "../../auth/actor-token-revocation.js";
 import { findVellumGuardian } from "../../auth/guardian-bootstrap.js";
 import { parseSub } from "../../auth/subject.js";
 import type { GatewayConfig } from "../../config.js";
 import { getLogger } from "../../logger.js";
-import { getAssistantLinePath } from "../../runtime/assistant-line.js";
+import { openAssistantStream } from "../../runtime/assistant-line.js";
 import { requestHasVelayBridgeAuth } from "../../velay/bridge-auth.js";
 import { closeWebSocket } from "../../velay/bridge-utils.js";
 import {
@@ -34,8 +29,8 @@ export type LiveVoiceSocketData = {
    * The guardian this socket was admitted for, read from the gateway's own
    * binding at admission.
    *
-   * The daemon cannot work this out for itself. It is reached through a
-   * service token, so every socket looks the same to it, and any answer it
+   * The daemon cannot work this out for itself. The gateway opens this socket
+   * as itself, so every socket looks the same to it, and any answer it
    * resolved independently would be a second, later reading of a binding that
    * can change in between. This is the one the admission decision was
    * actually made against.
@@ -213,32 +208,17 @@ export function getLiveVoiceWebsocketHandlers() {
     open(ws: import("bun").ServerWebSocket<LiveVoiceSocketData>) {
       ws.data.pendingMessages = [];
 
-      const { url: upstreamUrl, logSafeUrl: logSafeUpstreamUrl } =
-        buildWsUpstreamUrl({
-          socketPath: getAssistantLinePath(),
-          path: "/v1/live-voice",
-          serviceToken: mintServiceToken(),
-          // The guardian this socket was admitted for, so the daemon stamps
-          // its turns with the identity the admission decision was made
-          // against rather than resolving one of its own a moment later.
-          // Gateway-resolved and carried on a service-token authenticated
-          // dial the client cannot reach, which is what makes it safe to
-          // trust; it is never a header the caller supplied.
-          ...(ws.data.guardianPrincipalId
-            ? {
-                extraParams: {
-                  guardianPrincipalId: ws.data.guardianPrincipalId,
-                },
-              }
-            : {}),
-        });
+      log.info("Opening upstream live voice WS to runtime");
 
-      log.info(
-        { upstreamUrl: logSafeUpstreamUrl },
-        "Opening upstream live voice WS to runtime",
+      // The guardian this socket was admitted for, so the daemon stamps its
+      // turns with the identity the admission decision was made against rather
+      // than resolving one of its own a moment later. The daemon trusts it
+      // because only the gateway can open this connection.
+      const { guardianPrincipalId } = ws.data;
+      const upstream = openAssistantStream(
+        "/v1/live-voice",
+        guardianPrincipalId ? { guardianPrincipalId } : {},
       );
-
-      const upstream = new WebSocket(upstreamUrl);
       ws.data.upstream = upstream;
 
       upstream.addEventListener("open", () => {

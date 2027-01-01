@@ -81,33 +81,20 @@ import {
   type RuntimeTestServer,
   serveRuntime,
 } from "../runtime/__tests__/runtime-test-server.js";
-import { mintToken } from "../runtime/auth/token-service.js";
+import { callerHeaders } from "../runtime/__tests__/runtime-ws-test-utils.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Legacy shared secret — used only for pairing routes and non-JWT purposes. */
+/** An actor, for standard requests. */
+const AUTH_HEADERS = callerHeaders("actor:self:test", "actor_client_v1");
 
-/** Actor JWT for standard authenticated requests. */
-const TEST_JWT = mintToken({
-  aud: "vellum-daemon",
-  sub: "actor:self:test",
-  scope_profile: "actor_client_v1",
-  policy_epoch: 1,
-  ttlSeconds: 3600,
-});
-const AUTH_HEADERS = { Authorization: `Bearer ${TEST_JWT}` };
-
-/** Gateway JWT for routes that require svc_gateway principal type. */
-const GATEWAY_JWT = mintToken({
-  aud: "vellum-daemon",
-  sub: "svc:gateway:self",
-  scope_profile: "gateway_ingress_v1",
-  policy_epoch: 1,
-  ttlSeconds: 3600,
-});
-const GATEWAY_AUTH_HEADERS = { Authorization: `Bearer ${GATEWAY_JWT}` };
+/** The gateway itself, for routes that require svc_gateway principal type. */
+const GATEWAY_AUTH_HEADERS = callerHeaders(
+  "svc:gateway:self",
+  "gateway_ingress_v1",
+);
 
 function makeFormBody(params: Record<string, string>): string {
   return new URLSearchParams(params).toString();
@@ -504,11 +491,12 @@ describe("gateway-only ingress enforcement", () => {
       expect(res.status).toBe(401);
     });
 
-    test("rejects upgrade with actor JWT (requires gateway service token)", async () => {
+    test("rejects upgrade from an actor", async () => {
       const res = await server.fetch(
-        `${ASSISTANT_URL}/v1/stt/stream?token=${TEST_JWT}&provider=deepgram&mimeType=audio/webm`,
+        `${ASSISTANT_URL}/v1/stt/stream?provider=deepgram&mimeType=audio/webm`,
         {
           headers: {
+            ...AUTH_HEADERS,
             Upgrade: "websocket",
             Connection: "Upgrade",
             "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
@@ -516,15 +504,15 @@ describe("gateway-only ingress enforcement", () => {
           },
         },
       );
-      // Actor JWTs should be rejected — only gateway service tokens are allowed.
       expect(res.status).toBe(401);
     });
 
-    test("accepts upgrade with gateway service token", async () => {
+    test("accepts upgrade from the gateway", async () => {
       const res = await server.fetch(
-        `${ASSISTANT_URL}/v1/stt/stream?token=${GATEWAY_JWT}&provider=deepgram&mimeType=audio/webm`,
+        `${ASSISTANT_URL}/v1/stt/stream?provider=deepgram&mimeType=audio/webm`,
         {
           headers: {
+            ...GATEWAY_AUTH_HEADERS,
             Upgrade: "websocket",
             Connection: "Upgrade",
             "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
@@ -540,9 +528,10 @@ describe("gateway-only ingress enforcement", () => {
 
     test("succeeds when provider is omitted (config-authoritative)", async () => {
       const res = await server.fetch(
-        `${ASSISTANT_URL}/v1/stt/stream?token=${GATEWAY_JWT}&mimeType=audio/webm`,
+        `${ASSISTANT_URL}/v1/stt/stream?mimeType=audio/webm`,
         {
           headers: {
+            ...GATEWAY_AUTH_HEADERS,
             Upgrade: "websocket",
             Connection: "Upgrade",
             "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
@@ -556,9 +545,10 @@ describe("gateway-only ingress enforcement", () => {
 
     test("returns 400 when mimeType is missing", async () => {
       const res = await server.fetch(
-        `${ASSISTANT_URL}/v1/stt/stream?token=${GATEWAY_JWT}&provider=deepgram`,
+        `${ASSISTANT_URL}/v1/stt/stream?provider=deepgram`,
         {
           headers: {
+            ...GATEWAY_AUTH_HEADERS,
             Upgrade: "websocket",
             Connection: "Upgrade",
             "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
@@ -570,17 +560,15 @@ describe("gateway-only ingress enforcement", () => {
     });
 
     test("returns 400 when both provider and mimeType are missing", async () => {
-      const res = await server.fetch(
-        `${ASSISTANT_URL}/v1/stt/stream?token=${GATEWAY_JWT}`,
-        {
-          headers: {
-            Upgrade: "websocket",
-            Connection: "Upgrade",
-            "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
-            "Sec-WebSocket-Version": "13",
-          },
+      const res = await server.fetch(`${ASSISTANT_URL}/v1/stt/stream`, {
+        headers: {
+          ...GATEWAY_AUTH_HEADERS,
+          Upgrade: "websocket",
+          Connection: "Upgrade",
+          "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+          "Sec-WebSocket-Version": "13",
         },
-      );
+      });
       expect(res.status).toBe(400);
     });
   });

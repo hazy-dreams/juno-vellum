@@ -91,7 +91,7 @@ describe("runtime health proxy", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(capturedHeaders?.get("authorization")).toMatch(/^Bearer ey/);
+    expect(capturedHeaders?.get("authorization")).toBeNull();
     expect(capturedHeaders?.has("host")).toBe(false);
   });
 

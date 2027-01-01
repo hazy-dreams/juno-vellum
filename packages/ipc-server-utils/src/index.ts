@@ -5,6 +5,7 @@ export {
   type SocketWatchdogLogger,
 } from "./socket-watchdog.js";
 export {
+  CALLER_HEADER,
   GATEWAY_CALLS_PATH,
   removeIpcEndpointFile,
   resolveAssistantHttpEndpoint,

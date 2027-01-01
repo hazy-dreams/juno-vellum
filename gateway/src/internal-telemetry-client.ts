@@ -1,11 +1,9 @@
-// Authenticated POST to a daemon internal-telemetry route: service-token
-// auth, JSON body, bounded timeout, response body consumed so the connection
+// POST to a daemon internal-telemetry route: JSON body, bounded timeout, response body consumed so the connection
 // is released. Callers own the failure posture (re-queue vs drop) — this
 // helper only performs the transport.
 
 import { buildUpstreamUrl } from "@vellumai/assistant-client";
 
-import { mintServiceToken } from "./auth/token-exchange.js";
 import { fetchAssistant } from "./runtime/assistant-line.js";
 
 const POST_TIMEOUT_MS = 10_000;
@@ -18,19 +16,13 @@ export async function postInternalTelemetry(args: {
   body: unknown;
   /** Injectable for tests. Defaults to the private line. */
   fetchImpl?: typeof fetchAssistant;
-  /** Injectable for tests. Defaults to minting a real service token. */
-  mintToken?: () => string;
 }): Promise<Response> {
   const url = buildUpstreamUrl(args.baseUrl, args.path);
   const doFetch = args.fetchImpl ?? fetchAssistant;
-  const mintToken = args.mintToken ?? mintServiceToken;
 
   const resp = await doFetch(url, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${mintToken()}`,
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(args.body),
     signal: AbortSignal.timeout(POST_TIMEOUT_MS),
   });

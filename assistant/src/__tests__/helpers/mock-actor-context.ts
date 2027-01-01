@@ -43,7 +43,6 @@ export function mockAuthContext(
     assistantId: "self",
     scopeProfile: "local_v1",
     scopes: new Set<Scope>(),
-    policyEpoch: 0,
     ...overrides,
   };
 }

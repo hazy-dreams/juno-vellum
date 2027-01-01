@@ -3,7 +3,7 @@
  *
  * Orchestrates parallel collection from three sources:
  * 1. Gateway's own log files (filtered by date range)
- * 2. Daemon's POST /v1/export (forwarded with service token)
+ * 2. Daemon's POST /v1/export (called as the gateway)
  * 3. CES GET /v1/logs/export (when CES_CREDENTIAL_URL is set)
  *
  * All three collections run via Promise.allSettled so individual failures
@@ -27,7 +27,6 @@ import { randomBytes } from "node:crypto";
 
 import { fetchCesLogExport } from "@vellumai/ces-client/http-log-export";
 
-import { mintServiceToken } from "../../auth/token-exchange.js";
 import type { GatewayConfig } from "../../config.js";
 import { fetchAssistant } from "../../runtime/assistant-line.js";
 import {
@@ -332,7 +331,6 @@ async function collectDaemonExport(
   const destDir = join(stagingDir, "daemon-exports");
   mkdirSync(destDir, { recursive: true });
 
-  const serviceToken = mintServiceToken();
   const upstream = `${config.assistantRuntimeBaseUrl}/v1/export`;
 
   const controller = new AbortController();
@@ -351,7 +349,6 @@ async function collectDaemonExport(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${serviceToken}`,
       },
       body: JSON.stringify(requestBody),
       signal: controller.signal,

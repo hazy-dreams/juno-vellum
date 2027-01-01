@@ -5,8 +5,7 @@
  * owner's client and the daemon stamps each turn with the guardian's trust
  * context; a watch session reads the owner's screen and the daemon resolves
  * whose screen from the guardian binding rather than from the request. Both
- * proxies replace the caller's identity with `mintServiceToken()` on the way
- * upstream, so the daemon cannot tell one actor from another: whatever the
+ * proxies open the assistant's side as the gateway (`openAssistantStream`), so the daemon cannot tell one actor from another: whatever the
  * gateway admits is what the daemon treats as the owner. The pin is therefore
  * the only place a non-guardian actor can be stopped.
  *

@@ -1,26 +1,17 @@
 /**
- * Token exchange module for the gateway's auth system.
- *
- * The gateway receives edge tokens (aud=vellum-gateway) from external clients
- * and mints short-lived exchange tokens (aud=vellum-daemon) for forwarding
- * to the runtime. This exchange proves gateway origin — only the gateway
- * holds the signing key needed to mint daemon-audience tokens.
- *
- * Exchange tokens have a 60-second TTL and rewrite the sub claim's assistant
- * segment to 'self' (the daemon's internal scope constant).
+ * Edge tokens: checking the ones clients send, minting the ones the gateway
+ * hands out itself, and naming a token's owner to the assistant.
  */
 
 import { getLogger } from "../logger.js";
+import type { AssistantCaller } from "../runtime/assistant-line.js";
 
 import { CURRENT_POLICY_EPOCH } from "./policy.js";
 import { parseSub } from "./subject.js";
 import { mintToken, verifyToken, type VerifyResult } from "./token-service.js";
-import type { ScopeProfile, TokenClaims } from "./types.js";
+import type { TokenClaims } from "./types.js";
 
 const log = getLogger("token-exchange");
-
-/** TTL for exchange tokens — short-lived, minted per-request. */
-const EXCHANGE_TOKEN_TTL_SECONDS = 60;
 
 // ---------------------------------------------------------------------------
 // Edge token validation
@@ -43,7 +34,7 @@ export function validateEdgeToken(
 }
 
 // ---------------------------------------------------------------------------
-// Exchange token minting
+// Callers
 // ---------------------------------------------------------------------------
 
 /**
@@ -71,77 +62,30 @@ export function toDaemonSubject(edgeSub: string): string {
   }
 }
 
-/**
- * Mint a short-lived exchange token (aud=vellum-daemon) from validated
- * edge claims. The sub claim's assistant segment is rewritten to 'self'
- * so the daemon always uses its internal scope constant.
- */
-export function mintExchangeToken(
-  edgeClaims: TokenClaims,
-  targetScopeProfile: ScopeProfile,
-): string {
-  return mintToken({
-    aud: "vellum-daemon",
-    sub: toDaemonSubject(edgeClaims.sub),
-    scope_profile: targetScopeProfile,
-    policy_epoch: CURRENT_POLICY_EPOCH,
-    ttlSeconds: EXCHANGE_TOKEN_TTL_SECONDS,
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Gateway-minted service tokens
-// ---------------------------------------------------------------------------
-
-/**
- * Mint an ingress exchange token for webhook handlers.
- * Used after platform signature validation (Telegram, Twilio, WhatsApp, Slack)
- * to forward authenticated inbound events to the runtime.
- *
- * sub=svc:gateway:self, scope_profile=gateway_ingress_v1
- */
-export function mintIngressToken(): string {
-  return mintToken({
-    aud: "vellum-daemon",
-    sub: "svc:gateway:self",
-    scope_profile: "gateway_ingress_v1",
-    policy_epoch: CURRENT_POLICY_EPOCH,
-    ttlSeconds: EXCHANGE_TOKEN_TTL_SECONDS,
-  });
+/** The owner of a checked edge token, as the assistant knows them. */
+export function callerFromClaims(claims: TokenClaims): AssistantCaller {
+  return {
+    subject: toDaemonSubject(claims.sub),
+    scopeProfile: claims.scope_profile,
+  };
 }
 
 /**
- * Mint a service token for gateway-to-runtime service calls.
- * Used for delivery endpoints, control-plane proxies, and other
- * gateway-originated requests to the daemon.
- *
- * sub=svc:gateway:self, scope_profile=gateway_service_v1
- */
-export function mintServiceToken(): string {
-  return mintToken({
-    aud: "vellum-daemon",
-    sub: "svc:gateway:self",
-    scope_profile: "gateway_service_v1",
-    policy_epoch: CURRENT_POLICY_EPOCH,
-    ttlSeconds: EXCHANGE_TOKEN_TTL_SECONDS,
-  });
-}
-
-/**
- * Mint a grant for the daemon's OAuth passthrough, which sends the request
+ * The caller the daemon's OAuth passthrough answers to. It sends the request
  * signed in as the connected account, so the gateway never holds that account's
  * own token. `connection` is the passthrough's path segment: a provider, or
  * `provider@account` with the account percent-encoded.
  */
-export function mintOAuthProxyGrant(connection: string): string {
-  return mintToken({
-    aud: "vellum-daemon",
-    sub: `local:self:oauth-proxy.${connection}`,
-    scope_profile: "oauth_proxy_v1",
-    policy_epoch: CURRENT_POLICY_EPOCH,
-    ttlSeconds: EXCHANGE_TOKEN_TTL_SECONDS,
-  });
+export function oauthProxyCaller(connection: string): AssistantCaller {
+  return {
+    subject: `local:self:oauth-proxy.${connection}`,
+    scopeProfile: "oauth_proxy_v1",
+  };
 }
+
+// ---------------------------------------------------------------------------
+// Gateway-minted edge tokens
+// ---------------------------------------------------------------------------
 
 /**
  * Mint a relay token for Twilio WebSocket connections.
@@ -159,7 +103,7 @@ export function mintRelayToken(): string {
     sub: "svc:gateway:self",
     scope_profile: "gateway_service_v1",
     policy_epoch: CURRENT_POLICY_EPOCH,
-    ttlSeconds: EXCHANGE_TOKEN_TTL_SECONDS,
+    ttlSeconds: 60,
   });
 }
 

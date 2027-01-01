@@ -1,26 +1,24 @@
 /** Shared pieces for suites that send requests to a real `RuntimeHttpServer`. */
 
-import { CURRENT_POLICY_EPOCH } from "../auth/policy.js";
-import { mintToken } from "../auth/token-service.js";
+import { CALLER_HEADER } from "@vellumai/ipc-server-utils";
 
-export function mintGatewayToken(): string {
-  return mintToken({
-    aud: "vellum-daemon",
-    sub: "svc:gateway:self",
-    scope_profile: "gateway_ingress_v1",
-    policy_epoch: CURRENT_POLICY_EPOCH,
-    ttlSeconds: 3600,
-  });
+import type { ScopeProfile } from "../auth/types.js";
+
+/** The header in which the gateway says who a request is from. */
+export function callerHeaders(
+  subject: string,
+  scopeProfile: ScopeProfile,
+): Record<string, string> {
+  return { [CALLER_HEADER]: JSON.stringify({ subject, scopeProfile }) };
 }
 
-export function mintActorToken(principalId = "user-123"): string {
-  return mintToken({
-    aud: "vellum-daemon",
-    sub: `actor:self:${principalId}`,
-    scope_profile: "actor_client_v1",
-    policy_epoch: CURRENT_POLICY_EPOCH,
-    ttlSeconds: 3600,
-  });
+export const gatewayHeaders = callerHeaders(
+  "svc:gateway:self",
+  "gateway_ingress_v1",
+);
+
+export function actorHeaders(principalId = "user-123"): Record<string, string> {
+  return callerHeaders(`actor:self:${principalId}`, "actor_client_v1");
 }
 
 /** Headers of a WebSocket upgrade sent through plain `fetch`. */

@@ -29,7 +29,7 @@ import {
   type RuntimeTestServer,
   serveRuntime,
 } from "../runtime/__tests__/runtime-test-server.js";
-import { mintActorToken } from "../runtime/__tests__/runtime-ws-test-utils.js";
+import { actorHeaders } from "../runtime/__tests__/runtime-ws-test-utils.js";
 import { resetDbForTesting } from "./db-test-helpers.js";
 
 await initializeDb();
@@ -41,7 +41,7 @@ type ConversationSummary = {
   conversationType: string;
 };
 
-const AUTH_HEADERS = { Authorization: `Bearer ${mintActorToken()}` };
+const AUTH_HEADERS = actorHeaders();
 
 describe("GET /v1/conversations includes source discriminator", () => {
   let server: RuntimeTestServer;

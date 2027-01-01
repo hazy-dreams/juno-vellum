@@ -161,7 +161,6 @@ function buildAuthContext(subject: string): AuthContext {
     conversationId: subject.slice("local:self:".length),
     scopeProfile: "oauth_proxy_v1",
     scopes: resolveScopeProfile("oauth_proxy_v1"),
-    policyEpoch: 0,
   };
 }
 

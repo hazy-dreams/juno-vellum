@@ -7,11 +7,6 @@ let capturedFetchHeaders: Headers | undefined;
 let capturedFetchUrl: string | undefined;
 let fetchResponse = new Response(JSON.stringify({ ok: true }), { status: 200 });
 
-// Mock mintServiceToken before importing the module under test
-mock.module("../../auth/token-exchange.js", () => ({
-  mintServiceToken: () => "test-service-token",
-}));
-
 mock.module("../../fetch.js", () => ({
   fetchImpl: async (url: string | URL | Request, init?: RequestInit) => {
     capturedFetchUrl = String(url);
@@ -107,9 +102,7 @@ describe("channel-verification-session-proxy x-forwarded-for handling", () => {
     await handler.handleCreateVerificationSession(req);
 
     expect(capturedFetchHeaders).toBeDefined();
-    expect(capturedFetchHeaders!.get("authorization")).toBe(
-      "Bearer test-service-token",
-    );
+    expect(capturedFetchHeaders!.get("authorization")).toBeNull();
   });
 
   it("forwards query params for status endpoint", async () => {
@@ -172,9 +165,7 @@ describe("channel-verification-session-proxy x-forwarded-for handling", () => {
     expect(capturedFetchHeaders).toBeDefined();
     expect(capturedFetchHeaders!.has("host")).toBe(false);
     // authorization should be the service token, not the edge token
-    expect(capturedFetchHeaders!.get("authorization")).toBe(
-      "Bearer test-service-token",
-    );
+    expect(capturedFetchHeaders!.get("authorization")).toBeNull();
   });
 });
 

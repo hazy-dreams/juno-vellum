@@ -107,7 +107,7 @@ import {
   type RuntimeTestServer,
   serveRuntime,
 } from "../runtime/__tests__/runtime-test-server.js";
-import { mintActorToken } from "../runtime/__tests__/runtime-ws-test-utils.js";
+import { actorHeaders } from "../runtime/__tests__/runtime-ws-test-utils.js";
 import { AssistantEventHub } from "../runtime/assistant-event-hub.js";
 import * as pendingInteractions from "../runtime/pending-interactions.js";
 
@@ -264,9 +264,7 @@ function makeConfirmationEmittingSession(opts?: {
 // Tests
 // ---------------------------------------------------------------------------
 
-const AUTH_HEADERS = {
-  Authorization: `Bearer ${mintActorToken(GUARDIAN_PRINCIPAL)}`,
-};
+const AUTH_HEADERS = actorHeaders(GUARDIAN_PRINCIPAL);
 
 describe("standalone approval endpoints — HTTP layer", () => {
   let server: RuntimeTestServer;

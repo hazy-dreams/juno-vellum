@@ -19,7 +19,6 @@ export type ReporterLog = {
 
 export type ReporterOverrides = {
   fetchImpl?: typeof fetchAssistant;
-  mintToken?: () => string;
   baseUrl?: string;
   log?: ReporterLog;
 };
@@ -40,7 +39,7 @@ export type WatchdogReport = {
 export type WatchdogReporter = {
   report: (args: WatchdogReport) => void;
   /**
-   * Test-only: inject fetch/token/baseUrl/log so tests never touch the
+   * Test-only: inject fetch/baseUrl/log so tests never touch the
    * network or the process logger.
    */
   setOverridesForTesting: (next: ReporterOverrides) => void;
@@ -67,7 +66,6 @@ export function createWatchdogReporter(config: {
       path: ROUTE_PATH,
       body: { check_name: args.checkName, detail: args.detail },
       fetchImpl: overrides.fetchImpl,
-      mintToken: overrides.mintToken,
     });
     if (!resp.ok) {
       reporterLog().warn(

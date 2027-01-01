@@ -133,7 +133,6 @@ beforeEach(async () => {
   resetGuardianIntegrityReporterForTesting();
   setGuardianIntegrityReporterOverridesForTesting({
     fetchImpl: async () => new Response("{}"),
-    mintToken: () => "svc-token",
     baseUrl: "http://127.0.0.1:7821",
     log: { error: () => {}, warn: () => {} },
   });

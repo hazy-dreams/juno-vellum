@@ -96,7 +96,7 @@ describe("getDesktopStreamWebsocketHandlers", () => {
     runtime?.server.stop(true);
   });
 
-  test("dials the runtime's /v1/desktop/stream with a service token and nothing else", async () => {
+  test("dials the runtime's /v1/desktop/stream and nothing else", async () => {
     runtime = startFakeRuntime();
     const handlers = getDesktopStreamWebsocketHandlers();
     const ws = makeViewerWs(runtime);
@@ -106,7 +106,7 @@ describe("getDesktopStreamWebsocketHandlers", () => {
 
     const url = runtime.upgradeUrl()!;
     expect(url.pathname).toBe("/v1/desktop/stream");
-    expect([...url.searchParams.keys()]).toEqual(["token"]);
+    expect([...url.searchParams.keys()]).toEqual([]);
   });
 
   test("delivers the runtime's bytes downstream byte-identical", async () => {

@@ -98,8 +98,8 @@ import {
   serveRuntime,
 } from "../../runtime/__tests__/runtime-test-server.js";
 import {
-  mintActorToken,
-  mintGatewayToken,
+  actorHeaders,
+  gatewayHeaders,
   upgradeHeaders,
   waitForClose,
 } from "../../runtime/__tests__/runtime-ws-test-utils.js";
@@ -220,25 +220,22 @@ describe("RuntimeHttpServer live voice WebSocket shell", () => {
     await server.stop();
   });
 
-  function openLiveVoiceClient(token = mintGatewayToken()): WebSocket {
-    const ws = server.openWebSocket(
-      `/v1/live-voice?token=${encodeURIComponent(token)}`,
-    );
+  function openLiveVoiceClient(): WebSocket {
+    const ws = server.openWebSocket("/v1/live-voice", gatewayHeaders);
     clients.push(ws);
     return ws;
   }
 
   test("rejects unauthorized upgrades before creating a WebSocket", async () => {
-    const missingToken = await server.fetch(`${ASSISTANT_URL}/v1/live-voice`, {
+    const noCaller = await server.fetch(`${ASSISTANT_URL}/v1/live-voice`, {
       headers: upgradeHeaders,
     });
-    expect(missingToken.status).toBe(401);
+    expect(noCaller.status).toBe(401);
 
-    const actorToken = await server.fetch(
-      `${ASSISTANT_URL}/v1/live-voice?token=${mintActorToken()}`,
-      { headers: upgradeHeaders },
-    );
-    expect(actorToken.status).toBe(401);
+    const actor = await server.fetch(`${ASSISTANT_URL}/v1/live-voice`, {
+      headers: { ...upgradeHeaders, ...actorHeaders() },
+    });
+    expect(actor.status).toBe(401);
   });
 
   test("routes start and audio frames through the real live voice session", async () => {

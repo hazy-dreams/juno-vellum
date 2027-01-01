@@ -22,11 +22,6 @@ const MAX_TRACKED_TOKENS = 10_000;
 // conversations pages through hundreds of GETs in a few seconds.
 const LOOPBACK_MAX_REQUESTS = 1200;
 
-// Lower limit for unauthenticated (IP-based) requests to reduce abuse surface.
-const DEFAULT_IP_MAX_REQUESTS = 20;
-const DEFAULT_IP_WINDOW_MS = 60_000;
-const MAX_TRACKED_IPS = 50_000;
-
 interface RequestEntry {
   timestamp: number;
   path: string;
@@ -178,7 +173,6 @@ export function rateLimitResponse(
   diagnostics?: {
     clientIp: string;
     deniedPath: string;
-    limiterKind: "authenticated" | "unauthenticated";
     pathCounts: Array<{ path: string; count: number }>;
   },
 ): Response {
@@ -189,12 +183,11 @@ export function rateLimitResponse(
       {
         clientIp: diagnostics.clientIp,
         deniedPath: diagnostics.deniedPath,
-        limiterKind: diagnostics.limiterKind,
         limit: result.limit,
         retryAfterSec: retryAfter,
         recentRequests: diagnostics.pathCounts,
       },
-      `Rate limited ${diagnostics.limiterKind} request: ${diagnostics.deniedPath} (${result.limit} req/min exceeded)`,
+      `Rate limited request: ${diagnostics.deniedPath} (${result.limit} req/min exceeded)`,
     );
   }
 
@@ -251,13 +244,6 @@ export const loopbackApiRateLimiter = new TokenRateLimiter(
   LOOPBACK_MAX_REQUESTS,
 );
 
-/** Singleton rate limiter for unauthenticated requests (per-IP, lower limits). */
-export const ipRateLimiter = new TokenRateLimiter(
-  DEFAULT_IP_MAX_REQUESTS,
-  DEFAULT_IP_WINDOW_MS,
-  MAX_TRACKED_IPS,
-);
-
 /**
  * Pick the rate limiter for an authenticated request: loopback client IPs
  * get the higher local budget, everything else gets the standard one.
@@ -280,7 +266,7 @@ export function selectAuthenticatedRateLimiter(
  *   per-minute budget is the wrong model — and 429-ing the stream drops it,
  *   which drives a client reconnect + full re-bootstrap loop that generates
  *   far more load than the limiter saves. The events route still enforces
- *   auth downstream (an unauthenticated stream request is rejected there),
+ *   auth downstream,
  *   and daemon memory is bounded by SSE backpressure shedding and subscriber
  *   caps rather than by this request-count limiter.
  * - Live view of a helper's page (`helper-pages/:page/confirm`, `/input`): the

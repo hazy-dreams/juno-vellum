@@ -71,10 +71,6 @@ beforeEach(async () => {
       },
     }),
   }));
-  mock.module("../auth/token-exchange.js", () => ({
-    mintOAuthProxyGrant: () => "test-grant",
-    mintServiceToken: () => "test-service-token",
-  }));
   mock.module("../fetch.js", () => ({
     fetchImpl: async (input: string | URL | Request, init?: FetchInit) => {
       const request = new Request(input, init);

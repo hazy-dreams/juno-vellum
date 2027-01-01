@@ -621,7 +621,7 @@ For full architectural details, see the "Conversation streaming boundary" sectio
 Web/Electron Client                  Gateway                              Daemon (Runtime)
 ─────────────────                    ───────                              ────────────────
 dictation-stream.ts ──WSS──>  stt-stream-websocket.ts  ──WS──>  http-server.ts /v1/stt/stream
-  (WebSocket)                  (edge JWT auth → service token)     (SttStreamSession)
+  (WebSocket)                  (edge JWT auth, dials as itself)    (SttStreamSession)
                                                                         │
                                                             resolveStreamingTranscriber()
                                                                         │
@@ -719,7 +719,7 @@ These are the key strings to search for when triaging streaming STT issues. Sear
 
 ```
 Client -> Gateway: WSS upgrade with ?provider=deepgram&mimeType=audio/pcm&sampleRate=16000
-Gateway -> Daemon: WS upgrade to /v1/stt/stream with service token
+Gateway -> Daemon: WS upgrade to /v1/stt/stream over the private line
 Daemon: resolveStreamingTranscriber() -> DeepgramRealtimeTranscriber
 Daemon -> Deepgram: WSS to wss://api.deepgram.com/v1/listen?model=nova-2&...
 Deepgram -> Daemon: WS open
@@ -738,7 +738,7 @@ Daemon: WS close 1000
 
 ```
 Client -> Gateway: WSS upgrade with ?provider=google-gemini&mimeType=audio/pcm
-Gateway -> Daemon: WS upgrade to /v1/stt/stream with service token
+Gateway -> Daemon: WS upgrade to /v1/stt/stream over the private line
 Daemon: resolveStreamingTranscriber() -> GoogleGeminiLiveStreamingTranscriber
 Daemon -> Gemini Live API: ai.live.connect (WebSocket)
 Gemini Live API -> Daemon: onopen

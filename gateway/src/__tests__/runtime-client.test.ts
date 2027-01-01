@@ -191,7 +191,7 @@ describe("forwardToRuntime", () => {
     expect(attachments[0].kind).toBe("generated_image");
   });
 
-  test("sends JWT Authorization header to runtime", async () => {
+  test("tells the runtime it passes on a checked webhook", async () => {
     fetchMock = mock(
       async () => new Response(JSON.stringify(successBody), { status: 200 }),
     );
@@ -200,8 +200,9 @@ describe("forwardToRuntime", () => {
     await forwardToRuntime(config, payload);
 
     const calledInit = (fetchMock.mock.calls[0] as unknown[])[1] as RequestInit;
-    const headers = calledInit.headers as Record<string, string>;
-    expect(headers["Authorization"]).toMatch(/^Bearer ey/);
+    expect(new Headers(calledInit.headers).get("x-vellum-caller")).toBe(
+      '{"subject":"svc:gateway:self","scopeProfile":"gateway_ingress_v1"}',
+    );
   });
 
   test("passes abort signal from createTimeoutController", async () => {
@@ -323,8 +324,9 @@ describe("forwardTwilioVoiceWebhook", () => {
     expect(sentBody.params).toEqual(params);
     expect(sentBody.originalUrl).toBe(originalUrl);
 
-    const headers = calledInit.headers as Record<string, string>;
-    expect(headers["Authorization"]).toMatch(/^Bearer ey/);
+    expect(new Headers(calledInit.headers).get("x-vellum-caller")).toBe(
+      '{"subject":"svc:gateway:self","scopeProfile":"gateway_service_v1"}',
+    );
   });
 });
 

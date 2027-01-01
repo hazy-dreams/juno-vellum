@@ -8347,8 +8347,8 @@ async function defaultResolveLiveVoiceCredentialReadiness(): Promise<LiveVoiceCr
  *
  * **The gateway's principal is authoritative and nothing here re-resolves
  * it.** The admission decision is made against the gateway's own binding and
- * the principal travels down on the upstream dial. The daemon is reached
- * through a service token, so every socket arrives as the same caller and any
+ * the principal travels down on the upstream dial. The gateway
+ * dials as itself, so every socket arrives as the same caller and any
  * identity worked out here would be a separate, later reading of a binding
  * that can change in between, leaving a session admitted for one guardian
  * running as another.

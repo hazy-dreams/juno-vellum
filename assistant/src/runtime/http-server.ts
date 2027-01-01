@@ -52,22 +52,19 @@ import {
   stopTelegramWebhookHealthSweep,
 } from "../telegram/webhook-health.js";
 import { getLogger } from "../util/logger.js";
-import { authenticateRequest } from "./auth/middleware.js";
-import { parseSub } from "./auth/subject.js";
-import { verifyToken } from "./auth/token-service.js";
+import { readCaller } from "./auth/caller.js";
 import { sweepFailedEvents } from "./channel-retry-sweep.js";
 import { GatewayCalls } from "./gateway-calls.js";
 import { GatewayLine, getGatewayLinePath } from "./gateway-line.js";
 import type { HostCaptureTarget } from "./host-observe.js";
 import { httpError, type HttpErrorCode } from "./http-errors.js";
 import { dispatchRoute, HttpRouter, type RouteMatch } from "./http-router.js";
-import { extractBearerToken } from "./middleware/auth.js";
 import {
   extractClientIp,
-  ipRateLimiter,
   isRateLimitExemptEndpoint,
   rateLimitHeaders,
   rateLimitResponse,
+  type RateLimitResult,
   selectAuthenticatedRateLimiter,
 } from "./middleware/rate-limiter.js";
 import { withRequestLogging } from "./middleware/request-logger.js";
@@ -169,14 +166,14 @@ interface LiveVoiceWebSocketData {
   /**
    * The guardian the gateway admitted this socket for, when it named one.
    *
-   * The runtime cannot work this out for itself: the gateway dials with a
-   * service token, so every socket arrives as the same caller, and any
+   * The runtime cannot work this out for itself: the gateway dials as
+   * itself, so every socket arrives as the same caller, and any
    * identity resolved here would be a second reading of a binding that can
    * change between the admission and the read. Absent when the gateway
    * admitted nobody, which the session reads as a turn with no actor.
    *
    * Trusted because it arrives on this dial, which only the gateway can make
-   * (see {@link verifyGatewayServiceToken}), and never from a client header.
+   * (see {@link upgradeRuntimeStream}), and never from a client header.
    */
   guardianPrincipalId?: string;
 }
@@ -759,9 +756,8 @@ export class RuntimeHttpServer {
       }
     }
 
-    // WebSocket upgrade for Twilio Media Streams — before auth check because
-    // Twilio WebSocket connections don't use bearer tokens; requires a gateway
-    // service token.
+    // WebSocket upgrades. The gateway has already checked the client, Twilio
+    // included, and opens these as itself (see upgradeRuntimeStream).
     if (
       path.startsWith("/v1/calls/media-stream") &&
       req.headers.get("upgrade")?.toLowerCase() === "websocket"
@@ -769,8 +765,6 @@ export class RuntimeHttpServer {
       return this.handleMediaStreamUpgrade(req, server);
     }
 
-    // WebSocket upgrade for STT streaming, with explicit gateway-service token
-    // verification before upgrade.
     if (
       path === "/v1/stt/stream" &&
       req.headers.get("upgrade")?.toLowerCase() === "websocket"
@@ -778,8 +772,6 @@ export class RuntimeHttpServer {
       return this.handleSttStreamUpgrade(req, server);
     }
 
-    // WebSocket upgrade for live voice, with the same gateway-service token
-    // verification as STT streaming.
     if (
       path === "/v1/live-voice" &&
       req.headers.get("upgrade")?.toLowerCase() === "websocket"
@@ -787,8 +779,6 @@ export class RuntimeHttpServer {
       return this.handleLiveVoiceUpgrade(req, server);
     }
 
-    // WebSocket upgrade for watch narration capture, with the same
-    // gateway-service token verification as STT streaming.
     if (
       path === "/v1/watch/stream" &&
       req.headers.get("upgrade")?.toLowerCase() === "websocket"
@@ -796,8 +786,6 @@ export class RuntimeHttpServer {
       return this.handleWatchStreamUpgrade(req, server);
     }
 
-    // WebSocket upgrade for the assistant desktop RFB stream, with the same
-    // gateway-service token verification.
     if (
       path === "/v1/desktop/stream" &&
       req.headers.get("upgrade")?.toLowerCase() === "websocket"
@@ -805,8 +793,8 @@ export class RuntimeHttpServer {
       return this.handleDesktopStreamUpgrade(req, server);
     }
 
-    // Twilio webhook endpoints — before auth check because Twilio
-    // webhook POSTs don't include bearer tokens.
+    // Twilio webhook endpoints: before the caller check because Twilio
+    // proves itself with its request signature.
     const twilioResponse = await this.handleTwilioWebhook(req, path);
     if (twilioResponse) {
       return twilioResponse;
@@ -843,45 +831,35 @@ export class RuntimeHttpServer {
       }
     }
 
-    // JWT bearer authentication — replaces the old shared-secret comparison.
-    const authResult = authenticateRequest(req);
-    if (!authResult.ok) {
-      return authResult.response;
+    const caller = readCaller(req);
+    if (!caller) {
+      return httpError("UNAUTHORIZED", "Unauthorized", 401);
     }
 
     if (endpoint === null) {
       return httpError("NOT_FOUND", "Not found", 404);
     }
 
-    // Per-client-IP rate limiting for /v1/* endpoints. Authenticated requests
-    // get a higher limit; unauthenticated requests get a lower limit to reduce
-    // abuse surface. We key on IP rather than bearer token because the gateway
-    // uses a single shared token for all proxied requests, which would collapse
-    // all users into one bucket.
+    // Per-client-IP rate limiting for /v1/* endpoints. Clients on this computer
+    // (desktop app, CLI) get a higher budget than remote ones.
     // Shareable app pages are outside the limiter, as are the streaming (SSE)
     // and liveness endpoints isRateLimitExemptEndpoint names.
-    let rateLimit: ReturnType<typeof ipRateLimiter.check> | null = null;
+    let rateLimit: RateLimitResult | null = null;
     if (path.startsWith("/v1/") && !isRateLimitExemptEndpoint(endpoint)) {
       const clientIp = extractClientIp(req);
-      const token = extractBearerToken(req);
-      // Authenticated loopback clients (desktop app, CLI — anything on the
-      // daemon's own host) get a higher budget than remote clients.
-      const limiter = token
-        ? selectAuthenticatedRateLimiter(clientIp)
-        : ipRateLimiter;
+      const limiter = selectAuthenticatedRateLimiter(clientIp);
       rateLimit = limiter.check(clientIp, path);
       if (!rateLimit.allowed) {
         return rateLimitResponse(rateLimit, {
           clientIp,
           deniedPath: path,
-          limiterKind: token ? "authenticated" : "unauthenticated",
           pathCounts: limiter.getRecentPathCounts(clientIp),
         });
       }
     }
 
     const response = match
-      ? await dispatchRoute(match, req, url, authResult.context)
+      ? await dispatchRoute(match, req, url, caller)
       : httpError("NOT_FOUND", "Not found", 404);
     if (!rateLimit) {
       return response;
@@ -897,29 +875,9 @@ export class RuntimeHttpServer {
     });
   }
 
-  private verifyGatewayServiceToken(req: Request): Response | null {
-    const wsUrl = new URL(req.url);
-    const token = wsUrl.searchParams.get("token");
-    if (!token) {
-      return httpError("UNAUTHORIZED", "Unauthorized", 401);
-    }
-
-    const jwtResult = verifyToken(token, "vellum-daemon");
-    if (!jwtResult.ok) {
-      return httpError("UNAUTHORIZED", "Unauthorized", 401);
-    }
-
-    const subResult = parseSub(jwtResult.claims.sub);
-    if (!subResult.ok || subResult.principalType !== "svc_gateway") {
-      return httpError("UNAUTHORIZED", "Unauthorized", 401);
-    }
-
-    return null;
-  }
-
   /**
-   * Shared path for gateway-proxied WebSocket upgrades: a gateway service
-   * token is required, then `parse` builds the socket data (or a 4xx Response)
+   * Shared path for gateway-proxied WebSocket upgrades: the caller must be
+   * the gateway itself, then `parse` builds the socket data (or a 4xx Response)
    * and the upgrade happens. The gateway owns downstream client auth and dials
    * these upstreams on the client's behalf.
    * Returns a Response on failure. On success Bun has consumed the request and
@@ -930,9 +888,8 @@ export class RuntimeHttpServer {
     server: BunServer,
     parse: (query: URLSearchParams) => AllWebSocketData | Response,
   ): Response {
-    const tokenError = this.verifyGatewayServiceToken(req);
-    if (tokenError) {
-      return tokenError;
+    if (readCaller(req)?.principalType !== "svc_gateway") {
+      return httpError("UNAUTHORIZED", "Unauthorized", 401);
     }
     const data = parse(new URL(req.url).searchParams);
     if (data instanceof Response) {

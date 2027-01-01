@@ -97,7 +97,6 @@ beforeEach(() => {
       telemetryBodies.push(JSON.parse(String(init?.body)));
       return new Response("{}");
     },
-    mintToken: () => "svc-token",
     baseUrl: "http://127.0.0.1:7821",
     log: {
       error: (detail, msg) => {

@@ -4,8 +4,8 @@
  * frames between that client and the runtime.
  *
  * Shared by `/v1/stt/stream`, `/v1/watch/stream` and `/v1/desktop/stream`:
- * authenticate the downstream actor, dial upstream with a short-lived service
- * token, and pass frames through verbatim both ways, each side's close code
+ * authenticate the downstream actor, dial upstream as the gateway,
+ * and pass frames through verbatim both ways, each side's close code
  * carried to the other. Only the upstream path and query parameters differ.
  *
  * **What the shared gate settles, and what it deliberately leaves open.** It
@@ -17,8 +17,8 @@
  * `/v1/stt/stream` answers that any actor will do. Adding the pin here would
  * take dictation with it.
  *
- * The upstream half carries only {@link mintServiceToken}, never anything the
- * client supplied: the runtime is unreachable from the public internet and
+ * The upstream half names only the gateway ({@link openAssistantStream}), never
+ * anything the client supplied: the runtime is unreachable from the network and
  * resolves the acting principal from its own guardian rather than from a
  * header this proxy could be talked into forwarding. That is also why the pin
  * matters, since it leaves the daemon unable to tell one caller from another.
@@ -26,16 +26,11 @@
 
 import type { Logger } from "pino";
 
-import { buildWsUpstreamUrl } from "@vellumai/assistant-client";
-
-import {
-  validateEdgeToken,
-  mintServiceToken,
-} from "../../auth/token-exchange.js";
+import { validateEdgeToken } from "../../auth/token-exchange.js";
 import { admitActorToken } from "../../auth/actor-token-revocation.js";
 import { parseSub } from "../../auth/subject.js";
 import type { GatewayConfig } from "../../config.js";
-import { getAssistantLinePath } from "../../runtime/assistant-line.js";
+import { openAssistantStream } from "../../runtime/assistant-line.js";
 import { closeWebSocket } from "../../velay/bridge-utils.js";
 
 /**
@@ -203,20 +198,15 @@ export function createRuntimeAudioStreamHandlers<
       const context = logContext(ws.data);
       ws.data.pendingMessages = [];
 
-      const { url: upstreamUrl, logSafeUrl: logSafeUpstreamUrl } =
-        buildWsUpstreamUrl({
-          socketPath: getAssistantLinePath(),
-          path: upstreamPath,
-          serviceToken: mintServiceToken(),
-          extraParams: upstreamParams(ws.data),
-        });
-
       log.info(
-        { upstreamUrl: logSafeUpstreamUrl, ...context },
+        { upstreamPath, ...context },
         `Opening upstream ${label} WS to runtime`,
       );
 
-      const upstream = new WebSocket(upstreamUrl);
+      const upstream = openAssistantStream(
+        upstreamPath,
+        upstreamParams(ws.data),
+      );
       ws.data.upstream = upstream;
 
       upstream.addEventListener("open", () => {

@@ -28,7 +28,7 @@ import {
   type RuntimeTestServer,
   serveRuntime,
 } from "../runtime/__tests__/runtime-test-server.js";
-import { mintActorToken } from "../runtime/__tests__/runtime-ws-test-utils.js";
+import { actorHeaders } from "../runtime/__tests__/runtime-ws-test-utils.js";
 import { resetDbForTesting } from "./db-test-helpers.js";
 
 await initializeDb();
@@ -39,7 +39,7 @@ type ConversationSummary = {
   inferenceProfile?: string;
 };
 
-const AUTH_HEADERS = { Authorization: `Bearer ${mintActorToken()}` };
+const AUTH_HEADERS = actorHeaders();
 
 describe("conversation HTTP responses include inferenceProfile", () => {
   let server: RuntimeTestServer;

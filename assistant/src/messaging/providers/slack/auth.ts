@@ -15,8 +15,8 @@
  *     bot in", whose `is_member` view is relative to the token's own identity),
  *     the workspace roster, the share picker, and the share post. Those routes
  *     are exposed at the gateway with generic edge auth and the daemon never
- *     sees the calling actor's identity (the proxy swaps the caller's
- *     Authorization for a service token), so they MUST act as the neutral app
+ *     sees the calling actor's identity (the proxy calls as
+ *     the gateway), so they MUST act as the neutral app
  *     identity — acting as the single stored installer `user_token` would let
  *     any caller read the installer's channels or post as them. Also used for
  *     content the assistant posts as itself.

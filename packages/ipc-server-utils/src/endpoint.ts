@@ -14,6 +14,13 @@ const IPC_TMP_DIR_NAME = "vellum-ipc";
  */
 export const GATEWAY_CALLS_PATH = "/gateway-calls/";
 
+/**
+ * Who a request on the gateway's private line is from, as JSON with a
+ * `subject` and a `scopeProfile`. The gateway has checked that identity and
+ * sets this header on every request itself, replacing any a client sent.
+ */
+export const CALLER_HEADER = "x-vellum-caller";
+
 export type IpcSocketPathSource =
   "env-override" | "workspace" | "tmp-hash" | "tmp-short-hash";
 

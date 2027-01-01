@@ -67,9 +67,7 @@ describe("staged-path import proxy", () => {
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(String(url)).toBe("http://localhost:7821/v1/migrations/import");
     expect(init?.body).toBe(bodyText);
-    expect(new Headers(init?.headers).get("authorization")).toMatch(
-      /^Bearer ey/,
-    );
+    expect(new Headers(init?.headers).get("authorization")).toBeNull();
     expect(status).toMatchObject({
       status: "complete",
       result: { success: true },

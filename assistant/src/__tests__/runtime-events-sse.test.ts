@@ -17,20 +17,13 @@ import {
   type RuntimeTestServer,
   serveRuntime,
 } from "../runtime/__tests__/runtime-test-server.js";
+import { callerHeaders } from "../runtime/__tests__/runtime-ws-test-utils.js";
 import { buildAssistantEvent } from "../runtime/assistant-event.js";
 import { assistantEventHub } from "../runtime/assistant-event-hub.js";
-import { mintToken } from "../runtime/auth/token-service.js";
 
 await initializeDb();
 
-const TEST_JWT = mintToken({
-  aud: "vellum-daemon",
-  sub: "actor:self:test",
-  scope_profile: "actor_client_v1",
-  policy_epoch: 1,
-  ttlSeconds: 3600,
-});
-const AUTH_HEADERS = { Authorization: `Bearer ${TEST_JWT}` };
+const AUTH_HEADERS = callerHeaders("actor:self:test", "actor_client_v1");
 
 describe("SSE assistant-events endpoint", () => {
   let server: RuntimeTestServer;
@@ -55,7 +48,7 @@ describe("SSE assistant-events endpoint", () => {
 
   // ── Auth ──────────────────────────────────────────────────────────────────
 
-  test("401 when bearer token is missing", async () => {
+  test("401 when the gateway names no caller", async () => {
     await startServer();
 
     const res = await server.fetch(eventsUrl("conversationKey=test-noauth"));
@@ -66,7 +59,7 @@ describe("SSE assistant-events endpoint", () => {
     await stopServer();
   });
 
-  test("401 when bearer token is wrong", async () => {
+  test("401 when a client sends its own token instead", async () => {
     await startServer();
 
     const res = await server.fetch(eventsUrl("conversationKey=test-badauth"), {

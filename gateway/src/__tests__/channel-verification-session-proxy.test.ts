@@ -133,7 +133,7 @@ describe("channel verification session proxy", () => {
     expect(capturedBody).toBe(
       '{"channel":"phone","destination":"+15551234567"}',
     );
-    expect(capturedHeaders?.get("authorization")).toMatch(/^Bearer ey/);
+    expect(capturedHeaders?.get("authorization")).toBeNull();
     expect(capturedHeaders?.has("host")).toBe(false);
   });
 

@@ -28,29 +28,19 @@ import {
   type RuntimeTestServer,
   serveRuntime,
 } from "../runtime/__tests__/runtime-test-server.js";
-import { mintToken } from "../runtime/auth/token-service.js";
+import { callerHeaders } from "../runtime/__tests__/runtime-ws-test-utils.js";
 import { resetDbForTesting } from "./db-test-helpers.js";
 
 await initializeDb();
 
-const CHAT_WRITE_JWT = mintToken({
-  aud: "vellum-daemon",
-  sub: "actor:self:fork-route-test",
-  scope_profile: "actor_client_v1",
-  policy_epoch: 1,
-  ttlSeconds: 3600,
-});
-
-const READ_ONLY_JWT = mintToken({
-  aud: "vellum-daemon",
-  sub: "actor:self:fork-route-read-only",
-  scope_profile: "ui_page_v1",
-  policy_epoch: 1,
-  ttlSeconds: 3600,
-});
-
-const AUTH_HEADERS = { Authorization: `Bearer ${CHAT_WRITE_JWT}` };
-const READ_ONLY_HEADERS = { Authorization: `Bearer ${READ_ONLY_JWT}` };
+const AUTH_HEADERS = callerHeaders(
+  "actor:self:fork-route-test",
+  "actor_client_v1",
+);
+const READ_ONLY_HEADERS = callerHeaders(
+  "actor:self:fork-route-read-only",
+  "ui_page_v1",
+);
 
 type ConversationSummary = {
   id: string;

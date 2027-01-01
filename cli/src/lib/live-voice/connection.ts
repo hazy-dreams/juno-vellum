@@ -2,10 +2,10 @@
  * Resolving the live-voice WebSocket URL and the credential to open it with.
  *
  * The endpoint is the **gateway's** `/v1/live-voice`, not the runtime's. That
- * distinction is the whole of the auth story: the runtime's copy demands a
- * gateway service token, which no client can mint, while the gateway's copy
- * authenticates the caller and then mints that service token itself on the way
- * upstream (`gateway/src/http/routes/live-voice-websocket.ts`).
+ * distinction is the whole of the auth story: the runtime's copy answers
+ * only the gateway, over a private line, while the gateway's copy authenticates
+ * the caller and then opens the runtime's side as itself
+ * (`gateway/src/http/routes/live-voice-websocket.ts`).
  *
  * What the gateway wants is an actor edge JWT belonging to the *bound
  * guardian*. Live voice is a guardian-only surface, because the daemon stamps

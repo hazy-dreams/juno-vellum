@@ -164,7 +164,7 @@ describe("runDeterministicRecallSearch", () => {
     ]);
   });
 
-  test("takes turns between sources, since each scores on its own scale", async () => {
+  test("gives chat messages their own places next to memory and files", async () => {
     const scored = (source: RecallSource, scores: number[]) =>
       makeAdapter(
         source,
@@ -178,23 +178,24 @@ describe("runDeterministicRecallSearch", () => {
       );
 
     const result = await runDeterministicRecallSearch(
-      { query: "priority", max_results: 5 },
+      { query: "priority", max_results: 3 },
       makeContext(),
       {
         adapters: [
           scored("memory", [0.6]),
-          scored("conversations", [0.3, 0.7]),
-          scored("workspace", [2.1, 2.3, 2.2]),
+          scored("conversations", [0.3, 0.7, 0.5, 0.4]),
+          scored("workspace", [0.5, 2.3, 2.2]),
         ],
       },
     );
 
     expect(result.evidence.map((item) => item.id)).toEqual([
-      "memory:0.6",
       "conversations:0.7",
+      "conversations:0.5",
+      "conversations:0.4",
       "workspace:2.3",
-      "conversations:0.3",
       "workspace:2.2",
+      "memory:0.6",
     ]);
   });
 

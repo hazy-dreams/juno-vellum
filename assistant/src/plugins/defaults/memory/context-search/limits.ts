@@ -10,6 +10,12 @@ export const DEFAULT_RECALL_MAX_RESULTS = 8;
 export const MIN_RECALL_MAX_RESULTS = 1;
 export const MAX_RECALL_MAX_RESULTS = 20;
 
+/**
+ * Places chat messages get on top of the ones for memory and files. Messages
+ * score on a smaller scale, so in one shared list they would rarely get in.
+ */
+export const RECALL_CONVERSATION_RESULTS = 5;
+
 const DEFAULT_RECALL_DEPTH: RecallDepth = "standard";
 
 export const RECALL_SOURCE_ROUNDS_BY_DEPTH: Record<RecallDepth, number> = {

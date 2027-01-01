@@ -6,6 +6,7 @@ import { isAbortReason } from "../host-utils.js";
 import {
   type NormalizedRecallInput,
   normalizeRecallInput,
+  RECALL_CONVERSATION_RESULTS,
   RECALL_EVIDENCE_TEXT_CAP_PER_SOURCE,
   RECALL_TOTAL_EVIDENCE_TEXT_CAP,
 } from "./limits.js";
@@ -72,14 +73,22 @@ export async function runDeterministicRecallSearch(
     errorsBySource.set(source, errorToMessage(settledResult.reason));
   }
 
-  const evidence = capEvidence(
-    takeTurns(
-      [...evidenceBySource.values()].map((found) =>
-        dedupeEvidence(sortEvidence(found)),
-      ),
+  const { maxResults, sources } = normalizedInput;
+  const otherSources = sources.filter((source) => source !== "conversations");
+  // Messages go first: the judge reads up to a set length, and long files
+  // would use it up.
+  const evidence = [
+    ...bestEvidence(
+      evidenceBySource.get("conversations") ?? [],
+      otherSources.length > 0
+        ? Math.min(maxResults, RECALL_CONVERSATION_RESULTS)
+        : maxResults,
     ),
-    normalizedInput.maxResults,
-  );
+    ...bestEvidence(
+      otherSources.flatMap((source) => evidenceBySource.get(source) ?? []),
+      maxResults,
+    ),
+  ];
 
   const finalCountBySource = new Map<RecallSource, number>();
   for (const item of evidence) {
@@ -143,16 +152,11 @@ function appendEvidence(
   }
 }
 
-/**
- * The best match of every source, then the second best of every source, and so
- * on. Each source scores on its own scale, so scores order matches within a
- * source and say nothing across two of them.
- */
-function takeTurns(bySource: readonly RecallEvidence[][]): RecallEvidence[] {
-  const turns = Math.max(0, ...bySource.map((found) => found.length));
-  return Array.from({ length: turns }, (_, turn) =>
-    bySource.flatMap((found) => found.slice(turn, turn + 1)),
-  ).flat();
+function bestEvidence(
+  evidence: RecallEvidence[],
+  limit: number,
+): RecallEvidence[] {
+  return capEvidence(dedupeEvidence(sortEvidence(evidence)), limit);
 }
 
 function sortEvidence(evidence: RecallEvidence[]): RecallEvidence[] {

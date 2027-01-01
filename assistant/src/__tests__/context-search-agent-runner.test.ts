@@ -789,7 +789,7 @@ describe("runAgenticRecall", () => {
     }>;
     const prompt = messages[0]?.content[0]?.text ?? "";
     expect(prompt).toContain(
-      "Allowed citation_ids: memory:included, conversations:included",
+      "Allowed citation_ids: conversations:included, memory:included",
     );
     expect(prompt).not.toContain("workspace:omitted");
     expect(result.debug).toMatchObject({

@@ -29,7 +29,6 @@ export async function renderCurrentDesktopWallpaper(
         timeout: 30_000,
         killSignal: "SIGKILL",
         maxBuffer: 64 * 1024,
-        windowsHide: true,
       },
     );
     return await readFile(output).catch((error: NodeJS.ErrnoException) => {

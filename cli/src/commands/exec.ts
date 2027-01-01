@@ -135,7 +135,6 @@ export async function exec(): Promise<void> {
   if (cloud === "local") {
     const child = spawn(command[0], command.slice(1), {
       stdio: "inherit",
-      windowsHide: true,
     });
     await new Promise<void>((resolve) => {
       child.on("close", (code) => {
@@ -169,7 +168,6 @@ export async function exec(): Promise<void> {
 
     const child = spawn("docker", dockerArgs, {
       stdio: "inherit",
-      windowsHide: true,
     });
     await new Promise<void>((resolve, reject) => {
       child.on("close", (code) => {

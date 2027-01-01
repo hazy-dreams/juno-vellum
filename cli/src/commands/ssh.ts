@@ -71,7 +71,7 @@ export async function ssh(): Promise<void> {
     child = spawn(
       "docker",
       ["exec", "-it", res.assistantContainer, "/bin/sh"],
-      { stdio: "inherit", windowsHide: true },
+      { stdio: "inherit" },
     );
   } else if (cloud === "gcp") {
     const project = entry.project;
@@ -92,7 +92,7 @@ export async function ssh(): Promise<void> {
     child = spawn(
       "gcloud",
       ["compute", "ssh", sshTarget, `--project=${project}`, `--zone=${zone}`],
-      { stdio: "inherit", windowsHide: true },
+      { stdio: "inherit" },
     );
   } else if (cloud === "custom") {
     const host = extractHostFromUrl(entry.runtimeUrl);
@@ -103,7 +103,6 @@ export async function ssh(): Promise<void> {
 
     child = spawn("ssh", [...SSH_OPTS, sshTarget], {
       stdio: "inherit",
-      windowsHide: true,
     });
   } else {
     console.error(`Error: Unknown cloud type '${cloud}'.`);

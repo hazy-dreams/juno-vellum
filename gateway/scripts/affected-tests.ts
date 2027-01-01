@@ -34,7 +34,6 @@ const ONLY_THROUGH_IMPORTS = [
 function git(...args: string[]): string[] {
   const { exitCode, stdout, stderr } = Bun.spawnSync(["git", ...args], {
     cwd: REPO,
-    windowsHide: true,
   });
   if (exitCode !== 0) {
     throw new Error(`git ${args[0]} failed: ${stderr.toString().trim()}`);

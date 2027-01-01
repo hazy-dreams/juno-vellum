@@ -10,7 +10,6 @@ function run(command: string, args: string[]): boolean {
     spawnSync(command, args, {
       cwd: repoRoot,
       stdio: ["ignore", "inherit", "ignore"],
-      windowsHide: true,
     }).status === 0
   );
 }

@@ -54,7 +54,6 @@ export function delegateToLiveCli(argv: string[]): void {
   const result = spawnSync(process.execPath, [liveCli, ...argv], {
     stdio: "inherit",
     env: process.env,
-    windowsHide: true,
   });
   if (result.error) {
     console.error(

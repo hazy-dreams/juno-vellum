@@ -40,7 +40,6 @@ test("combined trust verifies certificates from both CA sources", async () => {
     {
       stdout: "pipe",
       stderr: "pipe",
-      windowsHide: true,
     },
   );
   const [code, output, error] = await Promise.all([

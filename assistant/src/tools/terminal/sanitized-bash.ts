@@ -11,7 +11,6 @@ import { spawn } from "node:child_process";
 
 import {
   buildShellInvocation,
-  buildShellSpawnFlags,
   terminateProcessTree,
 } from "../../util/host-process.js";
 import { getWorkspaceDir } from "../../util/platform.js";
@@ -65,7 +64,7 @@ export function runSanitizedBash(
       cwd: getWorkspaceDir(),
       stdio: ["ignore", "pipe", "pipe"],
       env: buildSanitizedEnv(),
-      ...buildShellSpawnFlags(),
+      detached: true,
     });
 
     const timer = setTimeout(() => {

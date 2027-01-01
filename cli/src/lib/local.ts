@@ -441,7 +441,6 @@ export function ensureBunInstalled(): void {
     execFileSync(resolveBunExecutable(), ["--version"], {
       stdio: "pipe",
       env: envWithBunPath(process.env),
-      windowsHide: true,
     });
     return;
   } catch {
@@ -480,7 +479,6 @@ export function ensureBunInstalled(): void {
       stdio: "pipe",
       timeout: 60_000,
       env: installEnv,
-      windowsHide: true,
     });
     console.log("   Bun installed successfully");
   } catch {
@@ -837,14 +835,12 @@ async function startDaemonFromSource(
     ? spawn(bunPath, ["run", daemonMainPath], {
         stdio: "inherit",
         env: spawnEnv,
-        windowsHide: true,
       })
     : (() => {
         const daemonLogFd = openLogFile("hatch.log");
         const c = spawn(bunPath, ["run", daemonMainPath], {
           detached: true,
           stdio: ["ignore", "pipe", "pipe"],
-          windowsHide: true,
           env: spawnEnv,
         });
         pipeToLogFile(c, daemonLogFd, "daemon");
@@ -916,7 +912,6 @@ async function startDaemonWatchFromSource(
   const child = spawn(resolveBunExecutable(), ["--watch", "run", mainPath], {
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true,
     env: envWithBunPath(env),
   });
   pipeToLogFile(child, daemonLogFd, "daemon");
@@ -1076,7 +1071,6 @@ export async function startCes(
     ces = spawn(cesBinary, [], {
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
       env: cesEnv,
     });
     pipeToLogFile(ces, cesLogFd, "credential-executor");
@@ -1094,7 +1088,6 @@ export async function startCes(
       cwd: cesDir,
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
       env: envWithBunPath(cesEnv),
     });
     pipeToLogFile(ces, cesLogFd, "credential-executor");
@@ -1140,7 +1133,6 @@ function findPidListeningOnSocket(socketPath: string): number | undefined {
       encoding: "utf-8",
       timeout: 3000,
       stdio: ["ignore", "pipe", "ignore"],
-      windowsHide: true,
     }).trim();
     // lsof -t may return multiple PIDs (one per line); take the first.
     const pid = parseInt(output.split("\n")[0], 10);
@@ -1601,7 +1593,6 @@ export async function startLocalDaemon(
             cwd: dirname(daemonBinary),
             stdio: "inherit",
             env: daemonSpawnEnv,
-            windowsHide: true,
           })
         : (() => {
             const daemonLogFd = openLogFile("hatch.log");
@@ -1609,7 +1600,6 @@ export async function startLocalDaemon(
               cwd: dirname(daemonBinary),
               detached: true,
               stdio: ["ignore", "pipe", "pipe"],
-              windowsHide: true,
               env: daemonSpawnEnv,
             });
             pipeToLogFile(c, daemonLogFd, "daemon");
@@ -1822,7 +1812,6 @@ export async function startGateway(
     gateway = spawn(gatewayBinary, [], {
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
       env: envWithCompiledRuntimeNodePath(gatewayEnv),
     });
     pipeToLogFile(gateway, gatewayLogFd, "gateway");
@@ -1837,7 +1826,6 @@ export async function startGateway(
       cwd: gatewayDir,
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
       env: envWithBunPath(gatewayEnv),
     });
     pipeToLogFile(gateway, gwLogFd, "gateway");

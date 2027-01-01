@@ -35,7 +35,7 @@ async function extractThumbnail(inputPath: string): Promise<string | null> {
         "5",
         outputPath,
       ],
-      { stderr: "pipe", windowsHide: true },
+      { stderr: "pipe" },
     );
 
     let timer: ReturnType<typeof setTimeout>;

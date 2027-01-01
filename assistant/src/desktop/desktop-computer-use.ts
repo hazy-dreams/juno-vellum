@@ -73,7 +73,6 @@ async function run(
     env: { PATH: process.env.PATH, LANG: "C.UTF-8", DISPLAY: DESKTOP_DISPLAY },
     signal,
     timeout: 15_000,
-    windowsHide: true,
   });
 }
 

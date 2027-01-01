@@ -104,7 +104,6 @@ function parseCron(time: string): string {
 function run(file: string, args: string[]): string {
   try {
     return execFileSync(file, args, {
-      windowsHide: true,
       encoding: "utf-8",
     }).trim();
   } catch (err: unknown) {

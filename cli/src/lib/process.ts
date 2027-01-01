@@ -20,7 +20,6 @@ export const isVellumCommandLine = (command: string): boolean =>
 
 export function readProcessCommandLine(pid: number): string {
   return execFileSync("ps", ["-p", String(pid), "-o", "command="], {
-    windowsHide: true,
     encoding: "utf8",
     timeout: 3000,
     stdio: ["ignore", "pipe", "ignore"],
@@ -357,7 +356,6 @@ export async function stopOrphanedDaemonProcesses(
       encoding: "utf-8",
       timeout: 5000,
       stdio: ["ignore", "pipe", "ignore"],
-      windowsHide: true,
     });
   } catch {
     return false;

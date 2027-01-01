@@ -337,7 +337,6 @@ function refreshToken(
       [...invocation.baseArgs, "gateway", "token", "refresh", assistantId],
       {
         stdio: ["ignore", "pipe", "pipe"],
-        windowsHide: true,
         env: { ...process.env, ...env },
       },
     );

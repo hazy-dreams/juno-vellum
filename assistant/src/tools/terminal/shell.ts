@@ -9,7 +9,6 @@ import { conversationRevealNonce } from "../../runtime/reveal-nonce.js";
 import { redactSecrets } from "../../security/secret-scanner.js";
 import {
   buildShellInvocation,
-  buildShellSpawnFlags,
   terminateProcessTree,
 } from "../../util/host-process.js";
 import { getLogger } from "../../util/logger.js";
@@ -282,7 +281,7 @@ export const shellTool = {
         cwd: context.workingDir,
         env,
         stdio: ["ignore", "pipe", "pipe"],
-        ...buildShellSpawnFlags(),
+        detached: true,
       });
       const collector = attachBoundedStdio(child);
 
@@ -493,7 +492,7 @@ export const shellTool = {
         cwd: context.workingDir,
         env,
         stdio: ["ignore", "pipe", "pipe"],
-        ...buildShellSpawnFlags(),
+        detached: true,
       });
       const collector = attachBoundedStdio(child, {
         onOutput: context.onOutput,

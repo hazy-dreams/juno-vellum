@@ -170,7 +170,7 @@ export async function retireLocal(
       basename(stagingDir),
       stagingDir,
     ],
-    { stdio: "ignore", detached: true, windowsHide: true },
+    { stdio: "ignore", detached: true },
   );
   child.unref();
 

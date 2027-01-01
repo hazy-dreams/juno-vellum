@@ -146,7 +146,6 @@ export async function readFileResidency(
       {
         timeout: 10_000,
         maxBuffer: 4 * 1024 * 1024,
-        windowsHide: true,
       },
     );
     return parseFincoreJson(stdout);

@@ -29,7 +29,6 @@ export async function createTarGz(
         maxBuffer: maxBytes,
         timeout: 30_000,
         encoding: "buffer",
-        windowsHide: true,
       },
     );
     const buf = Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout);

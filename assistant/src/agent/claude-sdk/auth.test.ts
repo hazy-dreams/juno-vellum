@@ -78,7 +78,6 @@ describe("Claude Agent auth preflight", () => {
           encoding: "utf8",
           timeout: 10_000,
           maxBuffer: 64 * 1024,
-          windowsHide: true,
         }),
         expect.any(Function),
       );

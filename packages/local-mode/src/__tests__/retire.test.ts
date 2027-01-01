@@ -5,13 +5,13 @@ import { FakeChild, mockChildProcessSpawn } from "./helpers/child-process-mock";
 
 let lastChild: FakeChild;
 const spawnArgs: Array<
-  [string, string[], { env?: NodeJS.ProcessEnv; stdio?: unknown; windowsHide?: boolean }]
+  [string, string[], { env?: NodeJS.ProcessEnv; stdio?: unknown }]
 > = [];
 const spawnMock = mock(
   (
     command: string,
     args: string[],
-    options: { env?: NodeJS.ProcessEnv; stdio?: unknown; windowsHide?: boolean },
+    options: { env?: NodeJS.ProcessEnv; stdio?: unknown },
   ) => {
     spawnArgs.push([command, args, options]);
     lastChild = new FakeChild();
@@ -44,7 +44,7 @@ describe("runRetire", () => {
     expect(spawnArgs[0]).toEqual([
       "bun",
       ["run", "cli", "retire", "asst-42", "--yes"],
-      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
+      { stdio: ["ignore", "pipe", "pipe"] },
     ]);
   });
 

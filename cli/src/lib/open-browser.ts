@@ -9,7 +9,6 @@ export function openBrowser(url: string): void {
   const child = spawn(cmd, [url], {
     stdio: "ignore",
     detached: true,
-    windowsHide: true,
   });
   child.on("error", () => {
     // Silently ignore — the user can still copy the URL from the console.

@@ -60,7 +60,6 @@ function processStartedAt(pid: number): string | undefined {
       encoding: "utf-8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 1_000,
-      windowsHide: true,
     }).trim();
     return value || undefined;
   } catch {

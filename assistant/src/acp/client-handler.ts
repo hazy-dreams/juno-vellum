@@ -399,7 +399,6 @@ export class VellumAcpClientHandler implements Client {
       cwd: params.cwd ?? undefined,
       stdio: ["ignore", "pipe", "pipe"],
       env: withTestEnvGuard(env),
-      windowsHide: true,
     });
 
     const state: TerminalState = {

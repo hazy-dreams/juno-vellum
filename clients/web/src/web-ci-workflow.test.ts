@@ -49,7 +49,6 @@ function runAggregate(results: Record<string, string> = {}): number | null {
     {
       env: { PATH: process.env.PATH, ...env },
       encoding: "utf8",
-      windowsHide: true,
     },
   );
   expect(result.error).toBeUndefined();

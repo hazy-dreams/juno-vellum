@@ -11,7 +11,7 @@ function setLocked(path: string, locked: boolean): boolean {
   const result = spawnSync(
     "/usr/bin/chflags",
     [locked ? "uchg" : "nouchg", path],
-    { stdio: "ignore", windowsHide: true },
+    { stdio: "ignore" },
   );
   return result.status === 0;
 }

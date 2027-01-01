@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 
 /** Kinds of lockfile entries whose files and processes are on another machine. */
@@ -11,9 +10,6 @@ const REMOTE_CLOUDS = new Set<unknown>(["vellum", "paired"]);
  * `userInfo().homedir` follows HOME too, so ask the system's user list.
  */
 export function realHome(): string {
-  if (process.platform === "win32") {
-    return homedir();
-  }
   return spawnSync("/bin/sh", ["-c", 'eval echo "~$(id -un)"'], {
     encoding: "utf8",
   }).stdout.trim();

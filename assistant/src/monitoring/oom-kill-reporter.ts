@@ -141,7 +141,6 @@ export async function readKernelLog(): Promise<KernelLogEntry[] | null> {
       const proc = Bun.spawn(["dmesg", ...args], {
         stdout: "pipe",
         stderr: "ignore",
-        windowsHide: true,
         timeout: DMESG_TIMEOUT_MS,
       });
       const text = await new Response(proc.stdout).text();

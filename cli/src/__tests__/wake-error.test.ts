@@ -51,7 +51,6 @@ test("CLI wake emits actionable structured identity error and exits 1 without mu
         env,
         stdout: "pipe",
         stderr: "pipe",
-        windowsHide: true,
       },
     );
     const [exit, stderr] = await Promise.all([

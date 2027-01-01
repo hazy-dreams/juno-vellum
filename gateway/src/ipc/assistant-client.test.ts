@@ -60,6 +60,12 @@ describe("ipcCallAssistant", () => {
     ]);
   });
 
+  test("a method that returns nothing is not an error", async () => {
+    answer(() => Response.json({ result: undefined }));
+
+    expect(await ipcCallAssistant("m")).toBeUndefined();
+  });
+
   test("an error answer keeps its message, status and code", async () => {
     answer(() =>
       Response.json(

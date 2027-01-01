@@ -1,7 +1,7 @@
 # Platform Adaptation
 
 The same `clients/web` bundle runs in four places: a desktop browser, an
-[Electron](https://www.electronjs.org/) shell (`clients/macos`, `clients/windows`), and
+[Electron](https://www.electronjs.org/) shell (`clients/macos`, `clients/linux`), and
 [Capacitor](https://capacitorjs.com/) WebViews on iOS and Android. When a surface needs to look or
 behave differently in one of them, this document says whether that difference should be a conditional
 at all, which signal it branches on, and where the branch belongs.

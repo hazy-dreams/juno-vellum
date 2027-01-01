@@ -13,7 +13,6 @@ clients/
 ├── android/           # Android Capacitor shell
 ├── macos/             # macOS desktop wrapper (Electron / electron-vite)
 ├── linux/             # Linux desktop wrapper (Electron / electron-vite, AppImage)
-├── windows/           # Windows desktop wrapper (Electron / electron-vite)
 └── chrome-extension/  # MV3 Chrome browser extension
 ```
 
@@ -24,7 +23,7 @@ surfaces.
 The Android app is a Capacitor shell that lives in [`android/`](./android/);
 it follows the same remote web app loading model as iOS.
 
-The macOS, Linux, and Windows Electron shells share their platform-neutral main and
+The macOS and Linux Electron shells share their platform-neutral main and
 preload foundations through `@vellumai/electron-desktop` and native helper process supervision through `@vellumai/native-sidecar`. Thin client adapters
 under each platform package connect that core to platform lifecycle and native
 features. Dependency-free Electron helpers remain in `@vellumai/electron-utils`.
@@ -42,7 +41,7 @@ features. Dependency-free Electron helpers remain in `@vellumai/electron-utils`.
 
 ## Conventions
 
-- `web/`, `macos/`, `linux/`, `windows/`, and `docs/` are members of the root bun
+- `web/`, `macos/`, `linux/`, and `docs/` are members of the root bun
   workspace: the single root `bun.lock` covers them, and `bun install` anywhere in the tree
   resolves to the workspace root. Each keeps its own `package.json`,
   `tsconfig.json`, and lint config.
@@ -60,9 +59,7 @@ features. Dependency-free Electron helpers remain in `@vellumai/electron-utils`.
   platform-named directory, and its CI workflow file is `pr-macos.yaml`.
 - **Linux workflow filenames** - `clients/linux/` uses `pr-linux.yaml`.
 - **Desktop parity** - the Electron shells expose the same `VellumBridge`
-  contract from `packages/ipc-contract`; `clients/windows/docs/parity-matrix.md`
-  maps each capability to its Windows module, macOS counterpart, and test, and
-  names the macOS concepts with no Windows equivalent.
+  contract from `packages/ipc-contract`.
 
 ## Chrome Extension
 

@@ -20,11 +20,7 @@ const require = createRequire(import.meta.url);
 
 const log = getLogger("live-voice-manager");
 
-type LiveVoiceSessionFactory =
-  typeof import("./live-voice-session.js").createLiveVoiceSession;
-
 let manager: LiveVoiceSessionManager | null = null;
-let bundledSessionFactory: LiveVoiceSessionFactory | null = null;
 
 export function deliverSubagentNotificationToLiveVoice(
   conversationId: string,
@@ -33,12 +29,6 @@ export function deliverSubagentNotificationToLiveVoice(
   return (
     manager?.deliverSubagentNotification(conversationId, notification) ?? false
   );
-}
-
-export function setBundledLiveVoiceSessionFactory(
-  factory: LiveVoiceSessionFactory | null,
-): void {
-  bundledSessionFactory = factory;
 }
 
 /**
@@ -56,11 +46,8 @@ export function getLiveVoiceSessionManager(): LiveVoiceSessionManager {
       // module-load time. `require` keeps the factory synchronous, so the
       // manager still claims its single-session slot without an await gap.
       createSession: (context) => {
-        const createSession =
-          bundledSessionFactory ??
-          (
-            require("./live-voice-session.js") as typeof import("./live-voice-session.js")
-          ).createLiveVoiceSession;
+        const { createLiveVoiceSession } =
+          require("./live-voice-session.js") as typeof import("./live-voice-session.js");
         const modeSessionOptions = isSessionGroupsEnabled()
           ? {
               acquireModeSessionResidency: async (conversationId: string) => {
@@ -85,7 +72,7 @@ export function getLiveVoiceSessionManager(): LiveVoiceSessionManager {
               },
             }
           : {};
-        return createSession(context, modeSessionOptions);
+        return createLiveVoiceSession(context, modeSessionOptions);
       },
       // The manager reclaims a slot on its own only when a session stopped
       // behaving: either its teardown overran the close budget, or its client

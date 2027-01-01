@@ -8,7 +8,7 @@ import { callAssistant } from "../runtime/assistant-line.js";
 const CALL_TIMEOUT_MS = 30_000; // 30s to accommodate LLM latency
 
 const AnswerSchema = z.object({
-  result: z.unknown(),
+  result: z.unknown().optional(),
   error: z.object({ code: z.string(), message: z.string() }).optional(),
 });
 

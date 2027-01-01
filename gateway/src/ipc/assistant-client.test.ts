@@ -38,12 +38,12 @@ afterEach(async () => {
 });
 
 /** Stand in for the assistant on the private line, recording each request. */
-function answer(reply: () => Response | Promise<Response>): Request[] {
-  const seen: Request[] = [];
+function answer(reply: () => Response | Promise<Response>) {
+  const seen: { path: string; body: unknown }[] = [];
   server = Bun.serve({
     unix: join(dir, "assistant-http.sock"),
-    fetch: (req) => {
-      seen.push(req.clone() as Request);
+    fetch: async (req) => {
+      seen.push({ path: new URL(req.url).pathname, body: await req.json() });
       return reply();
     },
   });
@@ -55,8 +55,9 @@ describe("ipcCallAssistant", () => {
     const seen = answer(() => Response.json({ result: { ok: true } }));
 
     expect(await ipcCallAssistant("my_method", { x: 1 })).toEqual({ ok: true });
-    expect(new URL(seen[0]!.url).pathname).toBe("/gateway-calls/my_method");
-    expect(await seen[0]!.json()).toEqual({ x: 1 });
+    expect(seen).toEqual([
+      { path: "/gateway-calls/my_method", body: { x: 1 } },
+    ]);
   });
 
   test("an error answer keeps its message, status and code", async () => {
@@ -128,10 +129,9 @@ describe("ipcSuggestTrustRule", () => {
     const seen = answer(() => Response.json({ result: suggestion }));
 
     expect(await ipcSuggestTrustRule(request)).toEqual(suggestion);
-    expect(new URL(seen[0]!.url).pathname).toBe(
-      "/gateway-calls/suggest_trust_rule",
-    );
-    expect(await seen[0]!.json()).toEqual({ body: request });
+    expect(seen).toEqual([
+      { path: "/gateway-calls/suggest_trust_rule", body: { body: request } },
+    ]);
   });
 
   test("refuses an answer that isn't a suggestion", async () => {

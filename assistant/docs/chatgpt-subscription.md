@@ -1,87 +1,81 @@
 # ChatGPT subscription runtime
 
-A ChatGPT chat runs in OpenAI's Codex, the same engine as the Codex app. Codex's
-own session is the source of truth for what the model sees. Vellum keeps its
-full transcript for the interface, search, memory and switching models.
+A ChatGPT chat is a session of OpenAI's own items, sent straight to the endpoint
+the Codex app uses. The session is the source of truth for what the model sees.
+Vellum keeps its full transcript for the interface, search, memory and switching
+models.
+
+The session exists because the transcript can't rebuild two things only OpenAI
+can read: the model's encrypted reasoning, and the recap it writes of its own
+context. Sending both back gives a chat what it would have in Codex, without
+running Codex.
 
 ## Boundaries
 
-- `providers/openai/codex-session/` plugs Codex in as a `Provider`, so
-  `agent/loop.ts` still drives every turn. Approvals, tool hooks, streaming,
-  stopping and the model-call hooks run the same code as for any other model.
-- Each running chat has its own `codex app-server` process, spoken to over
-  JSON-RPC (`app-server.ts`). It ends when the turn does, or after waiting five
-  minutes on a tool. The next message resumes the session.
-- `gateway.ts` opens one loopback server with two jobs, guarded by a random
-  token per process:
-  - **Relay.** Codex sends its model requests here. Vellum puts its own system
-    prompt, tool definitions and output settings on each one, sends it with the
-    existing ChatGPT login, and hands Codex the finished reply. Codex never sees
-    the login.
-  - **Tools.** Codex runs a tool call by asking this MCP server. The call waits
-    until Vellum's agent loop has approved and run the tool.
-- `launch.ts` turns off everything Codex would add: its persona, shell, file
-  editing, planning, web search, skills, plugins, apps, sub-agents and update
-  checks. It also replaces Codex's model catalog, which carries its own prompt.
-- Codex keeps its files in `<data dir>/codex`, apart from the person's own Codex
-  setup. They hold the conversation, but no login and no system prompt.
+- `providers/openai/session/` wraps the ChatGPT connection as a `Provider`, so
+  `agent/loop.ts` drives every turn the same way as for any other model.
+  - `provider.ts` runs one model call: add what is new, compact if needed, ask,
+    save the reply.
+  - `state.ts` stores the session and finds where it and history part ways.
+  - `compaction.ts` holds Codex's rules for making a session smaller.
+- `providers/openai/responses-provider.ts` builds and sends every request, in a
+  session or not. In a session it also asks for encrypted reasoning.
 
 Titles, memory selection, summaries and other calls that belong to no
-conversation go straight to the ChatGPT endpoint. So does every call on a
-machine without Codex, where Vellum sends and compacts the history itself.
-
-## Finding Codex
-
-Vellum uses `llm.codex.executablePath` from the workspace config, then `codex`
-on `PATH`, then the copy inside the ChatGPT Mac app. It ships no copy of its own,
-so Codex updates along with whichever of these it found. The integration is
-tested against 0.160.0; `provider.test.ts` runs the installed Codex against a
-stand-in for the ChatGPT endpoint, so run it after an update.
+conversation have no session.
 
 ## Sending only what is new
 
-`.codex-session.json` in the conversation directory names the session and marks
-the points it shares with Vellum's history (`state.ts`). A mark is a hash of the
-last message Codex was sent, where it sat, and how long Codex's record was then.
+A session is an ordered list of items: what the model was sent, and what it
+replied, unchanged. They are appended to a record in `<data dir>/openai-sessions`.
+The records hold the conversation, but no login and no system prompt.
+
+`.openai-session.json` in the conversation directory marks the points the session
+shares with Vellum's history. A mark is a hash of the last message the model was
+sent, where it sat, and how long the record was then. Nothing in a record counts
+until a mark covers it, so an interrupted write is cut off on the next call.
 
 On the next call Vellum finds the newest mark still in its history and adds what
 follows it. Changes to earlier messages, such as redrawn notes, are not sent
-again. Reasoning stays in the session, encrypted, across tool calls and turns.
+again.
 
-- **Tool results** go to the waiting process, along with any message sent
-  mid-turn. If the process is gone, or the model or tools changed, they are
-  added to the resumed session instead.
 - **Dropped messages**, such as a retried reply, take the session back to the
-  newest mark that still matches. Codex only appends to its record, so cutting
-  the file there rewinds it. Marks cover the last 20 turns.
+  newest mark that still matches, by cutting the record there. Marks cover the
+  last 20 finished turns.
 - **A missing session**, or one with no matching mark, is replaced by a new one
   that starts from Vellum's history.
-- **Forks** get a copy of the session, cut to its last finished turn.
-
-Sessions use Codex's `legacy` history mode, which keeps each one in a single
-file. Copying and cutting depend on that.
+- **Forks** get a copy of the session.
+- **Deleting a conversation** deletes its records.
 
 ## Compaction
 
-`contextWindow.maxInputTokens` on the profile becomes the context window Codex
-is told about. The settings screen allows up to the limit ChatGPT's live model
-list gives for that model. Codex compacts its session at 90% of it, including between tool
-calls. `/compact` and idle compaction ask it to do the same on request. OpenAI
-encrypts the result, so only its models can read it.
+`contextWindow.maxInputTokens` on the profile is the session's context window.
+The settings screen allows up to the limit ChatGPT's live model list gives for
+that model. A session is compacted at 90% of it, including between tool calls,
+and on request by `/compact` and idle compaction.
 
-Vellum's transcript therefore keeps every message. Vellum records the
-compaction and its usage, and removes its own notes from the history so the next
-turn sends them again. A compaction during a background wake is not recorded, so
-notes return when they next change.
+The model writes the recap itself, encrypted, in answer to a
+`compaction_trigger` item. The session then goes on from the newest user
+messages, word for word up to 64,000 tokens, followed by the recap. Tool output
+at the end that doesn't fit into the request for a recap is left out of it. These
+are Codex's own rules, and the request isn't part of OpenAI's documented API, so
+compare with Codex's source (`core/src/compact_remote_v2.rs`) if OpenAI starts
+refusing it.
 
-Vellum's compactor stays out while Codex holds the conversation. It runs when:
+Vellum's transcript keeps every message. Vellum records the compaction and its
+usage, and removes its own notes from the history so the next turn sends them
+again. A compaction during a background wake is not recorded, so notes return
+when they next change.
 
-- the chat switches to a model outside Codex, Claude included, and the
-  transcript is over that model's budget
+Vellum's compactor stays out while a session holds the conversation. It runs
+when:
+
+- the chat switches to a model outside the ChatGPT subscription, Claude
+  included, and the transcript is over that model's budget
 - a long chat moves to ChatGPT and has to fit into its first request
 - the person picks "summarize up to here"
 
-Each of these replaces history, so the Codex session is deleted and the next one
+Each of these replaces history, so the session is deleted and the next one
 starts from the summary. The summary is always written by the model the chat is
 on now. A transcript longer than the summarizing model's window
 is summarized in parts, oldest first (`condenseHistoryToBudget` in
@@ -93,13 +87,11 @@ fits.
 
 ## Failures and usage
 
-Errors from the ChatGPT endpoint reach Vellum's normal handling, including its
-retries. Codex's own retries are off, so no request is sent twice. A stopped or
-failed reply is never handed to Codex; the session stays where it was and Vellum
-adds what the person saw of it on the next message. A request the endpoint
-refuses as too long or invalid drops the session, and the next one starts from
-Vellum's history.
+Errors from the endpoint reach Vellum's normal handling, including its retries. A
+stopped or failed reply is not saved in the session; Vellum adds what the person
+saw of it on the next message. A request the endpoint refuses as too long or
+invalid drops the session, and the next one starts from Vellum's history.
 
 Token, cached-token and reasoning counts come from the endpoint's own reply, for
-compactions too. Codex measures its session rather than Vellum's transcript, so
-these counts do not train Vellum's token estimator.
+compactions too. They measure the session rather than Vellum's transcript, so
+they do not train Vellum's token estimator.

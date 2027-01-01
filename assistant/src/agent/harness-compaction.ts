@@ -2,7 +2,7 @@ import type { AgentHarness } from "../config/llm-context-resolution.js";
 import { stripInjectionsForCompaction } from "../context/strip-injections.js";
 import { defaultCompact } from "../plugins/defaults/compaction/compact.js";
 import type { ContextWindowResult } from "../plugins/defaults/compaction/window-manager.js";
-import { heldCodexSession } from "../providers/openai/codex-session/state.js";
+import { heldOpenAISession } from "../providers/openai/session/state.js";
 import type { Message, ProviderResponse } from "../providers/types.js";
 import { claudeSessionHolds } from "./claude-sdk/session.js";
 import type { AgentEvent } from "./loop.js";
@@ -21,8 +21,8 @@ export function harnessCompacts(
   switch (harness) {
     case "claude":
       return claudeSessionHolds(conversationDir, messages);
-    case "codex":
-      return heldCodexSession(conversationDir, messages) !== undefined;
+    case "openai":
+      return heldOpenAISession(conversationDir, messages) !== undefined;
     default:
       return false;
   }

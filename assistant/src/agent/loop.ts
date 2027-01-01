@@ -2127,7 +2127,7 @@ export class AgentLoop {
         }
 
         if (conversationDir) {
-          providerConfig.codexSession = {
+          providerConfig.openaiSession = {
             directory: conversationDir,
             maxInputTokens: resolveMaxInputTokens(),
           };

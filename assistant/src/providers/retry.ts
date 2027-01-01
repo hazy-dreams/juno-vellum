@@ -462,7 +462,7 @@ function normalizeSendMessageOptions(
 
   // Only the ChatGPT subscription route, an `openai` client, keeps sessions.
   if (providerName !== "openai") {
-    delete nextConfig.codexSession;
+    delete nextConfig.openaiSession;
   }
 
   // Preserve the per-conversation prompt-cache key before `selectionSeed` is

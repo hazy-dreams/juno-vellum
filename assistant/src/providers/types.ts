@@ -449,9 +449,9 @@ export interface SendMessageConfig {
   /**
    * Lets the provider keep this conversation in a session of its own instead
    * of being sent the whole history each time. Only the ChatGPT subscription
-   * route does (through Codex); the rest ignore it.
+   * route does; the rest ignore it.
    */
-  codexSession?: {
+  openaiSession?: {
     /** Conversation directory the session's bookkeeping lives in. */
     directory: string;
     maxInputTokens: number;

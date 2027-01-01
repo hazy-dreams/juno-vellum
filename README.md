@@ -83,7 +83,7 @@ Checked means built and released. The designs are in the linked issues, and the 
 ### Built
 
 - [x] **[Claude subscription](assistant/docs/claude-subscription.md):** chats run through Claude Code
-- [x] **[ChatGPT subscription](assistant/docs/chatgpt-subscription.md):** chats run in Codex
+- [x] **[ChatGPT subscription](assistant/docs/chatgpt-subscription.md):** chats keep the model's own reasoning and compaction
 - [x] **[iMessage](docs/juno-imessage-home-channel.md):** photos, files, reactions, replies and approvals, all in the thread
 - [x] **Email:** an inbox of the assistant's own, through AgentMail
 - [x] **[A macOS app that updates itself](FORKING.md):** from this repo's releases, signed with the project's own certificate

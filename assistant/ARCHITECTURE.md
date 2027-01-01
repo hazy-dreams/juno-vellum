@@ -15,10 +15,10 @@ resume, hook boundaries, testing and third-party licensing.
 
 ### ChatGPT subscription profiles
 
-ChatGPT subscription conversations run in OpenAI's Codex, whose session holds
-what the model sees. Codex plugs in as a `Provider`, so Vellum's agent loop still
-runs every turn, tool and approval. Vellum sends only new messages and keeps its
-own full transcript. See
+ChatGPT subscription conversations keep a session of OpenAI's own items, with the
+model's encrypted reasoning and compactions, which holds what the model sees. It
+sits behind a `Provider`, so Vellum's agent loop still runs every turn, tool and
+approval. Vellum adds only new messages and keeps its own full transcript. See
 [ChatGPT subscription runtime](docs/chatgpt-subscription.md) for the session,
 compaction and model switching.
 
@@ -1034,9 +1034,9 @@ The session loop implements a deterministic overflow convergence pipeline that r
 
 ### Self-Compacting Harnesses
 
-Claude and Codex compact their own sessions. The effective context window names the route's `harness` (`src/config/llm-context-resolution.ts`), and `harnessCompacts` (`src/agent/harness-compaction.ts`) decides whether that harness compacts this conversation: only once its own session holds it. A harness that is new to the conversation, or Claude after another model has answered, still has to receive that history in one request, so Vellum's budget gate applies first. While it does, Vellum stays out of the way: the preflight budget check and the overflow recovery pipeline below are disabled, and `maybeCompact` returns nothing (including the wake pre-run check).
+Claude, and OpenAI's models on a ChatGPT subscription, compact their own sessions. The effective context window names the route's `harness` (`src/config/llm-context-resolution.ts`), and `harnessCompacts` (`src/agent/harness-compaction.ts`) decides whether that harness compacts this conversation: only once its own session holds it. A harness that is new to the conversation, or Claude after another model has answered, still has to receive that history in one request, so Vellum's budget gate applies first. While it does, Vellum stays out of the way: the preflight budget check and the overflow recovery pipeline below are disabled, and `maybeCompact` returns nothing (including the wake pre-run check).
 
-When the harness compacts during a foreground turn, `HarnessCompaction` records it and emits the usual compaction events. Claude's summary is saved into canonical history through `applyHarnessSummary` (`src/context/compactor.ts`) without a second summarization call. Codex's is encrypted, so canonical history keeps every message and loses only Vellum's own injected notes, which the next turn sends again. Background wakes do not record harness compactions.
+When the harness compacts during a foreground turn, `HarnessCompaction` records it and emits the usual compaction events. Claude's summary is saved into canonical history through `applyHarnessSummary` (`src/context/compactor.ts`) without a second summarization call. OpenAI's is encrypted, so canonical history keeps every message and loses only Vellum's own injected notes, which the next turn sends again. Background wakes do not record harness compactions.
 
 Manual `/compact` and idle compaction run the harness's own compaction, and use Vellum's compactor only when the harness has no session to compact. See [Claude](docs/claude-subscription.md#context-estimation-and-automatic-compaction) and [ChatGPT](docs/chatgpt-subscription.md#compaction) for the details.
 

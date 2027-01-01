@@ -17,8 +17,11 @@ import {
 } from "./schemas/llm.js";
 import type { ContextWindowConfig } from "./types.js";
 
-/** An agent harness that keeps, and compacts, its own copy of a conversation. */
-export type AgentHarness = "claude" | "codex";
+/**
+ * Who keeps, and compacts, its own copy of a conversation: Claude Code, or
+ * OpenAI's models through a ChatGPT login.
+ */
+export type AgentHarness = "claude" | "openai";
 
 /** The agent harness a route's conversations run in, if any. */
 function resolveHarness(route: {
@@ -26,7 +29,7 @@ function resolveHarness(route: {
   provider_connection?: string;
 }): AgentHarness | null {
   if (usesChatgptSubscription(route)) {
-    return "codex";
+    return "openai";
   }
   const { provider } = route;
   return (resolveEntryProviderKind(provider) ?? provider) === "claude-agent-sdk"
@@ -95,8 +98,8 @@ export function resolveEffectiveContextWindow({
   )?.models.find((model) => model.id === resolved.model);
 
   const harness = resolveHarness(resolved);
-  // Claude Code and Codex own their models' limits, so the catalog doesn't cap
-  // the budget a subscription profile sets.
+  // A subscription sets its models' limits, so the catalog doesn't cap the
+  // budget its profile sets.
   const modelMaxInputTokens = harness
     ? resolved.contextWindow.maxInputTokens
     : (catalogModel?.contextWindowTokens ??

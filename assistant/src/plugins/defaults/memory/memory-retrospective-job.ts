@@ -621,7 +621,7 @@ export async function runForkBasedRetrospective(
     };
     let result = await wakeAgentForOpportunity(wakeOptions);
     if (result.reason === "context_overflow") {
-      const chatProfile = codexChatProfile(sourceConversation, config);
+      const chatProfile = openaiSessionProfile(sourceConversation, config);
       if (chatProfile !== undefined && chatProfile !== matchedProfile) {
         result = await wakeAgentForOpportunity({
           ...wakeOptions,
@@ -999,11 +999,11 @@ async function resolvePriorRetrospective(
 }
 
 /**
- * The profile the chat runs under, when that is Codex. Codex compacts a chat
- * only in its own session, so a chat it compacted can outgrow the window of
- * any other model.
+ * The profile the chat runs under, when that keeps an OpenAI session. Only the
+ * session is compacted, so the chat itself can outgrow the window of any other
+ * model.
  */
-function codexChatProfile(
+function openaiSessionProfile(
   sourceConversation: ConversationRow,
   { llm }: AssistantConfig,
 ): string | undefined {
@@ -1016,7 +1016,7 @@ function codexChatProfile(
     callSite: "mainAgent",
     ...selection,
   });
-  return harness === "codex"
+  return harness === "openai"
     ? (selectWinningProfile("mainAgent", llm, selection).profileName ??
         undefined)
     : undefined;

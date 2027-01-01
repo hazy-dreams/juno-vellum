@@ -47,7 +47,7 @@ import { HOOKS } from "../plugin-api/constants.js";
 import { forkConversationMemory } from "../plugins/defaults/memory/fork-conversation-memory.js";
 import { indexMessageNow } from "../plugins/defaults/memory/indexer.js";
 import { runHook } from "../plugins/pipeline.js";
-import { deleteAllCodexSessions } from "../providers/openai/codex-session/waiting.js";
+import { deleteAllOpenAISessions } from "../providers/openai/session/state.js";
 import type { ContentBlock } from "../providers/types.js";
 import { getCurrentSeq } from "../runtime/assistant-stream-state.js";
 import { publishConversationListAndMetadataChanged } from "../runtime/sync/resource-sync-events.js";
@@ -4394,9 +4394,9 @@ export async function clearAll(): Promise<{
   }
 
   try {
-    deleteAllCodexSessions();
+    deleteAllOpenAISessions();
   } catch (err) {
-    log.warn({ err }, "clearAll: failed to delete Codex sessions");
+    log.warn({ err }, "clearAll: failed to delete OpenAI sessions");
   }
 
   // Clear the disk-view conversations directory and recreate it empty

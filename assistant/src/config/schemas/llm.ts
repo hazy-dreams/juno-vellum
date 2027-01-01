@@ -702,23 +702,20 @@ export type DefaultProviderConfig = z.infer<typeof DefaultProviderSchema>;
  */
 const DefaultProviderField = DefaultProviderSchema.optional().catch(undefined);
 
-function executablePath(program: string) {
-  return z
-    .string()
-    .min(1)
-    .refine(isAbsolute, {
-      message: `${program} executable path must be absolute`,
-    })
-    .nullable()
-    .optional();
-}
-
 export const LLMSchema = z
   .object({
     claudeAgentSdk: z
-      .object({ executablePath: executablePath("Claude Code") })
+      .object({
+        executablePath: z
+          .string()
+          .min(1)
+          .refine(isAbsolute, {
+            message: "Claude Code executable path must be absolute",
+          })
+          .nullable()
+          .optional(),
+      })
       .optional(),
-    codex: z.object({ executablePath: executablePath("Codex") }).optional(),
     profiles: z.record(z.string().min(1), ProfileEntry).default({}),
     // Presentation-only order for named profiles. The resolver ignores this;
     // clients use it to render profile pickers consistently.

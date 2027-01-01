@@ -51,6 +51,11 @@ const log = getLogger("openai-responses");
 const CODEX_SESSION_HEADER = "session-id";
 const CODEX_THREAD_HEADER = "thread-id";
 
+/** Lets a session ask the endpoint for a compaction, and send it back later. */
+const SESSION_HEADERS = {
+  "x-codex-beta-features": "remote_compaction_v2",
+};
+
 /**
  * Headers for one Codex subscription request. Omitted unless `promptCacheKey`
  * is visible ASCII: a header the endpoint rejects would fail the request,
@@ -82,12 +87,13 @@ export interface OpenAIResponsesProviderOptions {
   requestHeaders?: Record<string, string>;
 }
 
-export interface StreamResponseOptions {
-  onEvent?: SendMessageOptions["onEvent"];
-  signal?: AbortSignal;
-  headers?: Record<string, string>;
-  /** Sees every raw stream event, before it is interpreted. */
-  onStreamEvent?: (event: ResponsesStreamEvent) => void;
+/** A model reply, along with what a session needs to go on from it. */
+export interface ResponsesReply {
+  response: ProviderResponse;
+  /** The reply's own items, to send back as they are. */
+  items: ResponsesInputItem[];
+  /** The model stopped only to be asked again. */
+  continues: boolean;
 }
 
 /** Map our internal effort values to the Responses API reasoning.effort parameter.
@@ -209,11 +215,13 @@ export interface ResponsesStreamEvent {
   arguments?: string;
   /** Present on function_call_arguments.done — the function name. */
   name?: string;
-  item?: { type?: string; id?: string; call_id?: string; name?: string };
+  item?: ResponsesInputItem;
   item_id?: string;
   response?: {
     model?: string;
     status?: string;
+    /** False when the model expects to be asked again, without tool calls. */
+    end_turn?: boolean;
     incomplete_details?: {
       reason?: "max_output_tokens" | "content_filter";
     } | null;
@@ -257,6 +265,7 @@ const PROMPT_CACHE_MAX_BREAKPOINTS = 50;
 /** Structural view of a Responses `input` item. */
 export interface ResponsesInputItem {
   type: string;
+  id?: string;
   role?: string;
   content?: Array<Record<string, unknown>>;
   call_id?: string;
@@ -336,6 +345,27 @@ export class OpenAIResponsesProvider implements Provider {
     messages: Message[],
     options?: SendMessageOptions,
   ): Promise<ProviderResponse> {
+    let input: ResponsesInputItem[];
+    try {
+      input = await this.toResponsesInput(messages);
+    } catch (error) {
+      throw this.toProviderError(error, options?.signal);
+    }
+    const { response } = await this.sendInput(input, options, {
+      inSession: false,
+    });
+    return response;
+  }
+
+  /**
+   * Sends input items as they are. A session keeps them and the reply to send
+   * again, so its requests also ask for the model's encrypted reasoning.
+   */
+  async sendInput(
+    items: readonly ResponsesInputItem[],
+    options: SendMessageOptions | undefined,
+    { inSession }: { inSession: boolean },
+  ): Promise<ResponsesReply> {
     const { tools, systemPrompt, config, onEvent, signal } = options ?? {};
     const configObj = config as Record<string, unknown> | undefined;
     const maxTokens = configObj?.max_tokens as number | undefined;
@@ -356,16 +386,25 @@ export class OpenAIResponsesProvider implements Provider {
     const effectiveModel = modelOverride ?? this.model;
     const params: Record<string, unknown> = {
       model: effectiveModel,
-      ...(this.codexSubscription ? { store: false } : {}),
+      ...(inSession || this.codexSubscription ? { store: false } : {}),
+      ...(inSession
+        ? {
+            include: ["reasoning.encrypted_content"],
+            parallel_tool_calls: true,
+          }
+        : {}),
     };
 
     try {
       recordProviderRequestDiagnostics({ model_id: effectiveModel });
-      const input = await this.toResponsesInput(messages);
+      const input = [...items];
       params.input = input;
 
       if (systemPrompt) {
-        params.instructions = this.toInstructions(systemPrompt);
+        params.instructions = systemPrompt.replaceAll(
+          SYSTEM_PROMPT_CACHE_BOUNDARY,
+          "\n\n",
+        );
       }
 
       // A per-conversation prompt-cache key gives OpenAI's cache router a
@@ -411,10 +450,7 @@ export class OpenAIResponsesProvider implements Provider {
       Object.assign(
         params,
         this.outputControls(effectiveModel, configObj, {
-          // The Codex subscription endpoint is param-sensitive (it already
-          // forces `store: false` and rejects `max_output_tokens`), so its
-          // wire shape is left untouched.
-          reasoningSummary: !this.codexSubscription,
+          reasoningSummary: inSession || !this.codexSubscription,
         }),
       );
 
@@ -434,9 +470,9 @@ export class OpenAIResponsesProvider implements Provider {
         // Honor a caller-supplied tool_choice (e.g. `{ type: "none" }` to force
         // a text-only answer, or `{ type: "tool", name }` for a forced call).
         // Only meaningful when tools are present.
-        const toolChoice = mapNeutralToolChoiceForResponses(
-          configObj?.tool_choice,
-        );
+        const toolChoice =
+          mapNeutralToolChoiceForResponses(configObj?.tool_choice) ??
+          (inSession ? "auto" : undefined);
         if (toolChoice !== undefined) {
           params.tool_choice = toolChoice;
         }
@@ -458,6 +494,7 @@ export class OpenAIResponsesProvider implements Provider {
         ...(this.codexSubscription
           ? codexPromptCacheHeaders(promptCacheKey)
           : {}),
+        ...(inSession ? SESSION_HEADERS : {}),
       },
     });
   }
@@ -472,7 +509,7 @@ export class OpenAIResponsesProvider implements Provider {
    * encodes the user's thinking toggle as `effort` for this provider, so
    * `"none"` is the disabled state and gets no summary.
    */
-  outputControls(
+  private outputControls(
     model: string,
     config: Record<string, unknown> | undefined,
     { reasoningSummary }: { reasoningSummary: boolean },
@@ -499,12 +536,10 @@ export class OpenAIResponsesProvider implements Provider {
     };
   }
 
-  toInstructions(systemPrompt: string): string {
-    return systemPrompt.replaceAll(SYSTEM_PROMPT_CACHE_BOUNDARY, "\n\n");
-  }
-
   /** Tool definitions as the Responses API takes them. */
-  toResponsesTools(tools: ToolDefinition[]): Array<Record<string, unknown>> {
+  private toResponsesTools(
+    tools: ToolDefinition[],
+  ): Array<Record<string, unknown>> {
     const native =
       this.useNativeWebSearch && tools.some((t) => t.name === "web_search");
     return [
@@ -528,11 +563,13 @@ export class OpenAIResponsesProvider implements Provider {
   }
 
   /** Sends one Responses request body and collects its streamed reply. */
-  async streamResponse(
+  private async streamResponse(
     params: Record<string, unknown>,
-    options: StreamResponseOptions = {},
-  ): Promise<ProviderResponse> {
-    const { onEvent, signal, onStreamEvent } = options;
+    options: Pick<SendMessageOptions, "onEvent" | "signal"> & {
+      headers: Record<string, string>;
+    },
+  ): Promise<ResponsesReply> {
+    const { onEvent, signal } = options;
     try {
       const { signal: timeoutSignal, cleanup: cleanupTimeout } =
         createStreamTimeout(this.streamTimeoutMs, signal);
@@ -558,7 +595,8 @@ export class OpenAIResponsesProvider implements Provider {
       let reasoningTokens = 0;
       let cachedInputTokens = 0;
       let cacheWriteInputTokens = 0;
-      let rawFinalResponse: unknown = undefined;
+      let rawFinalResponse: ResponsesStreamEvent["response"];
+      const items: ResponsesInputItem[] = [];
 
       try {
         // Use `create()` with `stream: true` instead of the higher-level
@@ -574,7 +612,7 @@ export class OpenAIResponsesProvider implements Provider {
         };
         const requestHeaders = {
           ...this.requestHeaders,
-          ...(options.headers ?? {}),
+          ...options.headers,
         };
         const stream = await responsesApi.create(
           { ...params, stream: true },
@@ -587,7 +625,6 @@ export class OpenAIResponsesProvider implements Provider {
         );
 
         for await (const event of stream) {
-          onStreamEvent?.(event);
           switch (event.type) {
             case "response.failed":
               throw responseFailedError(event);
@@ -640,6 +677,13 @@ export class OpenAIResponsesProvider implements Provider {
                   toolUseId,
                   input: {},
                 });
+              }
+              break;
+            }
+
+            case "response.output_item.done": {
+              if (event.item) {
+                items.push(event.item);
               }
               break;
             }
@@ -749,8 +793,8 @@ export class OpenAIResponsesProvider implements Provider {
       if (summaryText) {
         // Empty signature: OpenAI reasoning summaries carry no verification
         // signature (same shape the chat-completions transport produces for
-        // reasoning text). History replay drops thinking blocks on this
-        // transport, so nothing is echoed back to the API.
+        // reasoning text). Only the encrypted reasoning item, which a session
+        // keeps, can be sent back.
         content.push({
           type: "thinking",
           thinking: summaryText,
@@ -794,7 +838,7 @@ export class OpenAIResponsesProvider implements Provider {
       // Map Responses API status to a stop reason
       const stopReason = finishReason === "completed" ? "stop" : finishReason;
 
-      return {
+      const response: ProviderResponse = {
         content,
         model: responseModel,
         resolvedEndpoint: this.client.baseURL,
@@ -812,6 +856,11 @@ export class OpenAIResponsesProvider implements Provider {
         stopReason,
         rawRequest: params,
         rawResponse: rawFinalResponse,
+      };
+      return {
+        response,
+        items,
+        continues: rawFinalResponse?.end_turn === false,
       };
     } catch (error) {
       throw this.toProviderError(error, signal, params);
@@ -1075,9 +1124,16 @@ export class OpenAIResponsesProvider implements Provider {
       if (opts.disableTurnStartCache && idx === candidates[0]) {
         continue;
       }
-      const last = stampableLastPart(input[idx]);
+      const item = input[idx]!;
+      const last = stampableLastPart(item);
       if (last) {
-        last.prompt_cache_breakpoint = { mode: "explicit" };
+        input[idx] = {
+          ...item,
+          content: [
+            ...item.content!.slice(0, -1),
+            { ...last, prompt_cache_breakpoint: { mode: "explicit" } },
+          ],
+        };
       }
     }
   }

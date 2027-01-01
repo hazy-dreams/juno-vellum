@@ -31,8 +31,8 @@ import { MinimaxProvider } from "../minimax/client.js";
 import { PROVIDER_CATALOG } from "../model-catalog.js";
 import { OllamaProvider } from "../ollama/client.js";
 import { OpenAIChatCompletionsProvider } from "../openai/chat-completions-provider.js";
-import { CodexSessionProvider } from "../openai/codex-session/provider.js";
 import { OpenAIResponsesProvider } from "../openai/responses-provider.js";
+import { OpenAISessionProvider } from "../openai/session/provider.js";
 import { OpenCodeProvider } from "../opencode/client.js";
 import { OpenRouterProvider } from "../openrouter/client.js";
 import { PoolsideProvider } from "../poolside/client.js";
@@ -348,6 +348,6 @@ function buildConnectionAdapter(
     codexSubscription,
   });
   return adapter instanceof OpenAIResponsesProvider && codexSubscription
-    ? new CodexSessionProvider(adapter, opts.model)
+    ? new OpenAISessionProvider(adapter)
     : adapter;
 }

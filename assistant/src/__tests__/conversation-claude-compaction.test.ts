@@ -19,7 +19,7 @@ function compacting(claude: ClaudeSessionCompaction | null) {
   );
   const compactClaudeSession = mock(async (_options?: unknown) => claude);
   const self = {
-    compactCodexSession: async () => null,
+    compactOpenAISession: async () => null,
     compactClaudeSession,
     runCompaction,
     runUserCompaction: (run: () => Promise<unknown>) => run(),
@@ -66,9 +66,9 @@ describe("Conversation.claimCompactionNotice", () => {
         activityVersion: 0,
         compaction: "none",
         emit: () => {},
-        codexContextTokens: () => 1,
+        openaiContextTokens: () => 1,
         emitContextWindowUsage: () => {},
-        compactCodexSession: async () => {
+        compactOpenAISession: async () => {
           await run(self);
           return { compacted: false };
         },

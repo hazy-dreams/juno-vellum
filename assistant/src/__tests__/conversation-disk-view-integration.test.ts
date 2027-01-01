@@ -36,7 +36,8 @@ import {
 } from "../persistence/conversation-disk-view.js";
 import { getDb } from "../persistence/db-connection.js";
 import { initializeDb } from "../persistence/db-init.js";
-import { codexSessionsDir } from "../providers/openai/codex-session/launch.js";
+import { OpenAISession } from "../providers/openai/session/state.js";
+import { getDataDir } from "../util/platform.js";
 await initializeDb();
 
 function resetTables() {
@@ -229,11 +230,16 @@ describe("clearAll → disk view", () => {
     expect(afterEntries.length).toBe(0);
   });
 
-  test("deletes Codex's records of the conversations", async () => {
-    mkdirSync(codexSessionsDir(), { recursive: true });
+  test("deletes the sessions ChatGPT chats keep", async () => {
+    const { id, createdAt } = createConversation("ChatGPT chat");
+    const directory = getConversationDirPath(id, createdAt);
+    const { session } = OpenAISession.open(directory, []);
+    session.add([{ type: "message" }]);
+    const records = join(getDataDir(), "openai-sessions");
+    expect(readdirSync(records)).toHaveLength(1);
 
     await clearAll();
 
-    expect(existsSync(codexSessionsDir())).toBe(false);
+    expect(existsSync(records)).toBe(false);
   });
 });

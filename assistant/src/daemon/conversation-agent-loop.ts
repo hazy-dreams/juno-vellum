@@ -73,7 +73,7 @@ import {
   dispatchProviderResolvable,
   resolveEntryConnectionName,
 } from "../providers/connection-resolution.js";
-import { deleteCodexSession } from "../providers/openai/codex-session/waiting.js";
+import { deleteOpenAISession } from "../providers/openai/session/state.js";
 import {
   ConnectionResolutionError,
   resolveRoutingIdentity,
@@ -2595,10 +2595,10 @@ export async function applyCompactionResult(
   } = {},
 ): Promise<void> {
   ctx.messages = result.messages;
-  // Codex's session predates this summary, so its next one starts from it.
+  // OpenAI's session predates this summary, so its next one starts from it.
   const conversationDir = findConversationDir(ctx.conversationId);
   if (conversationDir) {
-    deleteCodexSession(conversationDir);
+    deleteOpenAISession(conversationDir);
   }
   // Compaction operates on the in-context history. Untrusted actor views
   // render that history unsliced (boundary 0); trusted views start past the

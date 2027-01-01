@@ -176,7 +176,7 @@ finished, and quote only the newest `compaction.quotedMessages` user messages
 (30 by default), with Claude's 5 newest replies in between where they were sent.
 Claude Code keeps the very last reply whole after the summary and doesn't show it
 to the model writing one, so the section also says not to call that message
-unanswered. Vellum's own compactor and Codex don't use that setting.
+unanswered. Vellum's own compactor and ChatGPT chats don't use that setting.
 
 Idle compaction (`daemon/idle-compaction.ts`) runs the same `/compact` on a
 long-lived conversation (today the iMessage ones) that has gone quiet and fills

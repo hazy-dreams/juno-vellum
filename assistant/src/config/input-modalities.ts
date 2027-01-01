@@ -62,8 +62,8 @@ export function catalogSupportsModality(
 }
 
 /**
- * Claude Code and Codex pick up new models on their own, and every model they
- * run reads images, so a missing catalog row says nothing about vision.
+ * Subscriptions offer new models on their own, and every model they run reads
+ * images, so a missing catalog row says nothing about vision.
  */
 const SUBSCRIPTION_PROVIDERS: ReadonlySet<string> = new Set([
   "claude-agent-sdk",

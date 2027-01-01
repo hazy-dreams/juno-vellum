@@ -1,5 +1,3 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, mock, test } from "bun:test";
 
 import { Conversation } from "../daemon/conversation.js";
@@ -8,15 +6,10 @@ import { createConversation } from "../persistence/conversation-crud.js";
 import { findConversationDir } from "../persistence/conversation-disk-view.js";
 import { initializeDb } from "../persistence/db-init.js";
 import type { ContextWindowResult } from "../plugins/defaults/compaction/window-manager.js";
-import {
-  seenMark,
-  writeCodexSession,
-} from "../providers/openai/codex-session/state.js";
+import { OpenAISession } from "../providers/openai/session/state.js";
 import type { Message, SendMessageOptions } from "../providers/types.js";
-import { setConfig } from "./helpers/set-config.js";
 
 await initializeDb();
-setConfig("llm", { codex: { executablePath: process.execPath } });
 
 const history: Message[] = [
   { role: "user", content: [{ type: "text", text: "Hello" }] },
@@ -25,24 +18,16 @@ const history: Message[] = [
 
 /** `forceCompact` in a ChatGPT chat, over a stand-in for the rest of it. */
 function chatgptChat({ held }: { held: boolean }) {
-  const { id } = createConversation("Codex chat");
+  const { id } = createConversation("ChatGPT chat");
   const directory = findConversationDir(id)!;
-  mkdirSync(directory, { recursive: true });
   if (held) {
-    const recordPath = join(directory, "record.jsonl");
-    writeFileSync(recordPath, "record");
-    writeCodexSession(directory, {
-      version: 1,
-      threadId: "thread",
-      recordPath,
-      marks: [
-        {
-          ...seenMark(history.slice(0, 1)),
-          replied: true,
-          contextTokens: 9_000,
-          recordBytes: 6,
-        },
-      ],
+    const asked = history.slice(0, 1);
+    const { session } = OpenAISession.open(directory, asked);
+    session.add([{ type: "message", role: "user" }]);
+    session.mark(asked, {
+      replied: true,
+      turnOpen: false,
+      contextTokens: 9_000,
     });
   }
   const sendMessage = mock(
@@ -58,7 +43,7 @@ function chatgptChat({ held }: { held: boolean }) {
     conversationId: id,
     messages: history,
     resolveSizingWindow: () => ({
-      effectiveContextWindow: { harness: "codex", maxInputTokens: 200_000 },
+      effectiveContextWindow: { harness: "openai", maxInputTokens: 200_000 },
     }),
     resolveMainProvider: async () => ({ provider: { sendMessage } }),
     stripInjections: mock(async () => {}),
@@ -72,7 +57,7 @@ function chatgptChat({ held }: { held: boolean }) {
 }
 
 describe("compacting a ChatGPT chat", () => {
-  test("has Codex compact its session and keeps every message", async () => {
+  test("has the model compact its session and keeps every message", async () => {
     const { self, directory, sendMessage } = chatgptChat({ held: true });
 
     const result: ContextWindowResult = await self.forceCompact();
@@ -80,7 +65,7 @@ describe("compacting a ChatGPT chat", () => {
     expect(sendMessage).toHaveBeenCalledTimes(1);
     const [messages, options] = sendMessage.mock.calls[0]!;
     expect(messages).toBe(history);
-    expect(options!.config!.codexSession).toEqual({
+    expect(options!.config!.openaiSession).toEqual({
       directory,
       maxInputTokens: 200_000,
       compact: true,
@@ -97,7 +82,7 @@ describe("compacting a ChatGPT chat", () => {
     expect(formatCompactResult(result)).not.toContain("0 messages");
   });
 
-  test("uses Vellum's compactor until Codex holds the chat", async () => {
+  test("uses Vellum's compactor until a session holds the chat", async () => {
     const { self, sendMessage } = chatgptChat({ held: false });
 
     expect(self.compactsItself()).toBe(false);
@@ -105,7 +90,7 @@ describe("compacting a ChatGPT chat", () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  test("measures the chat by Codex's session", () => {
+  test("measures the chat by its session", () => {
     const { self } = chatgptChat({ held: true });
 
     expect(self.compactsItself()).toBe(true);

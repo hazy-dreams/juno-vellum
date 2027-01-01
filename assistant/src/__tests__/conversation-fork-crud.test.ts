@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test } from "bun:test";
 
@@ -75,10 +75,10 @@ import {
 } from "../plugins/defaults/memory/v3/ever-injected-store.js";
 import { ensureMemoryV3InjectedSectionsSchema } from "../plugins/defaults/memory/v3/plugin-schema.js";
 import {
-  readCodexSession,
-  seenMark,
-  writeCodexSession,
-} from "../providers/openai/codex-session/state.js";
+  heldOpenAISession,
+  OpenAISession,
+} from "../providers/openai/session/state.js";
+import type { Message } from "../providers/types.js";
 import { handleListMessages } from "../runtime/routes/conversation-routes.js";
 
 await initializeDb();
@@ -2149,32 +2149,25 @@ describe("forkConversation with unfinalized rows", () => {
     expect(fork.forkParentMessageId).toBe(tail.id);
   });
 
-  test("a fork gets its own copy of Codex's session", async () => {
-    const source = createConversation("Codex chat");
+  test("a fork gets its own copy of a ChatGPT chat's session", async () => {
+    const source = createConversation("ChatGPT chat");
     await addMessage(source.id, "user", "first", { skipIndexing: true });
-    const recordPath = join(process.env.VELLUM_WORKSPACE_DIR!, "record.jsonl");
-    writeFileSync(recordPath, "record");
-    writeCodexSession(findConversationDir(source.id)!, {
-      version: 1,
-      threadId: "thread",
-      recordPath,
-      marks: [
-        {
-          ...seenMark([
-            { role: "user", content: [{ type: "text", text: "first" }] },
-          ]),
-          replied: true,
-          contextTokens: 10,
-          recordBytes: 6,
-        },
-      ],
+    const messages: Message[] = [
+      { role: "user", content: [{ type: "text", text: "first" }] },
+    ];
+    const directory = findConversationDir(source.id)!;
+    const { session } = OpenAISession.open(directory, messages);
+    session.add([{ type: "message", role: "user" }]);
+    session.mark(messages, {
+      replied: false,
+      turnOpen: false,
+      contextTokens: 10,
     });
 
     const fork = forkConversation({ conversationId: source.id });
+    deleteConversation(source.id);
 
-    const copy = readCodexSession(findConversationDir(fork.id)!)!;
-    expect(copy.forked).toBe(true);
-    expect(copy.recordPath).not.toBe(recordPath);
-    expect(readFileSync(copy.recordPath, "utf8")).toBe("record");
+    const copy = findConversationDir(fork.id);
+    expect(heldOpenAISession(copy, messages)?.contextTokens).toBe(10);
   });
 });

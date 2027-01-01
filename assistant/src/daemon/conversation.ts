@@ -107,7 +107,7 @@ import {
   buildSystemPrompt,
   type SystemPromptPersonaOverride,
 } from "../prompts/system-prompt.js";
-import { heldCodexSession } from "../providers/openai/codex-session/state.js";
+import { heldOpenAISession } from "../providers/openai/session/state.js";
 import type { ContentBlock, Message } from "../providers/types.js";
 import type { Provider, ToolDefinition } from "../providers/types.js";
 import { type TrustClass } from "../runtime/actor-trust-resolver.js";
@@ -2977,10 +2977,11 @@ export class Conversation {
     }
   }
 
-  /** Size of Codex's session, when it holds this conversation. */
-  private codexContextTokens(): number | undefined {
-    return this.resolveSizingWindow().effectiveContextWindow.harness === "codex"
-      ? heldCodexSession(
+  /** Size of OpenAI's session, when it holds this conversation. */
+  private openaiContextTokens(): number | undefined {
+    return this.resolveSizingWindow().effectiveContextWindow.harness ===
+      "openai"
+      ? heldOpenAISession(
           findConversationDir(this.conversationId),
           this.messages,
         )?.contextTokens
@@ -2990,7 +2991,7 @@ export class Conversation {
   /** Quick estimate of how much context the model's next call starts from. */
   estimateContextTokens(): number {
     return (
-      this.codexContextTokens() ??
+      this.openaiContextTokens() ??
       this.contextWindowManager.estimateInputTokens(this.messages)
     );
   }
@@ -3055,7 +3056,7 @@ export class Conversation {
     onEvent?: (msg: AssistantEvent) => void,
   ): Promise<ContextWindowResult> {
     const before =
-      this.codexContextTokens() ?? (await this.calculateTokens(this.messages));
+      this.openaiContextTokens() ?? (await this.calculateTokens(this.messages));
     let result: ContextWindowResult;
     try {
       result = await run();
@@ -3065,7 +3066,7 @@ export class Conversation {
     }
     // A no-op leaves the context unchanged, so before === after.
     const after = result.compacted
-      ? (this.codexContextTokens() ??
+      ? (this.openaiContextTokens() ??
         (await this.calculateTokens(this.messages)))
       : before;
     this.emitContextWindowUsage(after, result.maxInputTokens, onEvent);
@@ -3088,9 +3089,9 @@ export class Conversation {
     onEvent?: (msg: AssistantEvent) => void,
   ): Promise<ContextWindowResult> {
     return this.runUserCompaction(async () => {
-      const codex = await this.compactCodexSession();
-      if (codex) {
-        return codex;
+      const openai = await this.compactOpenAISession();
+      if (openai) {
+        return openai;
       }
       const claude = await this.compactClaudeSession();
       return this.runCompaction(
@@ -3146,15 +3147,15 @@ export class Conversation {
   }
 
   /**
-   * ChatGPT chats continue Codex's own session, so compacting one means Codex
-   * compacting that session. Only OpenAI can read the result, so Vellum's copy
-   * of the history keeps every turn. Null when Codex does not hold the
-   * conversation, so Vellum's compactor runs.
+   * ChatGPT chats continue a session of OpenAI's own items, which the model
+   * compacts itself. Only OpenAI can read the result, so Vellum's copy of the
+   * history keeps every turn. Null when no session holds the conversation, so
+   * Vellum's compactor runs.
    */
-  private async compactCodexSession(): Promise<ContextWindowResult | null> {
+  private async compactOpenAISession(): Promise<ContextWindowResult | null> {
     const { harness, maxInputTokens } =
       this.resolveSizingWindow().effectiveContextWindow;
-    if (harness !== "codex") {
+    if (harness !== "openai") {
       return null;
     }
     const conversationDir = findConversationDir(this.conversationId);
@@ -3177,7 +3178,7 @@ export class Conversation {
         overrideProfile: resolveOverrideProfile(this) ?? undefined,
         selectionSeed: this.conversationId,
         conversationId: this.conversationId,
-        codexSession: {
+        openaiSession: {
           directory: conversationDir,
           maxInputTokens,
           compact: true,

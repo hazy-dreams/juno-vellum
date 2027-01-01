@@ -19,8 +19,10 @@ import {
 } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 
-import { forkCodexSession } from "../providers/openai/codex-session/state.js";
-import { deleteCodexSession } from "../providers/openai/codex-session/waiting.js";
+import {
+  deleteOpenAISession,
+  forkOpenAISession,
+} from "../providers/openai/session/state.js";
 import { getLogger } from "../util/logger.js";
 import {
   getAttachmentContent,
@@ -405,7 +407,7 @@ export function forkConversationSession(
   fork: { id: string; createdAt: number },
 ): void {
   try {
-    forkCodexSession(
+    forkOpenAISession(
       getResolvedConversationDirPath(source.id, source.createdAt),
       getResolvedConversationDirPath(fork.id, fork.createdAt),
     );
@@ -431,7 +433,7 @@ export function removeConversationDir(id: string, createdAtMs: number): void {
       getLegacyConversationDirPath(id, createdAtMs),
     ]);
     for (const dirPath of dirPaths) {
-      deleteCodexSession(dirPath);
+      deleteOpenAISession(dirPath);
       rmSync(dirPath, { recursive: true, force: true });
     }
   } catch (err) {

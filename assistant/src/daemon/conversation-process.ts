@@ -99,7 +99,7 @@ export function formatCompactResult(result: ContextWindowResult): string {
     `Context:  ${fmt(result.estimatedInputTokens)} / ${fmt(
       result.maxInputTokens,
     )} tokens`,
-    // Codex compacts its own session and reports no message counts.
+    // OpenAI compacts its own session and reports no message counts.
     ...(result.compactedMessages > 0
       ? [
           `Messages: ${fmt(result.compactedMessages)} compacted`,

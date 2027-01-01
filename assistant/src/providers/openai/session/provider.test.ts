@@ -1,8 +1,5 @@
-/**
- * Runs the real Codex against a stand-in for the ChatGPT endpoint. Skipped on
- * machines without Codex.
- */
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+/** Runs chats against a stand-in for the ChatGPT endpoint. */
+import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -16,6 +13,7 @@ import {
 
 import { type AgentEvent, AgentLoop } from "../../../agent/loop.js";
 import { ProviderError } from "../../../util/errors.js";
+import { getDataDir } from "../../../util/platform.js";
 import {
   type ContentBlock,
   ContextOverflowError,
@@ -25,14 +23,13 @@ import {
   type ToolDefinition,
 } from "../../types.js";
 import { OpenAIResponsesProvider } from "../responses-provider.js";
-import { resolveCodexExecutable } from "./launch.js";
-import { CodexSessionProvider } from "./provider.js";
+import { OpenAISessionProvider } from "./provider.js";
 import {
-  forkCodexSession,
-  heldCodexSession,
-  readCodexSession,
+  deleteOpenAISession,
+  forkOpenAISession,
+  heldOpenAISession,
+  readMarks,
 } from "./state.js";
-import { deleteCodexSession } from "./waiting.js";
 
 const MODEL = "gpt-6.3-astra";
 
@@ -41,8 +38,7 @@ interface WireItem {
   role?: string;
   call_id?: string;
   name?: string;
-  namespace?: string;
-  output?: unknown;
+  output?: string;
   encrypted_content?: string;
   content?: Array<{ text?: string; image_url?: string }>;
 }
@@ -63,10 +59,12 @@ type Reply =
     }
   | { status: number; code: string }
   | { failed: string }
-  | { hang: true };
+  | { hang: true }
+  | { cutOff: true };
 
 let requests: WireRequest[] = [];
 let replies: Reply[] = [];
+let recaps: string[] = [];
 
 function events(list: Array<Record<string, unknown>>): string {
   return list
@@ -85,7 +83,11 @@ const chatgpt = Bun.serve({
     const reply: Reply = body.input.some((i) => i.type === "compaction_trigger")
       ? {
           items: [
-            { type: "compaction", id: "cmp_1", encrypted_content: "COMPACTED" },
+            {
+              type: "compaction",
+              id: "cmp_1",
+              encrypted_content: recaps.shift() ?? "RECAP",
+            },
           ],
           tokens: 50,
         }
@@ -115,7 +117,9 @@ const chatgpt = Bun.serve({
     const list: Array<Record<string, unknown>> = [
       { type: "response.created", response: { id } },
     ];
-    if ("failed" in reply) {
+    if ("cutOff" in reply) {
+      list.push({ type: "response.output_text.delta", delta: "half a" });
+    } else if ("failed" in reply) {
       list.push({
         type: "response.failed",
         response: { id, error: { code: reply.failed, message: reply.failed } },
@@ -203,6 +207,11 @@ function toolResult(id: string, content: string): ContentBlock {
   return { type: "tool_result", tool_use_id: id, content };
 }
 
+const image: ContentBlock = {
+  type: "image",
+  source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" },
+};
+
 function tool(name: string): ToolDefinition {
   return {
     name,
@@ -223,29 +232,28 @@ function seenBy({ input }: WireRequest): string[] {
       return `call ${item.name} ${item.call_id}`;
     }
     if (item.type === "function_call_output") {
-      const text = JSON.stringify(item.output).match(/OUT-\w+/)?.[0];
-      return `output ${item.call_id} ${text}`;
+      return `output ${item.call_id} ${item.output}`;
     }
     return `${item.type} ${item.encrypted_content ?? ""}`.trim();
   });
 }
 
-const directory = mkdtempSync(join(tmpdir(), "codex-session-"));
+const directory = mkdtempSync(join(tmpdir(), "openai-session-"));
 const tools = [tool("file_read"), tool("mcp__calendar-app__add.event")];
 
 function newProvider(
   options: { useNativeWebSearch?: boolean } = {},
-): CodexSessionProvider {
-  return new CodexSessionProvider(
+): OpenAISessionProvider {
+  return new OpenAISessionProvider(
     new OpenAIResponsesProvider("test-key", MODEL, {
       baseURL: `http://127.0.0.1:${chatgpt.port}`,
       ...options,
     }),
-    MODEL,
   );
 }
 
 const provider = newProvider();
+const recordsDir = join(getDataDir(), "openai-sessions");
 
 async function send(
   messages: Message[],
@@ -259,7 +267,7 @@ async function send(
     config: {
       effort: "high",
       ...options.config,
-      codexSession: { directory, maxInputTokens: 200_000, ...session },
+      openaiSession: { directory, maxInputTokens: 200_000, ...session },
     },
   });
 }
@@ -267,10 +275,11 @@ async function send(
 beforeEach(() => {
   requests = [];
   replies = [];
+  recaps = [];
 });
 
 afterEach(() => {
-  deleteCodexSession(directory);
+  deleteOpenAISession(directory);
 });
 
 afterAll(async () => {
@@ -278,7 +287,7 @@ afterAll(async () => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-describe.skipIf(!resolveCodexExecutable())("a ChatGPT chat in Codex", () => {
+describe("a ChatGPT chat", () => {
   test("sends only Vellum's prompt and tools, and streams the reply", async () => {
     const seen: ProviderEvent[] = [];
     const reply = await send([user("hello")], {
@@ -345,11 +354,10 @@ describe.skipIf(!resolveCodexExecutable())("a ChatGPT chat in Codex", () => {
       "reasoning R1",
       "call file_read call_a",
       "call mcp__calendar-app__add.event call_b",
-      "output call_a OUT-A",
       "output call_b OUT-B",
+      "output call_a OUT-A",
       "a message sent mid-turn",
     ]);
-    expect(requests[1]!.input.some(({ namespace }) => namespace)).toBe(false);
 
     // Vellum redraws its own notes in messages it already sent.
     history[0] = user("do it");
@@ -375,7 +383,7 @@ describe.skipIf(!resolveCodexExecutable())("a ChatGPT chat in Codex", () => {
     const searching = newProvider({ useNativeWebSearch: true });
     const options = {
       tools: [...tools, tool("web_search")],
-      config: { codexSession: { directory, maxInputTokens: 200_000 } },
+      config: { openaiSession: { directory, maxInputTokens: 200_000 } },
     };
     const history = [user("weather?")];
     const reply = await searching.sendMessage(history, options);
@@ -401,35 +409,36 @@ describe.skipIf(!resolveCodexExecutable())("a ChatGPT chat in Codex", () => {
     expect(requests[1]!.input[1]).toMatchObject({ action: search.action });
   });
 
-  test("resumes with the real tool results after the process is gone", async () => {
-    replies = [{ items: [think("R1"), useTool("call_a", "file_read")] }];
+  test("answers calls the conversation no longer has results for", async () => {
+    replies = [
+      {
+        items: [useTool("call_a", "file_read"), useTool("call_b", "file_read")],
+      },
+    ];
     const history = [user("do it")];
     const asked = await send(history);
     history.push(
       { role: "assistant", content: asked.content },
-      user(toolResult("call_a", "OUT-A")),
+      user(toolResult("call_b", "OUT-B"), "go on"),
     );
-    // A different tool list needs a new process.
-    await send(history, { tools: [...tools, tool("another")] });
-    expect(seenBy(requests[1]!)).toEqual([
-      "do it",
-      "reasoning R1",
-      "call file_read call_a",
-      "output call_a OUT-A",
+    await send(history);
+    expect(seenBy(requests[1]!).slice(3)).toEqual([
+      "output call_a aborted",
+      "output call_b OUT-B",
+      "go on",
     ]);
-    expect(requests[1]!.tools).toHaveLength(3);
   });
 
-  test("starts over from history when Codex no longer has the session", async () => {
+  test("starts over from history when the session's record is gone", async () => {
     const first = await send([user("one")]);
     const history = [
       user("one"),
       { role: "assistant" as const, content: first.content },
       user("two"),
     ];
-    expect(heldCodexSession(directory, history)).toBeDefined();
-    rmSync(readCodexSession(directory)!.recordPath);
-    expect(heldCodexSession(directory, history)).toBeUndefined();
+    expect(heldOpenAISession(directory, history)).toBeDefined();
+    rmSync(recordsDir, { recursive: true });
+    expect(heldOpenAISession(directory, history)).toBeUndefined();
     await send(history);
     expect(seenBy(requests[1]!)).toEqual(["one", "reply 1", "two"]);
   });
@@ -497,7 +506,7 @@ describe.skipIf(!resolveCodexExecutable())("a ChatGPT chat in Codex", () => {
     await expect(send([user("hello")])).rejects.toThrow(
       "context_length_exceeded",
     );
-    expect(readCodexSession(directory)).toBeUndefined();
+    expect(readMarks(directory)).toEqual([]);
   });
 
   test("stops mid-reply and carries on with what the person saw", async () => {
@@ -548,7 +557,7 @@ describe.skipIf(!resolveCodexExecutable())("a ChatGPT chat in Codex", () => {
         }),
       },
     ]);
-    expect(seenBy(requests[2]!)).toEqual(["do it", "compaction COMPACTED"]);
+    expect(seenBy(requests[2]!)).toEqual(["do it", "compaction RECAP"]);
   });
 
   test("compacts on request and continues from the smaller session", async () => {
@@ -559,28 +568,24 @@ describe.skipIf(!resolveCodexExecutable())("a ChatGPT chat in Codex", () => {
     ];
     await send(history, {}, { compact: true });
     expect(requests).toHaveLength(2);
-    expect(heldCodexSession(directory, history)!.contextTokens).toBeLessThan(
+    expect(heldOpenAISession(directory, history)!.contextTokens).toBeLessThan(
       1_000,
     );
     await send([...history, user("two")]);
-    expect(seenBy(requests[2]!)).toEqual([
-      "one",
-      "compaction COMPACTED",
-      "two",
-    ]);
+    expect(seenBy(requests[2]!)).toEqual(["one", "compaction RECAP", "two"]);
   });
 
   test("lets a fork go on from its source's session", async () => {
-    const fork = mkdtempSync(join(tmpdir(), "codex-fork-"));
+    const fork = mkdtempSync(join(tmpdir(), "openai-fork-"));
     const first = await send([user("one")]);
     const history: Message[] = [
       user("one"),
       { role: "assistant", content: first.content },
     ];
     await send(history, {}, { compact: true });
-    forkCodexSession(directory, fork);
+    forkOpenAISession(directory, fork);
     try {
-      expect(heldCodexSession(fork, history)).toBeDefined();
+      expect(heldOpenAISession(fork, history)).toBeDefined();
       await send([...history, user("aside")], {}, { directory: fork });
       await send([...history, user("two")]);
       await send(
@@ -589,31 +594,95 @@ describe.skipIf(!resolveCodexExecutable())("a ChatGPT chat in Codex", () => {
         { directory: fork },
       );
       expect(requests.slice(2).map(seenBy)).toEqual([
-        ["one", "compaction COMPACTED", "aside"],
-        ["one", "compaction COMPACTED", "two"],
-        ["one", "compaction COMPACTED", "aside", "reply 3", "more"],
+        ["one", "compaction RECAP", "aside"],
+        ["one", "compaction RECAP", "two"],
+        ["one", "compaction RECAP", "aside", "reply 3", "more"],
       ]);
-      expect(readdirSync(fork)).toEqual([".codex-session.json"]);
     } finally {
-      deleteCodexSession(fork);
+      deleteOpenAISession(fork);
       rmSync(fork, { recursive: true, force: true });
     }
   });
 
-  test("keeps the login and the system prompt out of Codex's files", async () => {
-    await send([user("hello")]);
-    const record = readFileSync(
-      readCodexSession(directory)!.recordPath,
-      "utf8",
+  test("sends the newest user messages with the recap, up to a limit", async () => {
+    recaps = ["RECAP-1", "RECAP-2"];
+    const early = "early ".repeat(10_000);
+    const late = "late ".repeat(45_000);
+    const first = await send([user(early)]);
+    const history: Message[] = [
+      user(early),
+      { role: "assistant", content: first.content },
+    ];
+    await send(history, {}, { compact: true });
+    history.push(user("image:", image), user(late));
+    const second = await send(history);
+    history.push({ role: "assistant", content: second.content });
+    await send(history, {}, { compact: true });
+    await send([...history, user("next")]);
+
+    const [shortened, pictured, kept, ...rest] = seenBy(requests.at(-1)!);
+    expect(shortened).toMatch(/^early .*…\d+ tokens truncated….*early $/);
+    expect(shortened!.length).toBeLessThan(early.length);
+    expect(pictured).toStartWith("image:|data:image/png");
+    expect(kept).toBe(late);
+    expect(rest).toEqual(["compaction RECAP-2", "next"]);
+  });
+
+  test("shortens tool output a recap has no room for", async () => {
+    replies = [
+      {
+        items: [useTool("call_a", "file_read"), useTool("call_b", "file_read")],
+        tokens: 15_000,
+      },
+    ];
+    const history = [user("do it")];
+    const small = { maxInputTokens: 20_000 };
+    const asked = await send(history, {}, small);
+    history.push(
+      { role: "assistant", content: asked.content },
+      user(
+        toolResult("call_a", "OUT-A"),
+        toolResult("call_b", "long ".repeat(10_000)),
+      ),
     );
-    expect(record).toContain("hello");
-    expect(record).not.toContain("test-key");
-    expect(record).not.toContain("You are the assistant.");
+    await send(history, {}, small);
+    expect(seenBy(requests[1]!).slice(3)).toEqual([
+      "output call_a OUT-A",
+      "output call_b Output exceeded the available model context and was truncated",
+      "compaction_trigger",
+    ]);
+  });
+
+  test("keeps only records it can still go back to", async () => {
+    const history = [user("one")];
+    for (let turn = 1; turn <= 25; turn++) {
+      const reply = await send(history);
+      history.push({ role: "assistant", content: reply.content });
+      await send(history, {}, { compact: true });
+      history.push(user(`turn ${turn}`));
+    }
+    expect(readMarks(directory)).toHaveLength(20);
+    expect(readdirSync(recordsDir).length).toBeLessThanOrEqual(20);
+    deleteOpenAISession(directory);
+    expect(readdirSync(recordsDir)).toEqual([]);
+  });
+
+  test("raises a reply that ends early, and asks again for it", async () => {
+    replies = [{ cutOff: true }];
+    await expect(send([user("hello")])).rejects.toThrow("cut off");
+    await send([user("hello")]);
+    expect(seenBy(requests[1]!)).toEqual(["hello"]);
+  });
+
+  test("lets only the owner read its record", async () => {
+    await send([user("hello")]);
+    const [record] = readdirSync(recordsDir);
+    expect(statSync(join(recordsDir, record!)).mode & 0o777).toBe(0o600);
   });
 });
 
-describe.skipIf(!resolveCodexExecutable())("Vellum's agent loop", () => {
-  test("runs every tool itself and records Codex's compaction", async () => {
+describe("Vellum's agent loop", () => {
+  test("runs every tool itself and records the session's compaction", async () => {
     replies = [
       { items: [useTool("call_a", "file_read")], tokens: 19_000 },
       { items: [say("all done")] },
@@ -623,7 +692,7 @@ describe.skipIf(!resolveCodexExecutable())("Vellum's agent loop", () => {
     const { history } = await new AgentLoop({
       provider: newProvider(),
       systemPrompt: "You are the assistant.",
-      conversationId: "conversation-codex",
+      conversationId: "conversation-openai",
       tools,
       toolExecutor: async (name) => {
         ran.push(name);
@@ -631,7 +700,7 @@ describe.skipIf(!resolveCodexExecutable())("Vellum's agent loop", () => {
       },
       resolveConversationDir: () => directory,
     }).run({
-      requestId: "request-codex",
+      requestId: "request-openai",
       messages: [user("do it")],
       callSite: "mainAgent",
       modelProfileKey: "chatgpt",
@@ -640,7 +709,7 @@ describe.skipIf(!resolveCodexExecutable())("Vellum's agent loop", () => {
         provider: "chatgpt",
         maxInputTokens: 20_000,
         overflowRecovery: { enabled: true, safetyMarginRatio: 0.05 },
-        harness: "codex",
+        harness: "openai",
       }),
       onEvent: (event) => {
         seen.push(event);
@@ -649,8 +718,8 @@ describe.skipIf(!resolveCodexExecutable())("Vellum's agent loop", () => {
 
     expect(ran).toEqual(["file_read"]);
     expect(requests).toHaveLength(3);
-    // Codex goes on from its compacted session, and Vellum keeps every turn.
-    expect(seenBy(requests[2]!)).toEqual(["do it", "compaction COMPACTED"]);
+    // The session goes on from its compaction, and Vellum keeps every turn.
+    expect(seenBy(requests[2]!)).toEqual(["do it", "compaction RECAP"]);
     expect(history.map(({ role }) => role)).toEqual([
       "user",
       "assistant",
@@ -699,5 +768,5 @@ test.each([
 test("calls that belong to no conversation go straight to the endpoint", async () => {
   const reply = await provider.sendMessage([user("title this")]);
   expect(reply.fromOwnSession).toBeUndefined();
-  expect(readCodexSession(directory)).toBeUndefined();
+  expect(readMarks(directory)).toEqual([]);
 });

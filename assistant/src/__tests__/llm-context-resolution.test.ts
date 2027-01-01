@@ -198,9 +198,9 @@ describe("resolveEffectiveContextWindow", () => {
       }).harness;
 
     expect(resolve("claude-max", "claude-opus-4-6")).toBe("claude");
-    expect(resolve("chatgpt", "gpt-5.5")).toBe("codex");
-    expect(resolve("chatgpt-subscription", "gpt-5.5")).toBe("codex");
-    expect(resolve("openai", "gpt-5.5", "chatgpt-subscription")).toBe("codex");
+    expect(resolve("chatgpt", "gpt-5.5")).toBe("openai");
+    expect(resolve("chatgpt-subscription", "gpt-5.5")).toBe("openai");
+    expect(resolve("openai", "gpt-5.5", "chatgpt-subscription")).toBe("openai");
     expect(resolve("openai", "gpt-5.5", "openai-work")).toBeNull();
     expect(resolve("openai-work", "gpt-5.5")).toBeNull();
     expect(resolve("openai", "gpt-5.5")).toBeNull();

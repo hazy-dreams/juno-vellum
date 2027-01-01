@@ -209,4 +209,21 @@ describe("getDesktopStreamWebsocketHandlers", () => {
     expect(upstreamClose).toHaveBeenCalledWith(4001, "viewer left");
     expect(ws.data.pendingMessages).toBeUndefined();
   });
+
+  // 1005 is a close without a code and 1006 a lost connection. A socket reports
+  // both but refuses to send either, and the throw would take the gateway down.
+  test.each([1005, 1006])(
+    "closes the upstream when the viewer's close reports %d",
+    async (code) => {
+      runtime = startFakeRuntime();
+      const handlers = getDesktopStreamWebsocketHandlers();
+      const ws = makeViewerWs(runtime);
+
+      handlers.open(ws as never);
+      await runtime.connected;
+      handlers.close(ws as never, code, "");
+
+      await waitFor(() => ws.data.upstream!.readyState === WebSocket.CLOSED);
+    },
+  );
 });

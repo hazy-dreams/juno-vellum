@@ -35,6 +35,7 @@ import {
 import { admitActorToken } from "../../auth/actor-token-revocation.js";
 import { parseSub } from "../../auth/subject.js";
 import type { GatewayConfig } from "../../config.js";
+import { closeWebSocket } from "../../velay/bridge-utils.js";
 
 /**
  * Cap on frames held while the upstream socket is still connecting, so a
@@ -293,12 +294,8 @@ export function createRuntimeAudioStreamHandlers<
       log.info({ code, reason, ...context }, `${label} downstream WS closed`);
       ws.data.pendingMessages = undefined;
       const upstream = ws.data.upstream;
-      if (
-        upstream &&
-        (upstream.readyState === WebSocket.OPEN ||
-          upstream.readyState === WebSocket.CONNECTING)
-      ) {
-        upstream.close(code, reason);
+      if (upstream) {
+        closeWebSocket(upstream, code, reason);
       }
     },
   };

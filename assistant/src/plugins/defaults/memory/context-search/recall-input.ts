@@ -9,6 +9,7 @@ import {
   MAX_RECALL_MAX_RESULTS,
   MIN_RECALL_MAX_RESULTS,
   RECALL_CONVERSATION_RESULTS,
+  RECALL_DAILY_NOTE_RESULTS,
 } from "./limits.js";
 
 /**
@@ -36,7 +37,7 @@ export const RecallInputSchema = z.looseObject({
       type: "integer",
       minimum: MIN_RECALL_MAX_RESULTS,
       maximum: MAX_RECALL_MAX_RESULTS,
-      description: `Maximum number of evidence items to return. When memory or files are searched too, up to ${RECALL_CONVERSATION_RESULTS} chat messages come on top.`,
+      description: `Maximum number of evidence items to return. When memory is searched, up to ${RECALL_DAILY_NOTE_RESULTS} saved notes come on top. When memory or files are, so do up to ${RECALL_CONVERSATION_RESULTS} chat messages.`,
     }),
   depth: nullAsOmitted(RecallDepthSchema).describe(
     "Search effort. Use fast for quick lookups, standard by default, and deep when the answer may require multiple local searches.",

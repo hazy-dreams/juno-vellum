@@ -63,6 +63,19 @@ describe("redactWorkspaceEvidence", () => {
     expect(result.excerpt).toContain("<redacted");
   });
 
+  test("redacts secrets from saved notes, which are files too", () => {
+    const [result] = redactWorkspaceEvidence([
+      makeEvidence({
+        source: "memory",
+        excerpt: `The API key is ${ANTHROPIC_KEY}`,
+        metadata: { retrieval: "daily-note" },
+      }),
+    ]);
+
+    expect(result.excerpt).not.toContain(ANTHROPIC_KEY);
+    expect(result.excerpt).toContain("<redacted");
+  });
+
   test("does NOT modify non-secret workspace excerpts", () => {
     const safeContent = "This is a normal comment explaining the architecture.";
     const original = makeEvidence({

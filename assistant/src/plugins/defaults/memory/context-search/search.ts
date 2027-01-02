@@ -7,6 +7,7 @@ import {
   type NormalizedRecallInput,
   normalizeRecallInput,
   RECALL_CONVERSATION_RESULTS,
+  RECALL_DAILY_NOTE_RESULTS,
   RECALL_EVIDENCE_TEXT_CAP_PER_SOURCE,
   RECALL_TOTAL_EVIDENCE_TEXT_CAP,
 } from "./limits.js";
@@ -75,12 +76,19 @@ export async function runDeterministicRecallSearch(
 
   const { maxResults, sources } = normalizedInput;
   const otherSources = sources.filter((source) => source !== "conversations");
+  const memoryAndFiles = otherSources.flatMap(
+    (source) => evidenceBySource.get(source) ?? [],
+  );
   // Messages go last: the judge reads up to a set length, and they matter less
   // than memory and files.
   const evidence = [
     ...bestEvidence(
-      otherSources.flatMap((source) => evidenceBySource.get(source) ?? []),
+      memoryAndFiles.filter((item) => !isDailyNote(item)),
       maxResults,
+    ),
+    ...bestEvidence(
+      memoryAndFiles.filter(isDailyNote),
+      Math.min(maxResults, RECALL_DAILY_NOTE_RESULTS),
     ),
     ...bestEvidence(
       evidenceBySource.get("conversations") ?? [],
@@ -150,6 +158,10 @@ function appendEvidence(
   } else {
     evidenceBySource.set(source, [...evidence]);
   }
+}
+
+export function isDailyNote(item: RecallEvidence): boolean {
+  return item.metadata?.retrieval === "daily-note";
 }
 
 function bestEvidence(

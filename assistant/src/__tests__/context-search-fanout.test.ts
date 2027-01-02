@@ -199,6 +199,45 @@ describe("runDeterministicRecallSearch", () => {
     ]);
   });
 
+  test("gives saved notes their own places between files and chats", async () => {
+    const note = (score: number) =>
+      makeEvidence("memory", {
+        id: `note:${score}`,
+        locator: `note:${score}`,
+        score,
+        metadata: { retrieval: "daily-note" },
+      });
+    const result = await runDeterministicRecallSearch(
+      { query: "priority", max_results: 8 },
+      makeContext(),
+      {
+        adapters: [
+          makeAdapter("memory", [
+            ...[0.1, 0.2, 0.3, 0.4, 0.5, 0.6].map(note),
+            makeEvidence("memory", { id: "page", score: 0.05 }),
+          ]),
+          makeAdapter("conversations", [
+            makeEvidence("conversations", { id: "chat", score: 0.9 }),
+          ]),
+          makeAdapter("workspace", [
+            makeEvidence("workspace", { id: "file", score: 2 }),
+          ]),
+        ],
+      },
+    );
+
+    expect(result.evidence.map((item) => item.id)).toEqual([
+      "file",
+      "page",
+      "note:0.6",
+      "note:0.5",
+      "note:0.4",
+      "note:0.3",
+      "note:0.2",
+      "chat",
+    ]);
+  });
+
   test("puts the newer of two equal matches first", async () => {
     const result = await runDeterministicRecallSearch(
       { query: "priority", sources: ["conversations"], max_results: 1 },

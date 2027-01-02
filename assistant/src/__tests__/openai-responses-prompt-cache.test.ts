@@ -349,6 +349,30 @@ describe("OpenAIResponsesProvider explicit prompt caching (GPT-5.6+)", () => {
     expect(breakpointedItemIndexes()).toEqual([]);
   });
 
+  test("a caller-marked block ends its own message, so a changed ending keeps it cached", async () => {
+    const cards = {
+      type: "text",
+      text: "cards",
+      cache_control: { type: "ephemeral" },
+    } as const;
+    const ask = async (codexSubscription: boolean, ending: string) => {
+      await makeProvider("gpt-5.6-sol", codexSubscription).sendMessage(
+        [{ role: "user", content: [cards, { type: "text", text: ending }] }],
+        { config: { disableTurnStartCache: true, promptCacheKey: "conv-1" } },
+      );
+      return lastStreamParams?.input as unknown[];
+    };
+
+    const first = await ask(true, "one");
+    const second = await ask(true, "two");
+    expect(first).toHaveLength(2);
+    expect(second[0]).toEqual(first[0]);
+    expect(second[1]).not.toEqual(first[1]);
+
+    await ask(false, "three");
+    expect(breakpointedItemIndexes()).toEqual([0]);
+  });
+
   test("prompt_cache_key omitted when absent; markers still stamped", async () => {
     const provider = makeProvider("gpt-5.6-sol");
     await provider.sendMessage([userMsg("hi")]);

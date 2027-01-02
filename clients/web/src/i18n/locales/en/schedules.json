@@ -22,7 +22,6 @@
     "closeAria": "Close schedule details",
     "details": "Details",
     "status": "Status",
-    "toggleAria": "Toggle {name}",
     "nextRun": "Next run",
     "lastRun": "Last run",
     "cadence": "Cadence",

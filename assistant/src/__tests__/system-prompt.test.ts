@@ -1391,7 +1391,6 @@ describe("ensurePromptFiles", () => {
       "USER.md",
       "BOOTSTRAP.md",
       "BOOTSTRAP-REFERENCE.md",
-      "HEARTBEAT.md",
       "conversations",
       "users",
     ]) {

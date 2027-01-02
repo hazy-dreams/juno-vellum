@@ -1562,12 +1562,9 @@
     "consolidationAlreadyQueued": "Консолидация уже в очереди или выполняется.",
     "consolidationQueued": "Консолидация в очереди.",
     "consolidationRunFailed": "Не удалось запустить консолидацию.",
-    "heartbeatDisabled": "Пульс выключен.",
-    "heartbeatEnabled": "Пульс включён.",
     "heartbeatRunFailed": "Не удалось запустить пульс.",
     "heartbeatSkipped": "Пульс пропущен.",
-    "heartbeatStarted": "Пульс запущен.",
-    "heartbeatToggleFailed": "Не удалось переключить пульс."
+    "heartbeatStarted": "Пульс запущен."
   },
   "voicePage": {
     "activationKeyLabel": "Клавиша активации:",

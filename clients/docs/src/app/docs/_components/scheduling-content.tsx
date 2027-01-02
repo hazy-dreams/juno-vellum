@@ -188,46 +188,22 @@ export function SchedulingContent() {
             <p className="mb-4 text-zinc-600">
               A heartbeat is a moment for your assistant to think after your
               main chat, the one you text it in, goes quiet. It wakes in that
-              same chat, remembers everything you said, reads{" "}
-              <code className="rounded bg-zinc-100 px-1 py-0.5 text-sm">
-                HEARTBEAT.md
-              </code>
-              , and either sends you one message or stays silent. You get one
-              heartbeat after each of your messages. If you stay away, you get
+              same chat, remembers everything you said, looks for anything worth
+              following up on, and either sends you one message or stays
+              silent. You get one heartbeat after each of your messages, once
+              the chat has been quiet for 15 minutes. If you stay away, you get
               one a day after that, between 9:30 AM and 4:30 PM your time, for
               up to 7 days after your last message. Other chats never affect
               it.
             </p>
-            <p className="mb-4 text-zinc-600">
-              Heartbeats are off until you turn them on. They need iMessage
-              set up. The settings live in{" "}
-              <code className="rounded bg-zinc-100 px-1 py-0.5 text-sm">
-                config.json
-              </code>
-              , and changes apply without a restart:
-            </p>
-            <ul className="mb-4 list-disc space-y-1 pl-6 text-zinc-600">
-              <li>
-                <code className="rounded bg-zinc-100 px-1 py-0.5 text-sm">
-                  heartbeat.enabled
-                </code>
-                : turns heartbeats on or off (default: off)
-              </li>
-              <li>
-                <code className="rounded bg-zinc-100 px-1 py-0.5 text-sm">
-                  heartbeat.quietMinutes
-                </code>
-                : how many minutes your main chat has to be quiet first
-                (default: 15)
-              </li>
-            </ul>
             <p className="mb-0 text-zinc-600">
-              Edit{" "}
-              <code className="rounded bg-zinc-100 px-1 py-0.5 text-sm">
-                HEARTBEAT.md
-              </code>{" "}
-              to change what your assistant thinks about. Changes apply to the
-              next heartbeat, and an empty file means no heartbeats.
+              Heartbeats are always on once iMessage is set up, and they get
+              better with app updates. They use your main chat&apos;s model, so
+              each one costs about as much as one more message. If you want
+              something different from them, like no work talk on weekends, tell
+              your assistant and it will remember. They stop only if you turn
+              off the built-in memory or replace it with another memory plugin,
+              since they follow up from it.
             </p>
           </div>
 

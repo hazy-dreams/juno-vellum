@@ -20,7 +20,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { HeartbeatConfigSchema } from "../config/schemas/heartbeat.js";
 import { preserveHeartbeatEnabledForExistingWorkspacesMigration } from "../workspace/migrations/102-preserve-heartbeat-enabled-for-existing-workspaces.js";
 import type { MigrationRunContext } from "../workspace/migrations/types.js";
 
@@ -53,10 +52,6 @@ describe("102-preserve-heartbeat-enabled-for-existing-workspaces migration", () 
     expect(
       preserveHeartbeatEnabledForExistingWorkspacesMigration.description,
     ).toContain("heartbeat.enabled");
-  });
-
-  test("schema default is off", () => {
-    expect(HeartbeatConfigSchema.parse({}).enabled).toBe(false);
   });
 
   test("skips fresh workspaces so new users inherit the schema default", () => {

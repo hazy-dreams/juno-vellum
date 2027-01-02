@@ -1123,14 +1123,14 @@
     {
       "id": "vellum-heartbeat",
       "name": "vellum-heartbeat",
-      "description": "Turn heartbeats on or off and change what they do. A heartbeat wakes the assistant in the main chat once it has been quiet for a while, so it can follow up or stay silent.",
+      "description": "How heartbeats work and how to follow what the user wants from them. A heartbeat wakes the assistant in the main chat once it has been quiet for a while, so it can follow up or stay silent.",
       "metadata": {
         "emoji": "💓",
         "vellum": {
           "category": "system",
           "display-name": "Heartbeat",
           "activation-hints": [
-            "Turn heartbeats on or off, change how long the main chat must be quiet first, or edit HEARTBEAT.md"
+            "The user asks what heartbeats are, why you texted first, or wants them to be different, less frequent or off"
           ],
           "avoid-when": [
             "Anything that should run at a set time or repeat - use the schedule skill instead"
@@ -1138,7 +1138,7 @@
         }
       },
       "compatibility": "Designed for Vellum personal assistants",
-      "updatedAt": "2026-12-30T22:21:26.000Z"
+      "updatedAt": "2027-01-02T03:25:19.000Z"
     },
     {
       "id": "vellum-memory-v2-migration",

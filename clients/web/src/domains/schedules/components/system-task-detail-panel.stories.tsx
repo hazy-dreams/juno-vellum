@@ -7,12 +7,6 @@ import { SystemTaskDetailPanel } from "./system-task-detail-panel";
 
 const ASSISTANT_ID = "asst_story";
 
-const noopMutation = {
-  mutate: () => {},
-  mutateAsync: async () => undefined,
-  isPending: false,
-} as const;
-
 /**
  * `useSystemTasks`'s return type composes several TanStack Query results and
  * mutations. Storybook only exercises the header + static config display, so
@@ -25,7 +19,6 @@ function makeSystemTasks() {
       enabled: true,
       nextRunAt: Date.now() + 1_800_000,
       lastRunAt: Date.now() - 5_400_000,
-      quietMinutes: 15,
     },
     consolidationConfig: { enabled: true, nextRunAt: null, lastRunAt: null },
     retrospectiveConfig: { enabled: true, nextRunAt: null, lastRunAt: null },
@@ -47,7 +40,6 @@ function makeSystemTasks() {
     refetchRetrospective: async () => {},
     runHeartbeatNow: () => {},
     runConsolidationNow: () => {},
-    toggleHeartbeat: noopMutation,
     refetchAll: async () => {},
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see doc comment above
   } as any;
@@ -100,7 +92,6 @@ export const HeartbeatDisabled: Story = {
         enabled: false,
         nextRunAt: null,
         lastRunAt: null,
-        quietMinutes: 15,
       },
     },
   },

@@ -22,7 +22,6 @@
     "closeAria": "關閉排程詳細資訊",
     "details": "詳細資訊",
     "status": "狀態",
-    "toggleAria": "切換 {name}",
     "nextRun": "下次執行",
     "lastRun": "上次執行",
     "cadence": "頻率",

@@ -894,15 +894,16 @@ Readiness, eligibility, restart behavior, and the gateway snapshot boundary are 
 
 ## Heartbeats
 
-`src/heartbeat/heartbeat-service.ts` wakes the assistant in the main conversation once it has been quiet for `heartbeat.quietMinutes`. The main conversation is the one bound to the guardian's own iMessage chat. The wake runs in that conversation with its full history and gets only the text of `HEARTBEAT.md`, the time, and the rules for its reply (`src/runtime/main-conversation.ts`).
+`src/heartbeat/heartbeat-service.ts` wakes the assistant in the main conversation once it has been quiet for 15 minutes. The main conversation is the one bound to the guardian's own iMessage chat. The wake runs in that conversation with its full history and gets only the text of `src/prompts/templates/HEARTBEAT.md`, the time, and the rules for its reply (`src/runtime/main-conversation.ts`).
 
+- **Always on:** the text and the timing ship with the app, so every install gets improvements to them, and there is no setting for either. Heartbeats stop only while the built-in memory isn't running (`memory.enabled` is false or the `default-memory` plugin is disabled), because they follow up from it.
 - **When it is due** is worked out on every check from the conversation's last message and past runs, so nothing is scheduled. It waits for running turns, subagents and pending wakes.
 - **One per user message:** `heartbeat_runs.user_message_id` is unique and written before the wake starts, so a restart neither repeats nor skips one. A run started by hand has no user message.
 - **One a day after that:** if the user stays away, the next one is due 24 hours after the last run, kept between 9:30 AM and 4:30 PM in the user's time zone. These stop 7 days after the user's last message and have no user message either.
 - **What is sent:** the wake uses `discardUnlessReply` (`src/runtime/agent-wake.ts`). A run that ends with a message is stored with all its steps, and only that message is delivered. A silent run leaves nothing in the conversation or in the harness session.
 - **Time limit:** a run is aborted after 5 minutes and sends nothing.
 
-A schedule in `proactive` mode runs in the same conversation through the same function, with its own message in place of `HEARTBEAT.md` (`src/schedule/proactive-schedule-run.ts`). Both use the conversation's own model, so they share its prompt cache, and the schedule's pinned profile isn't read. A schedule differs in three ways. Only its reply is saved, not its steps (`saveOnlyReply`). If the user writes while it runs, they are answered first and the run starts over. And it gets `timeouts.scheduleTurnTimeoutSec`, like other schedules.
+A schedule in `proactive` mode runs in the same conversation through the same function, with its own message in place of the heartbeat's (`src/schedule/proactive-schedule-run.ts`). Both use the conversation's own model, so they share its prompt cache, and the schedule's pinned profile isn't read. A schedule differs in three ways. Only its reply is saved, not its steps (`saveOnlyReply`). If the user writes while it runs, they are answered first and the run starts over. And it gets `timeouts.scheduleTurnTimeoutSec`, like other schedules.
 
 ---
 

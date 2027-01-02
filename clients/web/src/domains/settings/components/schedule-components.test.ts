@@ -655,12 +655,11 @@ describe("SystemTaskRow", () => {
 });
 
 describe("SystemTasksSection", () => {
-  test("heartbeat list row shows a status dot; the toggle lives on the detail page", () => {
+  test("heartbeat list row shows a status dot and no toggle", () => {
     render(
       createElement(SystemTasksSection, {
         heartbeatConfig: {
           enabled: true,
-          quietMinutes: 15,
           nextRunAt: null,
           lastRunAt: null,
           success: true,

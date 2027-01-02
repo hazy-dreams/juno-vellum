@@ -22,7 +22,6 @@
     "closeAria": "关闭定时任务详情",
     "details": "详情",
     "status": "状态",
-    "toggleAria": "切换 {name}",
     "nextRun": "下次运行",
     "lastRun": "上次运行",
     "cadence": "频率",

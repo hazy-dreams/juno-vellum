@@ -139,6 +139,8 @@ describe("Claude subscription auxiliary provider", () => {
     expect(options.skills).toEqual([]);
     expect(options.plugins).toEqual([]);
     expect(options.persistSession).toBe(false);
+    // Without a title, Claude Code resends the whole prompt to generate one.
+    expect(options.title).toBeTruthy();
     expect(options.verbatimPrompts).toBe(true);
     expect(options.settings).toEqual({
       disableAllHooks: true,

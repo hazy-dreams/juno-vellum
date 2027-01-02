@@ -24,16 +24,24 @@ const TRANSCRIPT_RETENTION_DAYS = 36_500;
 
 /**
  * Keeps Claude Code from loading settings, MCP servers, hooks, skills, plugins
- * or auto memory that Vellum did not pass it. With `contextBudget`, Claude
- * compacts its session when it fills that many input tokens.
+ * or auto memory that Vellum did not pass it, and from resending a new
+ * session's whole prompt to generate a title, which a preset `title` skips.
+ * With `contextBudget`, Claude compacts its session when it fills that many
+ * input tokens.
  */
 export function claudeSdkIsolationOptions(
   contextBudget?: number,
 ): Pick<
   Options,
-  "strictMcpConfig" | "settingSources" | "settings" | "skills" | "plugins"
+  | "title"
+  | "strictMcpConfig"
+  | "settingSources"
+  | "settings"
+  | "skills"
+  | "plugins"
 > {
   return {
+    title: "Assistant conversation",
     strictMcpConfig: true,
     settingSources: [],
     settings: {

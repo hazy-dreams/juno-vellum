@@ -1535,8 +1535,12 @@ describe("ensurePromptFiles", () => {
     expect(existsSync(join(TEST_DIR, "BOOTSTRAP.md"))).toBe(false);
   });
 
-  /** Project a conversation onto disk the way `initConversationDir` does. */
-  function writeConversationDir(id: string, type: string): void {
+  /** Project a conversation onto disk the way the disk view does. */
+  function writeConversationDir(
+    id: string,
+    type: string,
+    messages: string | null = "{}\n",
+  ): void {
     const dir = join(
       TEST_DIR,
       "conversations",
@@ -1544,7 +1548,22 @@ describe("ensurePromptFiles", () => {
     );
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "meta.json"), JSON.stringify({ id, type }));
+    if (messages !== null) {
+      writeFileSync(join(dir, "messages.jsonl"), messages);
+    }
   }
+
+  test("keeps BOOTSTRAP.md while the only standard conversation is empty", () => {
+    writeFileSync(join(TEST_DIR, "IDENTITY.md"), "My identity");
+    writeFileSync(join(TEST_DIR, "BOOTSTRAP.md"), "# Bootstrap");
+    for (const messages of [null, ""]) {
+      writeConversationDir("main", "standard", messages);
+
+      ensurePromptFiles();
+
+      expect(existsSync(join(TEST_DIR, "BOOTSTRAP.md"))).toBe(true);
+    }
+  });
 
   test("keeps BOOTSTRAP.md when the only conversations are background side threads", () => {
     // Onboarding mints throwaway background threads (research, personality and

@@ -4,18 +4,10 @@ import type { WakeOptions, WakeResult } from "../runtime/agent-wake.js";
 
 const MAIN = "conv-main";
 
-let guardianChatId: string | null = "chat-123";
 let pendingWake = false;
 let wakeResult: WakeResult;
 const wakes: WakeOptions[] = [];
 
-const guardianDeliveryReader =
-  await import("../contacts/guardian-delivery-reader.js");
-mock.module("../contacts/guardian-delivery-reader.js", () => ({
-  ...guardianDeliveryReader,
-  getGuardianDelivery: async () =>
-    guardianChatId ? [{ externalChatId: guardianChatId }] : [],
-}));
 mock.module("../runtime/agent-wake.js", () => ({
   hasPendingAgentWake: () => pendingWake,
   wakeAgentForOpportunity: async (options: WakeOptions) => {
@@ -30,8 +22,8 @@ const { recordConversationToolSurface } =
   await import("../persistence/conversation-tool-surface.js");
 const { getDb } = await import("../persistence/db-connection.js");
 const { initializeDb } = await import("../persistence/db-init.js");
-const { upsertBinding } =
-  await import("../persistence/external-conversation-store.js");
+const { deleteConversationKey, setConversationKey } =
+  await import("../persistence/conversation-key-store.js");
 const { ConflictError } = await import("../runtime/routes/errors.js");
 const { ROUTES } = await import("../runtime/routes/schedule-routes.js");
 const { createSchedule, getSchedule, getScheduleRuns } =
@@ -67,21 +59,11 @@ function runNow(id: string) {
 }
 
 beforeEach(() => {
-  for (const table of [
-    "cron_runs",
-    "cron_jobs",
-    "external_conversation_bindings",
-    "conversations",
-  ]) {
+  for (const table of ["cron_runs", "cron_jobs", "conversations"]) {
     getDb().run(`DELETE FROM ${table}`);
   }
   createConversation({ id: MAIN });
-  upsertBinding({
-    conversationId: MAIN,
-    sourceChannel: "imessage",
-    externalChatId: "chat-123",
-  });
-  guardianChatId = "chat-123";
+  setConversationKey("main", MAIN);
   pendingWake = false;
   wakes.length = 0;
   wakeResult = { invoked: true, producedToolCalls: true };
@@ -220,7 +202,7 @@ describe("a schedule in proactive mode", () => {
 
   test("fails with a reason when there is no main conversation", async () => {
     const { id } = await createDueJob();
-    guardianChatId = null;
+    deleteConversationKey("main");
 
     expect(await runDueSchedulesOnce()).toMatchObject({ failed: 1 });
     expect(getScheduleRuns(id)[0]?.error).toContain("no main conversation");

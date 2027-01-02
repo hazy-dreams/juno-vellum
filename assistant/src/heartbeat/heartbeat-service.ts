@@ -27,12 +27,10 @@ import {
   getLastMessageFromUser,
 } from "../persistence/conversation-crud.js";
 import { isLifecycleQuiesced } from "../persistence/lifecycle-quiesce.js";
+import { getMainConversationId } from "../persistence/main-conversation-store.js";
 import { isPluginDisabled } from "../plugins/disabled-state.js";
 import { hasPendingAgentWake } from "../runtime/agent-wake.js";
-import {
-  findMainConversationId,
-  wakeMainConversation,
-} from "../runtime/main-conversation.js";
+import { wakeMainConversation } from "../runtime/main-conversation.js";
 import { computeNextRunAt } from "../schedule/recurrence-engine.js";
 import { resolveBundledDir } from "../util/bundled-asset.js";
 import { getLogger } from "../util/logger.js";
@@ -109,7 +107,7 @@ async function findNextHeartbeat(now: number): Promise<NextHeartbeat | null> {
   if (!areHeartbeatsOn()) {
     return null;
   }
-  const conversationId = await findMainConversationId();
+  const conversationId = getMainConversationId();
   if (!conversationId) {
     return null;
   }
@@ -203,9 +201,7 @@ export async function runDueHeartbeat(now = Date.now()): Promise<boolean> {
  * whether it ran: heartbeats have to be on, and it needs a main conversation.
  */
 export async function runHeartbeatNow(): Promise<boolean> {
-  const conversationId = areHeartbeatsOn()
-    ? await findMainConversationId()
-    : null;
+  const conversationId = areHeartbeatsOn() ? getMainConversationId() : null;
   if (!conversationId) {
     return false;
   }

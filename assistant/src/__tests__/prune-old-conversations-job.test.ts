@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import type { AssistantConfig } from "../config/schema.js";
+import { setConversationKey } from "../persistence/conversation-key-store.js";
 import { getDb, getTelemetryDb } from "../persistence/db-connection.js";
 import { initializeDb } from "../persistence/db-init.js";
 import { pruneOldConversationsJob } from "../persistence/job-handlers/cleanup.js";
@@ -96,6 +97,18 @@ describe("pruneOldConversationsJob", () => {
     expect(countRows(FRESH_ID)).toEqual({ invocations: 1, telemetryRows: 1 });
     const remaining = getDb().select().from(conversations).all();
     expect(remaining.map((c) => c.id)).toEqual([FRESH_ID]);
+  });
+
+  test("keeps the main conversation however old it is", () => {
+    const staleUpdatedAt = Date.now() - 60 * 86_400_000;
+    seedConversation(STALE_ID, staleUpdatedAt);
+    seedConversation("conv-main", staleUpdatedAt);
+    setConversationKey("main", "conv-main");
+
+    pruneOldConversationsJob(JOB, CONFIG);
+
+    const remaining = getDb().select().from(conversations).all();
+    expect(remaining.map((c) => c.id)).toEqual(["conv-main"]);
   });
 
   test("retentionDays of 0 is a no-op (keep forever)", () => {

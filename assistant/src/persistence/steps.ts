@@ -499,6 +499,7 @@ import { migrateCreateDocumentRevisions } from "./migrations/385-create-document
 import { migrateConversationsLastReopenedAt } from "./migrations/386-conversations-last-reopened-at.js";
 import { migrateRemoveVellumManagedConnections } from "./migrations/387-remove-vellum-managed-connections.js";
 import { migrateHeartbeatRunsUserMessage } from "./migrations/388-heartbeat-runs-user-message.js";
+import { migrateMainConversation } from "./migrations/389-main-conversation.js";
 import type { MigrationStep } from "./migrations/run-migrations.js";
 
 export const migrationSteps: MigrationStep[] = [
@@ -1680,4 +1681,5 @@ export const migrationSteps: MigrationStep[] = [
     ],
   },
   migrateHeartbeatRunsUserMessage,
+  migrateMainConversation,
 ];

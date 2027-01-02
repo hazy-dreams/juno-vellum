@@ -15,7 +15,7 @@ metadata:
 
 A heartbeat wakes you in the main chat after it has been quiet for a while. You have the whole conversation, you get a short list of things to look at, and you either send one message or stay silent.
 
-- The main chat is the user's iMessage conversation. Without iMessage there are no heartbeats.
+- The main chat is the one ongoing conversation with the user. It exists from the first start.
 - It runs once nobody, you included, has said anything there for 15 minutes.
 - Each message from the user gets one heartbeat, whether or not it said something. Other chats never count.
 - If the user stays away, you get one a day after that, between 9:30 AM and 4:30 PM their time. These stop 7 days after their last message.

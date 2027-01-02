@@ -7,6 +7,7 @@
  */
 
 import { getConversation } from "../persistence/conversation-crud.js";
+import { getMainConversationId } from "../persistence/main-conversation-store.js";
 import { INTERNAL_GUARDIAN_TRUST_CONTEXT } from "./trust-context.js";
 import type { TrustContext } from "./trust-context-types.js";
 
@@ -20,7 +21,8 @@ const INTERNAL_ORIGIN_CHANNEL = "vellum";
  * Rebuild the trust context a conversation resumes under when no inbound actor
  * is present, or `null` when it cannot be recovered.
  *
- * Only the guardian's own local conversations are recoverable at rest: a
+ * The main conversation is always the guardian's, whatever channel it started
+ * on. Of the others, only local conversations are recoverable at rest: a
  * remote-channel turn's trust class is stamped per inbound message from the
  * gateway verdict and never persisted, so it cannot be reconstructed here.
  * A local conversation is one whose stored `origin_channel` is either SQL NULL
@@ -57,7 +59,11 @@ export function recoverRestingTrustContext(
     return null;
   }
   const { originChannel } = conversation;
-  if (originChannel === null || originChannel === INTERNAL_ORIGIN_CHANNEL) {
+  if (
+    originChannel === null ||
+    originChannel === INTERNAL_ORIGIN_CHANNEL ||
+    conversationId === getMainConversationId()
+  ) {
     return INTERNAL_GUARDIAN_TRUST_CONTEXT;
   }
   return null;

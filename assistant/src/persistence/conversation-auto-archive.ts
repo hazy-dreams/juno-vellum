@@ -22,6 +22,7 @@ import {
   PINNED_GROUP_ID,
 } from "./conversation-types.js";
 import { getDb } from "./db-connection.js";
+import { getMainConversationId } from "./main-conversation-store.js";
 import { rawChanges } from "./raw-query.js";
 import {
   acpSessionHistory,
@@ -46,6 +47,7 @@ function eligibleForAutoArchive(cutoff: number) {
   const db = getDb();
   const origin = sql`coalesce((select ${externalConversationBindings.sourceChannel} from ${externalConversationBindings} where ${externalConversationBindings.conversationId} = ${conversations.id}), ${conversations.originChannel}, ${NATIVE_ORIGIN_CHANNEL})`;
   return and(
+    sql`${conversations.id} is not ${getMainConversationId()}`,
     isNull(conversations.archivedAt),
     isNull(conversations.processingStartedAt),
     eq(conversations.conversationType, "standard"),

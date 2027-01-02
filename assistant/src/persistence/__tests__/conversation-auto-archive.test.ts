@@ -25,6 +25,7 @@ import {
   unarchiveConversation,
 } from "../conversation-crud.js";
 import { ensureGroupMigration } from "../conversation-group-migration.js";
+import { setConversationKey } from "../conversation-key-store.js";
 import { getDb } from "../db-connection.js";
 import { initializeDb } from "../db-init.js";
 import { rawGet, rawRun } from "../raw-query.js";
@@ -104,6 +105,7 @@ test("includes the exact cutoff, excludes newer activity, and ignores title/upda
 });
 
 const exclusions: Array<[string, () => void]> = [
+  ["the main conversation", () => setConversationKey("main", ID)],
   ["already Done", () => change({ archivedAt: NOW })],
   ["processing", () => change({ processingStartedAt: NOW })],
   ["background", () => change({ conversationType: "background" })],

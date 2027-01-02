@@ -163,7 +163,7 @@ Options:
   -d, --description <text>  Authored description explaining what the schedule is for.
   -m, --message <text>      Message body sent on each fire (execute and proactive modes).
   --mode <mode>             execute (default), proactive, script, or workflow.
-                            proactive runs in your iMessage conversation and
+                            proactive runs in your main chat and
                             saves only the final message.
   --script <command>        Shell command for --mode script.
   --timeout-ms <ms>         Script timeout override in ms (--mode script).

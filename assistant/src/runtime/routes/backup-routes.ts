@@ -638,7 +638,7 @@ export const ROUTES: RouteDefinition[] = [
     handler: handleBackupDestinationsList,
     summary: "List configured offsite backup destinations",
     description:
-      "Returns the current offsite destinations array. When no explicit array is configured, macOS materializes its encrypted iCloud Drive default while Windows and Linux return no implicit destination.",
+      "Returns the current offsite destinations array. When no explicit array is configured, macOS materializes its encrypted iCloud Drive default while Linux returns no implicit destination.",
     tags: ["backups"],
     responseBody: z.object({
       destinations: z.array(

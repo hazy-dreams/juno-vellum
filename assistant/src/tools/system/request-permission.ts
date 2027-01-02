@@ -47,20 +47,10 @@ const MACOS_SETTINGS_URLS: Record<PermissionType, string> = {
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera",
 };
 
-// Only the pages the Windows desktop client can route through its
-// permissions bridge; other kinds have no in-app remediation there yet.
-const WINDOWS_SETTINGS_URLS: Partial<Record<PermissionType, string>> = {
-  screen_recording: "ms-settings:privacy-graphicscaptureprogrammatic",
-  microphone: "ms-settings:privacy-microphone",
-};
-
 export const resolveSystemPermissionSettingsUrl = (
   permType: PermissionType,
   clientOs: string | undefined,
 ): string | undefined => {
-  if (clientOs === "windows") {
-    return WINDOWS_SETTINGS_URLS[permType];
-  }
   // Preserve the historical absent-OS macOS default, but do not offer macOS
   // remediation for a client explicitly reporting an unsupported platform.
   return clientOs === undefined || clientOs === "macos"
@@ -90,7 +80,7 @@ const FRIENDLY_NAMES: Record<PermissionType, string> = {
 export const requestSystemPermissionInputSchema = z.looseObject({
   permission_type: z
     .enum(PERMISSION_TYPES)
-    .describe("The system permission (macOS or Windows) to request"),
+    .describe("The macOS system permission to request"),
   activity: z
     .string()
     .describe(
@@ -103,7 +93,7 @@ export const requestSystemPermissionInputSchema = z.looseObject({
 export const requestSystemPermissionTool = {
   name: "request_system_permission",
   description:
-    "Request a system permission via macOS System Settings or Windows Settings. " +
+    "Request a system permission via macOS System Settings. " +
     "Use when a tool fails with a permission/access error (e.g. 'Operation not permitted', 'EACCES', sandbox denial). " +
     "Shows a question with the Settings location and waits for the user's response. " +
     "The user must open Settings and grant the permission themselves; this tool does not open Settings or grant permissions. " +
@@ -133,7 +123,7 @@ export const requestSystemPermissionTool = {
     );
     if (!settingsUrl) {
       return {
-        content: `${friendly} cannot be requested in-app on ${context.clientOs}. No permission request was delivered. Ask the user to check the matching privacy settings on a supported macOS or Windows client; access remains unverified.`,
+        content: `${friendly} cannot be requested in-app on ${context.clientOs}. No permission request was delivered. Ask the user to check the matching privacy settings on a Mac; access remains unverified.`,
         isError: true,
       };
     }
@@ -159,10 +149,7 @@ export const requestSystemPermissionTool = {
       };
     }
 
-    const settingsLocation =
-      context.clientOs === "windows"
-        ? `Windows Settings > Privacy & security > ${friendly}`
-        : `System Settings > Privacy & Security > ${friendly}`;
+    const settingsLocation = `System Settings > Privacy & Security > ${friendly}`;
     // Delegate even when risk policy already auto-approved this tool call:
     // risk approval is not a human response or an OS grant. Passing the exact
     // context keeps pending/answered cards attached to the OUTER toolUseId.

@@ -195,7 +195,6 @@ export const CHANNEL_METADATA: Partial<Record<ChannelId, ChannelInfo>> = {
 
 export const INTERFACE_IDS = [
   "macos",
-  "windows",
   "linux",
   "ios",
   "cli",
@@ -268,6 +267,9 @@ export function parseInterfaceId(value: unknown): InterfaceId | null {
  * (`supportsHostProxy`, `isInteractiveInterface`), so they live here rather
  * than polluting the interface vocabulary. Drives only the per-turn
  * `client_os` context line (e.g. app-builder mobile-first for `ios`/`android`).
+ *
+ * No client reports `"windows"`. It stays valid because published skills and
+ * plugins may list it in `supported_client_os`.
  */
 export const CLIENT_OS_VALUES = [
   "web",
@@ -297,7 +299,6 @@ export function parseClientOs(value: unknown): ClientOs | null {
  */
 export const INTERACTIVE_INTERFACES: ReadonlySet<InterfaceId> = new Set([
   "macos",
-  "windows",
   "linux",
   "ios",
   "cli",
@@ -330,7 +331,6 @@ const _hostProxySupportKeysAreInterfaceIds: Record<
   InterfaceId
 > = {
   macos: "macos",
-  windows: "windows",
   linux: "linux",
   "chrome-extension": "chrome-extension",
 };

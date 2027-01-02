@@ -30,20 +30,10 @@ describe("resolveAttachmentFilename", () => {
     ).toBe("nice-name.png");
   });
 
-  test("keeps bare labels and appends the POSIX path extension", () => {
+  test("keeps bare labels and appends the path extension", () => {
     expect(resolveAttachmentFilename("desktop", "/tmp/shot.png", "label")).toBe(
       "desktop.png",
     );
-  });
-
-  test("keeps bare labels and appends the Windows path extension", () => {
-    expect(
-      resolveAttachmentFilename(
-        "desktop",
-        "C:\\Users\\user1\\Pictures\\shot.png",
-        "label",
-      ),
-    ).toBe("desktop.png");
   });
 
   test("bare labels to files sharing a basename resolve to unique names", () => {

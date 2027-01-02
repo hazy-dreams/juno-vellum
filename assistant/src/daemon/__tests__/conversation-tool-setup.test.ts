@@ -75,7 +75,7 @@ beforeEach(() => {
 });
 
 describe("isToolActiveForContext - client OS eligibility", () => {
-  test("hides a macOS-only skill tool from Windows turns", () => {
+  test("hides a macOS-only skill tool from Linux turns", () => {
     const skillId = "client-os-test-skill";
     registerSkillTools(skillId, [
       finalizeTool({
@@ -89,8 +89,8 @@ describe("isToolActiveForContext - client OS eligibility", () => {
         isToolActiveForContext(
           "client_os_test_tool",
           makeCtx({
-            clientOs: "windows",
-            currentTurnClientOs: "windows",
+            clientOs: "linux",
+            currentTurnClientOs: "linux",
           }),
         ),
       ).toBe(false);
@@ -135,9 +135,9 @@ describe("isToolActiveForContext - client OS eligibility", () => {
 
       mockClientsByCapability.set("host_cu", [
         {
-          clientId: "windows-client",
+          clientId: "linux-client",
           capabilities: ["host_cu"],
-          interfaceId: "windows",
+          interfaceId: "linux",
           actorPrincipalId: "actor-1",
         },
       ]);
@@ -171,7 +171,7 @@ describe("isToolActiveForContext - client OS eligibility", () => {
         isToolActiveForContext(
           "linux_transport_os_test_tool",
           makeCtx({
-            transportInterface: "windows",
+            transportInterface: "macos",
           }),
         ),
       ).toBe(false);
@@ -194,8 +194,8 @@ describe("isToolActiveForContext - client OS eligibility", () => {
         isToolActiveForContext(
           "client_os_pinned_test_tool",
           makeCtx({
-            clientOs: "windows",
-            currentTurnClientOs: "windows",
+            clientOs: "linux",
+            currentTurnClientOs: "linux",
             toolContextPin: {
               hasNoClient: false,
               transportInterface: "macos",
@@ -212,8 +212,8 @@ describe("isToolActiveForContext - client OS eligibility", () => {
             currentTurnClientOs: "macos",
             toolContextPin: {
               hasNoClient: false,
-              transportInterface: "windows",
-              clientOs: "windows",
+              transportInterface: "linux",
+              clientOs: "linux",
             },
           }),
         ),

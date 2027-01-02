@@ -13,7 +13,7 @@ them back.
 
 The automated worker runs on a configurable interval and writes to a local pool under ~/.vellum/backups/local/, optionally
 mirroring each snapshot to one or more offsite destinations. macOS uses
-encrypted iCloud Drive by default. Windows and Linux require an explicit path.
+encrypted iCloud Drive by default. Linux requires an explicit path.
 Each assistant has its own folder in every pool, and only its own backups there
 are pruned.
 
@@ -75,7 +75,7 @@ Examples:
 Offsite destinations are absolute paths the backup worker writes a copy of
 each snapshot to after the local write succeeds. macOS uses the iCloud Drive
 VellumAssistant folder until an explicit destinations array is configured.
-Windows and Linux have no implicit offsite destination.
+Linux has no implicit offsite destination.
 
 Each destination has an 'encrypt' flag. When true (the default), snapshots
 are written as .vbundle.enc (AES-256-GCM). When false, snapshots are copied
@@ -116,7 +116,7 @@ Arguments:
          directory, not the directory itself.
 
 On macOS, adding the first explicit destination preserves the implicit iCloud
-destination. Windows and Linux start with only the destination supplied here.
+destination. Linux starts with only the destination supplied here.
 
 Examples:
   $ assistant backup destinations add /Volumes/BackupSSD/vellum --plaintext

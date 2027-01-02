@@ -44,35 +44,15 @@ interface VersionManifest {
   installedAt: string;
 }
 
-interface EsbuildPlatform {
-  packageName: string;
-  binaryPathParts: string[];
-}
-
-export function resolveEsbuildPlatform(
-  os: NodeJS.Platform,
-  cpu: string,
-): EsbuildPlatform {
+/** The `@esbuild/*` package holding the binary for this machine. */
+function esbuildPackageName(os: NodeJS.Platform, cpu: string): string {
   if (cpu !== "arm64" && cpu !== "x64") {
     throw new Error(`Unsupported esbuild architecture: ${cpu}`);
   }
-  if (os === "darwin" || os === "linux") {
-    return {
-      packageName: `${os}-${cpu}`,
-      binaryPathParts: ["bin", "esbuild"],
-    };
+  if (os !== "darwin" && os !== "linux") {
+    throw new Error(`Unsupported esbuild platform: ${os}`);
   }
-  if (os === "win32") {
-    return {
-      packageName: `win32-${cpu}`,
-      binaryPathParts: ["esbuild.exe"],
-    };
-  }
-  throw new Error(`Unsupported esbuild platform: ${os}`);
-}
-
-function installedEsbuildName(os: NodeJS.Platform): string {
-  return os === "win32" ? "esbuild.exe" : "esbuild";
+  return `@esbuild/${os}-${cpu}`;
 }
 
 function getToolsDir(): string {
@@ -207,7 +187,7 @@ function isReady(baseDir: string): boolean {
     return false;
   }
   return (
-    existsSync(join(baseDir, "bin", installedEsbuildName(platform()))) &&
+    existsSync(join(baseDir, "bin", "esbuild")) &&
     existsSync(join(baseDir, "node_modules", "preact"))
   );
 }
@@ -228,7 +208,7 @@ export async function ensureCompilerTools(): Promise<CompilerTools> {
   }
 
   return {
-    esbuildBin: join(baseDir, "bin", installedEsbuildName(platform())),
+    esbuildBin: join(baseDir, "bin", "esbuild"),
     preactDir: join(baseDir, "node_modules", "preact"),
   };
 }
@@ -282,17 +262,14 @@ async function install(baseDir: string): Promise<void> {
   mkdirSync(tmpDir, { recursive: true });
 
   try {
-    const esbuildPlatform = resolveEsbuildPlatform(os, cpu);
+    const esbuildPackage = esbuildPackageName(os, cpu);
 
     // Download esbuild binary + preact in parallel
     await Promise.all([
       downloadAndExtract(
-        `@esbuild/${esbuildPlatform.packageName}`,
+        esbuildPackage,
         ESBUILD_VERSION,
-        npmTarballUrl(
-          `@esbuild/${esbuildPlatform.packageName}`,
-          ESBUILD_VERSION,
-        ),
+        npmTarballUrl(esbuildPackage, ESBUILD_VERSION),
         join(tmpDir, "esbuild-pkg"),
       ),
       downloadAndExtract(
@@ -304,19 +281,13 @@ async function install(baseDir: string): Promise<void> {
     ]);
 
     // Move esbuild binary to bin/
-    const esbuildBinSrc = join(
-      tmpDir,
-      "esbuild-pkg",
-      ...esbuildPlatform.binaryPathParts,
-    );
+    const esbuildBinSrc = join(tmpDir, "esbuild-pkg", "bin", "esbuild");
     const binDir = join(tmpDir, "bin");
     mkdirSync(binDir, { recursive: true });
     const { renameSync } = await import("node:fs");
-    const esbuildBin = join(binDir, installedEsbuildName(os));
+    const esbuildBin = join(binDir, "esbuild");
     renameSync(esbuildBinSrc, esbuildBin);
-    if (os !== "win32") {
-      chmodSync(esbuildBin, 0o755);
-    }
+    chmodSync(esbuildBin, 0o755);
     rmSync(join(tmpDir, "esbuild-pkg"), { recursive: true, force: true });
 
     // Write version manifest

@@ -34,13 +34,12 @@ mock.module("../fetch.js", () => ({
 let testAssistantDb: Database | null = null;
 
 mock.module("../db/assistant-db-proxy.js", () => ({
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async assistantDbQuery(sql: string, bind?: any[]) {
     if (!testAssistantDb) throw new Error("test assistant DB not initialized");
     const stmt = testAssistantDb.prepare(sql);
     return bind ? stmt.all(...bind) : stmt.all();
   },
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   async assistantDbRun(sql: string, bind?: any[]) {
     if (!testAssistantDb) throw new Error("test assistant DB not initialized");
     const stmt = testAssistantDb.prepare(sql);
@@ -872,25 +871,6 @@ describe("guardian/init bare-metal loopback gating", () => {
 });
 
 describe("guardian/init request validation", () => {
-  test("accepts Windows bootstrap requests", async () => {
-    const handler = createChannelVerificationSessionProxyHandler(makeConfig());
-    const res = await handler.handleGuardianInit(
-      new Request("http://localhost:7830/v1/guardian/init", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          platform: "windows",
-          deviceId: "windows-device",
-        }),
-      }),
-      "127.0.0.1",
-    );
-
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.accessToken).toBeTruthy();
-  });
-
   test("rejects missing platform", async () => {
     const handler = createChannelVerificationSessionProxyHandler(makeConfig());
     const res = await handler.handleGuardianInit(

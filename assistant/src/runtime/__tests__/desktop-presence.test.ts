@@ -45,15 +45,6 @@ describe("isDesktopAttended", () => {
     expect(isDesktopAttended()).toBe(true);
   });
 
-  test("fresh active windows client is attended", () => {
-    registerClient({
-      clientId: "windows-1",
-      interfaceId: "windows",
-      presence: "active",
-    });
-    expect(isDesktopAttended()).toBe(true);
-  });
-
   test("active report older than the staleness bound is not attended", () => {
     registerClient({ clientId: "mac-1", presence: "active" });
     expect(isDesktopAttended({ now: afterStaleness() })).toBe(false);
@@ -104,8 +95,7 @@ describe("isDesktopAttended", () => {
   test("one active desktop client among several is enough", () => {
     registerClient({ clientId: "mac-1", presence: "away" });
     registerClient({
-      clientId: "windows-1",
-      interfaceId: "windows",
+      clientId: "mac-2",
       presence: "active",
     });
     expect(isDesktopAttended()).toBe(true);
@@ -116,16 +106,6 @@ describe("isDesktopAttended scoped to an actor principal", () => {
   test("matching actor principal is attended", () => {
     registerClient({
       clientId: "mac-1",
-      presence: "active",
-      actorPrincipalId: "actor-a",
-    });
-    expect(isDesktopAttended({ actorPrincipalId: "actor-a" })).toBe(true);
-  });
-
-  test("matching actor principal on windows is attended", () => {
-    registerClient({
-      clientId: "windows-1",
-      interfaceId: "windows",
       presence: "active",
       actorPrincipalId: "actor-a",
     });

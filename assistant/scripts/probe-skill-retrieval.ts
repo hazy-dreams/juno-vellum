@@ -59,7 +59,6 @@ interface ProbeOptions {
 /** `--platform` takes the skill-facing names, not node's `process.platform`. */
 const PLATFORM_ALIASES: Record<string, NodeJS.Platform> = {
   macos: "darwin",
-  windows: "win32",
   linux: "linux",
 };
 
@@ -107,7 +106,7 @@ function usage(): never {
       "      --baseline <file>   Compare against a saved baseline",
       "      --json              Emit JSON instead of a table",
       "      --truncation-report List every card the budget truncates",
-      "      --platform <name>   Rank as macos | windows | linux (default: this host)",
+      "      --platform <name>   Rank as macos | linux (default: this host)",
       "      --provider <name>   local (default, no daemon) | configured (workspace provider)",
     ].join("\n"),
   );

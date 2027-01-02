@@ -2,11 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 export function isBunVirtualPath(value: string): boolean {
-  const normalized = value.replaceAll("\\", "/");
-  return (
-    normalized.startsWith("/$bunfs/") ||
-    /^[a-z]:\/~bun(?:\/|$)/i.test(normalized)
-  );
+  return value.startsWith("/$bunfs/");
 }
 
 /**

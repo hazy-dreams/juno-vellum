@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
 import { setConfig } from "../../__tests__/helpers/set-config.js";
 import type { WakeOptions } from "../../runtime/agent-wake.js";
-import { SHELL_DID_NOT_START_MESSAGE } from "../shared/shell-output.js";
 import type { ToolContext } from "../types.js";
 
 const originalSpawn = realChildProcess.spawn;
@@ -90,14 +89,6 @@ function fakeChild(): FakeChild {
   return child;
 }
 
-function closeWithoutStart(): ReturnType<typeof realChildProcess.spawn> {
-  const child = fakeChild();
-  queueMicrotask(() => {
-    child.emit("close", 0, null);
-  });
-  return child as unknown as ReturnType<typeof realChildProcess.spawn>;
-}
-
 function spawnError(
   err: NodeJS.ErrnoException,
 ): ReturnType<typeof realChildProcess.spawn> {
@@ -123,30 +114,9 @@ describe("bash launch failures are not success", () => {
     rmSync(workingDir, { recursive: true, force: true });
   });
 
-  test("a close with exit 0 and no process start is an error, not command_completed", async () => {
-    spawnImpl = () => closeWithoutStart();
-    const proof = join(workingDir, "proof.txt");
-
-    const result = await shellTool.execute(
-      {
-        command: "printf ran > proof.txt",
-        activity: "test",
-      },
-      makeContext(workingDir),
-    );
-
-    expect(result.isError).toBe(true);
-    expect(result.content).toBe(SHELL_DID_NOT_START_MESSAGE);
-    expect(result.content).not.toContain("<command_completed />");
-    expect(existsSync(proof)).toBe(false);
-    expect(spawnCalls).toHaveLength(1);
-  });
-
   test("a failed spawn of the shell is an error", async () => {
     spawnImpl = () => {
-      const err = new Error(
-        "spawn powershell.exe ENOENT",
-      ) as NodeJS.ErrnoException;
+      const err = new Error("spawn bash ENOENT") as NodeJS.ErrnoException;
       err.code = "ENOENT";
       return spawnError(err);
     };

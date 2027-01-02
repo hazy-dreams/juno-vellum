@@ -117,62 +117,59 @@ describe("Bun auto-serve shim", () => {
 // The launcher only falls back to Bun. A Node installed after the image was
 // built (apt, or the persistent Kata apt root) has to win, or Node CLIs keep
 // running under Bun semantics forever.
-describe.skipIf(process.platform === "win32")(
-  "node launcher PATH handoff",
-  () => {
-    let binDir: string;
+describe("node launcher PATH handoff", () => {
+  let binDir: string;
 
-    function writeStubNode(dir: string, marker: string): void {
-      mkdirSync(dir, { recursive: true });
-      const path = join(dir, "node");
-      writeFileSync(path, `#!/bin/sh\necho ${marker}\n`);
-      chmodSync(path, 0o755);
-    }
+  function writeStubNode(dir: string, marker: string): void {
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, "node");
+    writeFileSync(path, `#!/bin/sh\necho ${marker}\n`);
+    chmodSync(path, 0o755);
+  }
 
-    async function runLauncher(
-      path: string,
-    ): Promise<{ exitCode: number | null; output: string }> {
-      const proc = Bun.spawn(["/bin/sh", LAUNCHER_PATH, "--version"], {
-        env: { PATH: path },
-        stdout: "pipe",
-        stderr: "pipe",
-        windowsHide: true,
-      });
-      const [stdout, stderr] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-      ]);
-      await proc.exited;
-      return { exitCode: proc.exitCode, output: `${stdout}${stderr}` };
-    }
-
-    beforeAll(() => {
-      binDir = mkdtempSync(join(tmpdir(), "node-launcher-"));
+  async function runLauncher(
+    path: string,
+  ): Promise<{ exitCode: number | null; output: string }> {
+    const proc = Bun.spawn(["/bin/sh", LAUNCHER_PATH, "--version"], {
+      env: { PATH: path },
+      stdout: "pipe",
+      stderr: "pipe",
+      windowsHide: true,
     });
+    const [stdout, stderr] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+    ]);
+    await proc.exited;
+    return { exitCode: proc.exitCode, output: `${stdout}${stderr}` };
+  }
 
-    afterAll(() => {
-      rmSync(binDir, { recursive: true, force: true });
-    });
+  beforeAll(() => {
+    binDir = mkdtempSync(join(tmpdir(), "node-launcher-"));
+  });
 
-    test("delegates to a real node found on PATH", async () => {
-      const realDir = join(binDir, "real");
-      writeStubNode(realDir, "REAL_NODE");
+  afterAll(() => {
+    rmSync(binDir, { recursive: true, force: true });
+  });
 
-      const { exitCode, output } = await runLauncher(realDir);
+  test("delegates to a real node found on PATH", async () => {
+    const realDir = join(binDir, "real");
+    writeStubNode(realDir, "REAL_NODE");
 
-      expect(exitCode).toBe(0);
-      expect(output).toContain("REAL_NODE");
-    });
+    const { exitCode, output } = await runLauncher(realDir);
 
-    test("ignores Bun's own node shim dir", async () => {
-      const shimDir = join(binDir, "bun-node-deadbeef");
-      writeStubNode(shimDir, "BUN_SHIM");
+    expect(exitCode).toBe(0);
+    expect(output).toContain("REAL_NODE");
+  });
 
-      const { output } = await runLauncher(shimDir);
+  test("ignores Bun's own node shim dir", async () => {
+    const shimDir = join(binDir, "bun-node-deadbeef");
+    writeStubNode(shimDir, "BUN_SHIM");
 
-      // With no real node anywhere it falls through to the image's bun rather
-      // than running the shim, which is the unpreloaded Bun that hangs.
-      expect(output).not.toContain("BUN_SHIM");
-    });
-  },
-);
+    const { output } = await runLauncher(shimDir);
+
+    // With no real node anywhere it falls through to the image's bun rather
+    // than running the shim, which is the unpreloaded Bun that hangs.
+    expect(output).not.toContain("BUN_SHIM");
+  });
+});

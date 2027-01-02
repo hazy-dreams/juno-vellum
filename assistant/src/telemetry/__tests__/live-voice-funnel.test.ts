@@ -31,8 +31,8 @@ describe("liveVoiceStartScreen", () => {
 
   it("keeps the longest stamp inside the wire field's 64-char bound", () => {
     // The parser caps `entry` at 32 characters and the longest `ClientOs` is
-    // `windows`; the stamp built from both must still fit the ingest cap.
-    const longest = liveVoiceStartScreen("windows", "a".repeat(32));
+    // `android`; the stamp built from both must still fit the ingest cap.
+    const longest = liveVoiceStartScreen("android", "a".repeat(32));
     expect(longest.length).toBeLessThanOrEqual(64);
   });
 });

@@ -3414,7 +3414,7 @@ paths:
       summary: List configured offsite backup destinations
       description:
         Returns the current offsite destinations array. When no explicit array is configured, macOS materializes
-        its encrypted iCloud Drive default while Windows and Linux return no implicit destination.
+        its encrypted iCloud Drive default while Linux returns no implicit destination.
       tags:
         - backups
       responses:
@@ -23944,7 +23944,7 @@ paths:
                   type: string
                 clientOs:
                   description:
-                    Client OS surface ("web" | "ios" | "macos" | "windows" | "android"), reported separately from `interface`.
+                    Client OS surface ("web" | "ios" | "macos" | "linux" | "android"), reported separately from `interface`.
                     Drives the per-turn `client_os` context only; does not affect transport/host-proxy capabilities.
                   type: string
                 visibleAppId:

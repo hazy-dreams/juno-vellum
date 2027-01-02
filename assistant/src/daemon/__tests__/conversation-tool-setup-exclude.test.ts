@@ -267,7 +267,7 @@ test("managed browser guidance follows each turn without changing native or shar
       resolve([]).find((tool) => tool.name === "bash")?.description,
     ).toContain("assistant browser navigate");
     expect(bash.description).toBe("bash");
-    for (const clientOs of ["macos", "windows", "linux"] as const) {
+    for (const clientOs of ["macos", "linux"] as const) {
       ctx.currentTurnClientOs = clientOs;
       expect(
         resolve([]).find((tool) => tool.name === "bash")?.description,

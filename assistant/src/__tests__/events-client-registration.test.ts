@@ -54,23 +54,23 @@ describe("events client registration", () => {
     ac.abort();
   });
 
-  test("registers Windows with only its implemented host capabilities", () => {
+  test("registers Linux with only its implemented host capabilities", () => {
     const ac = new AbortController();
     const hub = new AssistantEventHub();
 
     handleSubscribeAssistantEvents(
       {
         headers: {
-          "x-vellum-client-id": "test-windows-001",
-          "x-vellum-interface-id": "windows",
+          "x-vellum-client-id": "test-linux-001",
+          "x-vellum-interface-id": "linux",
         },
         abortSignal: ac.signal,
       },
       { hub },
     );
 
-    const entry = hub.getClientById("test-windows-001");
-    expect(entry?.interfaceId).toBe("windows");
+    const entry = hub.getClientById("test-linux-001");
+    expect(entry?.interfaceId).toBe("linux");
     expect(entry?.capabilities).toEqual([
       "host_bash",
       "host_file",

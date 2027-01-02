@@ -112,9 +112,8 @@ async function discoverRoutes(routesDir: string): Promise<DiscoveredRoute[]> {
         }
 
         const relativePath = relative(routesDir, fullPath);
-        const withoutExt = relativePath.slice(0, -ext.length);
 
-        let routePath = withoutExt.replace(/\\/g, "/");
+        let routePath = relativePath.slice(0, -ext.length);
         if (routePath.endsWith("/index")) {
           routePath = routePath.slice(0, -"/index".length);
         } else if (routePath === "index") {

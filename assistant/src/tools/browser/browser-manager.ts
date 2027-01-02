@@ -14,10 +14,10 @@ const log = getLogger("browser-manager");
 
 /**
  * Returns true when the host has a GUI capable of displaying a browser window.
- * macOS and Windows always have a display; Linux requires DISPLAY or WAYLAND_DISPLAY.
+ * macOS always has a display; Linux requires DISPLAY or WAYLAND_DISPLAY.
  */
 function canDisplayGui(): boolean {
-  if (process.platform === "darwin" || process.platform === "win32") {
+  if (process.platform === "darwin") {
     return true;
   }
   return !!(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);

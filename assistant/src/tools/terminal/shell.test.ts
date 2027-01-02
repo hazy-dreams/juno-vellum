@@ -7,7 +7,6 @@ import { setConfig } from "../../__tests__/helpers/set-config.js";
 import {
   MAX_OUTPUT_LENGTH,
   OUTPUT_TRUNCATED_TAG,
-  SHELL_DID_NOT_START_MESSAGE,
 } from "../shared/shell-output.js";
 import type { ToolContext } from "../types.js";
 
@@ -258,7 +257,6 @@ describe("foreground command execution", () => {
     );
 
     expect(result.isError).toBeFalsy();
-    expect(result.content).not.toBe(SHELL_DID_NOT_START_MESSAGE);
     expect(await readFile(join(tmpDir, "proof.txt"), "utf-8")).toBe("ran");
   });
 });

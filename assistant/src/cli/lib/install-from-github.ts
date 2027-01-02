@@ -49,7 +49,6 @@ import {
   addToPathEnv,
   getExtraToolPathDirs,
   getWorkspacePluginsDir,
-  isWindows,
 } from "../../util/platform.js";
 import {
   getPluginManifestInstallAction,
@@ -1310,18 +1309,13 @@ export const defaultPostinstallRunner: PostinstallRunner = async ({
 };
 
 function pluginPostinstallEnv(bun: string): NodeJS.ProcessEnv {
-  const systemDirs = isWindows()
-    ? [process.env.SystemRoot ?? "C:\\Windows"]
-    : [...getExtraToolPathDirs(), "/usr/bin", "/bin"];
   const env: NodeJS.ProcessEnv = {
-    PATH: [dirname(bun), ...systemDirs].join(delimiter),
+    PATH: [dirname(bun), ...getExtraToolPathDirs(), "/usr/bin", "/bin"].join(
+      delimiter,
+    ),
   };
-  for (const key of isWindows()
-    ? ["USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "SystemRoot"]
-    : ["HOME"]) {
-    if (process.env[key]) {
-      env[key] = process.env[key];
-    }
+  if (process.env.HOME) {
+    env.HOME = process.env.HOME;
   }
   return env;
 }

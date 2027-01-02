@@ -89,13 +89,10 @@ describe("guardShellInvocation", () => {
     }
   });
 
-  test.each(["linux", "win32"] as const)(
-    "changes nothing on %s",
-    (platform) => {
-      const inner = buildShellInvocation("echo hi", platform);
-      expect(guardShellInvocation(inner, platform)).toEqual(inner);
-    },
-  );
+  test("changes nothing on linux", () => {
+    const inner = buildShellInvocation("echo hi");
+    expect(guardShellInvocation(inner, "linux")).toEqual(inner);
+  });
 });
 
 describe.skipIf(process.platform !== "darwin")("on macOS", () => {

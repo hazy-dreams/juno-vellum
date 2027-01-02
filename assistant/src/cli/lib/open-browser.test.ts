@@ -44,11 +44,11 @@ describe("openInHostBrowser", () => {
     expect(unrefCalled).toBe(true);
   });
 
-  test("emits a host-client signal on Windows", () => {
+  test("emits a host-client signal on Linux", () => {
     const workspaceDir = mkdtempSync(join(tmpdir(), "open-browser-test-"));
     try {
       openInHostBrowser("https://example.com/auth", {
-        platform: "win32",
+        platform: "linux",
         workspaceDir,
       });
 

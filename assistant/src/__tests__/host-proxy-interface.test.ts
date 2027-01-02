@@ -16,7 +16,6 @@ import { isHostProxyTransport } from "../daemon/message-types/conversations.js";
 describe("supportsHostProxy (runtime)", () => {
   test("no-arg form returns true for host-proxy interfaces", () => {
     expect(supportsHostProxy("macos")).toBe(true);
-    expect(supportsHostProxy("windows")).toBe(true);
     expect(supportsHostProxy("linux")).toBe(true);
   });
 
@@ -52,27 +51,17 @@ describe("supportsHostProxy (runtime)", () => {
   });
 
   /**
-   * The marks are drawn in a window the client opens for itself. Windows and
-   * Linux forward a CU request to a native helper whose action set has no
-   * such thing, so offering it there is offering a tool that cannot succeed.
+   * The marks are drawn in a window the client opens for itself. Linux
+   * forwards a CU request to a native helper whose action set has no such
+   * thing, so offering it there is offering a tool that cannot succeed.
    */
   test("capability form grants screen annotation to macOS alone", () => {
     expect(supportsHostProxy("macos", "host_cu_annotate")).toBe(true);
-    expect(supportsHostProxy("windows", "host_cu_annotate")).toBe(false);
     expect(supportsHostProxy("linux", "host_cu_annotate")).toBe(false);
     expect(supportsHostProxy("web", "host_cu_annotate")).toBe(false);
-    // The transport it rides is offered to all three, which is what makes the
+    // The transport it rides is offered to both, which is what makes the
     // narrower capability necessary rather than redundant.
-    expect(supportsHostProxy("windows", "host_cu")).toBe(true);
-  });
-
-  test("capability form withholds unimplemented Windows app control", () => {
-    expect(supportsHostProxy("windows", "host_bash")).toBe(true);
-    expect(supportsHostProxy("windows", "host_file")).toBe(true);
-    expect(supportsHostProxy("windows", "host_cu")).toBe(true);
-    expect(supportsHostProxy("windows", "host_browser")).toBe(true);
-    expect(supportsHostProxy("windows", "host_ui_snapshot")).toBe(true);
-    expect(supportsHostProxy("windows", "host_app_control")).toBe(false);
+    expect(supportsHostProxy("linux", "host_cu")).toBe(true);
   });
 
   test("capability form withholds unimplemented Linux app control", () => {

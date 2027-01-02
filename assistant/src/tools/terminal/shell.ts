@@ -11,7 +11,6 @@ import {
   buildShellInvocation,
   buildShellSpawnFlags,
   terminateProcessTree,
-  watchShellProcessStart,
 } from "../../util/host-process.js";
 import { getLogger } from "../../util/logger.js";
 import { getDataDir } from "../../util/platform.js";
@@ -285,7 +284,6 @@ export const shellTool = {
         stdio: ["ignore", "pipe", "pipe"],
         ...buildShellSpawnFlags(),
       });
-      const launch = watchShellProcessStart(child);
       const collector = attachBoundedStdio(child);
 
       const killTree = buildKillTree(child, {
@@ -327,7 +325,6 @@ export const shellTool = {
         });
 
         const fmtResult = collector.format(code, timedOut, timeoutSec, {
-          started: launch.didStart(),
           signal: aborted ? null : signal,
         });
 
@@ -498,7 +495,6 @@ export const shellTool = {
         stdio: ["ignore", "pipe", "pipe"],
         ...buildShellSpawnFlags(),
       });
-      const launch = watchShellProcessStart(child);
       const collector = attachBoundedStdio(child, {
         onOutput: context.onOutput,
       });
@@ -541,7 +537,6 @@ export const shellTool = {
         });
 
         const fmtResult = collector.format(code, timedOut, timeoutSec, {
-          started: launch.didStart(),
           signal: context.signal?.aborted ? null : signal,
         });
 

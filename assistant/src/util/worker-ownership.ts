@@ -57,60 +57,11 @@ export function classifyWorkerOwnership(
   return "foreign";
 }
 
-/** The packaged daemon binary, with or without a Windows extension. */
-const PACKAGED_DAEMON_ARGV0 = /^vellum-daemon(\.exe)?$/i;
-
-/** The runtime the source daemon is launched under. */
-const BUN_ARGV0 = /^bun(\.exe)?$/i;
+/** The packaged daemon, or a source daemon that renamed itself. */
+const PACKAGED_DAEMON_ARGV0 = "vellum-daemon";
 
 /** The daemon entry script, as a whole trailing path segment pair. */
 const DAEMON_ENTRY_ARG = /(^|\/)daemon\/main\.(ts|js)$/;
-
-/**
- * Split a command line into argv, keeping quoted paths whole.
- *
- * Splitting on whitespace first would shred the ordinary Windows install path
- * `"C:\\Program Files\\Vellum\\...\\vellum-daemon.exe"` into `"C:\\Program` and
- * make the packaged daemon unrecognisable, which is the very install this
- * recovery path exists for. Separators are normalised per token so a caller
- * can take a basename either way.
- */
-function tokenizeCommandLine(command: string): string[] {
-  const tokens: string[] = [];
-  let current = "";
-  let quote: string | null = null;
-  let started = false;
-
-  for (const ch of command) {
-    if (quote !== null) {
-      if (ch === quote) {
-        quote = null;
-      } else {
-        current += ch;
-      }
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      started = true;
-      continue;
-    }
-    if (/\s/.test(ch)) {
-      if (started) {
-        tokens.push(current);
-        current = "";
-        started = false;
-      }
-      continue;
-    }
-    current += ch;
-    started = true;
-  }
-  if (started) {
-    tokens.push(current);
-  }
-  return tokens.map((token) => token.replaceAll("\\", "/"));
-}
 
 /**
  * Whether a command line is an assistant daemon, judged by argv shape rather
@@ -131,12 +82,12 @@ export function isDaemonCommand(command: string | null): boolean {
   if (command == null) {
     return false;
   }
-  const tokens = tokenizeCommandLine(command);
+  const tokens = command.trim().split(/\s+/);
   const argv0 = tokens[0]?.split("/").pop() ?? "";
-  if (PACKAGED_DAEMON_ARGV0.test(argv0)) {
+  if (argv0 === PACKAGED_DAEMON_ARGV0) {
     return true;
   }
-  if (!BUN_ARGV0.test(argv0)) {
+  if (argv0 !== "bun") {
     return false;
   }
   return tokens.slice(1).some((token) => DAEMON_ENTRY_ARG.test(token));

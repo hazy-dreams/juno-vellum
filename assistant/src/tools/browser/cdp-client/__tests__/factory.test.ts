@@ -2813,46 +2813,40 @@ describe("native renderer browser compatibility", () => {
     _resetHostBridgeCooldown();
     mockSingletonProxy = null;
   });
-  test.each(["macos", "windows"] as const)(
-    "%s web renderer sends CDP to the connected host bridge",
-    async (clientOs) => {
-      mockSingletonProxy = makeMacosBridgeOnlyProxy();
-      const client = getCdpClient(
-        makeContext({
-          conversationId: "conv-native",
-          transportInterface: "web",
-          clientOs,
-        }),
-      );
-      try {
-        expect(await client.send("Page.getFrameTree", {})).toMatchObject({
-          via: "host-bridge",
-        });
-      } finally {
-        client.dispose();
-      }
-    },
-  );
+  test("macos web renderer sends CDP to the connected host bridge", async () => {
+    mockSingletonProxy = makeMacosBridgeOnlyProxy();
+    const client = getCdpClient(
+      makeContext({
+        conversationId: "conv-native",
+        transportInterface: "web",
+        clientOs: "macos",
+      }),
+    );
+    try {
+      expect(await client.send("Page.getFrameTree", {})).toMatchObject({
+        via: "host-bridge",
+      });
+    } finally {
+      client.dispose();
+    }
+  });
 
-  test.each(["macos", "windows"] as const)(
-    "%s web renderer keeps the existing Playwright fallback without a bridge",
-    async (clientOs) => {
-      const client = getCdpClient(
-        makeContext({
-          conversationId: "conv-native",
-          transportInterface: "web",
-          clientOs,
-        }),
-      );
-      try {
-        expect(await client.send("Page.getFrameTree", {})).toMatchObject({
-          via: "local",
-        });
-      } finally {
-        client.dispose();
-      }
-    },
-  );
+  test("macos web renderer keeps the existing Playwright fallback without a bridge", async () => {
+    const client = getCdpClient(
+      makeContext({
+        conversationId: "conv-native",
+        transportInterface: "web",
+        clientOs: "macos",
+      }),
+    );
+    try {
+      expect(await client.send("Page.getFrameTree", {})).toMatchObject({
+        via: "local",
+      });
+    } finally {
+      client.dispose();
+    }
+  });
 
   test("explicit Playwright choice overrides the native browser default", async () => {
     mockSingletonProxy = makeMacosBridgeOnlyProxy();
@@ -2860,7 +2854,7 @@ describe("native renderer browser compatibility", () => {
       makeContext({
         conversationId: "conv-native",
         transportInterface: "web",
-        clientOs: "windows",
+        clientOs: "macos",
       }),
       { mode: "local" },
     );

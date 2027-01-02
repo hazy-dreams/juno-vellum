@@ -775,7 +775,7 @@ test("web browser commands default to the installed streamed Chrome", async () =
   expect(desktopContext?.clientOs).toBe("web");
 });
 
-test.each(["macos", "windows"])(
+test.each(["macos", "linux"])(
   "%s renderer uses the personal browser despite its web transport",
   async (clientOs) => {
     webConversation(clientOs);
@@ -851,14 +851,14 @@ test("follow-up web commands retain an existing personal browser session", async
 });
 
 test("native clients can explicitly select the streamed browser", async () => {
-  webConversation("windows");
+  webConversation("linux");
   const result = await callHandler({
     operation: "snapshot",
     desktop: true,
     conversationId: "conv-default-browser",
   });
   expect(result).toMatchObject({ content: "desktop" });
-  expect(desktopContext?.clientOs).toBe("windows");
+  expect(desktopContext?.clientOs).toBe("linux");
   expect(mockOperationCalls).toHaveLength(0);
 });
 

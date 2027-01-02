@@ -46,7 +46,6 @@ export function shouldUseVirtualDesktop(
   return (
     context.transportInterface === "web" &&
     context.clientOs !== "macos" &&
-    context.clientOs !== "windows" &&
     context.clientOs !== "linux" &&
     canUseVirtualDesktop(context, enabled)
   );

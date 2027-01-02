@@ -897,7 +897,6 @@ export async function runClaudeSdkAgent(
         },
         includePartialMessages: true,
         persistSession: !!store && !run.detachedSession,
-        title: "Assistant conversation",
         ...(session?.resume
           ? {
               resume: session.sessionId,

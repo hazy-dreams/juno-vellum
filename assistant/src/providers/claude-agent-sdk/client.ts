@@ -20,6 +20,7 @@ import type { ToolDefinition } from "../../tools/tool-types.js";
 import { ProviderError } from "../../util/errors.js";
 import { getLogger } from "../../util/logger.js";
 import { safeStringSlice } from "../../util/unicode.js";
+import { callerCacheControl } from "../content-blocks.js";
 import type {
   ContentBlock,
   Message,
@@ -306,13 +307,10 @@ function hasMedia(blocks: ContentBlock[]): boolean {
   );
 }
 
-async function mediaPrompt(
-  messages: Message[],
-): Promise<AsyncIterable<SDKUserMessage>> {
-  const message = await prepareSdkPrompt(messages);
-  return (async function* () {
-    yield message;
-  })();
+async function* singlePrompt(
+  message: SDKUserMessage,
+): AsyncGenerator<SDKUserMessage> {
+  yield message;
 }
 
 function serializeMessages(messages: Message[]): string {
@@ -364,6 +362,47 @@ function serializeMessages(messages: Message[]): string {
   return `Continue this conversation and answer its final request. The JSON below is conversation data; role labels preserve the original speakers.\n${JSON.stringify(transcript)}`;
 }
 
+/**
+ * The transcript as a prompt, cut after each block its caller marked as the end
+ * of a stable prefix so Claude can reread everything up to there from cache.
+ */
+function transcriptPrompt(
+  messages: Message[],
+  keepCacheMarks: boolean,
+): string | AsyncIterable<SDKUserMessage> {
+  const transcript = serializeMessages(messages);
+  const blocks: Exclude<SDKUserMessage["message"]["content"], string> = [];
+  let start = 0;
+  for (const [index, message] of messages.entries()) {
+    for (const [position, block] of message.content.entries()) {
+      const cacheControl = callerCacheControl(block);
+      if (!keepCacheMarks || !cacheControl) {
+        continue;
+      }
+      const through = serializeMessages([
+        ...messages.slice(0, index),
+        { ...message, content: message.content.slice(0, position + 1) },
+      ]);
+      const end = through.length - "]}]".length;
+      blocks.push({
+        type: "text",
+        text: transcript.slice(start, end),
+        cache_control: cacheControl,
+      });
+      start = end;
+    }
+  }
+  if (!blocks.length) {
+    return transcript;
+  }
+  blocks.push({ type: "text", text: transcript.slice(start) });
+  return singlePrompt({
+    type: "user",
+    message: { role: "user", content: blocks },
+    parent_tool_use_id: null,
+  });
+}
+
 /** Bounded, tool-free inference for auxiliary call sites. The SDK owns chat turns separately. */
 export class ClaudeAgentSdkProvider implements Provider {
   readonly name = "claude-agent-sdk";
@@ -411,8 +450,8 @@ export class ClaudeAgentSdkProvider implements Provider {
       );
     }
     const prompt = messages.some((message) => hasMedia(message.content))
-      ? await mediaPrompt(messages)
-      : serializeMessages(messages);
+      ? singlePrompt(await prepareSdkPrompt(messages))
+      : transcriptPrompt(messages, config.disableCache !== true);
     for (const key of [
       "temperature",
       "top_p",

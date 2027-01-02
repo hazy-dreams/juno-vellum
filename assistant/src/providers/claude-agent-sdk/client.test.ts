@@ -153,6 +153,43 @@ describe("Claude subscription auxiliary provider", () => {
     expect(f.close).toHaveBeenCalledTimes(1);
   });
 
+  test("cuts the prompt at a caller's cache mark without changing its text", async () => {
+    const cards: ContentBlock = { type: "text", text: 'Card "one"\n[2] two' };
+    const request: Message[] = [
+      { role: "user", content: [cards, { type: "text", text: "Pick one" }] },
+    ];
+    const cacheControl = { type: "ephemeral", ttl: "1h" };
+    const marked: Message[] = [
+      {
+        role: "user",
+        content: [
+          Object.assign({ cache_control: cacheControl }, cards),
+          { type: "text", text: "Pick one" },
+        ],
+      },
+    ];
+    const f = fixture();
+    await f.provider.sendMessage(request);
+    await f.provider.sendMessage(marked);
+    await f.provider.sendMessage(marked, { config: { disableCache: true } });
+    const [plain, cut, uncached] = f.calls.map(({ prompt }) => prompt);
+    expect(uncached).toBe(plain);
+    if (typeof cut === "string") {
+      throw new Error("expected content blocks");
+    }
+    const sent = (await Array.fromAsync(cut))[0].message.content as {
+      text: string;
+      cache_control?: unknown;
+    }[];
+    expect(sent.map((block) => block.text).join("")).toBe(plain as string);
+    expect(sent.map((block) => block.cache_control)).toEqual([
+      cacheControl,
+      undefined,
+    ]);
+    expect(sent[0].text).toContain("two");
+    expect(sent[0].text).not.toContain("Pick one");
+  });
+
   test("returns forced tool input as data without registering a tool", async () => {
     const f = fixture([success({ structured_output: { ids: ["page-123"] } })]);
     const result = await f.provider.sendMessage(messages, {

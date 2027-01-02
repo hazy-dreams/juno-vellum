@@ -11,6 +11,7 @@ import {
   isDecodableTextMimeType,
   keepFileAsWorkspaceRef,
 } from "../content-block-size.js";
+import { callerCacheControl } from "../content-blocks.js";
 import { fileBlockToProviderText } from "../file-block-text.js";
 import { base64Source, resolveMediaReferences } from "../media-resolve.js";
 import { isEffortSupported } from "../model-catalog.js";
@@ -2099,13 +2100,10 @@ export class AnthropicProvider implements Provider {
       case "text": {
         // Preserve a caller-stamped cache_control breakpoint (a stable prefix
         // block a caller marks so it is cached on its own rather than only as
-        // part of the per-turn anchor prefix). The internal ContentBlock type
-        // omits the field, so reach for it via cast. The Haiku ttl-strip
+        // part of the per-turn anchor prefix). The Haiku ttl-strip
         // downstream still applies. Callers that stamp this keep within the
         // per-request breakpoint budget (≤4), so other callers are unaffected.
-        const cacheControl = (
-          block as { cache_control?: Anthropic.CacheControlEphemeral }
-        ).cache_control;
+        const cacheControl = callerCacheControl(block);
         const text = clampProviderString(block.text);
         return cacheControl
           ? { type: "text", text, cache_control: cacheControl }

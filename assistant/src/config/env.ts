@@ -79,16 +79,6 @@ export function setIngressPublicBaseUrl(value: string | undefined): void {
   _ingressPublicBaseUrl = value;
 }
 
-// ── Runtime HTTP ─────────────────────────────────────────────────────────────
-
-export function getRuntimeHttpPort(): number {
-  return int("RUNTIME_HTTP_PORT") ?? 7821;
-}
-
-export function getRuntimeHttpHost(): string {
-  return str("RUNTIME_HTTP_HOST") || "127.0.0.1";
-}
-
 // ── Qdrant ───────────────────────────────────────────────────────────────────
 
 export function getQdrantUrlEnv(): string | undefined {
@@ -210,11 +200,6 @@ export function validateEnv(): void {
   const gatewayPort = getGatewayPort();
   if (gatewayPort < 1 || gatewayPort > 65535) {
     throw new Error(`Invalid GATEWAY_PORT: ${gatewayPort} (must be 1-65535)`);
-  }
-
-  const httpPort = getRuntimeHttpPort();
-  if (httpPort < 1 || httpPort > 65535) {
-    throw new Error(`Invalid RUNTIME_HTTP_PORT: ${httpPort} (must be 1-65535)`);
   }
 
   for (const warning of checkUnrecognizedEnvVars()) {

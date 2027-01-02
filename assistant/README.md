@@ -35,15 +35,13 @@ cp .env.example .env
 
 ## Configuration
 
-| Variable            | Required | Default                     | Description                                       |
-| ------------------- | -------- | --------------------------- | ------------------------------------------------- |
-| `ANTHROPIC_API_KEY` | Yes      | —                           | Anthropic Claude API key                          |
-| `OPENAI_API_KEY`    | No       | —                           | OpenAI API key                                    |
-| `GEMINI_API_KEY`    | No       | —                           | Google Gemini API key                             |
-| `OLLAMA_API_KEY`    | No       | —                           | API key for authenticated Ollama deployments      |
-| `OLLAMA_BASE_URL`   | No       | `http://127.0.0.1:11434/v1` | Ollama base URL                                   |
-| `RUNTIME_HTTP_PORT` | No       | —                           | Enable the HTTP server (required for gateway/web) |
-| `RUNTIME_HTTP_HOST` | No       | `127.0.0.1`                 | HTTP server bind address                          |
+| Variable            | Required | Default                     | Description                                  |
+| ------------------- | -------- | --------------------------- | -------------------------------------------- |
+| `ANTHROPIC_API_KEY` | Yes      | —                           | Anthropic Claude API key                     |
+| `OPENAI_API_KEY`    | No       | —                           | OpenAI API key                               |
+| `GEMINI_API_KEY`    | No       | —                           | Google Gemini API key                        |
+| `OLLAMA_API_KEY`    | No       | —                           | API key for authenticated Ollama deployments |
+| `OLLAMA_BASE_URL`   | No       | `http://127.0.0.1:11434/v1` | Ollama base URL                              |
 
 ## Usage
 
@@ -204,7 +202,7 @@ The runtime exposes a RESTful HTTP API for Twilio configuration, credential mana
 | POST   | `/v1/integrations/twilio/numbers/assign`    | Assigns an existing Twilio phone number (E.164) and auto-configures webhooks when ingress is available                                      |
 | POST   | `/v1/integrations/twilio/numbers/release`   | Releases a phone number from the Twilio account and clears local references                                                                 |
 
-All endpoints are JWT-authenticated (require a valid JWT with appropriate scopes). Skills and clients should call the gateway URL (default `http://localhost:7830`) rather than the runtime port directly, as the gateway proxies all `/v1/integrations/twilio/*` routes.
+All endpoints are JWT-authenticated (require a valid JWT with appropriate scopes). Skills and clients should call the gateway URL (default `http://localhost:7830`), which proxies all `/v1/integrations/twilio/*` routes.
 
 ### Ingress Webhook Reconciliation
 
@@ -322,7 +320,7 @@ Guardian verification can also be initiated through normal desktop chat. When th
 | `/v1/channel-verification-sessions/revoke` | POST   | Cancel all active sessions and revoke the guardian binding. Body: `{ channel? }`                                                                                                                                                                  |
 | `/v1/channel-verification-sessions/status` | GET    | Check guardian binding status. Query: `?channel=<channel>`                                                                                                                                                                                        |
 
-These endpoints share the same business logic as the HTTP-based verification flow via `verification-outbound-actions.ts`. Skills and clients should call the gateway URL (default `http://localhost:7830`) rather than the runtime port directly.
+These endpoints share the same business logic as the HTTP-based verification flow via `verification-outbound-actions.ts`. Skills and clients should call the gateway URL (default `http://localhost:7830`).
 
 **Security constraint:** Guardian verification control-plane endpoints are restricted to guardian and desktop (trusted) actors only. Non-guardian and unverified-channel actors cannot invoke these endpoints conversationally via tools. Attempts are denied with a message explaining that guardian verification actions are restricted to guardian users.
 
@@ -337,7 +335,7 @@ Channel readiness is exposed via HTTP control-plane endpoints that provide a uni
 | GET    | `/v1/channels/readiness`         | Returns readiness snapshots for the specified channel (query param `channel`, optional) or all channels. Local checks always run; remote checks run by default (`includeRemote=true`) and use a cached result when fresh. Pass `includeRemote=false` to skip remote checks. |
 | POST   | `/v1/channels/readiness/refresh` | Invalidates the cache for the specified channel (or all channels), then returns fresh snapshots. Body: `{ channel?: ChannelId, includeRemote?: boolean }`. `includeRemote` defaults to `true`.                                                                              |
 
-All endpoints are bearer-authenticated. Skills and clients should call the gateway URL (default `http://localhost:7830`) rather than the runtime port directly, as the gateway proxies all `/v1/channels/readiness*` routes.
+All endpoints are bearer-authenticated. Skills and clients should call the gateway URL (default `http://localhost:7830`), which proxies all `/v1/channels/readiness*` routes.
 
 ### Built-in Channel Probes
 
@@ -430,12 +428,12 @@ bun run db:push       # Apply migrations
 docker build -f assistant/Dockerfile -t vellum-assistant:local .
 
 # Run
-docker run --rm -p 3001:3001 \
+docker run --rm \
   -e ANTHROPIC_API_KEY=... \
   vellum-assistant:local
 ```
 
-The image exposes port `3001` and bundles the `assistant` CLI binary.
+The image bundles the `assistant` CLI binary. It has no network port: run it with the gateway image, which reaches it over a socket file in a shared volume. `vellum hatch --remote docker` sets up both.
 
 ## Troubleshooting
 

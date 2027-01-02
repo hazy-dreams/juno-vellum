@@ -11,7 +11,6 @@ describe("Live voice through the shared runtime upgrade", () => {
   function upgrade(token: string, guardianPrincipalId?: string) {
     const runtime = new RuntimeHttpServer();
     const server = {
-      requestIP: () => ({ address: "127.0.0.1" }),
       upgrade: mock(() => true),
     };
     const query = new URLSearchParams({ token });

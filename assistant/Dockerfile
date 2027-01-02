@@ -298,9 +298,6 @@ RUN mkdir -p /run/ces-bootstrap && chmod 777 /run/ces-bootstrap
 
 USER root
 
-EXPOSE 3001
-
-ENV RUNTIME_HTTP_PORT=3001
 ENV IS_CONTAINERIZED=true
 
 COPY packages/block-volume-bootstrap/scripts/*.sh /usr/local/bin/

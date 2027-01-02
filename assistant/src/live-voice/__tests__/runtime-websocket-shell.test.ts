@@ -93,12 +93,16 @@ mock.module("../live-voice-credential-preflight.js", () => ({
 }));
 
 import {
+  ASSISTANT_URL,
+  type RuntimeTestServer,
+  serveRuntime,
+} from "../../runtime/__tests__/runtime-test-server.js";
+import {
   mintActorToken,
   mintGatewayToken,
   upgradeHeaders,
   waitForClose,
 } from "../../runtime/__tests__/runtime-ws-test-utils.js";
-import { RuntimeHttpServer } from "../../runtime/http-server.js";
 
 type JsonFrame = Record<string, unknown>;
 
@@ -190,9 +194,7 @@ function closeClient(ws: WebSocket): void {
 }
 
 describe("RuntimeHttpServer live voice WebSocket shell", () => {
-  let server: RuntimeHttpServer;
-  let baseUrl: string;
-  let wsBaseUrl: string;
+  let server: RuntimeTestServer;
   let clients: WebSocket[];
 
   beforeAll(() => {
@@ -208,11 +210,7 @@ describe("RuntimeHttpServer live voice WebSocket shell", () => {
     resolveStreamingTranscriberMock.mockClear();
     resolvedTranscribers.length = 0;
     clients = [];
-    const port = 21100 + Math.floor(Math.random() * 300);
-    server = new RuntimeHttpServer({ port, hostname: "127.0.0.1" });
-    await server.start();
-    baseUrl = `http://127.0.0.1:${server.actualPort}`;
-    wsBaseUrl = `ws://127.0.0.1:${server.actualPort}`;
+    server = await serveRuntime();
   });
 
   afterEach(async () => {
@@ -223,35 +221,24 @@ describe("RuntimeHttpServer live voice WebSocket shell", () => {
   });
 
   function openLiveVoiceClient(token = mintGatewayToken()): WebSocket {
-    const ws = new WebSocket(
-      `${wsBaseUrl}/v1/live-voice?token=${encodeURIComponent(token)}`,
+    const ws = server.openWebSocket(
+      `/v1/live-voice?token=${encodeURIComponent(token)}`,
     );
     clients.push(ws);
     return ws;
   }
 
   test("rejects unauthorized upgrades before creating a WebSocket", async () => {
-    const missingToken = await fetch(`${baseUrl}/v1/live-voice`, {
+    const missingToken = await server.fetch(`${ASSISTANT_URL}/v1/live-voice`, {
       headers: upgradeHeaders,
     });
     expect(missingToken.status).toBe(401);
 
-    const actorToken = await fetch(
-      `${baseUrl}/v1/live-voice?token=${mintActorToken()}`,
+    const actorToken = await server.fetch(
+      `${ASSISTANT_URL}/v1/live-voice?token=${mintActorToken()}`,
       { headers: upgradeHeaders },
     );
     expect(actorToken.status).toBe(401);
-
-    const externalOrigin = await fetch(
-      `${baseUrl}/v1/live-voice?token=${mintGatewayToken()}`,
-      {
-        headers: {
-          ...upgradeHeaders,
-          Origin: "https://external.example.com",
-        },
-      },
-    );
-    expect(externalOrigin.status).toBe(403);
   });
 
   test("routes start and audio frames through the real live voice session", async () => {

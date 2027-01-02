@@ -6,7 +6,7 @@ import { getConfigReadOnly } from "../../config/loader.js";
 import { DEFAULT_AUTHENTICATED_API_MAX_REQUESTS_PER_MINUTE } from "../../config/schemas/api-rate-limit.js";
 import { getLogger } from "../../util/logger.js";
 import type { HttpErrorResponse } from "../http-errors.js";
-import { isLoopbackAddress, isPrivateAddress } from "./auth.js";
+import { isLoopbackAddress } from "./auth.js";
 
 const log = getLogger("rate-limiter");
 
@@ -306,31 +306,10 @@ export function isRateLimitExemptEndpoint(endpoint: string): boolean {
 }
 
 /**
- * Extract the client IP from a request. Only trusts proxy headers
- * (X-Forwarded-For, X-Real-IP) when the peer IP is loopback or private,
- * meaning the request arrived via the gateway. Direct connections from
- * external clients use the peer IP, preventing header spoofing.
+ * The client's IP as the gateway reports it. A request without one is the
+ * gateway's own and counts as coming from this computer.
  */
-export function extractClientIp(
-  req: Request,
-  server: { requestIP(req: Request): { address: string } | null },
-): string {
-  const peerIp = server.requestIP(req)?.address ?? "0.0.0.0";
-
-  if (isPrivateAddress(peerIp)) {
-    const forwarded = req.headers.get("x-forwarded-for");
-    if (forwarded) {
-      const first = forwarded.split(",")[0].trim();
-      if (first) {
-        return first;
-      }
-    }
-
-    const realIp = req.headers.get("x-real-ip");
-    if (realIp) {
-      return realIp.trim();
-    }
-  }
-
-  return peerIp;
+export function extractClientIp(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0].trim();
+  return forwarded || req.headers.get("x-real-ip")?.trim() || "127.0.0.1";
 }

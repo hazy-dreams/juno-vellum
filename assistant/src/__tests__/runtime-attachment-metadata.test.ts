@@ -35,10 +35,14 @@ import { initializeDb } from "../persistence/db-init.js";
 import * as deliveryChannels from "../persistence/delivery-channels.js";
 import { resetTestTables } from "../persistence/raw-query.js";
 import {
+  ASSISTANT_URL,
+  type RuntimeTestServer,
+  serveRuntime,
+} from "../runtime/__tests__/runtime-test-server.js";
+import {
   mintActorToken,
   mintGatewayToken,
 } from "../runtime/__tests__/runtime-ws-test-utils.js";
-import { RuntimeHttpServer } from "../runtime/http-server.js";
 import * as pendingInteractions from "../runtime/pending-interactions.js";
 import { resetDbForTesting } from "./db-test-helpers.js";
 import {
@@ -61,8 +65,7 @@ const AUTH_HEADERS = { Authorization: `Bearer ${mintActorToken()}` };
 const GATEWAY_HEADERS = { Authorization: `Bearer ${mintGatewayToken()}` };
 
 describe("Runtime attachment metadata", () => {
-  let server: RuntimeHttpServer;
-  let port: number;
+  let server: RuntimeTestServer;
 
   beforeEach(async () => {
     const db = getDb();
@@ -72,10 +75,7 @@ describe("Runtime attachment metadata", () => {
     db.run("DELETE FROM conversations");
     db.run("DELETE FROM conversation_keys");
 
-    // Use a random port to avoid conflicts
-    port = 17000 + Math.floor(Math.random() * 1000);
-    server = new RuntimeHttpServer({ port });
-    await server.start();
+    server = await serveRuntime();
   });
 
   afterEach(async () => {
@@ -102,8 +102,8 @@ describe("Runtime attachment metadata", () => {
     const stored = await uploadAttachment("chart.png", "image/png", "iVBORw==");
     linkAttachmentToMessage(assistantMsg.id, stored.id, 0);
 
-    const res = await fetch(
-      `http://127.0.0.1:${port}/v1/messages?conversationKey=${conversationKey}`,
+    const res = await server.fetch(
+      `${ASSISTANT_URL}/v1/messages?conversationKey=${conversationKey}`,
       { headers: AUTH_HEADERS },
     );
     const body = (await res.json()) as {
@@ -149,8 +149,8 @@ describe("Runtime attachment metadata", () => {
       JSON.stringify([{ type: "text", text: "No attachments here" }]),
     );
 
-    const res = await fetch(
-      `http://127.0.0.1:${port}/v1/messages?conversationKey=${conversationKey}`,
+    const res = await server.fetch(
+      `${ASSISTANT_URL}/v1/messages?conversationKey=${conversationKey}`,
       { headers: AUTH_HEADERS },
     );
     const body = (await res.json()) as {
@@ -170,8 +170,8 @@ describe("Runtime attachment metadata", () => {
       "JVBERA==",
     );
 
-    const res = await fetch(
-      `http://127.0.0.1:${port}/v1/attachments/${stored.id}`,
+    const res = await server.fetch(
+      `${ASSISTANT_URL}/v1/attachments/${stored.id}`,
       { headers: AUTH_HEADERS },
     );
     const body = (await res.json()) as {
@@ -199,8 +199,8 @@ describe("Runtime attachment metadata", () => {
       "c2hhcmVk",
     );
 
-    const res = await fetch(
-      `http://127.0.0.1:${port}/v1/attachments/${stored.id}`,
+    const res = await server.fetch(
+      `${ASSISTANT_URL}/v1/attachments/${stored.id}`,
       { headers: AUTH_HEADERS },
     );
     const body = (await res.json()) as { id: string; filename: string };
@@ -211,8 +211,8 @@ describe("Runtime attachment metadata", () => {
   });
 
   test("GET /attachments/:id returns 404 for nonexistent attachment", async () => {
-    const res = await fetch(
-      `http://127.0.0.1:${port}/v1/attachments/nonexistent-id`,
+    const res = await server.fetch(
+      `${ASSISTANT_URL}/v1/attachments/nonexistent-id`,
       { headers: AUTH_HEADERS },
     );
     const body = (await res.json()) as {
@@ -226,8 +226,7 @@ describe("Runtime attachment metadata", () => {
 
 describe("WhatsApp channel ingress attachment resolution", () => {
   const WHATSAPP_USER_ID = "whatsapp-user-123";
-  let ingressServer: RuntimeHttpServer;
-  let ingressPort: number;
+  let ingressServer: RuntimeTestServer;
 
   function resetIngressTables(): void {
     resetTestTables(
@@ -295,11 +294,7 @@ describe("WhatsApp channel ingress attachment resolution", () => {
     ensureWhatsAppContact();
     noopProcessMessage.mockClear();
 
-    ingressPort = 18000 + Math.floor(Math.random() * 1000);
-    ingressServer = new RuntimeHttpServer({
-      port: ingressPort,
-    });
-    await ingressServer.start();
+    ingressServer = await serveRuntime();
   });
 
   afterEach(async () => {
@@ -320,8 +315,8 @@ describe("WhatsApp channel ingress attachment resolution", () => {
       "JVBERi0x",
     );
 
-    const res = await fetch(
-      `http://127.0.0.1:${ingressPort}/v1/channels/inbound`,
+    const res = await ingressServer.fetch(
+      `${ASSISTANT_URL}/v1/channels/inbound`,
       {
         method: "POST",
         headers: { ...GATEWAY_HEADERS, "Content-Type": "application/json" },
@@ -341,8 +336,8 @@ describe("WhatsApp channel ingress attachment resolution", () => {
     // the missing ID and returns a 400.
     const valid = await uploadAttachment("ok.jpg", "image/jpeg", "base64ok");
 
-    const res = await fetch(
-      `http://127.0.0.1:${ingressPort}/v1/channels/inbound`,
+    const res = await ingressServer.fetch(
+      `${ASSISTANT_URL}/v1/channels/inbound`,
       {
         method: "POST",
         headers: { ...GATEWAY_HEADERS, "Content-Type": "application/json" },
@@ -367,8 +362,8 @@ describe("WhatsApp channel ingress attachment resolution", () => {
     // WhatsApp allows sending images/documents without caption text.
     const img = await uploadAttachment("photo.jpg", "image/jpeg", "/9j/4AAQ");
 
-    const res = await fetch(
-      `http://127.0.0.1:${ingressPort}/v1/channels/inbound`,
+    const res = await ingressServer.fetch(
+      `${ASSISTANT_URL}/v1/channels/inbound`,
       {
         method: "POST",
         headers: { ...GATEWAY_HEADERS, "Content-Type": "application/json" },

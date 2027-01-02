@@ -176,7 +176,7 @@ export interface BackupRunResult {
 }
 
 interface BackupDeps {
-  /** Base URL of the assistant daemon (e.g. http://localhost:7821). */
+  /** Base URL of the assistant daemon. */
   assistantRuntimeBaseUrl: string;
   /**
    * Deadline covering the export request and its body transfer. Defaults to

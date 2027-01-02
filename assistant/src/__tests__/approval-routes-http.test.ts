@@ -14,8 +14,6 @@ import { mockUnownedModeSessions } from "./helpers/mock-conversation.js";
 mock.module("../config/env.js", () => ({
   getGatewayInternalBaseUrl: () => "http://127.0.0.1:7830",
   getGatewayPort: () => 7830,
-  getRuntimeHttpPort: () => 7821,
-  getRuntimeHttpHost: () => "127.0.0.1",
   getRuntimeGatewayOriginSecret: () => undefined,
   getIngressPublicBaseUrl: () => undefined,
   setIngressPublicBaseUrl: () => {},
@@ -104,9 +102,13 @@ mock.module("../ipc/gateway-client.js", () => ({
 
 import { getDb } from "../persistence/db-connection.js";
 import { initializeDb } from "../persistence/db-init.js";
+import {
+  ASSISTANT_URL,
+  type RuntimeTestServer,
+  serveRuntime,
+} from "../runtime/__tests__/runtime-test-server.js";
 import { mintActorToken } from "../runtime/__tests__/runtime-ws-test-utils.js";
 import { AssistantEventHub } from "../runtime/assistant-event-hub.js";
-import { RuntimeHttpServer } from "../runtime/http-server.js";
 import * as pendingInteractions from "../runtime/pending-interactions.js";
 
 await initializeDb();
@@ -267,8 +269,7 @@ const AUTH_HEADERS = {
 };
 
 describe("standalone approval endpoints — HTTP layer", () => {
-  let server: RuntimeHttpServer;
-  let port: number;
+  let server: RuntimeTestServer;
   let _eventHub: AssistantEventHub;
 
   beforeEach(() => {
@@ -285,11 +286,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
     conversationFactory: () => Conversation,
   ): Promise<void> {
     _conversationFactory = conversationFactory;
-    port = 20000 + Math.floor(Math.random() * 1000);
-    server = new RuntimeHttpServer({
-      port,
-    });
-    await server.start();
+    server = await serveRuntime();
   }
 
   async function stopServer(): Promise<void> {
@@ -297,7 +294,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
   }
 
   function url(path: string): string {
-    return `http://127.0.0.1:${port}/v1/${path}`;
+    return `${ASSISTANT_URL}/v1/${path}`;
   }
 
   // ── POST /v1/confirm ─────────────────────────────────────────────────
@@ -329,7 +326,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
         },
       });
 
-      const res = await fetch(url("confirm"), {
+      const res = await server.fetch(url("confirm"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({ requestId: "req-abc", decision: "allow" }),
@@ -350,7 +347,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
     test("returns 404 for unknown requestId", async () => {
       await startServer(() => makeIdleSession());
 
-      const res = await fetch(url("confirm"), {
+      const res = await server.fetch(url("confirm"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({ requestId: "nonexistent", decision: "allow" }),
@@ -371,7 +368,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
       });
 
       // First resolution succeeds
-      const res1 = await fetch(url("confirm"), {
+      const res1 = await server.fetch(url("confirm"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({ requestId: "req-once", decision: "allow" }),
@@ -379,7 +376,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
       expect(res1.status).toBe(200);
 
       // Second resolution fails (already consumed)
-      const res2 = await fetch(url("confirm"), {
+      const res2 = await server.fetch(url("confirm"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({ requestId: "req-once", decision: "deny" }),
@@ -392,7 +389,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
     test("returns 400 for missing requestId", async () => {
       await startServer(() => makeIdleSession());
 
-      const res = await fetch(url("confirm"), {
+      const res = await server.fetch(url("confirm"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({ decision: "allow" }),
@@ -419,7 +416,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
         },
       });
 
-      const res = await fetch(url("confirm"), {
+      const res = await server.fetch(url("confirm"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({ requestId: "req-1", decision: "maybe" }),
@@ -453,7 +450,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
         },
       });
 
-      const res = await fetch(url("confirm"), {
+      const res = await server.fetch(url("confirm"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({
@@ -490,7 +487,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
         },
       });
 
-      const res = await fetch(url("confirm"), {
+      const res = await server.fetch(url("confirm"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({
@@ -531,7 +528,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
         kind: "secret",
       });
 
-      const res = await fetch(url("secret"), {
+      const res = await server.fetch(url("secret"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({
@@ -575,7 +572,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
       });
 
       // WHEN the secret is submitted for that requestId
-      const res = await fetch(url("secret"), {
+      const res = await server.fetch(url("secret"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({
@@ -605,7 +602,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
     test("returns 404 for unknown requestId", async () => {
       await startServer(() => makeIdleSession());
 
-      const res = await fetch(url("secret"), {
+      const res = await server.fetch(url("secret"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({ requestId: "nonexistent", value: "test" }),
@@ -619,7 +616,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
     test("returns 400 for missing requestId", async () => {
       await startServer(() => makeIdleSession());
 
-      const res = await fetch(url("secret"), {
+      const res = await server.fetch(url("secret"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({ value: "test" }),
@@ -633,7 +630,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
     test("returns 400 for invalid delivery", async () => {
       await startServer(() => makeIdleSession());
 
-      const res = await fetch(url("secret"), {
+      const res = await server.fetch(url("secret"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({
@@ -666,7 +663,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
         kind: "secret",
       });
 
-      const res = await fetch(url("secret"), {
+      const res = await server.fetch(url("secret"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({ requestId: "secret-cancel-1" }),
@@ -702,7 +699,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
         kind: "secret",
       });
 
-      const res = await fetch(url("secret"), {
+      const res = await server.fetch(url("secret"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({
@@ -745,7 +742,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
       });
 
       // WHEN that confirmation's requestId is posted to /v1/secret
-      const res = await fetch(url("secret"), {
+      const res = await server.fetch(url("secret"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({
@@ -788,7 +785,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
       await startServer(() => session);
 
       // Send a message that triggers a confirmation_request
-      const res = await fetch(url("messages"), {
+      const res = await server.fetch(url("messages"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({
@@ -810,7 +807,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
       expect(interaction!.confirmationDetails?.toolName).toBe("shell_command");
 
       // Now resolve it via the confirm endpoint
-      const confirmRes = await fetch(url("confirm"), {
+      const confirmRes = await server.fetch(url("confirm"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AUTH_HEADERS },
         body: JSON.stringify({ requestId: "auto-req-1", decision: "allow" }),
@@ -848,7 +845,7 @@ describe("standalone approval endpoints — HTTP layer", () => {
         },
       });
 
-      const res = await fetch(
+      const res = await server.fetch(
         url("pending-interactions?conversationId=conv-meta"),
         {
           method: "GET",

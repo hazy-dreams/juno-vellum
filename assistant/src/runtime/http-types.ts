@@ -155,12 +155,6 @@ export interface SendMessageDeps {
   }>;
 }
 
-export interface RuntimeHttpServerOptions {
-  port?: number;
-  /** Hostname / IP to bind to. Defaults to '127.0.0.1' (loopback-only). */
-  hostname?: string;
-}
-
 /**
  * Structured attachment metadata returned on a history row. Canonical wire
  * shape lives in `@vellumai/assistant-api`; aliased here so route modules can

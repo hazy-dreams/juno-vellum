@@ -7,7 +7,6 @@ describe("Watch capture target through the shared runtime upgrade", () => {
   function upgrade(params: string) {
     const runtime = new RuntimeHttpServer();
     const server = {
-      requestIP: () => ({ address: "127.0.0.1" }),
       upgrade: mock(() => true),
     };
     const response = runtime["handleWatchStreamUpgrade"](

@@ -467,7 +467,7 @@ The standard browser `EventSource` API does not support custom request headers, 
 ```js
 const TOKEN = "<jwt>"; // JWT obtained via the guardian bootstrap flow or assistant auth system
 const res = await fetch(
-  "http://localhost:3001/v1/events?conversationId=a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "http://localhost:7830/v1/events?conversationId=a1b2c3d4-e5f6-7890-abcd-ef1234567890",
   { headers: { Authorization: `Bearer ${TOKEN}` } },
 );
 

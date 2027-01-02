@@ -29,9 +29,9 @@ const call = async (route: string) =>
   (await fetch(`http://assistant${route}`, { unix: path })).status;
 
 test("only the owner can open the line, and it takes WebSocket upgrades", async () => {
-  const server = new RuntimeHttpServer({ port: 0 });
+  const server = new RuntimeHttpServer();
   stop = () => server.stop();
-  await server.startGatewayLine(path);
+  await server.start(path);
 
   expect(statSync(path).mode & 0o777).toBe(0o600);
   expect(await call("/healthz")).toBe(200);

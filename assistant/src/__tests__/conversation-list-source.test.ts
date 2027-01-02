@@ -16,8 +16,6 @@ import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 mock.module("../config/env.js", () => ({
   getGatewayInternalBaseUrl: () => "http://127.0.0.1:7830",
   getGatewayPort: () => 7830,
-  getRuntimeHttpPort: () => 7821,
-  getRuntimeHttpHost: () => "127.0.0.1",
   getRuntimeGatewayOriginSecret: () => undefined,
   getIngressPublicBaseUrl: () => undefined,
   setIngressPublicBaseUrl: () => {},
@@ -26,8 +24,12 @@ mock.module("../config/env.js", () => ({
 import { createConversation } from "../persistence/conversation-crud.js";
 import { getDb } from "../persistence/db-connection.js";
 import { initializeDb } from "../persistence/db-init.js";
+import {
+  ASSISTANT_URL,
+  type RuntimeTestServer,
+  serveRuntime,
+} from "../runtime/__tests__/runtime-test-server.js";
 import { mintActorToken } from "../runtime/__tests__/runtime-ws-test-utils.js";
-import { RuntimeHttpServer } from "../runtime/http-server.js";
 import { resetDbForTesting } from "./db-test-helpers.js";
 
 await initializeDb();
@@ -42,11 +44,10 @@ type ConversationSummary = {
 const AUTH_HEADERS = { Authorization: `Bearer ${mintActorToken()}` };
 
 describe("GET /v1/conversations includes source discriminator", () => {
-  let server: RuntimeHttpServer | null = null;
+  let server: RuntimeTestServer;
 
   beforeEach(async () => {
     await server?.stop();
-    server = null;
     clearTables();
   });
 
@@ -60,7 +61,7 @@ describe("GET /v1/conversations includes source discriminator", () => {
     createConversation("Second conversation");
     await startServer();
 
-    const response = await fetch(url("/conversations"), {
+    const response = await server.fetch(url("/conversations"), {
       headers: AUTH_HEADERS,
     });
     expect(response.status).toBe(200);
@@ -79,7 +80,7 @@ describe("GET /v1/conversations includes source discriminator", () => {
     const created = createConversation("Default-source conversation");
     await startServer();
 
-    const response = await fetch(url("/conversations"), {
+    const response = await server.fetch(url("/conversations"), {
       headers: AUTH_HEADERS,
     });
     expect(response.status).toBe(200);
@@ -99,7 +100,7 @@ describe("GET /v1/conversations includes source discriminator", () => {
     });
     await startServer();
 
-    const response = await fetch(url("/conversations"), {
+    const response = await server.fetch(url("/conversations"), {
       headers: AUTH_HEADERS,
     });
     expect(response.status).toBe(200);
@@ -122,16 +123,10 @@ describe("GET /v1/conversations includes source discriminator", () => {
   }
 
   async function startServer(): Promise<void> {
-    server = new RuntimeHttpServer({
-      port: 0,
-    });
-    await server.start();
+    server = await serveRuntime();
   }
 
   function url(pathname: string): string {
-    if (!server) {
-      throw new Error("server not started");
-    }
-    return `http://127.0.0.1:${server.actualPort}/v1${pathname}`;
+    return `${ASSISTANT_URL}/v1${pathname}`;
   }
 });

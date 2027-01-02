@@ -249,33 +249,6 @@ describe("createWatchStreamWebsocketHandler", () => {
     expect(res!.status).toBe(500);
   });
 
-  test("allows an unauthenticated upgrade when auth is disabled (dev bypass)", async () => {
-    const handler = createWatchStreamWebsocketHandler(
-      makeConfig({ runtimeProxyRequireAuth: false }),
-    );
-    const req = new Request(
-      "http://localhost:7830/v1/watch/stream?mimeType=audio/pcm",
-      { headers: { upgrade: "websocket" } },
-    );
-    const server = makeFakeServer();
-
-    expect(await handler(req, server)).toBeUndefined();
-    expect(server.upgrade).toHaveBeenCalledTimes(1);
-  });
-
-  test("still requires mimeType when auth is disabled", async () => {
-    const handler = createWatchStreamWebsocketHandler(
-      makeConfig({ runtimeProxyRequireAuth: false }),
-    );
-    const req = new Request("http://localhost:7830/v1/watch/stream", {
-      headers: { upgrade: "websocket" },
-    });
-    const server = makeFakeServer();
-    const res = await handler(req, server);
-
-    expect(res!.status).toBe(400);
-  });
-
   /**
    * Watch reads the owner's screen, and the proxy replaces the caller's
    * identity upstream, so the route has to opt into the guardian pin.

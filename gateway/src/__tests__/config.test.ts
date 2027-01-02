@@ -23,7 +23,6 @@ describe("config: hardcoded defaults", () => {
       default: 100 * 1024 * 1024,
     });
     expect(config.maxAttachmentConcurrency).toBe(3);
-    expect(config.runtimeProxyRequireAuth).toBe(true);
     expect(config.trustProxy).toBe(false);
     expect(config.routingEntries).toEqual([]);
     expect(config.logFile.dir).toMatch(/logs$/);
@@ -70,41 +69,6 @@ describe("config: hardcoded defaults", () => {
     } finally {
       if (saved !== undefined) process.env.GATEWAY_TRUST_PROXY = saved;
       else delete process.env.GATEWAY_TRUST_PROXY;
-    }
-  });
-
-  test("runtimeProxyRequireAuth is disabled only by RUNTIME_PROXY_REQUIRE_AUTH", () => {
-    const saved = process.env.RUNTIME_PROXY_REQUIRE_AUTH;
-    try {
-      process.env.RUNTIME_PROXY_REQUIRE_AUTH = "false";
-      expect(loadConfig().runtimeProxyRequireAuth).toBe(false);
-
-      process.env.RUNTIME_PROXY_REQUIRE_AUTH = "true";
-      expect(loadConfig().runtimeProxyRequireAuth).toBe(true);
-    } finally {
-      if (saved !== undefined) {
-        process.env.RUNTIME_PROXY_REQUIRE_AUTH = saved;
-      } else {
-        delete process.env.RUNTIME_PROXY_REQUIRE_AUTH;
-      }
-    }
-  });
-
-  test("runtimeProxyRequireAuth ignores workspace config", () => {
-    const saved = process.env.RUNTIME_PROXY_REQUIRE_AUTH;
-    delete process.env.RUNTIME_PROXY_REQUIRE_AUTH;
-    writeFileSync(
-      join(testWorkspaceDir, "config.json"),
-      JSON.stringify({ gateway: { runtimeProxyRequireAuth: false } }),
-    );
-
-    try {
-      expect(loadConfig().runtimeProxyRequireAuth).toBe(true);
-    } finally {
-      if (saved !== undefined) {
-        process.env.RUNTIME_PROXY_REQUIRE_AUTH = saved;
-      }
-      writeFileSync(join(testWorkspaceDir, "config.json"), "{}");
     }
   });
 

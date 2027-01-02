@@ -34,15 +34,8 @@ const WEBHOOK_PATH_RE = /^\/webhooks\//;
 /**
  * Claims of an OAuth passthrough grant presented as a bearer, or null.
  *
- * The token faces the same validation as one on the authenticated branch:
- * signature, audience, expiry, and policy epoch through
- * {@link validateEdgeToken}, then revocation admission. Turning client-facing
- * auth off is what makes a bearer optional, never what makes an invalid one
- * trusted.
- *
  * The `oauth_proxy_v1` profile is the gate. It carries the single
- * `oauth.proxy` scope, so a grant that stands for its caller here opens one
- * daemon route and holds strictly less than the gateway's own identity.
+ * `oauth.proxy` scope, so a grant opens one daemon route and nothing else.
  */
 function presentedProxyGrant(authHeader: string | null): TokenClaims | null {
   if (!authHeader?.toLowerCase().startsWith("bearer ")) {
@@ -99,14 +92,12 @@ export function createRuntimeProxyHandler(config: GatewayConfig) {
     req = withOAuthProxyGrantPath(req);
     url.pathname = new URL(req.url).pathname;
 
-    // Who the assistant hears this is from: the owner of the edge JWT. Where
-    // none is required (or for OPTIONS), that is the owner of an OAuth
-    // passthrough grant if one was sent, since the passthrough route answers to
-    // nobody else, and otherwise the gateway itself.
+    // Who the assistant hears this is from: the owner of the edge JWT, or the
+    // gateway itself for OPTIONS, since a CORS preflight can't carry a token.
     let caller: AssistantCaller | undefined;
     const authHeader = req.headers.get("authorization");
 
-    if (config.runtimeProxyRequireAuth && req.method !== "OPTIONS") {
+    if (req.method !== "OPTIONS") {
       if (!authHeader || !authHeader.toLowerCase().startsWith("bearer ")) {
         log.warn(
           { method: req.method, path: url.pathname },
@@ -131,9 +122,6 @@ export function createRuntimeProxyHandler(config: GatewayConfig) {
         return Response.json({ error: "Unauthorized" }, { status: 401 });
       }
       caller = callerFromClaims(result.claims);
-    } else {
-      const grant = presentedProxyGrant(authHeader);
-      caller = grant ? callerFromClaims(grant) : undefined;
     }
 
     // The daemon uses flat /v1/... paths. Rewrite any legacy

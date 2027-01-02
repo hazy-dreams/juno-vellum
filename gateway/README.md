@@ -211,14 +211,14 @@ The gateway acts as the single ingress point for all traffic. Dedicated gateway 
 
 ### Auth behavior
 
-By default, proxied requests must include a valid `Authorization: Bearer <jwt>` header with a JWT the gateway signed. Setting `RUNTIME_PROXY_REQUIRE_AUTH=false` in the gateway process environment drops that requirement; workspace config is not consulted.
+Proxied requests must include a valid `Authorization: Bearer <jwt>` header with a JWT the gateway signed. No setting drops that requirement.
 
 `OPTIONS` requests are always allowed without auth (CORS preflight). Telegram webhook requests use their own secret-based verification and are not affected by proxy auth.
 
 ### Examples
 
 ```bash
-# Unauthorized (expect 401 when auth required)
+# Unauthorized (expect 401)
 curl -i http://localhost:7830/v1/assistants/test/health
 
 # Authorized with JWT (expect 200)

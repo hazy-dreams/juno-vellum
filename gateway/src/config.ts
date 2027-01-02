@@ -26,7 +26,6 @@ export type GatewayConfig = {
   routingEntries: RoutingEntry[];
   runtimeInitialBackoffMs: number;
   runtimeMaxRetries: number;
-  runtimeProxyRequireAuth: boolean;
   runtimeTimeoutMs: number;
   shutdownDrainMs: number;
   /** When true, trust X-Forwarded-For for client IP resolution (set when behind a reverse proxy). */
@@ -127,12 +126,6 @@ export function loadConfig(): GatewayConfig {
   const wsConfig = readWorkspaceConfig();
   const gw = (wsConfig.gateway ?? {}) as Record<string, unknown>;
 
-  // Client-facing auth on the runtime proxy is on unless this process was
-  // launched with RUNTIME_PROXY_REQUIRE_AUTH=false. Workspace config is not
-  // consulted, so the setting cannot persist across restarts.
-  const runtimeProxyRequireAuth =
-    process.env.RUNTIME_PROXY_REQUIRE_AUTH !== "false";
-
   // For the settings below, env vars take precedence over workspace config
   // values. This allows the CLI to pass gateway settings directly via the
   // process environment instead of writing to the workspace config file.
@@ -184,7 +177,6 @@ export function loadConfig(): GatewayConfig {
       routingEntryCount: routingEntries.length,
       hasVelayBaseUrl: !!velayBaseUrl,
       port,
-      runtimeProxyRequireAuth,
       runtimeTimeoutMs,
       trustProxy,
     },
@@ -216,7 +208,6 @@ export function loadConfig(): GatewayConfig {
     routingEntries,
     runtimeInitialBackoffMs: 500,
     runtimeMaxRetries: 2,
-    runtimeProxyRequireAuth,
     runtimeTimeoutMs,
     shutdownDrainMs: 5000,
     trustProxy,

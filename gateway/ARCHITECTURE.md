@@ -65,7 +65,7 @@ Paths that match no other route reach the runtime proxy, which validates the tok
 
 **WebSocket upgrades** are handled ahead of the route table, and each upgrade handler authenticates its own caller (see [STT Streaming WebSocket Proxy](#stt-streaming-websocket-proxy)). Live voice, watch and desktop streams admit only the bound guardian.
 
-**Runtime proxy setting.** `RUNTIME_PROXY_REQUIRE_AUTH` decides whether the runtime proxy and the streaming upgrades validate the caller's token. It is on by default and is read only from the process environment, so nothing in the workspace config can change it. It has no effect on routes that declare an `edge` strategy; those have no off switch.
+**Runtime proxy.** The runtime proxy validates the caller's token on every request except `OPTIONS`, because a CORS preflight can't carry one. There is no setting that turns sign-in off.
 
 **Key source files:**
 
@@ -113,7 +113,7 @@ Clients open WebSocket connections through the gateway to the daemon's real-time
 | `sampleRate` | No       | Sample rate in Hz (e.g. `16000`). Passed through to the daemon.                                                                                                                                                                                                                          |
 | `token`      | No       | Edge JWT (alternative to `Authorization: Bearer` header for WS upgrades)                                                                                                                                                                                                                 |
 
-**Auth model:** STT streaming is an authenticated, assistant-scoped path. The client presents a valid edge JWT with an actor principal; service tokens are rejected. Dictation accepts any valid actor; live voice and the watch stream use the same token check and also pin the caller to the bound guardian. When `RUNTIME_PROXY_REQUIRE_AUTH` is off (a development setting, see [Gateway Authentication](#gateway-authentication)), the upgrade proceeds without token validation.
+**Auth model:** STT streaming is an authenticated, assistant-scoped path. The client presents a valid edge JWT with an actor principal; service tokens are rejected. Dictation accepts any valid actor; live voice and the watch stream use the same token check and also pin the caller to the bound guardian.
 
 **Proxy behavior:** The gateway buffers up to 100 downstream messages while the upstream connection to the daemon is being established. If the buffer overflows, the downstream connection is closed with code 1008 (policy violation). Once the upstream connection opens, buffered messages are flushed in order. All subsequent messages are forwarded bidirectionally: client audio frames flow upstream, daemon session events (JSON text frames: `ready`, the transcript and turn-boundary events of the daemon's `SttStreamServerEvent` union, and `error` / `closed`) flow downstream. The gateway forwards these opaquely and needs no change when the daemon adds an event type. When either side closes, the other side is closed with the same code/reason.
 

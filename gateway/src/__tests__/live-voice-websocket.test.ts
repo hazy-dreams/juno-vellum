@@ -176,19 +176,6 @@ describe("createLiveVoiceWebsocketHandler", () => {
     expect(server.upgrade).not.toHaveBeenCalled();
   });
 
-  test("allows unauthenticated upgrade when runtime proxy auth is disabled", async () => {
-    const config = makeConfig({ runtimeProxyRequireAuth: false });
-    const handler = createLiveVoiceWebsocketHandler(config);
-    const req = new Request("http://localhost:7830/v1/live-voice", {
-      headers: { upgrade: "websocket" },
-    });
-    const server = makeFakeServer();
-    const res = await handler(req, server);
-
-    expect(res).toBeUndefined();
-    expect(server.upgrade).toHaveBeenCalledTimes(1);
-  });
-
   test("returns 426 when upgrade header is not websocket", async () => {
     const handler = createLiveVoiceWebsocketHandler(makeConfig());
     const req = new Request(

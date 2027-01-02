@@ -16,6 +16,7 @@ import { emitNotificationSignal } from "../notifications/emit-signal.js";
 import { emitScheduleResultNotification } from "../notifications/schedule-result-producer.js";
 import { getConversation } from "../persistence/conversation-crud.js";
 import { isLifecycleQuiesced } from "../persistence/lifecycle-quiesce.js";
+import { getMainConversationId } from "../persistence/main-conversation-store.js";
 import { invalidateAssistantInferredItemsForConversation } from "../plugins/defaults/memory/task-memory-cleanup.js";
 import { dispatchProviderResolvable } from "../providers/provider-resolvability.js";
 import {
@@ -27,7 +28,6 @@ import {
   type BackgroundJobErrorKind,
   runBackgroundJob,
 } from "../runtime/background-job-runner.js";
-import { findMainConversationId } from "../runtime/main-conversation.js";
 import { publishConversationListChanged } from "../runtime/sync/resource-sync-events.js";
 import { runSequencesOnce } from "../sequence/engine.js";
 import { getSubagentManager } from "../subagent/index.js";
@@ -618,7 +618,7 @@ async function isReady(job: ScheduleJob): Promise<boolean> {
   }
   const conversationId =
     job.mode === "proactive"
-      ? await findMainConversationId()
+      ? getMainConversationId()
       : existingConversationFor(job);
   if (!conversationId) {
     return true;

@@ -894,7 +894,7 @@ Readiness, eligibility, restart behavior, and the gateway snapshot boundary are 
 
 ## Heartbeats
 
-`src/heartbeat/heartbeat-service.ts` wakes the assistant in the main conversation once it has been quiet for 15 minutes. The main conversation is the one bound to the guardian's own iMessage chat. The wake runs in that conversation with its full history and gets only the text of `src/prompts/templates/HEARTBEAT.md`, the time, and the rules for its reply (`src/runtime/main-conversation.ts`).
+`src/heartbeat/heartbeat-service.ts` wakes the assistant in the main conversation once it has been quiet for 15 minutes. The main conversation is the one the key `main` points at (`src/persistence/main-conversation-store.ts`). It is created at startup and again after a clear-all, it can't be deleted or archived, and it always runs with the guardian's trust. On an install that already had an iMessage chat with the guardian, migration 389 made that chat the main one. The wake runs in that conversation with its full history and gets only the text of `src/prompts/templates/HEARTBEAT.md`, the time, and the rules for its reply (`src/runtime/main-conversation.ts`).
 
 - **Always on:** the text and the timing ship with the app, so every install gets improvements to them, and there is no setting for either. Heartbeats stop only while the built-in memory isn't running (`memory.enabled` is false or the `default-memory` plugin is disabled), because they follow up from it.
 - **When it is due** is worked out on every check from the conversation's last message and past runs, so nothing is scheduled. It waits for running turns, subagents and pending wakes.

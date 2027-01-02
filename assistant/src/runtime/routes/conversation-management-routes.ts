@@ -59,6 +59,7 @@ import {
 import type { NonScheduledConversationType } from "../../persistence/conversation-types.js";
 import { enqueueMemoryJob } from "../../persistence/jobs-store.js";
 import { linkRequestLogsToMessage } from "../../persistence/llm-request-log-store.js";
+import { getMainConversationId } from "../../persistence/main-conversation-store.js";
 import { deleteSchedule, getSchedule } from "../../schedule/schedule-store.js";
 import { UserError } from "../../util/errors.js";
 import { getLogger } from "../../util/logger.js";
@@ -493,11 +494,18 @@ async function handleClearAllConversations({ headers = {} }: RouteHandlerArgs) {
   return undefined;
 }
 
+function assertNotMainConversation(conversationId: string): void {
+  if (conversationId === getMainConversationId()) {
+    throw new ConflictError("The main chat can't be deleted or archived.");
+  }
+}
+
 async function handleDeleteConversation({
   pathParams = {},
   headers,
 }: RouteHandlerArgs) {
   const resolvedId = resolveOrThrow(pathParams.id!);
+  assertNotMainConversation(resolvedId);
 
   await cancelScheduleIfLast(resolvedId);
 
@@ -538,6 +546,7 @@ function handleArchiveConversation({
   headers,
 }: RouteHandlerArgs) {
   const resolvedId = resolveOrThrow(pathParams.id!);
+  assertNotMainConversation(resolvedId);
   const archived = archiveConversation(resolvedId);
   if (!archived) {
     throw new NotFoundError(`Conversation ${pathParams.id} not found`);
@@ -582,6 +591,7 @@ function handleArchiveConversationsBulk({
   for (const rawId of rawIds) {
     try {
       const conversationId = resolveOrThrow(rawId);
+      assertNotMainConversation(conversationId);
       const archived = archiveConversation(conversationId);
       if (archived) {
         archivedIds.push(conversationId);

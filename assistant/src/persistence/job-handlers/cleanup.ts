@@ -8,6 +8,7 @@ import { purgeConversationSegments } from "../conversation-crud.js";
 import { runAsyncSqlite } from "../db-async-query.js";
 import { getDb } from "../db-connection.js";
 import { enqueueMemoryJob, type MemoryJob } from "../jobs-store.js";
+import { getMainConversationId } from "../main-conversation-store.js";
 import { rawAll, rawLogsRun, rawRun, rawTelemetryRun } from "../raw-query.js";
 
 const log = getLogger("memory-jobs-worker");
@@ -155,8 +156,8 @@ function parseDeletedCount(stdout: string | undefined): number {
 
 /**
  * Delete conversations that have had no activity (updatedAt) for longer than
- * the configured retention period. Processes in batches so a single job doesn't
- * hold the DB lock for too long.
+ * the configured retention period, except the main conversation. Processes in
+ * batches so a single job doesn't hold the DB lock for too long.
  *
  * Tables with onDelete cascade on conversation FK (memory_segments,
  * conversation_keys, channel_inbound_events, message_runs, call_sessions,
@@ -187,8 +188,9 @@ export function pruneOldConversationsJob(
 
   const stale = rawAll<{ id: string }>(
     "cleanup:pruneOldConversations:stale",
-    `SELECT id FROM conversations WHERE updated_at < ? ORDER BY updated_at ASC LIMIT ?`,
+    `SELECT id FROM conversations WHERE updated_at < ? AND id IS NOT ? ORDER BY updated_at ASC LIMIT ?`,
     cutoffMs,
+    getMainConversationId(),
     PRUNE_BATCH_LIMIT,
   );
   if (stale.length === 0) {

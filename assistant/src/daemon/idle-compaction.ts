@@ -1,88 +1,82 @@
 /**
- * Compacts a quiet long-lived conversation that has filled its context window
- * past `compaction.idle.threshold`, so the next message doesn't stall on
+ * Compacts the main conversation once it is quiet and has filled its context
+ * window past `compaction.idle.threshold`, so the next message doesn't stall on
  * compaction mid-chat. Claude can reread a conversation from its cache for an
  * hour after the last reply, so the wait is short enough to compact before that
  * runs out.
  */
 import { getConfig } from "../config/loader.js";
-import { listConversations } from "../persistence/conversation-queries.js";
+import { getConversation } from "../persistence/conversation-crud.js";
+import { getMainConversationId } from "../persistence/main-conversation-store.js";
 import { getLogger } from "../util/logger.js";
 import { getConversationIfExists } from "./conversation-store.js";
+import { INTERNAL_GUARDIAN_TRUST_CONTEXT } from "./trust-context.js";
 
 const log = getLogger("idle-compaction");
 
 export const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 export const QUIET_MS = 50 * 60 * 1000;
 
-/** The conversations that are never finished, so another message will come. */
-const listLongLivedConversations = () =>
-  listConversations({ originChannel: "imessage" });
-
-/** The last message each conversation was settled at, so it is settled once per threshold. */
-const settledAt = new Map<string, number>();
+/** The last message the conversation was settled at, so it is settled once per threshold. */
+let settledAt: number | null = null;
 let settledThreshold: number | null = null;
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let running = false;
 
-export async function runIdleCompaction(now = Date.now()): Promise<string[]> {
-  const compacted: string[] = [];
+/** Returns whether it compacted the main conversation. */
+export async function runIdleCompaction(now = Date.now()): Promise<boolean> {
   const { enabled, threshold } = getConfig().compaction.idle;
-  if (!enabled) {
-    return compacted;
+  const conversationId = enabled ? getMainConversationId() : null;
+  const row = conversationId ? getConversation(conversationId) : null;
+  if (!row) {
+    return false;
   }
   if (threshold !== settledThreshold) {
-    settledAt.clear();
+    settledAt = null;
     settledThreshold = threshold;
   }
-  for (const row of listLongLivedConversations()) {
-    const lastMessageAt = row.lastMessageAt ?? row.updatedAt;
-    if (now - lastMessageAt < QUIET_MS) {
-      continue;
-    }
-    if (
-      settledAt.get(row.id) === lastMessageAt ||
-      (row.contextCompactedAt != null &&
-        row.contextCompactedAt >= lastMessageAt)
-    ) {
-      continue;
-    }
-    const conversation = await getConversationIfExists(row.id);
-    if (!conversation || conversation.hasInFlightWork()) {
-      continue;
-    }
-    if (conversation.contextFill() < threshold) {
-      settledAt.set(row.id, lastMessageAt);
-      continue;
-    }
-    const owner = await conversation.acquireProcessingFenced();
-    if (owner === null) {
-      continue;
-    }
-    settledAt.set(row.id, lastMessageAt);
-    try {
-      conversation.emitActivityState("thinking", "context_compacting");
-      const result = await conversation.forceCompact();
-      log.info(
-        {
-          conversationId: row.id,
-          compacted: result.compacted,
-          before: result.previousEstimatedInputTokens,
-          after: result.estimatedInputTokens,
-        },
-        "Idle compaction ran",
-      );
-      if (result.compacted) {
-        compacted.push(row.id);
-      }
-    } finally {
-      conversation.emitActivityState("idle", "message_complete");
-      conversation.releaseProcessing(owner);
-      void conversation.kickDrainQueue("loop_complete", "idle_compaction");
-    }
+  const lastMessageAt = row.lastMessageAt ?? row.updatedAt;
+  if (
+    now - lastMessageAt < QUIET_MS ||
+    settledAt === lastMessageAt ||
+    (row.contextCompactedAt != null && row.contextCompactedAt >= lastMessageAt)
+  ) {
+    return false;
   }
-  return compacted;
+  const conversation = await getConversationIfExists(row.id, {
+    trustContext: INTERNAL_GUARDIAN_TRUST_CONTEXT,
+  });
+  if (!conversation || conversation.hasInFlightWork()) {
+    return false;
+  }
+  const owner = await conversation.acquireProcessingFenced();
+  if (owner === null) {
+    return false;
+  }
+  try {
+    await conversation.ensureActorScopedHistory();
+    settledAt = lastMessageAt;
+    if (conversation.contextFill() < threshold) {
+      return false;
+    }
+    conversation.emitActivityState("thinking", "context_compacting");
+    const result = await conversation.forceCompact();
+    log.info(
+      {
+        conversationId: row.id,
+        compacted: result.compacted,
+        before: result.previousEstimatedInputTokens,
+        after: result.estimatedInputTokens,
+      },
+      "Idle compaction ran",
+    );
+    return result.compacted;
+  } finally {
+    conversation.emitActivityState("idle", "message_complete");
+    conversation.releaseProcessing(owner);
+    void conversation.kickDrainQueue("loop_complete", "idle_compaction");
+  }
 }
 
 export function startIdleCompaction(): void {

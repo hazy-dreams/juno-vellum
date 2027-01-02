@@ -178,11 +178,11 @@ Claude Code keeps the very last reply whole after the summary and doesn't show i
 to the model writing one, so the section also says not to call that message
 unanswered. Vellum's own compactor and ChatGPT chats don't use that setting.
 
-Idle compaction (`daemon/idle-compaction.ts`) runs the same `/compact` on a
-long-lived conversation (today the iMessage ones) that has gone quiet and fills
-at least `compaction.idle.threshold` of its profile's context window: 65% by
-default, 30% to 80% in Models & Services. Claude compacts by itself somewhere
-above 80%, so a higher setting would rarely get a turn.
+Idle compaction (`daemon/idle-compaction.ts`) runs the same `/compact` on the
+main conversation once it has gone quiet and fills at least
+`compaction.idle.threshold` of its profile's context window: 65% by default, 30%
+to 80% in Models & Services. Claude compacts by itself somewhere above 80%, so a
+higher setting would rarely get a turn.
 `compaction.idle.enabled`, a switch in the same place, turns it off.
 
 Claude keeps a conversation cached for about an hour after a request, but only

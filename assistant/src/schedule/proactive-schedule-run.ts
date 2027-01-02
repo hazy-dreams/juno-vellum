@@ -1,8 +1,6 @@
 import { getConfig } from "../config/loader.js";
-import {
-  findMainConversationId,
-  wakeMainConversation,
-} from "../runtime/main-conversation.js";
+import { getMainConversationId } from "../persistence/main-conversation-store.js";
+import { wakeMainConversation } from "../runtime/main-conversation.js";
 import { readProactivePermissions } from "./proactive-permissions.js";
 import type { ScheduleJob } from "./schedule-store.js";
 
@@ -36,12 +34,12 @@ async function run(
   job: ProactiveScheduleFields,
   runId: string,
 ): Promise<ProactiveScheduleOutcome> {
-  const conversationId = await findMainConversationId();
+  const conversationId = getMainConversationId();
   if (!conversationId) {
     return {
       status: "failed",
       error:
-        "There is no main conversation. It needs the user's iMessage chat.",
+        "There is no main conversation. The database failed to update at startup.",
     };
   }
   const timeLimitSec = getConfig().timeouts.scheduleTurnTimeoutSec;

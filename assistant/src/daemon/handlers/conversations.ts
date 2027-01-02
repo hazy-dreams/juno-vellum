@@ -11,6 +11,7 @@ import {
   isSuppressedQueuedMessage,
 } from "../../persistence/conversation-crud.js";
 import { resolveConversationId } from "../../persistence/conversation-key-store.js";
+import { ensureMainConversation } from "../../persistence/main-conversation-store.js";
 import { broadcastMessage } from "../../runtime/assistant-event-hub.js";
 import { resolveCapabilities } from "../../runtime/capabilities.js";
 import * as pendingInteractions from "../../runtime/pending-interactions.js";
@@ -71,6 +72,7 @@ export async function clearAllConversations(): Promise<number> {
   // Without this DB clear, that auto-created row survives, contradicting
   // the "clear all conversations" intent.
   await clearAll();
+  ensureMainConversation();
   return cleared;
 }
 

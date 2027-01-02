@@ -29,6 +29,7 @@ import { initializeDb } from "../persistence/db-init.js";
 import { startEmbeddingRuntimeManager } from "../persistence/embeddings/embedding-backend.js";
 import { maybeEnqueueLexicalBackfillOnUpgrade } from "../persistence/job-handlers/message-lexical-backfill.js";
 import { clearLifecycleQuiesce } from "../persistence/lifecycle-quiesce.js";
+import { ensureMainConversation } from "../persistence/main-conversation-store.js";
 import { isPlatformClientConfigured } from "../platform/client.js";
 import { startConsentRefresh } from "../platform/consent-cache.js";
 import { ensurePromptFiles } from "../prompts/system-prompt.js";
@@ -273,6 +274,13 @@ export async function runDaemon(): Promise<void> {
       deferredMigrations: initResult.deferredMigrations,
       validationError: initResult.validationError,
     };
+    if (migrationsOk) {
+      try {
+        ensureMainConversation();
+      } catch (err) {
+        log.error({ err }, "Could not create the main conversation");
+      }
+    }
     const modeSessionRecovery = migrationsOk
       ? recoverModeSessionsBeforeDbReady()
       : null;

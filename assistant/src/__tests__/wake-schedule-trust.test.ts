@@ -24,6 +24,7 @@ import {
   createConversation,
   setConversationOriginChannelIfUnset,
 } from "../persistence/conversation-crud.js";
+import { setConversationKey } from "../persistence/conversation-key-store.js";
 import { getDb, getSqliteFrom } from "../persistence/db-connection.js";
 import { initializeDb } from "../persistence/db-init.js";
 import type { WakeOptions } from "../runtime/agent-wake.js";
@@ -131,6 +132,17 @@ describe("an owner-authored defer on a guardian-owned conversation", () => {
         "conv-vellum",
       ),
     ).toHaveProperty("trustContext", INTERNAL_GUARDIAN_TRUST_CONTEXT);
+  });
+
+  test("the main conversation is guardian-owned whatever channel it started on", () => {
+    setConversationOriginChannelIfUnset(TARGET, "imessage");
+    expect(recoverRestingTrustContext(TARGET)).toBeNull();
+
+    setConversationKey("main", TARGET);
+    expect(buildWakeScheduleOptions(OWNER_WAKE_JOB, TARGET)).toHaveProperty(
+      "trustContext",
+      INTERNAL_GUARDIAN_TRUST_CONTEXT,
+    );
   });
 
   test("the schedule's inference profile still rides along", () => {

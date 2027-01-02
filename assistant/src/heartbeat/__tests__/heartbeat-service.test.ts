@@ -14,27 +14,18 @@ import type { WakeOptions, WakeResult } from "../../runtime/agent-wake.js";
 
 const MAIN = "conv-main";
 const SIDE = "conv-side";
-const MAIN_CHAT = "chat-123";
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
 // Stored times only move forward, so every test gets its own two days.
 let now = Date.UTC(2026, 0, 5, 18, 0, 0);
 
-let guardianChatId: string | null = MAIN_CHAT;
 let pendingWake = false;
 let inFlightWork = false;
 let diskIsFull = false;
 let wake: (options: WakeOptions) => Promise<WakeResult>;
 const wakes: WakeOptions[] = [];
 
-const guardianDeliveryReader =
-  await import("../../contacts/guardian-delivery-reader.js");
-mock.module("../../contacts/guardian-delivery-reader.js", () => ({
-  ...guardianDeliveryReader,
-  getGuardianDelivery: async () =>
-    guardianChatId ? [{ externalChatId: guardianChatId }] : [],
-}));
 const conversationRegistry =
   await import("../../daemon/conversation-registry.js");
 mock.module("../../daemon/conversation-registry.js", () => ({
@@ -61,8 +52,8 @@ const { addMessage, createConversation } =
   await import("../../persistence/conversation-crud.js");
 const { getDb } = await import("../../persistence/db-connection.js");
 const { initializeDb } = await import("../../persistence/db-init.js");
-const { upsertBinding } =
-  await import("../../persistence/external-conversation-store.js");
+const { deleteConversationKey, setConversationKey } =
+  await import("../../persistence/conversation-key-store.js");
 const { clearLifecycleQuiesce, setLifecycleQuiesce } =
   await import("../../persistence/lifecycle-quiesce.js");
 const { getWorkspacePluginsDir } = await import("../../util/platform.js");
@@ -98,23 +89,13 @@ async function say(
 beforeEach(() => {
   now += 2 * DAY;
   setSystemTime(new Date(now - DAY / 2));
-  for (const table of [
-    "heartbeat_runs",
-    "messages",
-    "external_conversation_bindings",
-    "conversations",
-  ]) {
+  for (const table of ["heartbeat_runs", "messages", "conversations"]) {
     getDb().run(`DELETE FROM ${table}`);
   }
   createConversation({ id: MAIN });
   createConversation({ id: SIDE });
   setSystemTime(new Date(now));
-  upsertBinding({
-    conversationId: MAIN,
-    sourceChannel: "imessage",
-    externalChatId: MAIN_CHAT,
-  });
-  guardianChatId = MAIN_CHAT;
+  setConversationKey("main", MAIN);
   pendingWake = false;
   inFlightWork = false;
   diskIsFull = false;
@@ -193,7 +174,7 @@ describe("when a heartbeat is due", () => {
   test.each([
     ["memory is off", () => setConfig("memory", { enabled: false })],
     ["the built-in memory plugin is disabled", disableMemoryPlugin],
-    ["there is no main conversation", () => void (guardianChatId = null)],
+    ["there is no main conversation", () => deleteConversationKey("main")],
   ])("never while %s", async (_reason, arrange) => {
     await say("user", 20);
     arrange();

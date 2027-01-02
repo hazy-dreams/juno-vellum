@@ -4370,7 +4370,9 @@ export async function clearAll(): Promise<{
   await runOrThrow("DELETE FROM attachments");
   await runOrThrow("DELETE FROM tool_invocations");
   await runOrThrow("DELETE FROM messages");
-  await runOrThrow("DELETE FROM conversations");
+  // A sqlite3 subprocess doesn't enforce foreign keys unless asked, and without
+  // them the cascade leaves rows like `conversation_keys` pointing at nothing.
+  await runOrThrow("PRAGMA foreign_keys=ON; DELETE FROM conversations");
   // Subagent lifecycle records reference conversations by id without an FK
   // cascade; wipe them explicitly so labels/objectives don't survive (or
   // rehydrate after) a clear-all.

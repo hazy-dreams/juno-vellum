@@ -27,10 +27,6 @@ const replyDeliveryCalls: Array<{
 }> = [];
 let siblingDeliveryStatuses: string[] = [];
 let siblingStreamedReplyTs: string | undefined;
-let deliverChannelReplyImpl: (
-  callbackUrl: string,
-  payload: Record<string, unknown>,
-) => Promise<Record<string, unknown>> = async () => ({ ok: true });
 let deliverReplyViaCallbackImpl: (
   ...args: unknown[]
 ) => Promise<void> = async () => {};
@@ -86,7 +82,7 @@ mock.module("../../gateway-client.js", () => ({
     payload: Record<string, unknown>,
   ) => {
     deliveredChannelReplies.push({ callbackUrl, payload });
-    return deliverChannelReplyImpl(callbackUrl, payload);
+    return { ok: true };
   },
 }));
 
@@ -214,7 +210,6 @@ beforeEach(() => {
   replyDeliveryCalls.length = 0;
   siblingDeliveryStatuses = [];
   siblingStreamedReplyTs = undefined;
-  deliverChannelReplyImpl = async () => ({ ok: true });
   deliverReplyViaCallbackImpl = async () => {};
 });
 
@@ -1104,16 +1099,12 @@ describe("processChannelMessageInBackground read receipts", () => {
     new Promise((resolve) => setTimeout(resolve, 10));
 
   /** A conversation mid-turn; `release()` lets the waiting turns run. */
-  function registerBusyConversation(
-    conversationId: string,
-    extra?: Partial<Conversation>,
-  ): {
+  function registerBusyConversation(conversationId: string): {
     release: () => void;
   } {
     let processing = true;
     const idleWaiters = new Set<() => void>();
     const fake = {
-      ...extra,
       isProcessing: () => processing,
       waitForIdle: () =>
         new Promise<boolean>((resolve) => {
@@ -1148,6 +1139,7 @@ describe("processChannelMessageInBackground read receipts", () => {
     eventId: string,
     processMessage: MessageProcessor,
     isSenderMessage?: boolean,
+    chatType?: string,
   ): void {
     processChannelMessageInBackground({
       processMessage,
@@ -1161,6 +1153,7 @@ describe("processChannelMessageInBackground read receipts", () => {
       metadataHints: [],
       replyCallbackUrl: callbackUrl,
       ...(isSenderMessage ? { isSenderMessage } : {}),
+      ...(chatType ? { chatType } : {}),
     });
   }
 
@@ -1247,72 +1240,51 @@ describe("processChannelMessageInBackground read receipts", () => {
     expect(seenAtStart).toEqual([true, true, false]);
   });
 
-  describe("while the conversation is compacting", () => {
-    const notice = {
-      callbackUrl,
-      payload: {
-        chatId: "chat-1",
-        text: "One moment, chat is compacting...",
-        assistantId: "self",
-      },
-    };
+  describe("activity while a text waits behind a running turn", () => {
+    const phases = (): unknown[] => sentActivity.map(({ phase }) => phase);
 
-    function textDuringCompaction(options: {
-      chatType: string;
-      isSenderMessage: boolean;
-    }) {
-      const busy = registerBusyConversation("conv-compacting", {
-        claimCompactionNotice: () => true,
-      });
-      const seenAtStart: number[] = [];
-      processChannelMessageInBackground({
-        processMessage: recordingProcessor(seenAtStart),
-        conversationId: "conv-compacting",
-        eventId: "evt-compacting",
-        content: "stop",
-        sourceChannel: "imessage",
-        sourceInterface: "imessage",
-        externalChatId: "chat-1",
-        trustCtx,
-        metadataHints: [],
-        replyCallbackUrl: callbackUrl,
-        ...options,
-      });
-      return { busy, seenAtStart };
-    }
-
-    test("tells the sender at once and still answers afterwards", async () => {
-      const { busy, seenAtStart } = textDuringCompaction({
-        chatType: "imessage",
-        isSenderMessage: true,
-      });
-      await flush();
-      expect(deliveredChannelReplies).toEqual([notice]);
-      expect(seenAtStart).toEqual([]);
-
-      busy.release();
-      await flush();
-      expect(seenAtStart).toHaveLength(1);
-    });
-
-    test("a notice that cannot be sent does not lose the message", async () => {
-      deliverChannelReplyImpl = async () => {
-        throw new Error("offline");
+    test("shows from arrival until the reply, past an earlier turn clearing it", async () => {
+      const busy = registerBusyConversation("conv-dots");
+      const shownAtStart: unknown[] = [];
+      const processor: MessageProcessor = async () => {
+        await flush();
+        shownAtStart.push(phases().at(-1));
+        return { messageId: "user-msg" };
       };
-      const { busy, seenAtStart } = textDuringCompaction({
-        chatType: "imessage",
-        isSenderMessage: true,
-      });
-      busy.release();
+      dispatch("conv-dots", "evt-dots-1", processor, true, "imessage");
+      dispatch("conv-dots", "evt-dots-2", processor, true, "imessage");
       await flush();
-      expect(seenAtStart).toHaveLength(1);
+      expect(phases()).toEqual(["thinking", "thinking"]);
+      expect(shownAtStart).toEqual([]);
+
+      busy.release();
+      while (shownAtStart.length < 2) {
+        await flush();
+      }
+      await flush();
+      expect(shownAtStart).toEqual(["thinking", "thinking"]);
+      expect(phases().at(-1)).toBe("idle");
     });
 
-    test("says nothing to a reaction or a room that did not address it", async () => {
-      textDuringCompaction({ chatType: "imessage", isSenderMessage: false });
-      textDuringCompaction({ chatType: "channel", isSenderMessage: true });
+    test("stays off for a reaction or a room that did not address it", async () => {
+      registerBusyConversation("conv-quiet");
+      const processor = recordingProcessor([]);
+      dispatch("conv-quiet", "evt-reaction", processor, false, "imessage");
+      dispatch("conv-quiet", "evt-room", processor, true, "channel");
       await flush();
-      expect(deliveredChannelReplies).toEqual([]);
+      expect(phases()).toEqual([]);
+    });
+
+    test("is cleared when the turn never starts", async () => {
+      setConversation("conv-dots-broken", {
+        isProcessing: () => {
+          throw new Error("registry is broken");
+        },
+      } as unknown as Conversation);
+      const processor = recordingProcessor([]);
+      dispatch("conv-dots-broken", "evt-broken", processor, true, "imessage");
+      await flush();
+      expect(phases()).toEqual(["thinking", "idle"]);
     });
   });
 

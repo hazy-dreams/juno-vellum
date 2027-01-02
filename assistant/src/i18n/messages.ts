@@ -16,7 +16,6 @@ import { DEFAULT_LOCALE, type SupportedLocale } from "./locales.js";
 export const MESSAGE_KEYS = {
   CHANNEL_FILES_UNDELIVERED: "channel.files.undelivered",
   CONVERSATION_CLEAN_SELF_MANAGED: "conversation.clean.selfManaged",
-  CONVERSATION_COMPACTING: "conversation.compacting",
   CONVERSATION_TITLE_GENERATING: "conversation.title.generating",
   CONVERSATION_TITLE_UNTITLED: "conversation.title.untitled",
   CHATGPT_MODELS_SIGN_IN_REQUIRED: "inference.chatgptModels.signInRequired",
@@ -43,7 +42,6 @@ export const MESSAGE_CATALOGS: Record<
     "channel.files.undelivered": "These files could not be delivered:",
     "conversation.clean.selfManaged":
       "Nothing to clean. The model manages its own context in this conversation; use /compact to compact it.",
-    "conversation.compacting": "One moment, chat is compacting...",
     "conversation.title.generating": "Generating title...",
     "conversation.title.untitled": "Untitled Conversation",
     "inference.chatgptModels.credentialsUnavailable":
@@ -66,7 +64,6 @@ export const MESSAGE_CATALOGS: Record<
     "channel.files.undelivered": "No se pudieron entregar estos archivos:",
     "conversation.clean.selfManaged":
       "No hay nada que limpiar. El modelo gestiona su propio contexto en esta conversación; usa /compact para compactarlo.",
-    "conversation.compacting": "Un momento, estoy compactando el chat...",
     "conversation.title.generating": "Generando título...",
     "conversation.title.untitled": "Sin título",
     "inference.chatgptModels.credentialsUnavailable":
@@ -90,7 +87,6 @@ export const MESSAGE_CATALOGS: Record<
     "channel.files.undelivered": "Не удалось доставить эти файлы:",
     "conversation.clean.selfManaged":
       "Очищать нечего. Claude сам управляет контекстом в этом разговоре; используйте /compact, чтобы сжать его.",
-    "conversation.compacting": "Минутку, чат сжимается...",
     "conversation.title.generating": "Создание названия...",
     "conversation.title.untitled": "Без названия",
     "inference.chatgptModels.credentialsUnavailable":
@@ -114,7 +110,6 @@ export const MESSAGE_CATALOGS: Record<
     "channel.files.undelivered": "以下文件无法送达：",
     "conversation.clean.selfManaged":
       "没有需要清理的内容。Claude 在此对话中自行管理上下文；使用 /compact 进行压缩。",
-    "conversation.compacting": "请稍等，正在压缩对话...",
     "conversation.title.generating": "标题生成中...",
     "conversation.title.untitled": "无标题",
     "inference.chatgptModels.credentialsUnavailable":
@@ -137,7 +132,6 @@ export const MESSAGE_CATALOGS: Record<
     "channel.files.undelivered": "以下檔案無法送達：",
     "conversation.clean.selfManaged":
       "沒有需要清理的內容。Claude 在此對話中自行管理上下文；使用 /compact 進行壓縮。",
-    "conversation.compacting": "請稍候，正在壓縮對話...",
     "conversation.title.generating": "標題產生中...",
     "conversation.title.untitled": "未命名",
     "inference.chatgptModels.credentialsUnavailable":

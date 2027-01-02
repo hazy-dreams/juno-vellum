@@ -504,8 +504,10 @@ describe("AgentMail channel", () => {
       socket.terminate();
     }
     provider.store("missed");
-    await until(() => delivered.length === 1);
-    expect(provider.subscriptions).toHaveLength(2);
+    await until(
+      () => provider.subscriptions.length === 2 && delivered.length > 0,
+    );
+    expect(delivered.map((p) => p.externalMessageId)).toEqual(["missed"]);
   });
 
   test("mail the assistant could not take is kept for the next read", async () => {

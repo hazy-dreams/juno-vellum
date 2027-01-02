@@ -18,13 +18,12 @@ import {
   guardianForChannel,
 } from "../../../contacts/guardian-delivery-reader.js";
 import { isConversationBusyError } from "../../../daemon/conversation-messaging.js";
-import { findConversation } from "../../../daemon/conversation-registry.js";
 import type { TrustContext } from "../../../daemon/trust-context-types.js";
 import {
   nextArrival,
   trackWaitingChannelTurn,
 } from "../../../daemon/waiting-channel-turns.js";
-import { MESSAGE_KEYS, negotiateLocale, t } from "../../../i18n/index.js";
+import { negotiateLocale } from "../../../i18n/index.js";
 import type { ProviderMessageMetadata } from "../../../messaging/provider-message-metadata.js";
 import {
   channelActivityRefreshMs,
@@ -48,6 +47,7 @@ import {
 } from "../../../persistence/delivery-status.js";
 import { resolveGuardianName } from "../../../prompts/user-reference.js";
 import { getLogger } from "../../../util/logger.js";
+import { createKeyedSingleFlight } from "../../../util/single-flight.js";
 import { DAEMON_INTERNAL_ASSISTANT_ID } from "../../assistant-scope.js";
 import {
   buildApprovalUIMetadata,
@@ -223,22 +223,15 @@ export function processChannelMessageInBackground(
     isSenderMessage: isSenderMessage === true,
   });
 
-  if (
-    isSenderMessage &&
-    replyCallbackUrl &&
-    shouldShowActivityImmediately({ chatType, botMentioned }) &&
-    findConversation(conversationId)?.claimCompactionNotice()
-  ) {
-    void deliverChannelReply(replyCallbackUrl, {
-      chatId: externalChatId,
-      text: t(
-        MESSAGE_KEYS.CONVERSATION_COMPACTING,
-        negotiateLocale(sourceLanguageCode ? [sourceLanguageCode] : []),
-      ),
-      assistantId: assistantId ?? DAEMON_INTERNAL_ASSISTANT_ID,
-    }).catch((err) => {
-      log.warn({ err, conversationId }, "Failed to send a compaction notice");
-    });
+  const isAddressed = shouldShowActivityImmediately({ chatType, botMentioned });
+  const channelActivity = startChannelActivity({
+    replyCallbackUrl,
+    conversationId,
+    chatId: externalChatId,
+    initiatorUserId: slackInbound?.actorExternalUserId,
+  });
+  if (isSenderMessage && isAddressed) {
+    channelActivity?.show();
   }
 
   // Defer the whole turn + delivery until the conversation's processing lock is
@@ -251,16 +244,10 @@ export function processChannelMessageInBackground(
   void withChannelTurnAdmission(conversationId, async () => {
     stopWaiting();
     readReceipt?.start();
-    const channelActivity = startChannelActivity({
-      replyCallbackUrl,
-      conversationId,
-      chatId: externalChatId,
-      initiatorUserId: slackInbound?.actorExternalUserId,
-      startImmediately: shouldShowActivityImmediately({
-        chatType,
-        botMentioned,
-      }),
-    });
+    if (isAddressed) {
+      // The turn before this one clears the chat's indicator as it ends.
+      channelActivity?.show();
+    }
     const stopApprovalWatcher = replyCallbackUrl
       ? startPendingApprovalPromptWatcher({
           conversationId,
@@ -501,6 +488,7 @@ export function processChannelMessageInBackground(
   }).catch((err) => {
     stopWaiting();
     readReceipt?.abandon();
+    channelActivity?.stop();
     log.error(
       { err, conversationId, eventId },
       "Channel turn admission failed unexpectedly",
@@ -519,7 +507,16 @@ export function processChannelMessageInBackground(
  */
 const ACTIVITY_PHASE_POLL_MS = 1_000;
 
+/**
+ * Activity requests per conversation, sent one at a time in the order they were
+ * made. Messages waiting in one conversation share its indicator, so a turn's
+ * last `idle` must land before the next turn shows it again.
+ */
+const sendInOrder = createKeyedSingleFlight();
+
 type ChannelActivityController = {
+  /** Show the indicator, or assert it again if it is already showing. */
+  show: () => void;
   observeEvent: (msg: AssistantEvent) => void;
   stop: () => void;
 };
@@ -558,7 +555,8 @@ export function shouldShowActivityImmediately(params: {
 }
 
 /**
- * Drive one conversation's activity indicator for the length of a turn.
+ * Drive one conversation's activity indicator for a message, from its arrival
+ * to the end of its turn.
  *
  * The indicator is held back until the turn is known to be producing a reply,
  * because a channel where the assistant was not addressed may process a
@@ -576,7 +574,6 @@ function startChannelActivity(params: {
   conversationId: string;
   chatId: string;
   initiatorUserId?: string;
-  startImmediately: boolean;
 }): ChannelActivityController | undefined {
   const { replyCallbackUrl, conversationId, chatId, initiatorUserId } = params;
   if (!replyCallbackUrl || !supportsChannelActivity(replyCallbackUrl)) {
@@ -590,9 +587,6 @@ function startChannelActivity(params: {
   let observedAssistantText = "";
   let lastPhase: AssistantActivityPhase | undefined;
 
-  // Serialized so a later phase cannot overtake an earlier one and leave the
-  // channel showing a state the turn has already left.
-  let pending: Promise<unknown> = Promise.resolve();
   let outstanding = 0;
 
   const deliver = (phase: AssistantActivityPhase): Promise<boolean> =>
@@ -627,19 +621,17 @@ function startChannelActivity(params: {
     }
     lastPhase = phase;
     outstanding += 1;
-    pending = pending
-      .then(async () => {
-        const ok = await deliver(phase);
-        // A lost terminal transition is not cosmetic: a channel that holds its
-        // indicator keeps showing the assistant as working until something
-        // else changes it, which on Slack is an hour away.
-        if (!ok && options?.retryOnce) {
-          await deliver(phase);
-        }
-      })
-      .finally(() => {
-        outstanding -= 1;
-      });
+    void sendInOrder(conversationId, async () => {
+      const ok = await deliver(phase);
+      // A lost terminal transition is not cosmetic: a channel that holds its
+      // indicator keeps showing the assistant as working until something
+      // else changes it, which on Slack is an hour away.
+      if (!ok && options?.retryOnce) {
+        await deliver(phase);
+      }
+    }).finally(() => {
+      outstanding -= 1;
+    });
   };
 
   const currentPhase = (): AssistantActivityPhase =>
@@ -665,18 +657,15 @@ function startChannelActivity(params: {
   (interval as { unref?: () => void }).unref?.();
 
   const show = (): void => {
-    if (stopped || showing) {
+    if (stopped) {
       return;
     }
     showing = true;
     send(currentPhase());
   };
 
-  if (params.startImmediately) {
-    show();
-  }
-
   return {
+    show,
     observeEvent(msg) {
       if (stopped || showing || msg.type !== "assistant_text_delta") {
         return;

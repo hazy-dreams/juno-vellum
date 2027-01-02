@@ -6,6 +6,7 @@ import { ProviderError, type ProviderErrorReason } from "../../util/errors.js";
 import { getLogger } from "../../util/logger.js";
 import { extractRetryAfterMs } from "../../util/retry.js";
 import { clampProviderString } from "../content-block-size.js";
+import { callerCacheControl } from "../content-blocks.js";
 import { fileBlockToProviderText } from "../file-block-text.js";
 import { base64Source, resolveMediaReferences } from "../media-resolve.js";
 import {
@@ -1261,12 +1262,20 @@ export class OpenAIResponsesProvider implements Provider {
       ...orphanedResultBlocks,
       ...toolResultImages,
     ];
-    if (userContent.length > 0) {
+    // OpenAI caches a prefix only where a message ends, so a block the caller
+    // marked as the end of a stable prefix ends its own message.
+    let start = 0;
+    for (const [index, block] of userContent.entries()) {
+      const isLast = index === userContent.length - 1;
+      if (!isLast && !callerCacheControl(block)) {
+        continue;
+      }
       result.push(
-        this.toResponsesUserMessage(userContent, {
+        this.toResponsesUserMessage(userContent.slice(start, index + 1), {
           scaledDown: inSession ? toolResultImages : [],
         }),
       );
+      start = index + 1;
     }
   }
 

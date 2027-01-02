@@ -94,6 +94,8 @@ export interface RuntimeMessageConversationOptions {
   onEvent?: (msg: AssistantEvent) => void;
   /** When a channel message arrived (`nextArrival`), so a later stop covers it. */
   arrival?: number;
+  /** See `ProcessMessageOptions.dropDraftSignal`. */
+  dropDraftSignal?: AbortSignal;
   /**
    * Optional LLM call-site identifier. Channel ingress and other inbound paths
    * may pass this so the daemon's per-call provider config picks up the right

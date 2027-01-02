@@ -681,3 +681,45 @@ describe("processMessage after a stop", () => {
     expect(clean.forceClean).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("processMessage when a quick follow-up drops the draft", () => {
+  const reason = { kind: "answered_with_next_message" };
+
+  /** Runs a turn and returns what its own controller was aborted with. */
+  const run = async (signalAt: "before" | "during" | "after") => {
+    resolveSlashForTest = (content) => ({ kind: "passthrough", content });
+    const followUp = new AbortController();
+    const turn = new AbortController();
+    const conversation = Object.assign(makeTestConversation(), {
+      abortController: turn,
+    });
+    activeConversation = conversation;
+    if (signalAt === "before") {
+      followUp.abort(reason);
+    }
+    conversation.runAgentLoop.mockImplementation(async () => {
+      if (signalAt === "before") {
+        expect(turn.signal.aborted).toBe(true);
+      }
+      if (signalAt === "during") {
+        followUp.abort(reason);
+      }
+      return undefined;
+    });
+    await processMessage("conv-display-content", "check this out", {
+      dropDraftSignal: followUp.signal,
+    });
+    followUp.abort(reason);
+    expect(conversation.runAgentLoop).toHaveBeenCalledTimes(1);
+    return turn.signal;
+  };
+
+  test("its turn is cancelled, even if it had not started", async () => {
+    expect((await run("before")).reason).toBe(reason);
+    expect((await run("during")).reason).toBe(reason);
+  });
+
+  test("a finished turn is left alone", async () => {
+    expect((await run("after")).aborted).toBe(false);
+  });
+});

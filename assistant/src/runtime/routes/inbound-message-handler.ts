@@ -1710,6 +1710,7 @@ async function routeChannelInbound(
         eventId: result.eventId,
         isSenderMessage: true,
         arrival,
+        sentAt: sourceMetadata?.sentAt,
         content: contentForProcessing,
         displayContent: displayContentForProcessing,
         attachmentIds: hasAttachments ? attachmentIds : undefined,

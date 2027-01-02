@@ -93,7 +93,10 @@ import {
 } from "../tools/tool-profiler.js";
 import type { UsageActor } from "../usage/actors.js";
 import type { LoggedCallSite } from "../usage/types.js";
-import { isPreemptedByNewMessage } from "../util/abort-reasons.js";
+import {
+  isAnsweredWithNextMessage,
+  isPreemptedByNewMessage,
+} from "../util/abort-reasons.js";
 import { getLogger } from "../util/logger.js";
 import { timeAgo } from "../util/time.js";
 import { getWorkspaceGitService } from "../workspace/git-service.js";
@@ -1051,6 +1054,26 @@ export async function runAgentLoopImpl(
   };
   let eventHandlerDeps: EventHandlerDeps | undefined;
 
+  /**
+   * Drop a draft the next turn answers instead: nobody saw it, so no later turn
+   * may read it as said. A turn that called a tool keeps its rows.
+   */
+  const dropUnsentDraft = (): boolean => {
+    if (
+      !isAnsweredWithNextMessage(abortController.signal.reason) ||
+      state.toolUseIdToName.size > 0
+    ) {
+      return false;
+    }
+    if (state.lastAssistantMessageId) {
+      deleteMessageById(state.lastAssistantMessageId);
+      deletedReservedAssistantMessage = true;
+      state.lastAssistantMessageId = undefined;
+      state.assistantRowAwaitingFinalization = false;
+    }
+    return true;
+  };
+
   try {
     closeTurnFinalization = beginTurnFinalization(ctx.conversationId);
     // An interrupt hands the conversation straight from the turn it stopped to
@@ -1801,14 +1824,16 @@ export async function runAgentLoopImpl(
     }
 
     // Reconstruct history
-    const newMessages = lastRunNewMessages.map((msg) => {
-      if (msg.role !== "assistant") {
-        return msg;
-      }
-      const { cleanedContent } = cleanAssistantContent(msg.content);
-      const cleanedBlocks = cleanedContent as ContentBlock[];
-      return { ...msg, content: cleanedBlocks };
-    });
+    const newMessages = (dropUnsentDraft() ? [] : lastRunNewMessages).map(
+      (msg) => {
+        if (msg.role !== "assistant") {
+          return msg;
+        }
+        const { cleanedContent } = cleanAssistantContent(msg.content);
+        const cleanedBlocks = cleanedContent as ContentBlock[];
+        return { ...msg, content: cleanedBlocks };
+      },
+    );
 
     // "The run delivered a final assistant reply", not "the run produced any
     // assistant-role message". A run that called tools already carries
@@ -2235,6 +2260,9 @@ export async function runAgentLoopImpl(
   } catch (err) {
     failedTurnAt = Date.now();
     clearConversationNotices(ctx.conversationId);
+    if (!turnReplied) {
+      dropUnsentDraft();
+    }
     // A turn that threw out of the loop is over too; see the happy path.
     if (!isPreemptedByNewMessage(abortController.signal.reason)) {
       settleRunningTaskProgressSurfaces(ctx, rlog);

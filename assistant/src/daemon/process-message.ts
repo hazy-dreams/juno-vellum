@@ -92,6 +92,8 @@ type ProcessMessageOptions = ConversationCreateOptions & {
    * guardian sent a stop after that, the message is saved but not worked on.
    */
   arrival?: number;
+  /** Aborts when a quick follow-up text will answer this message too. */
+  dropDraftSignal?: AbortSignal;
   /** IDs of user-uploaded attachments to resolve and include in the turn. */
   attachmentIds?: string[];
   /** Originating channel (e.g. "slack", "telegram"). Defaults to "vellum". */
@@ -338,6 +340,7 @@ async function prepareConversationForMessage(
     sourceInterface,
     onEvent: _onEvent,
     arrival: _arrival,
+    dropDraftSignal: _dropDraftSignal,
     cronRunId: _cronRunId,
     requestOrigin: _requestOrigin,
     allowedTools: _allowedTools,
@@ -807,6 +810,14 @@ export async function processMessage(
       createAbortReason("user_cancel", "processMessage", conversationId),
     );
   }
+  const { dropDraftSignal } = options ?? {};
+  // Held from here, so a late signal cannot reach a turn that starts after.
+  const turnController = conversation.abortController;
+  const dropDraft = (): void => turnController?.abort(dropDraftSignal?.reason);
+  if (dropDraftSignal?.aborted) {
+    dropDraft();
+  }
+  dropDraftSignal?.addEventListener("abort", dropDraft);
   const restoreToolScope = applyTurnToolAllowlist(conversation, options);
   try {
     await conversation.runAgentLoop(resolvedContent, messageId, {
@@ -824,6 +835,7 @@ export async function processMessage(
       ...(options?.cronRunId ? { cronRunId: options.cronRunId } : {}),
     });
   } finally {
+    dropDraftSignal?.removeEventListener("abort", dropDraft);
     restoreToolScope();
   }
 
@@ -846,7 +858,7 @@ export async function processMessage(
 export async function processMessageInBackground(
   conversationId: string,
   content: string,
-  options?: Omit<ProcessMessageOptions, "arrival">,
+  options?: Omit<ProcessMessageOptions, "arrival" | "dropDraftSignal">,
 ): Promise<{ messageId: string }> {
   assertDbMigrationsReadyForTurn();
 

@@ -4,7 +4,8 @@ import { type DrizzleDb, getSqliteFrom } from "../db-connection.js";
  * Makes the owner's iMessage chat the main conversation, so an install that
  * already has one keeps its history. Everything in the main conversation runs
  * with the owner's trust, so most of what was written to it must be the
- * owner's: another person's chat never qualifies.
+ * owner's: another person's chat never qualifies. The main conversation can't
+ * be archived, so an archived one is reopened.
  */
 export function migrateMainConversation(database: DrizzleDb): void {
   getSqliteFrom(database).exec(/*sql*/ `
@@ -28,6 +29,11 @@ export function migrateMainConversation(database: DrizzleDb): void {
     WHERE from_owner * 2 > total
     ORDER BY from_owner DESC
     LIMIT 1
-    ON CONFLICT (conversation_key) DO NOTHING
+    ON CONFLICT (conversation_key) DO NOTHING;
+
+    UPDATE conversations SET archived_at = NULL
+    WHERE archived_at IS NOT NULL AND id = (
+      SELECT conversation_id FROM conversation_keys WHERE conversation_key = 'main'
+    );
   `);
 }

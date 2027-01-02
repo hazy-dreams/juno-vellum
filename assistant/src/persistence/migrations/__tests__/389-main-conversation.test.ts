@@ -11,6 +11,7 @@ let sqlite: Database;
 beforeEach(() => {
   sqlite = new Database(":memory:");
   sqlite.exec(/*sql*/ `
+    CREATE TABLE conversations (id TEXT PRIMARY KEY, archived_at INTEGER);
     CREATE TABLE conversation_keys (
       id TEXT PRIMARY KEY,
       conversation_key TEXT NOT NULL UNIQUE,
@@ -87,4 +88,17 @@ test("keeps the main conversation there already is", () => {
   );
   addChat("conv-owner", "imessage", [from("guardian")]);
   expect(migrate()).toBe("conv-main");
+});
+
+test("reopens the chat it picks, and only that one", () => {
+  addChat("conv-owner", "imessage", [from("guardian")]);
+  sqlite.exec(
+    "INSERT INTO conversations VALUES ('conv-owner', 5), ('side', 5)",
+  );
+  expect(migrate()).toBe("conv-owner");
+  expect(
+    sqlite
+      .query("SELECT id FROM conversations WHERE archived_at IS NULL")
+      .all(),
+  ).toEqual([{ id: "conv-owner" }]);
 });

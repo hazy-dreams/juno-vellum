@@ -60,13 +60,13 @@ const HIDDEN_CONVERSATION_TYPES = new Set([
 
 /**
  * Whether the workspace carries at least one standard (user-visible)
- * conversation.
+ * conversation with messages. An empty one doesn't count, because the main
+ * conversation exists before the user has said anything.
  *
  * Classifies each disk-view directory by the `type` in its `meta.json` rather
  * than counting raw directory entries, because hidden side threads get a
  * disk-view directory too and must not be mistaken for the user's own history.
- * The type read here is the same value `countConversations("standard")` filters
- * on, but the answer comes off disk rather than out of the database:
+ * The answer comes off disk rather than out of the database:
  * `ensurePromptFiles()` runs before `initializeDb()` settles in
  * `daemon/lifecycle.ts`, so a query here would hit a partially-migrated schema.
  *
@@ -90,13 +90,15 @@ function hasStandardConversations(): boolean {
       if (!entry.isDirectory()) {
         return false;
       }
+      const dir = join(convDir, entry.name);
       try {
         const meta = JSON.parse(
-          readFileSync(join(convDir, entry.name, "meta.json"), "utf-8"),
+          readFileSync(join(dir, "meta.json"), "utf-8"),
         ) as { type?: unknown };
         return (
           typeof meta.type !== "string" ||
-          !HIDDEN_CONVERSATION_TYPES.has(meta.type)
+          (!HIDDEN_CONVERSATION_TYPES.has(meta.type) &&
+            existsSync(join(dir, "messages.jsonl")))
         );
       } catch {
         return true;

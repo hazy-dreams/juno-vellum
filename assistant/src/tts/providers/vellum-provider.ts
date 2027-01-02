@@ -116,15 +116,10 @@ async function performStreamingSynthesis(
     return result;
   }
 
-  const connection = await resolveSpeechRelayConnection();
-  if (!connection) {
-    throw new Error(
-      "Managed speech is unavailable: the assistant cannot reach its speech relay. Set services.tts.provider to another provider.",
-    );
-  }
+  const connection = resolveSpeechRelayConnection();
 
   const params = new URLSearchParams({
-    key: connection.mintServiceToken(),
+    key: await connection.getToken(),
     encoding: "linear16",
     sample_rate: String(VELLUM_PCM_SAMPLE_RATE_HZ),
     // Deepgram defaults linear16 to a WAV container; the media-stream path
@@ -170,14 +165,10 @@ async function performStreamingSynthesis(
     // balance failures surface with their mapped messages. The probe must
     // carry the same voice model — a model-specific rejection (e.g.
     // missing_price) only reproduces when the probe asks for that model.
-    const probeParams = new URLSearchParams({
-      key: connection.mintServiceToken(),
-    });
-    if (voice) {
-      probeParams.set("model", voice);
-    }
     const rejection = await probeVelayRejection(
-      `${connection.httpBaseUrl}${TTS_STREAM_PATH}?${probeParams.toString()}`,
+      connection,
+      TTS_STREAM_PATH,
+      voice ? { model: voice } : {},
     );
     if (rejection) {
       throw new Error(mapVelayError(rejection).message);

@@ -33,21 +33,12 @@ mock.module("../contacts/guardian-delivery-reader.js", () => ({
 import { getDb } from "../persistence/db-connection.js";
 import { initializeDb } from "../persistence/db-init.js";
 import { resetExternalAssistantIdCache } from "../runtime/auth/external-assistant-id.js";
-import { initAuthSigningKey } from "../runtime/auth/token-service.js";
 import { resolveLocalAuthContext } from "../runtime/local-actor-identity.js";
 import { resetDbForTesting } from "./db-test-helpers.js";
 
-// ---------------------------------------------------------------------------
-// Test signing key
-// ---------------------------------------------------------------------------
-
-const TEST_KEY = Buffer.from("test-signing-key-32-bytes-long!!");
-
-// ---------------------------------------------------------------------------
 await initializeDb();
 
 beforeEach(async () => {
-  initAuthSigningKey(TEST_KEY);
   resetExternalAssistantIdCache();
   fakeGuardianDelivery = null;
   resetDbForTesting();

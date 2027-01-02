@@ -276,7 +276,6 @@ export async function wake(): Promise<void> {
       startLocalDaemon(watch, resources, {
         assistantId: entry.assistantId,
         foreground,
-        signingKey,
       }),
     ]);
     // A daemon that aborts during startup (an occupied socket file, a fatal

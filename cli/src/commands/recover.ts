@@ -133,7 +133,6 @@ export async function recover(): Promise<void> {
     startCes(false, entry.resources),
     startLocalDaemon(false, entry.resources, {
       assistantId: entry.assistantId,
-      signingKey,
     }),
     startGateway(false, entry.resources, {
       assistantId: entry.assistantId,

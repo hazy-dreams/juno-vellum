@@ -105,7 +105,10 @@ export class VellumManagedRealtimeTranscriber implements StreamingTranscriber {
       // request as a plain GET to recover the relay's {code, detail}
       // rejection (the gateway replays its whole gate on non-upgrade
       // requests, including velay's own).
-      const rejection = await probeVelayRejection(this.probeUrl());
+      const rejection = await probeVelayRejection(
+        this.connection,
+        STT_STREAM_PATH,
+      );
       if (rejection) {
         // Typed so the stream session preserves the mapped category —
         // an auth/setup failure must not surface as a provider outage.
@@ -155,9 +158,9 @@ export class VellumManagedRealtimeTranscriber implements StreamingTranscriber {
   private async dial(): Promise<DeepgramRealtimeTranscriber> {
     this.pendingRelayError = null;
     // Fresh per dial — a session-cap re-dial happens ~30 minutes in, long
-    // after any previously minted token expired.
+    // after any earlier token expired.
     const inner = new DeepgramRealtimeTranscriber(
-      this.connection.mintServiceToken(),
+      await this.connection.getToken(),
       {
         baseUrl: this.connection.wsBaseUrl,
         path: STT_STREAM_PATH,
@@ -173,11 +176,6 @@ export class VellumManagedRealtimeTranscriber implements StreamingTranscriber {
     );
     await inner.start((event) => this.handleInnerEvent(inner, event));
     return inner;
-  }
-
-  private probeUrl(): string {
-    const key = encodeURIComponent(this.connection.mintServiceToken());
-    return `${this.connection.httpBaseUrl}${STT_STREAM_PATH}?key=${key}`;
   }
 
   private handleRelayFrame(frame: Record<string, unknown>): void {
@@ -266,7 +264,10 @@ export class VellumManagedRealtimeTranscriber implements StreamingTranscriber {
         // {code, detail} — mid-call credit exhaustion or a revoked
         // connection must surface with its mapped message, not a generic
         // transport error.
-        const rejection = await probeVelayRejection(this.probeUrl());
+        const rejection = await probeVelayRejection(
+          this.connection,
+          STT_STREAM_PATH,
+        );
         if (rejection) {
           const mapped = mapVelayError(rejection);
           this.emit({

@@ -18,16 +18,14 @@ mock.module("../../platform/managed-speech.js", () => ({
   },
 }));
 
-let mockRelayConnection: {
-  wsBaseUrl: string;
-  httpBaseUrl: string;
-  mintServiceToken: () => string;
-} | null = null;
-
 mock.module(
   "../../providers/speech-to-text/vellum-speech-relay-connection.js",
   () => ({
-    resolveSpeechRelayConnection: async () => mockRelayConnection,
+    resolveSpeechRelayConnection: () => ({
+      wsBaseUrl: "ws://gateway.test",
+      httpBaseUrl: "http://gateway.test",
+      getToken: async () => "tok-1",
+    }),
     mapVelayError: (e: { code: string }) => ({
       category: "provider-error",
       message: `mapped:${e.code}`,
@@ -77,11 +75,6 @@ describe("vellum TTS adapter", () => {
     socketCalls = [];
     mockProbeRejection = null;
     mockSocketResult = async () => Buffer.from("pcm");
-    mockRelayConnection = {
-      wsBaseUrl: "ws://gateway.test",
-      httpBaseUrl: "http://gateway.test",
-      mintServiceToken: () => "tok-1",
-    };
     mockSynthesizeResult = {
       ok: true,
       value: { audio: MP3_BYTES, contentType: "audio/mpeg" },
@@ -150,11 +143,6 @@ describe("vellum TTS streaming", () => {
     socketCalls = [];
     mockProbeRejection = null;
     mockSocketResult = async () => Buffer.from("pcm");
-    mockRelayConnection = {
-      wsBaseUrl: "ws://gateway.test",
-      httpBaseUrl: "http://gateway.test",
-      mintServiceToken: () => "tok-1",
-    };
     mockSynthesizeResult = {
       ok: true,
       value: { audio: MP3_BYTES, contentType: "audio/mpeg" },
@@ -210,15 +198,6 @@ describe("vellum TTS streaming", () => {
     await expect(
       provider.synthesizeStream!(request({ outputFormat: "pcm" }), () => {}),
     ).rejects.toThrow("mapped:insufficient_balance");
-  });
-
-  test("no relay connection points at another provider", async () => {
-    mockRelayConnection = null;
-    const provider = createVellumProvider();
-
-    await expect(
-      provider.synthesizeStream!(request({ outputFormat: "pcm" }), () => {}),
-    ).rejects.toThrow(/Set services\.tts\.provider/);
   });
 
   test("streaming capability is advertised", () => {

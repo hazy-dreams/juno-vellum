@@ -266,7 +266,6 @@ export async function hatchLocal(
             assistantId: instanceName,
             defaultWorkspaceConfigPath,
             requireReady: true,
-            signingKey,
           }),
         ]);
         const startupFailure = startupResults.find(

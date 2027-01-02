@@ -95,7 +95,7 @@ function velayErrorFrame(code: string, detail = ""): string {
 const CONNECTION: SpeechRelayConnection = {
   wsBaseUrl: "ws://gateway.test",
   httpBaseUrl: "http://gateway.test",
-  mintServiceToken: () => "vk-secret",
+  getToken: async () => "vk-secret",
 };
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -139,6 +139,7 @@ describe("Vellum managed realtime transcribers", () => {
     const adapter = new VellumManagedRealtimeTranscriber(CONNECTION, options);
     const { events, onEvent } = collector();
     const startPromise = adapter.start(onEvent);
+    await tick();
     sockets[0]!.simulateOpen();
     await startPromise;
     return { adapter, events };
@@ -267,6 +268,7 @@ describe("Vellum managed realtime transcribers", () => {
     const adapter = new VellumManagedFluxRealtimeTranscriber(CONNECTION);
     const { events, onEvent } = collector();
     const started = adapter.start(onEvent);
+    await tick();
     sockets[0]!.simulateOpen();
     await started;
     try {
@@ -352,6 +354,7 @@ describe("Vellum managed realtime transcribers", () => {
     const adapter = new VellumManagedRealtimeTranscriber(CONNECTION);
     const { events, onEvent } = collector();
     const startPromise = adapter.start(onEvent);
+    await tick();
 
     // Caller gives up while the handshake is still in flight.
     adapter.stop();
@@ -396,6 +399,7 @@ describe("Vellum managed realtime transcribers", () => {
 
     const adapter = new VellumManagedRealtimeTranscriber(CONNECTION);
     const startPromise = adapter.start(() => {});
+    await tick();
     sockets[0]!.simulateClose(1006, "");
 
     await expect(startPromise).rejects.toThrow(/credits/);
@@ -409,6 +413,7 @@ describe("Vellum managed realtime transcribers", () => {
 
     const adapter = new VellumManagedRealtimeTranscriber(CONNECTION);
     const startPromise = adapter.start(() => {});
+    await tick();
     sockets[0]!.simulateClose(1006, "");
 
     let thrown: unknown;
@@ -428,6 +433,7 @@ describe("Vellum managed realtime transcribers", () => {
 
     const adapter = new VellumManagedRealtimeTranscriber(CONNECTION);
     const startPromise = adapter.start(() => {});
+    await tick();
     // Bun embeds the dialed URL (which carries ?key= under query auth) in
     // connection-failure details; the adapter must redact it everywhere.
     sockets[0]!.simulateClose(1006, `connect failed: ${sockets[0]!.url}`);
@@ -450,6 +456,7 @@ describe("Vellum managed realtime transcribers", () => {
 
     const adapter = new VellumManagedRealtimeTranscriber(CONNECTION);
     const startPromise = adapter.start(() => {});
+    await tick();
     sockets[0]!.simulateClose(1006, "");
 
     await expect(startPromise).rejects.toThrow(/closed before open/);

@@ -112,7 +112,10 @@ export class VellumManagedFluxRealtimeTranscriber implements StreamingTranscribe
       // A failed WebSocket upgrade exposes no HTTP details; replay the
       // request as a plain GET to recover the relay's {code, detail}
       // rejection.
-      const rejection = await probeVelayRejection(this.probeUrl());
+      const rejection = await probeVelayRejection(
+        this.connection,
+        STT_STREAM_PATH,
+      );
       if (rejection) {
         const mapped = mapVelayError(rejection);
         throw new SttError(mapped.category, mapped.message, {
@@ -147,9 +150,9 @@ export class VellumManagedFluxRealtimeTranscriber implements StreamingTranscribe
   private async dial(): Promise<DeepgramFluxRealtimeTranscriber> {
     this.pendingRelayError = null;
     // Fresh per dial: a session-cap re-dial happens ~30 minutes in, long
-    // after any previously minted token expired.
+    // after any earlier token expired.
     const inner = new DeepgramFluxRealtimeTranscriber(
-      this.connection.mintServiceToken(),
+      await this.connection.getToken(),
       {
         baseUrl: this.connection.wsBaseUrl,
         path: STT_STREAM_PATH,
@@ -165,11 +168,6 @@ export class VellumManagedFluxRealtimeTranscriber implements StreamingTranscribe
     );
     await inner.start((event) => this.handleInnerEvent(inner, event));
     return inner;
-  }
-
-  private probeUrl(): string {
-    const key = encodeURIComponent(this.connection.mintServiceToken());
-    return `${this.connection.httpBaseUrl}${STT_STREAM_PATH}?key=${key}`;
   }
 
   private handleRelayFrame(frame: Record<string, unknown>): void {
@@ -262,7 +260,10 @@ export class VellumManagedFluxRealtimeTranscriber implements StreamingTranscribe
         if (this.stopping) {
           return;
         }
-        const rejection = await probeVelayRejection(this.probeUrl());
+        const rejection = await probeVelayRejection(
+          this.connection,
+          STT_STREAM_PATH,
+        );
         if (rejection) {
           const mapped = mapVelayError(rejection);
           this.emit({

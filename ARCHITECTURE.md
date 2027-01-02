@@ -253,18 +253,13 @@ In Docker mode (`IS_CONTAINERIZED=true`), services that need data from another s
 - **Credentials**: The assistant talks to CES over the bootstrap Unix socket (`CES_BOOTSTRAP_SOCKET_DIR`). The gateway still uses the CES HTTP API (`CES_CREDENTIAL_URL`), authenticated with `CES_SERVICE_TOKEN`. The assistant may fail over to that HTTP API if the RPC transport dies. The CES owns the encryption keys at `/ces-security/`.
 - **Contacts**: Ownership is split by column, as the comments in `gateway/src/db/schema.ts` spell out. The gateway's `contacts` and `contact_channels` tables hold who a contact is and what each channel may do: role, principal, verification status, policy, and the per-contact auto-approve threshold. The assistant reads those over IPC (`gateway/src/ipc/contact-handlers.ts`). The assistant's own database keeps the context: notes, persona file, contact type, and assistant metadata.
 
-### Shared Signing Key
+### Signing Key
 
-The gateway and daemon must share the same actor-token signing key so both can mint and verify JWTs. The CLI generates the key at hatch and passes it to both as `ACTOR_TOKEN_SIGNING_KEY`, in Docker and local mode alike, and an upgrade reuses the key it captures from the existing containers, generating one only if none was captured (`cli/src/lib/upgrade-lifecycle.ts`). Both services refuse a malformed value.
+Only the gateway signs and checks tokens. The CLI generates the key at hatch and passes it to the gateway as `ACTOR_TOKEN_SIGNING_KEY`, in Docker and local mode alike, and an upgrade reuses the key it captures from the existing containers, generating one only if none was captured (`cli/src/lib/upgrade-lifecycle.ts`). `loadOrCreateSigningKey()` in `gateway/src/auth/token-service.ts` uses the environment value and refuses a malformed one, else the key file in `GATEWAY_SECURITY_DIR`, else generates and saves one.
 
-- **Gateway** (`loadOrCreateSigningKey()` in `gateway/src/auth/token-service.ts`): uses the environment value, else the key file in `GATEWAY_SECURITY_DIR`, else generates and saves one.
-- **Daemon** (`resolveSigningKey()` in `assistant/src/runtime/auth/token-service.ts`): uses the environment value and, outside containers, mirrors it to disk for CLI subprocesses. Without one it logs a warning and loads or creates the key on disk.
+The daemon does not get the key. For the two tokens it needs, it asks the gateway over IPC (`gateway/src/ipc/token-signing-handlers.ts`): `sign_speech_relay_token` for the managed speech relay, and `sign_oauth_proxy_grant` for a third-party CLI that uses the OAuth passthrough. The gateway decides who each token names and what it opens, so the daemon cannot ask for a login.
 
-For CLI-managed local instances, `resources.signingKey` is host-owned identity state. The CLI injects the same key into the gateway and assistant; the renderer receives a redacted view and cannot write resources or secret fields back through its metadata API.
-
-Wake, local upgrade and archive recovery share `resolveExistingLocalSigningKey()`. A valid host key is authoritative; legacy protected/deprecated files are read-only migration sources only when the host key is absent, and must agree. Ordinary wake/upgrade refuse missing, malformed, inaccessible or conflicting migration state before changing running services. Wake reports `AUTH_IDENTITY_UNAVAILABLE` and an explicit repair command. `wake --repair-guardian` preserves a resolvable key, or warns and generates a replacement when identity cannot be resolved. Only when replacing the key does it stop both services and persist the key before startup. Repair then resets bootstrap and leases credentials; clients may need to authenticate again. The host key remains authoritative over stale legacy files on subsequent wakes. Archive recovery validates identity against staging before destination promotion or registry mutation, and retains its source archive until successful startup.
-
-The existing storage format is retained for compatibility. The assistant's legacy disk synchronization and unmanaged service startup paths remain separate compatibility concerns; this local CLI policy does not change container key injection.
+Docker still passes the key to the assistant container as well, because images up to 1.0.25 need it there. Later ones ignore it.
 
 ## System Overview
 

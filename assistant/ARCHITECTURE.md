@@ -127,7 +127,6 @@ The gateway mints, stores and rotates every client token.
 | File                                          | Purpose                                                                                       |
 | --------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `src/runtime/auth/types.ts`                   | Core type definitions: `TokenClaims`, `AuthContext`, `ScopeProfile`, `Scope`, `PrincipalType` |
-| `src/runtime/auth/token-service.ts`           | JWT signing, verification, and policy epoch management                                        |
 | `gateway/src/auth/guardian-bootstrap.ts`      | Guardian binding and token pair minting, behind `POST /v1/guardian/init`                      |
 | `src/runtime/auth/scopes.ts`                  | Scope profile resolver (`resolveScopeProfile`)                                                |
 | `src/runtime/auth/subject.ts`                 | Subject string parser (`parseSub`)                                                            |

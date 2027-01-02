@@ -124,3 +124,38 @@ export function mintUiPageToken(): string {
     ttlSeconds: 3600,
   });
 }
+
+/** The only principal the speech relay accepts: the assistant itself. */
+export const SPEECH_RELAY_SUB = "svc:daemon:self";
+
+/**
+ * Mint the token the assistant opens the speech relay with. It travels in the
+ * URL, so it opens nothing else and is good for one dial.
+ */
+export function mintSpeechRelayToken(): string {
+  return mintToken({
+    aud: "vellum-gateway",
+    sub: SPEECH_RELAY_SUB,
+    scope_profile: "speech_relay_v1",
+    policy_epoch: CURRENT_POLICY_EPOCH,
+    ttlSeconds: 300,
+  });
+}
+
+/**
+ * Mint the grant a third-party CLI presents to the OAuth passthrough. It acts
+ * as {@link oauthProxyCaller} for that one connection.
+ */
+export function mintOAuthProxyGrant(
+  connection: string,
+  ttlSeconds: number,
+): string {
+  const { subject, scopeProfile } = oauthProxyCaller(connection);
+  return mintToken({
+    aud: "vellum-gateway",
+    sub: subject,
+    scope_profile: scopeProfile,
+    policy_epoch: CURRENT_POLICY_EPOCH,
+    ttlSeconds,
+  });
+}

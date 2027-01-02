@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
-let mockMintResult: string | null = "minted-token";
+const gatewayCalls: string[] = [];
 
-mock.module("../../../runtime/auth/token-service.js", () => ({
-  mintToken: (params: { aud: string; sub: string }) => {
-    if (mockMintResult === null) {
-      throw new Error("signing key unavailable");
-    }
-    return `${mockMintResult}:${params.aud}:${params.sub}`;
+mock.module("../../../ipc/gateway-client.js", () => ({
+  ipcCallPersistent: async (method: string) => {
+    gatewayCalls.push(method);
+    return { token: `token-${gatewayCalls.length}` };
   },
 }));
 
@@ -21,7 +19,7 @@ describe("resolveSpeechRelayConnection", () => {
   const originalEnv = process.env.GATEWAY_INTERNAL_URL;
 
   beforeEach(() => {
-    mockMintResult = "minted-token";
+    gatewayCalls.length = 0;
     delete process.env.GATEWAY_INTERNAL_URL;
   });
 
@@ -33,22 +31,18 @@ describe("resolveSpeechRelayConnection", () => {
     }
   });
 
-  test("resolves the gateway origin and a per-dial token minter", async () => {
+  test("resolves the gateway origin and asks it for a token per dial", async () => {
     process.env.GATEWAY_INTERNAL_URL = "http://gateway:7822/";
 
-    const connection = await resolveSpeechRelayConnection();
-    expect(connection).not.toBeNull();
-    expect(connection!.httpBaseUrl).toBe("http://gateway:7822");
-    expect(connection!.wsBaseUrl).toBe("ws://gateway:7822");
-    // The token targets the gateway audience with the daemon service sub.
-    expect(connection!.mintServiceToken()).toBe(
-      "minted-token:vellum-gateway:svc:daemon:self",
-    );
-  });
-
-  test("returns null when the signing key is unavailable", async () => {
-    mockMintResult = null;
-    expect(await resolveSpeechRelayConnection()).toBeNull();
+    const connection = resolveSpeechRelayConnection();
+    expect(connection.httpBaseUrl).toBe("http://gateway:7822");
+    expect(connection.wsBaseUrl).toBe("ws://gateway:7822");
+    expect(await connection.getToken()).toBe("token-1");
+    expect(await connection.getToken()).toBe("token-2");
+    expect(gatewayCalls).toEqual([
+      "sign_speech_relay_token",
+      "sign_speech_relay_token",
+    ]);
   });
 });
 
@@ -88,6 +82,11 @@ describe("mapVelayError", () => {
 });
 
 describe("probeVelayRejection", () => {
+  const connection = {
+    httpBaseUrl: "http://gateway.test",
+    wsBaseUrl: "ws://gateway.test",
+    getToken: async () => "a key",
+  };
   const originalFetch = globalThis.fetch;
 
   afterEach(() => {
@@ -95,15 +94,19 @@ describe("probeVelayRejection", () => {
   });
 
   test("returns the JSON rejection body", async () => {
-    globalThis.fetch = (async () =>
-      new Response(JSON.stringify({ code: "invalid_key", detail: "nope" }), {
-        status: 401,
-      })) as unknown as typeof fetch;
+    let probed = "";
+    globalThis.fetch = (async (url: string) => {
+      probed = url;
+      return new Response(
+        JSON.stringify({ code: "invalid_key", detail: "nope" }),
+        { status: 401 },
+      );
+    }) as unknown as typeof fetch;
 
-    expect(await probeVelayRejection("http://gateway.test/x")).toEqual({
-      code: "invalid_key",
-      detail: "nope",
-    });
+    expect(
+      await probeVelayRejection(connection, "/x", { model: "aura" }),
+    ).toEqual({ code: "invalid_key", detail: "nope" });
+    expect(probed).toBe("http://gateway.test/x?key=a+key&model=aura");
   });
 
   test("returns null on the gateway's gate-passed 426", async () => {
@@ -113,7 +116,17 @@ describe("probeVelayRejection", () => {
         { status: 426 },
       )) as unknown as typeof fetch;
 
-    expect(await probeVelayRejection("http://gateway.test/x")).toBeNull();
+    expect(await probeVelayRejection(connection, "/x")).toBeNull();
+  });
+
+  test("returns null when the gateway signs no token", async () => {
+    const getToken = async () => {
+      throw new Error("gateway down");
+    };
+
+    expect(
+      await probeVelayRejection({ ...connection, getToken }, "/x"),
+    ).toBeNull();
   });
 
   test("returns null when the probe itself fails", async () => {
@@ -121,6 +134,6 @@ describe("probeVelayRejection", () => {
       throw new Error("refused");
     }) as unknown as typeof fetch;
 
-    expect(await probeVelayRejection("http://gateway.test/x")).toBeNull();
+    expect(await probeVelayRejection(connection, "/x")).toBeNull();
   });
 });

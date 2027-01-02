@@ -4939,6 +4939,44 @@ describe("session-agent-loop", () => {
         },
       );
 
+      test.each(["returns", "throws"] as const)(
+        "the draft leaves nothing when its files were being attached and that %s",
+        async (ending) => {
+          reserveMessageMock.mockImplementationOnce(async () => ({
+            id: "msg-draft",
+            createdAt: 1_700_000_000_051,
+          }));
+          const abortController = new AbortController();
+          resolveAssistantAttachmentsMock.mockImplementation(async () => {
+            abortController.abort(nextAnswers());
+            if (ending === "throws") {
+              throw new Error("attachment resolution failed");
+            }
+            return {
+              assistantAttachments: [],
+              emittedAttachments: [],
+              directiveWarnings: [],
+              persistedFiles: [],
+              linkedAttachmentIds: [],
+              computerUseScreenshotAttachmentIds: [],
+            };
+          });
+          const ctx = makeCtx({
+            abortController,
+            providerResponses: [textResponse("what link?")],
+          });
+
+          await runAgentLoopImpl(ctx, "look at this", "msg-1", () => {});
+
+          expect(deleteMessageByIdMock.mock.calls).toEqual([
+            ["msg-draft"],
+          ] as never);
+          expect(ctx.messages.filter((m) => m.role === "assistant")).toEqual(
+            [],
+          );
+        },
+      );
+
       test("a turn that already called a tool keeps its rows", async () => {
         const abortController = new AbortController();
         const ctx = makeCtx({

@@ -1054,24 +1054,29 @@ export async function runAgentLoopImpl(
   };
   let eventHandlerDeps: EventHandlerDeps | undefined;
 
+  /** Set once the reply is in `ctx.messages`. */
+  let historyWithoutReply: Message[] | undefined;
   /**
    * Drop a draft the next turn answers instead: nobody saw it, so no later turn
    * may read it as said. A turn that called a tool keeps its rows.
    */
-  const dropUnsentDraft = (): boolean => {
+  const dropUnsentDraft = (): void => {
     if (
       !isAnsweredWithNextMessage(abortController.signal.reason) ||
       state.toolUseIdToName.size > 0
     ) {
-      return false;
+      return;
+    }
+    if (historyWithoutReply) {
+      ctx.messages = historyWithoutReply;
     }
     if (state.lastAssistantMessageId) {
       deleteMessageById(state.lastAssistantMessageId);
       deletedReservedAssistantMessage = true;
+      state.assistantMessageIdsToSync.delete(state.lastAssistantMessageId);
       state.lastAssistantMessageId = undefined;
       state.assistantRowAwaitingFinalization = false;
     }
-    return true;
   };
 
   try {
@@ -1824,16 +1829,14 @@ export async function runAgentLoopImpl(
     }
 
     // Reconstruct history
-    const newMessages = (dropUnsentDraft() ? [] : lastRunNewMessages).map(
-      (msg) => {
-        if (msg.role !== "assistant") {
-          return msg;
-        }
-        const { cleanedContent } = cleanAssistantContent(msg.content);
-        const cleanedBlocks = cleanedContent as ContentBlock[];
-        return { ...msg, content: cleanedBlocks };
-      },
-    );
+    const newMessages = lastRunNewMessages.map((msg) => {
+      if (msg.role !== "assistant") {
+        return msg;
+      }
+      const { cleanedContent } = cleanAssistantContent(msg.content);
+      const cleanedBlocks = cleanedContent as ContentBlock[];
+      return { ...msg, content: cleanedBlocks };
+    });
 
     // "The run delivered a final assistant reply", not "the run produced any
     // assistant-role message". A run that called tools already carries
@@ -2021,6 +2024,7 @@ export async function runAgentLoopImpl(
     // from, never the just-delivered reply, so it must not sit on the critical
     // path to the terminal SSE that re-enables the composer.
     ctx.messages = restoredHistory;
+    historyWithoutReply = loopBase;
 
     // The row's override is whichever profile served the last call.
     const mainRowOverrideProfile =
@@ -2076,6 +2080,7 @@ export async function runAgentLoopImpl(
     // so the client can re-enable the UI without delay. Disk sync and the rest
     // of the bookkeeping run after this SSE.
     if (abortController.signal.aborted) {
+      dropUnsentDraft();
       abnormalOutcome = { outcome: "cancelled" };
       ctx.emitActivityState("idle", "generation_cancelled", {
         anchor: "global",
@@ -2138,6 +2143,7 @@ export async function runAgentLoopImpl(
 
       // Re-check: the user may have cancelled during attachment resolution
       if (abortController.signal.aborted) {
+        dropUnsentDraft();
         abnormalOutcome = { outcome: "cancelled" };
         ctx.emitActivityState("idle", "generation_cancelled", {
           anchor: "global",

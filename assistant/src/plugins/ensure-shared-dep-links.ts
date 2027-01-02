@@ -24,11 +24,12 @@
  * a zod update silently breaks until the shim is regenerated. A symlink to
  * the real package has none of these problems — it IS the package.
  *
- * ## Existing real installs are respected
+ * ## Links follow the running version
  *
- * If `<workspace>/node_modules/<name>` already exists (a real package, a
- * prior symlink, or anything else), it is left untouched. We never clobber
- * user-managed files from daemon boot.
+ * A link points into the folder of the version that made it, and an update
+ * deletes old versions. So a link from another version is replaced on every
+ * start, even if it still works. Links made here are absolute. A real folder
+ * or a relative link is someone's own install and is left untouched.
  *
  * ## Compiled-binary edge case
  *
@@ -53,8 +54,8 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, symlink } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { mkdir, readlink, rename, rm, symlink } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 
 import { getLogger } from "../util/logger.js";
 import { getWorkspaceDir } from "../util/platform.js";
@@ -104,8 +105,8 @@ function resolvePackageDir(name: string): string | null {
 
 /**
  * Symlink every whitelisted shared dep into `<workspace>/node_modules/`.
- * Idempotent; per-dep failures are logged and do not abort the remaining
- * deps. Never throws.
+ * Repoints links from another version. Per-dep failures are logged and do not
+ * abort the remaining deps. Never throws.
  */
 export async function ensureSharedDepLinks(): Promise<void> {
   const workspaceDir = getWorkspaceDir();
@@ -124,19 +125,24 @@ export async function ensureSharedDepLinks(): Promise<void> {
 
       const linkPath = join(nodeModulesDir, ...name.split("/"));
 
-      // Don't clobber anything already there — a real install, a prior
-      // symlink, or even a stale link all qualify. The user can clear it
-      // manually if they want a refresh.
-      if (existsSync(linkPath)) {
+      const target = await readlink(linkPath).catch(() => null);
+      if (target === sourceDir) {
+        continue;
+      }
+      const isOwnLink = target !== null && isAbsolute(target);
+      if (!isOwnLink && existsSync(linkPath)) {
         log.debug(
           { dep: name, linkPath },
-          "shared-dep link skipped — already exists in workspace node_modules",
+          "shared-dep link skipped: the workspace has its own install",
         );
         continue;
       }
 
       await mkdir(dirname(linkPath), { recursive: true });
-      await symlink(sourceDir, linkPath, "dir");
+      const newLink = `${linkPath}.tmp`;
+      await rm(newLink, { force: true });
+      await symlink(sourceDir, newLink, "dir");
+      await rename(newLink, linkPath);
 
       log.info(
         { dep: name, source: sourceDir, link: linkPath },

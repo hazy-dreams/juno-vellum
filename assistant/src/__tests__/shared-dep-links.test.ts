@@ -7,12 +7,21 @@
  *     (z.object().parse round-trip), proving the end-to-end path a real
  *     installed plugin exercises — the installer never runs `bun install`,
  *     so this symlink is the only way a plugin's zod import resolves
- *   - re-runs are idempotent (existing links are not clobbered)
+ *   - re-runs are idempotent
+ *   - a link left by another version is replaced, whether or not it still works
  *   - a pre-existing real package at the target path is left untouched
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readlink,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
@@ -89,7 +98,7 @@ describe("ensureSharedDepLinks", () => {
     expect(mod.parsed.port).toBe(8790);
   });
 
-  test("is idempotent — existing links are not clobbered", async () => {
+  test("is idempotent", async () => {
     const workspaceDir = await mkdtemp(join(tmpdir(), "shared-dep-links-"));
     prevWorkspaceDir = process.env.VELLUM_WORKSPACE_DIR;
     process.env.VELLUM_WORKSPACE_DIR = workspaceDir;
@@ -102,6 +111,25 @@ describe("ensureSharedDepLinks", () => {
     await ensureSharedDepLinks();
     const second = await readFile(join(linkPath, "package.json"), "utf8");
     expect(second).toBe(first);
+  });
+
+  test("replaces a link left by another version", async () => {
+    const workspaceDir = await mkdtemp(join(tmpdir(), "shared-dep-links-"));
+    prevWorkspaceDir = process.env.VELLUM_WORKSPACE_DIR;
+    process.env.VELLUM_WORKSPACE_DIR = workspaceDir;
+    const { ensureSharedDepLinks } = await importLinker();
+    await ensureSharedDepLinks();
+    const linkPath = join(workspaceDir, ZOD_REL_PATH);
+    const current = await readlink(linkPath);
+
+    const oldVersion = join(workspaceDir, "old-version", "zod");
+    await mkdir(oldVersion, { recursive: true });
+    for (const target of [oldVersion, join(workspaceDir, "deleted", "zod")]) {
+      await rm(linkPath);
+      await symlink(target, linkPath, "dir");
+      await ensureSharedDepLinks();
+      expect(await readlink(linkPath)).toBe(current);
+    }
   });
 
   test("leaves a pre-existing real package untouched", async () => {

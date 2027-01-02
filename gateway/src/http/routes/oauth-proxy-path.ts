@@ -11,10 +11,7 @@
  * made by concatenating onto the printed base.
  */
 
-import { parseSub } from "../../auth/subject.js";
-
-/** Conversation component minted by `oauth_proxy_grant`. */
-const OAUTH_PROXY_SUBJECT_PREFIX = "oauth-proxy.";
+import { oauthProxyConnection } from "@vellumai/gateway-client";
 
 /**
  * A path that is already under some `/v1/oauth/proxy/<segment>` prefix.
@@ -23,24 +20,6 @@ const OAUTH_PROXY_SUBJECT_PREFIX = "oauth-proxy.";
  * different provider).
  */
 const ALREADY_PROXIED_PATH = /^\/v1\/oauth\/proxy\/[^/]+(?:\/|$)/;
-
-/**
- * Provider segment encoded in a grant subject (`google`, or
- * `google@user%40example.com` when the grant pinned an account). Null when
- * the subject is not a passthrough grant.
- */
-export function oauthProxySegmentFromSubject(subject: string): string | null {
-  const parsed = parseSub(subject);
-  if (!parsed.ok || parsed.principalType !== "local") {
-    return null;
-  }
-  const conversationId = parsed.conversationId ?? "";
-  if (!conversationId.startsWith(OAUTH_PROXY_SUBJECT_PREFIX)) {
-    return null;
-  }
-  const segment = conversationId.slice(OAUTH_PROXY_SUBJECT_PREFIX.length);
-  return segment.length > 0 ? segment : null;
-}
 
 /**
  * Upstream pathname the daemon passthrough should see for this grant.
@@ -54,7 +33,7 @@ export function rewriteOAuthProxyUpstreamPath(
   pathname: string,
   subject: string,
 ): string {
-  const segment = oauthProxySegmentFromSubject(subject);
+  const segment = oauthProxyConnection(subject);
   if (!segment) {
     return pathname;
   }

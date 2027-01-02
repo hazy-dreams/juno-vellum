@@ -1,3 +1,5 @@
+import { oauthProxyConnection } from "@vellumai/gateway-client";
+
 import { admitActorToken } from "../../auth/actor-token-revocation.js";
 import { findVellumGuardian } from "../../auth/guardian-bootstrap.js";
 import {
@@ -289,9 +291,6 @@ export function wrapWithAuthFailureTracking(
 // Internals
 // ---------------------------------------------------------------------------
 
-/** Conversation component of an OAuth passthrough grant's subject. */
-const OAUTH_PROXY_SUBJECT_PREFIX = "oauth-proxy.";
-
 /**
  * True when the claims name a grant minted for a single route rather than an
  * edge credential. A narrow scope profile is the gate, since edge auth speaks
@@ -299,12 +298,9 @@ const OAUTH_PROXY_SUBJECT_PREFIX = "oauth-proxy.";
  * signal, catching a proxy grant that carries some other profile.
  */
 function isSingleRouteGrant(claims: TokenClaims): boolean {
-  if (isNarrowScopeProfile(claims.scope_profile)) return true;
-  const parsed = parseSub(claims.sub);
   return (
-    parsed.ok &&
-    parsed.principalType === "local" &&
-    (parsed.conversationId ?? "").startsWith(OAUTH_PROXY_SUBJECT_PREFIX)
+    isNarrowScopeProfile(claims.scope_profile) ||
+    oauthProxyConnection(claims.sub) !== null
   );
 }
 

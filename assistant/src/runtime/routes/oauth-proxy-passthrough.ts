@@ -7,6 +7,8 @@
  * fidelity, header stripping, error mapping) testable in isolation.
  */
 
+import { oauthProxySubject } from "@vellumai/gateway-client";
+
 import {
   isBinaryOAuthBody,
   type OAuthConnectionResponse,
@@ -193,7 +195,7 @@ export function parseProxyProviderSegment(segment: string): {
  * bare `local:self:oauth-proxy.<provider>` shape.
  */
 export function proxyGrantSubject(provider: string, account?: string): string {
-  return `local:self:oauth-proxy.${encodeProxyProviderSegment(provider, account)}`;
+  return oauthProxySubject(encodeProxyProviderSegment(provider, account));
 }
 
 /**

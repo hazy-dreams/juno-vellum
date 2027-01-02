@@ -613,6 +613,14 @@ function handleGetConversation({ pathParams = {}, headers }: RouteHandlerArgs) {
   return detail;
 }
 
+function handleGetMainConversation(args: RouteHandlerArgs) {
+  const id = getMainConversationId();
+  if (!id) {
+    throw new NotFoundError("There is no main conversation");
+  }
+  return handleGetConversation({ ...args, pathParams: { id } });
+}
+
 // ---------------------------------------------------------------------------
 // Transport-agnostic route definitions
 // ---------------------------------------------------------------------------
@@ -729,6 +737,21 @@ export const ROUTES: RouteDefinition[] = [
     tags: ["conversations"],
     responseBody: conversationSectionsResponseSchema,
     handler: handleGetConversationSections,
+  },
+  {
+    operationId: "getMainConversation",
+    endpoint: "conversations/main",
+    method: "GET",
+    policy: {
+      requiredScopes: ["chat.read"],
+      allowedPrincipalTypes: ACTOR_PRINCIPALS,
+    },
+    summary: "Get the main conversation",
+    description:
+      "The one ongoing conversation between the user and the assistant, with full metadata. Clearing all conversations replaces it with a new one.",
+    tags: ["conversations"],
+    responseBody: conversationDetailResponseSchema,
+    handler: handleGetMainConversation,
   },
   {
     operationId: "recordConversationSeen",

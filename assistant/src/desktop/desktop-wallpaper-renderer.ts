@@ -6,7 +6,6 @@ import {
 } from "../avatar/notification-avatar.js";
 import { renderCharacterPng } from "../avatar/png-renderer.js";
 import { getResvg, isResvgAvailable } from "../avatar/resvg-lazy.js";
-import { isTemplatePlaceholder } from "../daemon/handlers/identity.js";
 import { getAssistantName } from "../daemon/identity-helpers.js";
 import { getLogger } from "../util/logger.js";
 import { getAvatarImagePath } from "../util/platform.js";
@@ -17,9 +16,7 @@ function wallpaperWordmark(
   height: number,
   name: string | null,
 ): string {
-  const normalized = name?.replace(/\s+/g, " ").trim();
-  const label =
-    normalized && !isTemplatePlaceholder(normalized) ? normalized : "Vellum";
+  const label = name?.replace(/\s+/g, " ").trim() || "Vellum";
   const text = `<text id="wordmark" font-family="Liberation Sans, Arial, sans-serif" font-size="64" font-weight="700" letter-spacing="1.5">${escapeXmlContent(`${label} OS`)}</text>`;
   const Resvg = getResvg();
   const bounds = new Resvg(

@@ -701,7 +701,7 @@ export function ChatLayout({
       handleSelectConversation(mainChat.conversationId);
       return;
     }
-    // The list hasn't loaded. With nothing selected, the loader opens it.
+    // Not in the loaded list. With nothing selected, the loader opens it.
     useConversationStore.getState().setActiveConversationId(null);
     void navigate(routes.assistant);
   }, [conversations, handleSelectConversation, navigate]);

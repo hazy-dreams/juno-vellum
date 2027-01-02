@@ -88,6 +88,10 @@ function findHandler(routes: RouteDefinition[], operationId: string) {
 }
 
 const listHandler = findHandler(CONVERSATION_LIST_ROUTES, "listConversations");
+const mainHandler = findHandler(
+  CONVERSATION_LIST_ROUTES,
+  "getMainConversation",
+);
 
 function invoke(queryParams: Record<string, string> = {}) {
   return listHandler({ queryParams }) as ListResponse | Promise<ListResponse>;
@@ -1155,6 +1159,10 @@ describe("GET /v1/conversations/sections", () => {
     const mainId = getMainConversationId()!;
     pin(mainId);
     const sideId = createConversation("side").id;
+
+    expect(mainHandler({})).toMatchObject({
+      conversation: { id: mainId, isMain: true },
+    });
 
     const listed = async (queryParams?: Record<string, string>) =>
       (await invoke(queryParams)).conversations.map(({ id, isMain }) => ({

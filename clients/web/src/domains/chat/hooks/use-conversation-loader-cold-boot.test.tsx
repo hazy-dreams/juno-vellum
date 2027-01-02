@@ -100,29 +100,24 @@ let mainChatId: string | null = null;
 let failNextRequests = 0;
 
 function stubDaemon() {
-  daemonClient.get = mock(
-    async (options: { url: string; path?: Record<string, string> }) => {
-      requests.push(options.url);
-      const respond = (status: number, data: unknown) => ({
-        data,
-        error: data ? null : { message: "failed" },
-        response: new Response(null, { status }),
-      });
-      if (failNextRequests > 0) {
-        failNextRequests -= 1;
-        return respond(503, null);
-      }
-      if (
-        options.url.endsWith("/conversations/{id}") &&
-        options.path?.id === "main"
-      ) {
-        return mainChatId
-          ? respond(200, { conversation: rawConversation({ id: mainChatId }) })
-          : respond(404, null);
-      }
-      throw new Error(`unexpected request ${options.url}`);
-    },
-  ) as typeof daemonClient.get;
+  daemonClient.get = mock(async (options: { url: string }) => {
+    requests.push(options.url);
+    const respond = (status: number, data: unknown) => ({
+      data,
+      error: data ? null : { message: "failed" },
+      response: new Response(null, { status }),
+    });
+    if (failNextRequests > 0) {
+      failNextRequests -= 1;
+      return respond(503, null);
+    }
+    if (options.url.endsWith("/conversations/main")) {
+      return mainChatId
+        ? respond(200, { conversation: rawConversation({ id: mainChatId }) })
+        : respond(404, null);
+    }
+    throw new Error(`unexpected request ${options.url}`);
+  }) as typeof daemonClient.get;
 }
 
 const originalGet = daemonClient.get;
@@ -186,7 +181,7 @@ describe("useConversationLoader cold-boot landing", () => {
 
     expect(await landedOn()).toBe(routes.conversation("main-chat"));
     expect(requests).toEqual([
-      "/v1/assistants/{assistant_id}/conversations/{id}",
+      "/v1/assistants/{assistant_id}/conversations/main",
     ]);
     expect(useConversationStore.getState().activeConversationId).toBe(
       "main-chat",

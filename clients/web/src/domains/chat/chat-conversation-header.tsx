@@ -69,6 +69,7 @@ export function ChatConversationHeader({
     );
   }
 
+  const isMain = activeConversation.isMain === true;
   const isReadonly = isChannelConversation(activeConversation);
   const isPinned =
     activeConversation.isPinned ||
@@ -78,7 +79,10 @@ export function ChatConversationHeader({
   // Channel tag — icon + label identifying the originating external
   // channel (Slack, Telegram, …). Slack uses its brand glyph; other
   // channels use a neutral Lucide icon from the presentation registry.
-  const channelHeaderLabel = headerSupplements?.channelHeaderLabel ?? null;
+  // The main chat has none: it goes by the assistant's name on every channel.
+  const channelHeaderLabel = isMain
+    ? null
+    : (headerSupplements?.channelHeaderLabel ?? null);
   const channelHeaderChannelId =
     headerSupplements?.channelHeaderChannelId ?? null;
   const channelSourceLinkHref =
@@ -98,12 +102,14 @@ export function ChatConversationHeader({
       isPinned={isPinned}
       isArchived={isArchived}
       isReadonly={isReadonly}
-      onPinToggle={() => onPinToggle(activeConversation)}
-      onRename={() => onRename(activeConversation)}
-      onArchive={() => onArchive(activeConversation)}
+      onPinToggle={isMain ? undefined : () => onPinToggle(activeConversation)}
+      onRename={isMain ? undefined : () => onRename(activeConversation)}
+      onArchive={isMain ? undefined : () => onArchive(activeConversation)}
       onUnarchive={() => onUnarchive(activeConversation)}
       onDelete={
-        activeConversation.conversationId && !activeConversation.draft
+        !isMain &&
+        activeConversation.conversationId &&
+        !activeConversation.draft
           ? () => onDelete(activeConversation)
           : undefined
       }

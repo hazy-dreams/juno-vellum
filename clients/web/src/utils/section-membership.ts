@@ -190,6 +190,12 @@ export function matchesSectionFilter(
     return false;
   }
   const { groupId, originChannel } = filter;
+  if (
+    conversation.isMain &&
+    (groupId !== undefined || originChannel !== undefined)
+  ) {
+    return false;
+  }
 
   if (groupId === SYSTEM_ASSISTANT_GROUP_ID) {
     if (!isAssistantInitiatedMember(conversation)) {
@@ -296,6 +302,9 @@ export function matchesIndexBucket(
     assistantSplitActive?: boolean;
   },
 ): boolean {
+  if (conversation.isMain) {
+    return false;
+  }
   if (row.kind === "assistant") {
     return isAssistantInitiatedMember(conversation);
   }
@@ -323,7 +332,7 @@ export function ensureSectionInIndex(
   assistantId: string | null,
   conversation: Conversation,
 ): void {
-  if (!assistantId) {
+  if (!assistantId || conversation.isMain) {
     return;
   }
   const queryKey = sidebarSectionsQueryKey(assistantId);

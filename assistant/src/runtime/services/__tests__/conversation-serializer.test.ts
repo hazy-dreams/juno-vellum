@@ -60,6 +60,7 @@ function serialize(
   isPinned = false,
 ) {
   return serializeConversationSummary({
+    isMain: false,
     conversation,
     displayMeta: { displayOrder: null, isPinned, groupId },
     parentCache: new Map(),
@@ -163,6 +164,7 @@ describe("serializeConversationSummary · enabledPlugins", () => {
 describe("serializeConversationSummary · title keys", () => {
   test("resolves a stored title key for the locale", () => {
     const summary = serializeConversationSummary({
+      isMain: false,
       conversation: makeConversationRow({
         title: "conversation.title.generating",
       }),
@@ -183,7 +185,9 @@ describe("serializeConversationSummary · title keys", () => {
   });
 
   test("passes a custom title through", () => {
-    const summary = serialize(makeConversationRow({ title: "Weekly planning" }));
+    const summary = serialize(
+      makeConversationRow({ title: "Weekly planning" }),
+    );
     expect(summary.title).toBe("Weekly planning");
   });
 });

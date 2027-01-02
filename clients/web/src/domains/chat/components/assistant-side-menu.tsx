@@ -78,8 +78,10 @@ export interface AssistantSideMenuProps extends UseSidebarStateParams {
   onWidthChange?: (width: number) => void;
   activeConversationId?: string;
   onSelectConversation: (key: string) => void;
-  isIntelligenceActive?: boolean;
-  onOpenIntelligence?: () => void;
+  isMainChatActive?: boolean;
+  onOpenMainChat?: () => void;
+  isHomeActive?: boolean;
+  onOpenHome?: () => void;
   onOpenApp?: (appId: string) => void;
   activeAppId?: string;
   onStartNewConversation?: () => void;
@@ -246,8 +248,10 @@ export function AssistantSideMenu({
   conversations,
   activeConversationId,
   onSelectConversation,
-  isIntelligenceActive = false,
-  onOpenIntelligence,
+  isMainChatActive = false,
+  onOpenMainChat,
+  isHomeActive = false,
+  onOpenHome,
   onOpenApp,
   activeAppId,
   onStartNewConversation,
@@ -593,8 +597,10 @@ export function AssistantSideMenu({
       assistantName={assistantName}
       collapsed={collapsed}
       variant={variant}
-      isIntelligenceActive={isIntelligenceActive}
-      onOpenIntelligence={onOpenIntelligence}
+      isMainChatActive={isMainChatActive}
+      onOpenMainChat={onOpenMainChat}
+      isHomeActive={isHomeActive}
+      onOpenHome={onOpenHome}
       onStartNewConversation={onStartNewConversation}
       activeAppId={activeAppId}
       onOpenApp={onOpenApp}

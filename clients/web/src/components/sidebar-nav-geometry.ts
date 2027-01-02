@@ -3,7 +3,7 @@
  *
  * The assistant cluster ({@link AssistantNavItem}: the assistant eyes and
  * the discs beside them) and the collapsible section headers
- * ({@link CollapsibleNavSection}: Pinned, Chats, channels, groups) all
+ * ({@link CollapsibleNavSection}: Pinned, Side Chats, channels, groups) all
  * draw from these constants so their leading icons center on one axis
  * and their labels start at the same x — at every breakpoint. Adjust
  * them here, never per-component.

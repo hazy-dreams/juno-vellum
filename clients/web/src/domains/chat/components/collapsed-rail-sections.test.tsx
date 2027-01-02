@@ -85,7 +85,7 @@ const PINNED: SidebarSection = {
 const CHATS: SidebarSection = {
   type: "recents",
   key: "recents",
-  label: "Chats",
+  label: "Side Chats",
   all: SECTION_ROWS,
   holdsChannels: true,
 };
@@ -104,8 +104,8 @@ describe("CollapsedRailSections", () => {
   test("draws one tile per section in all view, Chats included exactly once", () => {
     const labels = railLabels([PINNED, CHATS]);
 
-    expect(labels).toEqual(["Pinned", "Chats"]);
-    expect(labels.filter((l) => l === "Chats")).toHaveLength(1);
+    expect(labels).toEqual(["Pinned", "Side Chats"]);
+    expect(labels.filter((l) => l === "Side Chats")).toHaveLength(1);
   });
 
   /* The two views hand the rail a different section set, and the mapping has
@@ -118,7 +118,7 @@ describe("CollapsedRailSections", () => {
       SLACK,
     ]);
 
-    expect(labels).toEqual(["Pinned", "Chats", "Slack"]);
+    expect(labels).toEqual(["Pinned", "Side Chats", "Slack"]);
   });
 
   /* Order is the user's, stored per assistant, and the rail has no ordering
@@ -126,7 +126,7 @@ describe("CollapsedRailSections", () => {
   test("keeps the order it is handed", () => {
     expect(railLabels([SLACK, CHATS, PINNED])).toEqual([
       "Slack",
-      "Chats",
+      "Side Chats",
       "Pinned",
     ]);
   });

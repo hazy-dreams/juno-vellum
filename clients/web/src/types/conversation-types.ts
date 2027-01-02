@@ -30,6 +30,8 @@ export interface Conversation {
   surfacedAt?: number;
   groupId?: string;
   source?: string;
+  /** The main chat, which belongs to no sidebar section. */
+  isMain?: boolean;
   isPinned?: boolean;
   conversationType?: string;
   scheduleJobId?: string;

@@ -13,8 +13,7 @@
  * 3. **Safety timer** — a 30-second backstop surfaces a retry prompt
  *    if auto-send or greeting fails, instead of silently dismissing.
  * 4. **Conversation-switch clear** — switching away from the hatched
- *    conversation dismisses the gate, except for the onboarding draft→real
- *    conversation handoff while assistant output is still pending.
+ *    conversation dismisses the gate.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -22,10 +21,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAssistantLifecycleStore } from "@/assistant/lifecycle-store";
 import { lifecycleService } from "@/assistant/lifecycle-service";
 import { useChatSessionStore } from "@/domains/chat/chat-session-store";
-import {
-  hasAssistantMessage,
-  shouldClearFirstMessageGateOnConversationChange,
-} from "@/domains/chat/utils/chat";
+import { hasAssistantMessage } from "@/domains/chat/utils/chat";
 
 export interface AutoGreetGateResult {
   show: boolean;
@@ -35,7 +31,6 @@ export interface AutoGreetGateResult {
 export function useAutoGreetGate(
   activeConversationId: string | null,
   hasPendingPreChatMessage: boolean,
-  onboardingDraftConversationId: string | null,
 ): AutoGreetGateResult {
   const autoGreetPending =
     useAssistantLifecycleStore.use.expectingFirstMessage();
@@ -76,8 +71,7 @@ export function useAutoGreetGate(
   }, [autoGreetPending]);
 
   // 4. Conversation-switch clear — dismiss gate when the user navigates
-  // to a different conversation after first mount, but preserve it across
-  // onboarding draft → real conversation handoff until assistant output exists.
+  // to a different conversation after first mount.
   const lastSeenConvIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (activeConversationId == null) {
@@ -85,23 +79,10 @@ export function useAutoGreetGate(
     }
     const previous = lastSeenConvIdRef.current;
     lastSeenConvIdRef.current = activeConversationId;
-    if (
-      shouldClearFirstMessageGateOnConversationChange({
-        previousConversationId: previous,
-        nextConversationId: activeConversationId,
-        onboardingDraftConversationId,
-        autoGreetPending,
-        assistantMessagePresent: firstAssistantMessageArrived,
-      })
-    ) {
+    if (previous != null && previous !== activeConversationId) {
       lifecycleService.clearExpectingFirstMessage();
     }
-  }, [
-    activeConversationId,
-    autoGreetPending,
-    firstAssistantMessageArrived,
-    onboardingDraftConversationId,
-  ]);
+  }, [activeConversationId]);
 
   return { show: autoGreetPending, timedOut };
 }

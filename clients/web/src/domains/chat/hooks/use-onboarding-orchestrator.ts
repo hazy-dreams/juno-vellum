@@ -4,8 +4,7 @@
  *
  * Owns:
  * - `pendingOnboardingContextRef` — pre-chat context for the first send
- * - `onboardingDraftConversationIdRef` — draft conversation created during onboarding
- * - `didOnboarding` / `onboardingConversationId` / `onboardingChoiceEligible` — lifecycle flags
+ * - `didOnboarding` / `onboardingChoiceEligible` — lifecycle flags
  * - `?onboarding=1` search-param signal consumption effect
  * - choice-card eligibility derivation from the pending pre-chat context
  *
@@ -16,7 +15,7 @@
  * - Reachability probe (same reason — depends on reachability from a sibling hook)
  *
  * Returns:
- * - Refs consumed by `useSendMessage` and `useConversationLoader` (shared ownership)
+ * - The ref consumed by `useSendMessage` (shared ownership)
  * - Flags consumed by `ChatMainPanel` via props
  */
 
@@ -39,7 +38,6 @@ import {
   emitInChatTourExposed,
   emitInChatTourStarted,
 } from "@/domains/chat/in-chat-onboarding/tour-telemetry";
-import { createDraftConversationId } from "@/domains/chat/utils/conversation-selection";
 import { routes } from "@/utils/routes";
 
 export interface UseOnboardingOrchestratorResult {
@@ -51,12 +49,8 @@ export interface UseOnboardingOrchestratorResult {
    * rationale behind each condition.
    */
   onboardingChoiceEligible: boolean;
-  /** The draft conversation created for the onboarding flow. */
-  onboardingConversationId: string | null;
   /** Shared with `useSendMessage` — pre-chat context for the first send. */
   pendingOnboardingContextRef: MutableRefObject<PreChatOnboardingContext | null>;
-  /** Shared with `useSendMessage` + `useConversationLoader`. */
-  onboardingDraftConversationIdRef: MutableRefObject<string | null>;
 }
 
 export function useOnboardingOrchestrator(): UseOnboardingOrchestratorResult {
@@ -68,17 +62,13 @@ export function useOnboardingOrchestrator(): UseOnboardingOrchestratorResult {
   const pendingOnboardingContextRef = useRef<PreChatOnboardingContext | null>(
     null,
   );
-  const onboardingDraftConversationIdRef = useRef<string | null>(null);
   const [didOnboarding, setDidOnboarding] = useState(false);
   const [onboardingChoiceEligible, setOnboardingChoiceEligible] =
     useState(false);
-  const [onboardingConversationId, setOnboardingConversationId] = useState<
-    string | null
-  >(null);
 
   // Consume the `?onboarding=1` signal left by `/onboarding/hatching` when
-  // it forwards the user after a successful hatch. Owns the post-hatch
-  // draft conversation creation + redirect; the auto-greet gate itself
+  // it forwards the user after a successful hatch. Clears the selection so
+  // the app opens the new assistant's main chat; the auto-greet gate itself
   // is driven by `lifecycleService.expectingFirstMessage` (set by the
   // hatching screens before they navigate). The flag is stripped from
   // the URL immediately so a page refresh doesn't re-trigger the greet.
@@ -87,11 +77,7 @@ export function useOnboardingOrchestrator(): UseOnboardingOrchestratorResult {
       return;
     }
     setDidOnboarding(true);
-    const draftId =
-      onboardingDraftConversationIdRef.current ?? createDraftConversationId();
-    onboardingDraftConversationIdRef.current = draftId;
-    setOnboardingConversationId(draftId);
-    useConversationStore.getState().setActiveConversationId(draftId);
+    useConversationStore.getState().setActiveConversationId(null);
     // The in-chat-onboarding-tour experiment — DESKTOP ONLY: phone-width
     // viewports and the native shell get neither the tour (its takeover
     // is built around the desktop sidebar/composer layout) nor ANY of its
@@ -111,7 +97,7 @@ export function useOnboardingOrchestrator(): UseOnboardingOrchestratorResult {
         emitInChatTourStarted();
       }
     }
-    void navigate(routes.conversation(draftId), { replace: true });
+    void navigate(routes.assistant, { replace: true });
   }, [searchParams, navigate, isMobile, isNative]);
 
   // Derive choice-card eligibility from the pending pre-chat context. Runs
@@ -133,8 +119,6 @@ export function useOnboardingOrchestrator(): UseOnboardingOrchestratorResult {
   return {
     didOnboarding,
     onboardingChoiceEligible,
-    onboardingConversationId,
     pendingOnboardingContextRef,
-    onboardingDraftConversationIdRef,
   };
 }

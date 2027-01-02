@@ -6,6 +6,7 @@ import {
   getTableColumns,
   isNull,
   lt,
+  ne,
   sql,
 } from "drizzle-orm";
 import type { SQLiteSelect } from "drizzle-orm/sqlite-core";
@@ -35,6 +36,7 @@ import {
 } from "./conversation-types.js";
 import { getDb } from "./db-connection.js";
 import { tokenize } from "./embeddings/sparse-tokenize.js";
+import { getMainConversationId } from "./main-conversation-store.js";
 import {
   parseContentRef,
   resolveMessageContentBlocks,
@@ -485,6 +487,14 @@ function originChannelClause(originChannel: string) {
   return eq(conversations.originChannel, originChannel);
 }
 
+/** Keeps the main conversation out of the sidebar's sections. */
+function notMainConversationClause() {
+  const mainConversationId = getMainConversationId();
+  return mainConversationId
+    ? ne(conversations.id, mainConversationId)
+    : undefined;
+}
+
 /**
  * The join between a conversation and its attention projection, one row per
  * conversation in `conversation_assistant_attention_state`. Every reader of
@@ -511,6 +521,7 @@ function conversationListWhere(filter: ConversationListFilter) {
     archiveStatusClause(archiveStatus) ?? undefined,
     originChannel ? originChannelClause(originChannel) : undefined,
     groupId ? groupIdClause(groupId) : undefined,
+    originChannel || groupId ? notMainConversationClause() : undefined,
     ...(needsAttention ? unseenAttentionStateConditions() : []),
     foregroundOnly ? sql.raw(notBackgroundVisibilitySql()) : undefined,
     excludeAssistantInitiated ? sql.raw(notAssistantInitiatedSql()) : undefined,
@@ -818,7 +829,8 @@ export interface ConversationSectionCount {
  * `unread` applies the same rules as {@link countUnreadConversations} on top
  * (not an unsurfaced background/scheduled row, unseen per the attention
  * projection), composed from the same predicates rather than restated, so
- * the per-section numbers always sum against the global count.
+ * the per-section numbers plus the main conversation, which is in no section,
+ * always sum against the global count.
  */
 export interface ConversationSectionCounts {
   groups: Array<{ groupId: string } & ConversationSectionCount>;
@@ -851,6 +863,7 @@ export function countConversationSections(
   ensureGroupMigration();
   const db = getDb();
   const { splitAssistantInitiated = false } = options;
+  const notMain = notMainConversationClause();
 
   /* `countUnreadConversations` gets the same effect with an INNER JOIN and
      the unseen conditions in its WHERE; here every row must be counted and
@@ -874,6 +887,7 @@ export function countConversationSections(
       and(
         conversationTypeClause("standard"),
         isNull(conversations.archivedAt),
+        notMain,
         sql`(group_id = ${PINNED_GROUP_ID} OR (group_id IS NOT NULL AND group_id NOT LIKE 'system:%'))`,
       ),
     )
@@ -893,6 +907,7 @@ export function countConversationSections(
       and(
         conversationTypeClause("standard"),
         isNull(conversations.archivedAt),
+        notMain,
         groupIdClause(UNGROUPED_GROUP_ID),
         /* The split's other half. These rows are ungrouped and natively
            attributed, so without this they stay in the Chats bucket and get
@@ -920,6 +935,7 @@ export function countConversationSections(
       and(
         conversationTypeClause("standard"),
         isNull(conversations.archivedAt),
+        notMain,
         groupIdClause(ASSISTANT_INITIATED_GROUP_ID),
       ),
     )

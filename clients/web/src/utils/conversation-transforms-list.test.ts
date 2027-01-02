@@ -504,7 +504,10 @@ describe("hasAnyActiveConversation", () => {
     daemonClient.get = originalGet;
   });
 
-  function setupSinglePage(conversationIds: string[]): {
+  function setupSinglePage(
+    conversationIds: string[],
+    lastMessageAt: number | null = 0,
+  ): {
     calls: Array<{ query: Record<string, unknown> | undefined }>;
   } {
     const calls: Array<{ query: Record<string, unknown> | undefined }> = [];
@@ -518,7 +521,7 @@ describe("hasAnyActiveConversation", () => {
               title: "",
               createdAt: 0,
               updatedAt: 0,
-              lastMessageAt: 0,
+              lastMessageAt,
               conversationType: "standard",
               source: "vellum",
               groupId: "",
@@ -541,8 +544,8 @@ describe("hasAnyActiveConversation", () => {
     expect(calls).toHaveLength(1);
   });
 
-  test("false when the assistant has no active conversations", async () => {
-    setupSinglePage([]);
+  test("false when no conversation has a message yet", async () => {
+    setupSinglePage(["conv-main"], null);
 
     await expect(hasAnyActiveConversation("assistant-1")).resolves.toBe(false);
   });

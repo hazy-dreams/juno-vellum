@@ -279,7 +279,7 @@ describe("AssistantSideMenu · Chats category rows", () => {
 
     const html = renderMenu({ conversations });
 
-    expect(html).toContain(">Chats<");
+    expect(html).toContain(">Side Chats<");
     expect(html).toContain(">Pinned<");
     expect(html).toContain(">Pinned thread<");
     expect(html).not.toContain(">Scheduled<");
@@ -288,7 +288,7 @@ describe("AssistantSideMenu · Chats category rows", () => {
     expect(html).not.toContain(">Recents<");
     expect(html).not.toContain(">Slack<");
 
-    expect(html.indexOf(">Pinned<")).toBeLessThan(html.indexOf(">Chats<"));
+    expect(html.indexOf(">Pinned<")).toBeLessThan(html.indexOf(">Side Chats<"));
   });
 
   test("renders Slack as a conditional peer section after Recents", () => {
@@ -327,7 +327,7 @@ describe("AssistantSideMenu · Chats category rows", () => {
     expect(expandedHtml).toContain(">Pinned<");
     expect(expandedHtml).toContain(">Pinned thread<");
     expect(expandedHtml.indexOf(">Pinned<")).toBeLessThan(
-      expandedHtml.indexOf(">Chats<"),
+      expandedHtml.indexOf(">Side Chats<"),
     );
   });
 
@@ -357,7 +357,7 @@ describe("AssistantSideMenu · Chats category rows", () => {
 
     const html = renderMenu({ conversations });
 
-    expect(html).toContain(">Chats<");
+    expect(html).toContain(">Side Chats<");
     expect(html).not.toContain(">2<");
     expect(html).not.toContain(">1<");
   });
@@ -405,7 +405,7 @@ describe("AssistantSideMenu · All view", () => {
   test("the collapsed rail reaches the flat list through a Chats icon", () => {
     const html = renderMenu({ conversations, collapsed: true });
 
-    expect(html).toContain('aria-label="Chats"');
+    expect(html).toContain('aria-label="Side Chats"');
     expect(html).toContain('aria-label="Pinned"');
   });
 });
@@ -1086,7 +1086,7 @@ describe("AssistantSideMenu · section header menus", () => {
     }
   });
 
-  test.each(["Pinned", "Chats", "Slack"])(
+  test.each(["Pinned", "Side Chats", "Slack"])(
     "%s exposes the same bulk actions on right-click",
     async (label) => {
       const { container } = renderWithGroupActions();
@@ -1206,7 +1206,7 @@ describe("AssistantSideMenu · channel grouping toggle", () => {
       container.querySelectorAll<HTMLElement>(
         '[data-slot="collapsible-nav-section-header"]',
       ),
-    ).find((h) => h.textContent?.includes("Chats"));
+    ).find((h) => h.textContent?.includes("Side Chats"));
     if (!header) {
       throw new Error("No Chats section header, so no menu to reach it from");
     }
@@ -1258,7 +1258,7 @@ describe("AssistantSideMenu · channel grouping toggle", () => {
            the menu directly, because "the section has a … button at all" is
            part of what has to hold. */
         const trigger = container.querySelector<HTMLElement>(
-          '[aria-label="Chats actions"]',
+          '[aria-label="Side Chats actions"]',
         );
         expect(trigger).not.toBeNull();
         act(() => {
@@ -1373,7 +1373,7 @@ describe("AssistantSideMenu · section spacing", () => {
     expect(sectionLabels(container)).toEqual([
       "Pinned",
       "Alpha",
-      "Chats",
+      "Side Chats",
       "Slack",
     ]);
 
@@ -1438,7 +1438,7 @@ describe("AssistantSideMenu · default section order", () => {
     );
 
     const labels = sectionLabels(container);
-    expect(labels.indexOf("Alpha")).toBeLessThan(labels.indexOf("Chats"));
+    expect(labels.indexOf("Alpha")).toBeLessThan(labels.indexOf("Side Chats"));
     expect(labels.indexOf("Alpha")).toBeLessThan(labels.indexOf("Slack"));
   });
 
@@ -1457,10 +1457,10 @@ describe("AssistantSideMenu · default section order", () => {
     )
       .map((el) => el.getAttribute("aria-label"))
       .filter((label): label is string =>
-        ["Pinned", "Alpha", "Chats", "Slack"].includes(label ?? ""),
+        ["Pinned", "Alpha", "Side Chats", "Slack"].includes(label ?? ""),
       );
 
-    expect(railLabels).toEqual(["Pinned", "Alpha", "Chats", "Slack"]);
+    expect(railLabels).toEqual(["Pinned", "Alpha", "Side Chats", "Slack"]);
   });
 });
 
@@ -1613,7 +1613,7 @@ describe("AssistantSideMenu · equal section treatment", () => {
       const sections = sectionElements(container);
       const labels = sectionLabels(container);
       const pinned = sections[labels.indexOf("Pinned")];
-      const chats = sections[labels.indexOf("Chats")];
+      const chats = sections[labels.indexOf("Side Chats")];
       const slack = sections[labels.indexOf("Slack")];
       if (!pinned || !chats || !slack) {
         throw new Error("expected Pinned, Chats, and Slack sections");
@@ -1682,7 +1682,7 @@ describe("AssistantSideMenu · equal section treatment", () => {
     // Grouped: Pinned, Alpha, Chats, Slack. Slack is bottom-most.
     const scroller = renderRail(["Slack"]);
     try {
-      expect(scroller("Chats").style.maxHeight).toBe(
+      expect(scroller("Side Chats").style.maxHeight).toBe(
         `${SIDEBAR_SECTION_MAX_HEIGHT}px`,
       );
       // The same cap, but as the last section it hugs its rows and shrinks
@@ -1718,7 +1718,7 @@ describe("AssistantSideMenu · equal section treatment", () => {
 
       const sections = sectionElements(container);
       const labels = sectionLabels(container);
-      const chats = sections[labels.indexOf("Chats")];
+      const chats = sections[labels.indexOf("Side Chats")];
       if (!chats) {
         throw new Error("expected the Chats section");
       }
@@ -1750,7 +1750,9 @@ describe("AssistantSideMenu · equal section treatment", () => {
     );
     try {
       const chats =
-        sectionElements(container)[sectionLabels(container).indexOf("Chats")];
+        sectionElements(container)[
+          sectionLabels(container).indexOf("Side Chats")
+        ];
       if (!chats) {
         throw new Error("expected the Chats section");
       }
@@ -1778,10 +1780,10 @@ describe("AssistantSideMenu · equal section treatment", () => {
     localStorage.setItem("vellum:sidebar-view-mode:asst-1", "all");
     const scroller = renderRail(["Alpha"]);
     try {
-      expect(scroller("Chats").style.maxHeight).toBe(
+      expect(scroller("Side Chats").style.maxHeight).toBe(
         `${SIDEBAR_SECTION_MAX_HEIGHT}px`,
       );
-      expect(scroller("Chats").classList.contains("flex-1")).toBe(false);
+      expect(scroller("Side Chats").classList.contains("flex-1")).toBe(false);
       // Still capped, since Chats sits under it - the mid height is
       // positional, not "every section may grow now".
       expect(scroller("Alpha").style.maxHeight).toBe(
@@ -1794,9 +1796,9 @@ describe("AssistantSideMenu · equal section treatment", () => {
       act(() => {
         saveExpandedSections("asst-1", ["recents"]);
       });
-      expect(scroller("Chats").style.maxHeight).toBe("");
-      expect(scroller("Chats").classList.contains("flex-1")).toBe(false);
-      expect(scroller("Chats").classList.contains("min-h-0")).toBe(true);
+      expect(scroller("Side Chats").style.maxHeight).toBe("");
+      expect(scroller("Side Chats").classList.contains("flex-1")).toBe(false);
+      expect(scroller("Side Chats").classList.contains("min-h-0")).toBe(true);
       expect(scroller("Alpha").style.maxHeight).toBe(
         `${SIDEBAR_SECTION_MAX_HEIGHT}px`,
       );
@@ -1833,7 +1835,7 @@ describe("AssistantSideMenu · equal section treatment", () => {
 
     const sections = sectionElements(container);
     const labels = sectionLabels(container);
-    const chats = sections[labels.indexOf("Chats")];
+    const chats = sections[labels.indexOf("Side Chats")];
     if (!chats) {
       throw new Error("expected the Chats section");
     }
@@ -1916,7 +1918,7 @@ describe("AssistantSideMenu · section reordering", () => {
       }),
     );
 
-    /* One section now: "Chats". The persistent "Conversations" wrapper that
+    /* One section now: "Side Chats". The persistent "Conversations" wrapper that
        used to sit above it is gone, so this is the whole list, and a list of
        one has nothing to reorder against. */
     const sections = sectionElements(container);
@@ -1997,16 +1999,16 @@ describe("AssistantSideMenu · section reordering", () => {
       // events have to reach the card by bubbling, so this covers the wiring
       // rather than only the handler.
       fire(headerFor("Alpha"), "dragstart");
-      fire(headerFor("Chats"), "dragover");
+      fire(headerFor("Side Chats"), "dragover");
 
       /* A zero-height rect in the test DOM puts the pointer past the midpoint,
          so the insertion line lands on the trailing edge. On the card, and on
          the card only: the section box inside it is inset from the card's own
          edge, so a line drawn there reads as landing *inside* the section
          rather than after it. */
-      expect(cardFor("Chats").className).toContain("inset_0_-2px");
+      expect(cardFor("Side Chats").className).toContain("inset_0_-2px");
       expect(
-        headerFor("Chats").closest<HTMLElement>(
+        headerFor("Side Chats").closest<HTMLElement>(
           '[data-slot="collapsible-nav-section-section"]',
         )?.className,
       ).not.toContain("inset_0_-2px");
@@ -2043,7 +2045,7 @@ describe("AssistantSideMenu · section reordering", () => {
   test.each([
     ["Pinned", ["Move Section Down"]],
     ["Alpha", ["Move Section Up", "Move Section Down"]],
-    ["Chats", ["Move Section Up", "Move Section Down"]],
+    ["Side Chats", ["Move Section Up", "Move Section Down"]],
     ["Slack", ["Move Section Up"]],
   ])(
     "%s offers the move actions its position allows",
@@ -2107,7 +2109,7 @@ describe("AssistantSideMenu · conversation list loading state", () => {
     expect(html).toContain(SKELETON);
     // The section tree is what the placeholders stand in for, so it must not
     // render alongside them.
-    expect(html).not.toContain(">Chats<");
+    expect(html).not.toContain(">Side Chats<");
   });
 
   test("draws no placeholders once an empty list has loaded", () => {
@@ -2157,7 +2159,7 @@ describe("AssistantSideMenu · conversation list failure state", () => {
 
     expect(html).toContain(ERROR);
     // The empty tree is what this stands in for, so it must not render too.
-    expect(html).not.toContain(">Chats<");
+    expect(html).not.toContain(">Side Chats<");
   });
 
   test("offers a retry when one is wired", () => {

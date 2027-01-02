@@ -277,7 +277,8 @@ export function AllChatsRow({
   const longPress = useLongPressSheet({ shouldSkip: skipNestedControls });
   const menuProps = buildMenuProps(ctx, conversation);
   const canToggleDone =
-    !menuProps.isReadonly && Boolean(done ? ctx.onUnarchive : ctx.onArchive);
+    !menuProps.isReadonly &&
+    Boolean(done ? menuProps.onUnarchive : menuProps.onArchive);
   const toggleDone = useCallback(() => {
     if (done) {
       ctx.onUnarchive?.(conversation);
@@ -483,11 +484,13 @@ export function AllChatsPage({
         key: `header:${band.key}`,
         label: bandLabel(band.id, t, locale),
       },
-      ...band.items.map((conversation): AllChatsListItem => ({
-        kind: "row",
-        key: conversation.conversationId,
-        conversation,
-      })),
+      ...band.items.map(
+        (conversation): AllChatsListItem => ({
+          kind: "row",
+          key: conversation.conversationId,
+          conversation,
+        }),
+      ),
     ]);
   }, [rows, bandedAt, t, locale]);
 

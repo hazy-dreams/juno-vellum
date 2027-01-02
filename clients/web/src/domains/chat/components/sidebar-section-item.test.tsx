@@ -68,7 +68,7 @@ function chatsSection(): SidebarSection {
   return {
     type: "recents",
     key: "recents",
-    label: "Chats",
+    label: "Side Chats",
     all: [],
     holdsChannels: true,
   };
@@ -242,7 +242,7 @@ describe("SidebarSectionItem — every other section", () => {
     renderSection(chatsSection());
 
     expect(screen.queryByText("Nothing on my mind yet.")).toBeNull();
-    expect(screen.getByText("Chats")).toBeTruthy();
+    expect(screen.getByText("Side Chats")).toBeTruthy();
   });
 });
 

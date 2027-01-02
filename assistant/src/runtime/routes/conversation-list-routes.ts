@@ -41,6 +41,7 @@ import {
 import { ASSISTANT_INITIATED_GROUP_ID } from "../../persistence/conversation-types.js";
 import { getBindingsForConversations } from "../../persistence/external-conversation-store.js";
 import { listGroups } from "../../persistence/group-crud.js";
+import { getMainConversationId } from "../../persistence/main-conversation-store.js";
 import { UserError } from "../../util/errors.js";
 import { getLogger } from "../../util/logger.js";
 import { ACTOR_PRINCIPALS } from "../auth/route-policy.js";
@@ -105,6 +106,11 @@ export const conversationSummarySchema = z.object({
   channelBinding: channelBindingSchema.optional(),
   conversationOriginChannel: channelIdSchema.nullable().optional(),
   assistantAttention: assistantAttentionSchema.optional(),
+  /**
+   * The main chat. It belongs to no sidebar section, can't be deleted or
+   * archived, and its title is the assistant's name.
+   */
+  isMain: z.literal(true).optional(),
   isPinned: z.literal(true).optional(),
   displayOrder: z.number().nullable().optional(),
   groupId: z.string().nullable(),
@@ -365,12 +371,14 @@ function handleListConversations({
   const bindings = getBindingsForConversations(conversationIds);
   const attentionStates = getAttentionStateByConversationIds(conversationIds);
   const parentCache = new Map<string, ConversationRow | null>();
+  const mainConversationId = getMainConversationId();
   const nextOffset = offset + limit;
 
   const response: Record<string, unknown> = {
     conversations: rows.map((conversation) =>
       serializeConversationSummary({
         conversation,
+        isMain: conversation.id === mainConversationId,
         binding: bindings.get(conversation.id),
         attentionState: attentionStates.get(conversation.id),
         displayMeta: displayMeta.get(conversation.id),

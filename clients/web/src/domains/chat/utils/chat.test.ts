@@ -8,7 +8,6 @@ import {
   formatVoiceError,
   hasAssistantMessage,
   isConversationScopedStreamEvent,
-  shouldClearFirstMessageGateOnConversationChange,
 } from "@/domains/chat/utils/chat";
 import {
   ACP_CLAUDE_AUTH_REQUIRED_CODE,
@@ -92,56 +91,6 @@ describe("chat utilities", () => {
           message("user", "user-1"),
           message("assistant", "assistant-1"),
         ]),
-      ).toBe(true);
-    });
-  });
-
-  describe("shouldClearFirstMessageGateOnConversationChange", () => {
-    test("does not clear on first mount", () => {
-      expect(
-        shouldClearFirstMessageGateOnConversationChange({
-          previousConversationId: null,
-          nextConversationId: "conv-1",
-          onboardingDraftConversationId: "draft-1",
-          autoGreetPending: true,
-          assistantMessagePresent: false,
-        }),
-      ).toBe(false);
-    });
-
-    test("keeps the gate during onboarding draft handoff before assistant output", () => {
-      expect(
-        shouldClearFirstMessageGateOnConversationChange({
-          previousConversationId: "draft-1",
-          nextConversationId: "conv-1",
-          onboardingDraftConversationId: "draft-1",
-          autoGreetPending: true,
-          assistantMessagePresent: false,
-        }),
-      ).toBe(false);
-    });
-
-    test("clears on normal conversation switches", () => {
-      expect(
-        shouldClearFirstMessageGateOnConversationChange({
-          previousConversationId: "conv-1",
-          nextConversationId: "conv-2",
-          onboardingDraftConversationId: "draft-1",
-          autoGreetPending: true,
-          assistantMessagePresent: false,
-        }),
-      ).toBe(true);
-    });
-
-    test("clears once assistant output exists", () => {
-      expect(
-        shouldClearFirstMessageGateOnConversationChange({
-          previousConversationId: "draft-1",
-          nextConversationId: "conv-1",
-          onboardingDraftConversationId: "draft-1",
-          autoGreetPending: true,
-          assistantMessagePresent: true,
-        }),
       ).toBe(true);
     });
   });

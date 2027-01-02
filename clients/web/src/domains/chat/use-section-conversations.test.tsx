@@ -325,7 +325,7 @@ describe("useSectionConversations", () => {
     renderSection({
       type: "recents",
       key: "recents",
-      label: "Chats",
+      label: "Side Chats",
       all: DERIVED,
       holdsChannels: false,
     });
@@ -353,7 +353,7 @@ describe("useSectionConversations", () => {
     renderSection({
       type: "recents",
       key: "recents",
-      label: "Chats",
+      label: "Side Chats",
       all: DERIVED,
       holdsChannels: true,
     });
@@ -379,7 +379,7 @@ describe("useSectionConversations", () => {
     const { result } = renderSection({
       type: "recents",
       key: "recents",
-      label: "Chats",
+      label: "Side Chats",
       all: DERIVED,
       holdsChannels: false,
     });

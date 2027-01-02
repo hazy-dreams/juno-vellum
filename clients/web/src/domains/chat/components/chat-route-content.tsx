@@ -124,7 +124,7 @@ import {
   WEB_FOLDER_DROP_ERROR,
 } from "@/domains/chat/components/chat-attachments/handle-folder-drop";
 import { Button } from "@vellumai/design-library";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import {
   isProviderBillingChatError,
   isManagedCredentialChatError,
@@ -172,8 +172,6 @@ import { useAssistantAvatar } from "@/hooks/use-assistant-avatar";
 import { useAssistantIdentityStore } from "@/stores/assistant-identity-store";
 import { useAssistantFeatureFlagStore } from "@/stores/assistant-feature-flag-store";
 import { useClientFeatureFlagStore } from "@/stores/client-feature-flag-store";
-import { shouldMintNewChatDraft } from "@/domains/chat/utils/conversation-selection";
-import { isNativeMobile } from "@/runtime/platform-detection";
 import { useConversationStore } from "@/stores/conversation-store";
 import { paneState } from "@/stores/pane-state";
 import { copyToClipboard } from "@/lib/copy-to-clipboard";
@@ -233,7 +231,6 @@ export interface ChatMainPanelProps {
   // Onboarding (local state in ActiveChatView)
   onboardingChoiceEligible: boolean;
   didOnboarding: boolean;
-  onboardingConversationId: string | null;
 }
 
 /**
@@ -313,7 +310,6 @@ export function ChatMainPanel({
   uiContextRef,
   onboardingChoiceEligible,
   didOnboarding,
-  onboardingConversationId,
   documentRoute,
   documentEditorRef,
   documentPreparation,
@@ -400,29 +396,10 @@ export function ChatMainPanel({
   // lowered from an effect: the store seeds `isLoadingHistory` true, so an
   // effect would only clear it after the first commit had already painted the
   // skeleton, which is the flash this is here to prevent.
-  //
-  // The cold-launch frame needs the same answer one step earlier. A native
-  // shell renders once with nothing selected, before the bootstrap effect
-  // mints the draft, so there is no id to look up yet. Asking the bootstrap's
-  // own predicate whether a draft is what it is about to select covers that
-  // frame, and keeps the two from drifting apart. Every other context (web,
-  // and a native deep link that names a conversation) answers false and keeps
-  // the skeleton, which is correct: those really are resolving which
-  // conversation to load, and the web path waits on the conversation list to
-  // do it.
   const rawIsLoadingHistory = useChatSessionStore.use.isLoadingHistory();
   const draftConversationIds = useConversationStore.use.draftConversationIds();
-  const { conversationId: urlConversationId } = useParams<{
-    conversationId: string;
-  }>();
-  const awaitingColdStartDraft = shouldMintNewChatDraft({
-    platformStartsInNewChat: isNativeMobile(),
-    urlConversationId: urlConversationId ?? null,
-    currentConversationId: activeConversationId,
-  });
   const isLoadingHistory =
     rawIsLoadingHistory &&
-    !awaitingColdStartDraft &&
     !(activeConversationId && draftConversationIds.has(activeConversationId));
   const contextWindowUsage = useChatSessionStore.use.contextWindowUsage();
   const compactionCircuitOpenUntil =
@@ -648,7 +625,7 @@ export function ChatMainPanel({
     messages,
     onboardingChoiceEligible,
     activeConversationId,
-    onboardingConversationId,
+    isMainConversation: activeConversation?.isMain === true,
     sendMessage,
   });
 

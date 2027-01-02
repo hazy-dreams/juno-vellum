@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { SIDEBAR_STACK_GAP } from "@/components/sidebar-nav-geometry";
 
 import { AssistantSwitcher } from "@/domains/chat/components/assistant-switcher";
+import { HomeNavItem } from "@/domains/chat/components/home-nav-item";
 import { PinnedAppNavItem } from "@/domains/chat/components/pinned-app-nav-item";
 import { usePinnedApps } from "@/hooks/use-pinned-apps";
 import { cn } from "@vellumai/design-library";
@@ -14,8 +15,10 @@ export interface SideMenuBuiltInNavProps {
   assistantName?: string | null;
   collapsed: boolean;
   variant: "rail" | "overlay";
-  isIntelligenceActive?: boolean;
-  onOpenIntelligence?: () => void;
+  isMainChatActive?: boolean;
+  onOpenMainChat?: () => void;
+  isHomeActive?: boolean;
+  onOpenHome?: () => void;
   onStartNewConversation?: () => void;
   activeAppId?: string;
   onOpenApp?: (appId: string) => void;
@@ -27,12 +30,12 @@ export interface SideMenuBuiltInNavProps {
 }
 
 /**
- * The sidebar's built-in navigation block: the assistant cluster with the
- * New Chat button on its row, then the pinned-apps list. On the rail this lives
- * in the non-scrolling header; on the overlay it renders at the top of the
+ * The sidebar's built-in navigation block: the assistant cluster, which
+ * opens the main chat, with the New Chat button on its row, then Home and the
+ * pinned apps. On the rail this lives in the non-scrolling header; on the overlay it renders at the top of the
  * body so the whole menu scrolls as one surface (Figma 6764:6745).
  *
- * The block carries neither a heading over the pinned apps nor a rule under
+ * The block carries neither a heading over its entries nor a rule under
  * them, in either state. Every entry here is a pill (a circle on the rail) on
  * the page background, and a shape like that is already delimited - a label
  * and a rule on top of it divide a group that reads as grouped without them.
@@ -42,8 +45,10 @@ export function SideMenuBuiltInNav({
   assistantName,
   collapsed,
   variant,
-  isIntelligenceActive = false,
-  onOpenIntelligence,
+  isMainChatActive = false,
+  onOpenMainChat,
+  isHomeActive = false,
+  onOpenHome,
   onStartNewConversation,
   activeAppId,
   onOpenApp,
@@ -67,7 +72,7 @@ export function SideMenuBuiltInNav({
           toggle on that row, so the identity leads and the action hangs
           off it; on the collapsed rail the button is an icon-only tile
           beneath the assistant's. No divider when expanded: the wrapper's
-          gap is the only thing between this cluster and the pinned apps.
+          gap is the only thing between this cluster and the entries below.
           On the rail this cluster is a column of circles like the sections
           below it, spaced by the same gap. The overlay drawer skips the New
           Chat button: its floating New Chat pill already owns that action
@@ -76,12 +81,12 @@ export function SideMenuBuiltInNav({
         <AssistantSwitcher
           assistantId={assistantId}
           label={assistantName || t("sideMenuBuiltInNav.yourAssistant")}
-          active={isIntelligenceActive}
+          active={isMainChatActive}
           collapsed={collapsed}
           onSelect={
-            onOpenIntelligence
+            onOpenMainChat
               ? () => {
-                  onOpenIntelligence();
+                  onOpenMainChat();
                   onClose?.();
                 }
               : undefined
@@ -99,6 +104,18 @@ export function SideMenuBuiltInNav({
           beneath={assistantBeneath}
         />
       </div>
+      <HomeNavItem
+        active={isHomeActive}
+        collapsed={collapsed}
+        onSelect={
+          onOpenHome
+            ? () => {
+                onOpenHome();
+                onClose?.();
+              }
+            : undefined
+        }
+      />
       {pinnedApps.length > 0 ? (
         <div className={cn("flex flex-col", SIDEBAR_STACK_GAP)}>
           {pinnedApps.map((app) => (

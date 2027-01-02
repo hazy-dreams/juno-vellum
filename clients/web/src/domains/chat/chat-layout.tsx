@@ -390,7 +390,7 @@ export function ChatLayout({
   const canGoBack = historyIndex > 0;
   const canGoForward = historyIndex < maxHistoryIndex;
 
-  const handleOpenIdentity = useCallback(() => {
+  const handleOpenHome = useCallback(() => {
     navigate(routes.identity);
   }, [navigate]);
 
@@ -404,7 +404,7 @@ export function ChatLayout({
 
   // Schedules paths count as About Assistant (via isAboutAssistantPath) —
   // the Schedules surface is a drill-down section under the overview.
-  const isIdentityActive = isAboutAssistantPath(location.pathname);
+  const isHomeActive = isAboutAssistantPath(location.pathname);
 
   // --- Sidebar collapsed / drawer state ---
   const [collapsed, setCollapsed] = useState<boolean>(readPersistedCollapsed);
@@ -695,6 +695,17 @@ export function ChatLayout({
     [navigate],
   );
 
+  const handleOpenMainChat = useCallback(() => {
+    const mainChat = conversations.find((c) => c.isMain);
+    if (mainChat) {
+      handleSelectConversation(mainChat.conversationId);
+      return;
+    }
+    // The list hasn't loaded. With nothing selected, the loader opens it.
+    useConversationStore.getState().setActiveConversationId(null);
+    void navigate(routes.assistant);
+  }, [conversations, handleSelectConversation, navigate]);
+
   // --- Sidebar conversation actions (pin / rename / archive / delete / mark / move) ---
   //
   // The sidebar's hover-revealed "…" menu reads its items from these
@@ -875,7 +886,11 @@ export function ChatLayout({
       requestComposerFocus();
     },
     markCurrentUnread: withActiveConversation(handleMarkConversationUnread),
-    togglePinConversation: withActiveConversation(handleTogglePinConversation),
+    togglePinConversation: withActiveConversation((conversation) => {
+      if (!conversation.isMain) {
+        handleTogglePinConversation(conversation);
+      }
+    }),
     markAllRead: () => {
       void handleMarkAllReadInGroup(conversations);
     },
@@ -1015,8 +1030,12 @@ export function ChatLayout({
       attentionConversationIds={attentionConversationIds}
       onSelectConversation={handleSelectConversation}
       onStartNewConversation={startNewConversation}
-      isIntelligenceActive={isIdentityActive}
-      onOpenIntelligence={handleOpenIdentity}
+      isMainChatActive={
+        isOnConversationRoute && activeConversation?.isMain === true
+      }
+      onOpenMainChat={handleOpenMainChat}
+      isHomeActive={isHomeActive}
+      onOpenHome={handleOpenHome}
       activeAppId={activeAppId ?? undefined}
       onOpenApp={openAppFromChat}
       onPinConversation={handleTogglePinConversation}

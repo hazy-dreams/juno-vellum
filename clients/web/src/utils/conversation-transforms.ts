@@ -101,6 +101,7 @@ export function toConversation(raw: RawConversationSummary): Conversation {
     surfacedAt: asNumber(raw.surfacedAt),
     groupId: asString(raw.groupId),
     source: raw.source,
+    isMain: raw.isMain,
     isPinned: raw.isPinned,
     conversationType: raw.conversationType,
     scheduleJobId: raw.scheduleJobId,

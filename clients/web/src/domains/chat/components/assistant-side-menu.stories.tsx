@@ -296,7 +296,8 @@ const SHARED_ARGS = {
      when it is given a handler. Without these two the assistant row and the
      pinned apps render inert, which reads as a styling bug in the pill and
      is not one. */
-  onOpenIntelligence: () => {},
+  onOpenMainChat: () => {},
+  onOpenHome: () => {},
   onOpenApp: () => {},
   onStartNewConversation: () => {},
   onRenameGroup: () => {},

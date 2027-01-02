@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { type ReactNode, createRef } from "react";
+import { type ReactNode } from "react";
 
 import { __setResumeGraceMsForTesting } from "@/hooks/use-resume-grace";
 import { __resetForTesting, publish } from "@/lib/event-bus";
@@ -73,13 +73,9 @@ function renderLoader() {
         assistantStateKind: "active",
         activeConversationId: "conv-A",
         urlConversationId: "conv-A",
-        searchParams: new URLSearchParams(),
         activeConversation: undefined,
         refreshEpoch: 0,
         reachabilityReadyEpoch: 0,
-        onboardingDraftConversationIdRef: createRef<string | null>() as {
-          current: string | null;
-        },
       }),
     { wrapper: Wrapper },
   );

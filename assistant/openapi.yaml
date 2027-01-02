@@ -8343,6 +8343,9 @@ paths:
                           required:
                             - hasUnseenLatestAssistantMessage
                           additionalProperties: false
+                        isMain:
+                          type: boolean
+                          const: true
                         isPinned:
                           type: boolean
                           const: true
@@ -8715,6 +8718,9 @@ paths:
                         required:
                           - hasUnseenLatestAssistantMessage
                         additionalProperties: false
+                      isMain:
+                        type: boolean
+                        const: true
                       isPinned:
                         type: boolean
                         const: true
@@ -9882,6 +9888,9 @@ paths:
                         required:
                           - hasUnseenLatestAssistantMessage
                         additionalProperties: false
+                      isMain:
+                        type: boolean
+                        const: true
                       isPinned:
                         type: boolean
                         const: true

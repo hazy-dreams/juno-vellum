@@ -29,7 +29,6 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRef } from "react";
 import {
   createMemoryRouter,
   NavigationType,
@@ -140,13 +139,9 @@ function ConversationRouteWithLoader() {
     assistantStateKind: "active",
     activeConversationId: conversationId ?? null,
     urlConversationId: conversationId ?? null,
-    searchParams: new URLSearchParams(),
     activeConversation: undefined,
     refreshEpoch: 0,
     reachabilityReadyEpoch: 0,
-    onboardingDraftConversationIdRef: createRef<string | null>() as {
-      current: string | null;
-    },
   });
 
   return <ConversationRoute />;

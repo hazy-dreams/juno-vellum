@@ -128,7 +128,7 @@ export function AssistantSwitcher({
        reset deferred to the await races the loader applying, and
        persisting, the old assistant's conversation against the new one.
        Landing on the assistant route lets the loader resolve the new
-       assistant's own last-viewed conversation, the same landing the
+       assistant's main chat, the same landing the
        chooser screen navigates to. */
     const previousConversationId =
       useConversationStore.getState().activeConversationId;

@@ -2,7 +2,6 @@ import { t } from "@/i18n";
 import { captureError } from "@/lib/sentry/capture-error";
 
 import {
-  type MutableRefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -10,20 +9,10 @@ import {
   useRef,
 } from "react";
 
-import {
-  createDraftConversationId,
-  resolveBootstrappedConversationId,
-  resolvePreselectedConversationId,
-  shouldMintNewChatDraft,
-} from "@/domains/chat/utils/conversation-selection";
-import {
-  loadLastViewedConversationId,
-  saveLastViewedConversationId,
-} from "@/utils/last-viewed-conversation-storage";
+import { createDraftConversationId } from "@/domains/chat/utils/conversation-selection";
 import { toast } from "@vellumai/design-library";
 
 import { useChatSessionStore } from "@/domains/chat/chat-session-store";
-import { isNativeMobile } from "@/runtime/platform-detection";
 import { useConversationStore } from "@/stores/conversation-store";
 import { carriedAppEntryState } from "@/utils/app-navigation";
 import {
@@ -46,7 +35,7 @@ import {
 } from "@/hooks/conversation-queries";
 import { useResumeGrace } from "@/hooks/use-resume-grace";
 import { groupsGetQueryKey } from "@/generated/daemon/@tanstack/react-query.gen";
-import { resolveLandingConversation } from "@/domains/chat/utils/landing-conversation";
+import { fetchMainConversationId } from "@/domains/chat/utils/main-conversation";
 import type { Conversation } from "@/types/conversation-types";
 import { ApiError } from "@/utils/api-errors";
 import { invalidateConversationQueries } from "@/utils/conversation-cache";
@@ -64,7 +53,6 @@ interface UseConversationLoaderParams {
   activeConversationId: string | null;
   /** Conversation id from the URL path param (e.g. `/assistant/conversations/:conversationId`). */
   urlConversationId: string | null;
-  searchParams: URLSearchParams;
 
   // The resolved row for the currently-open conversation, drawn from either
   // list cache (or fetched on demand). Used to decide whether the active
@@ -74,9 +62,6 @@ interface UseConversationLoaderParams {
   // Epochs
   refreshEpoch: number;
   reachabilityReadyEpoch: number;
-
-  // Infrastructure refs (not per-conversation state)
-  onboardingDraftConversationIdRef: MutableRefObject<string | null>;
 }
 
 // ---------------------------------------------------------------------------
@@ -106,11 +91,9 @@ export function useConversationLoader({
   assistantStateKind,
   activeConversationId,
   urlConversationId,
-  searchParams,
   activeConversation,
   refreshEpoch,
   reachabilityReadyEpoch,
-  onboardingDraftConversationIdRef,
 }: UseConversationLoaderParams) {
   const navigate = useNavigate();
 
@@ -297,13 +280,10 @@ export function useConversationLoader({
   // Bootstrap routing
   //
   // Resolve the bootstrap conversation key and write it into the URL +
-  // client store. An explicit URL key, an onboarding draft, the existing
-  // in-memory selection, or a new-chat draft resolve synchronously. Only the
-  // cold-load fallbacks (resume last-viewed, else land on newest) need the
-  // server, and they ask it two single-row questions rather than waiting on
-  // the drained conversation list, whose length grows with the account. The
-  // async branch discards its answer if the assistant or the URL moved on
-  // while it was in flight.
+  // client store. An explicit URL key or the existing in-memory selection
+  // resolves synchronously. Otherwise the app opens the main chat, whose id
+  // the server has to name. That answer is discarded if the assistant or the
+  // URL moved on while it was in flight.
   //
   // This effect intentionally does not raise the banner; error handling
   // lives in the banner-consumer effect above.
@@ -325,18 +305,6 @@ export function useConversationLoader({
     const explicitConversationId = urlConversationId;
     const currentConversationId =
       useConversationStore.getState().activeConversationId;
-
-    // Native mobile shells cold-launch into a fresh draft instead of
-    // resuming a conversation. A draft is minted only while nothing is selected
-    // in the URL or the store, and the minting pass writes the key to the store
-    // in the same body, so the gate closes for the rest of the session.
-    const newChatDraftConversationId = shouldMintNewChatDraft({
-      platformStartsInNewChat: isNativeMobile(),
-      urlConversationId: explicitConversationId,
-      currentConversationId,
-    })
-      ? createDraftConversationId()
-      : null;
 
     // A programmatic navigate() may be in flight for the key already applied
     // from the URL; trust the store's activeConversationId and let the URL
@@ -373,12 +341,6 @@ export function useConversationLoader({
 
     lastAppliedUrlConversationIdRef.current = explicitConversationId;
 
-    let onboardingDraftConversationId: string | null = null;
-    if (searchParams.get("onboarding") === "1") {
-      onboardingDraftConversationIdRef.current ??= createDraftConversationId();
-      onboardingDraftConversationId = onboardingDraftConversationIdRef.current;
-    }
-
     const apply = (key: string) => {
       useConversationStore.getState().setActiveConversationId(key);
       // The URL may carry more than the key (the app viewer segment); when it
@@ -387,67 +349,37 @@ export function useConversationLoader({
         void navigate(routes.conversation(key), { replace: true });
       }
     };
-    const preselected = {
-      queryParamKey: explicitConversationId,
-      onboardingDraftConversationId,
-      newChatDraftConversationId,
-      currentConversationId,
-      currentAssistantId: assistantIdRef.current,
-      nextAssistantId: assistantId,
-    };
-    const preselectedId = resolvePreselectedConversationId(preselected);
-    if (preselectedId) {
-      apply(preselectedId);
+    const selectedId = explicitConversationId ?? currentConversationId;
+    if (selectedId) {
+      apply(selectedId);
       return;
     }
     if (!canQueryDaemon) {
       /* Nothing to decide yet; the deps re-run this once the daemon is
-         reachable, and with no URL key applied the fallback is reached
+         reachable, and with no URL key applied the landing is reached
          again rather than frozen behind an explicit one. */
       return;
     }
 
     let stale = false;
-    void resolveLandingConversation(
-      queryClient,
-      assistantId,
-      loadLastViewedConversationId(assistantId),
-    )
-      .then((landing) => {
-        if (stale) {
-          return;
-        }
-        /* Something selected a conversation while the lookups ran (a deep
-           link, a draft); it outranks both fallbacks. */
-        if (useConversationStore.getState().activeConversationId != null) {
-          return;
-        }
-        apply(
-          resolveBootstrappedConversationId({
-            ...preselected,
-            storedConversation: landing.storedConversation,
-            // Background/scheduled conversations live behind a
-            // collapsed-by-default sidebar section and must never be selected
-            // implicitly, so the newest *foreground* row is the default, and
-            // the assistant itself when it has none.
-            defaultConversationId: landing.latestForegroundId ?? assistantId,
-          }),
-        );
-      })
+    void fetchMainConversationId(queryClient, assistantId)
       .catch((error: unknown) => {
-        if (stale) {
-          return;
-        }
-        /* The list-load banner reports the outage; landing on the
-           assistant itself is the same terminal fallback the drained list
-           reaches when it cannot load. */
         captureError(error, {
-          context: "conversationList.landing",
+          context: "conversation.landing",
           bestEffort: true,
         });
-        if (useConversationStore.getState().activeConversationId == null) {
-          apply(assistantId);
+        return null;
+      })
+      .then((mainConversationId) => {
+        /* Something selected a conversation while the lookup ran (a deep
+           link, a draft); it outranks the landing. */
+        if (
+          stale ||
+          useConversationStore.getState().activeConversationId != null
+        ) {
+          return;
         }
+        apply(mainConversationId ?? createDraftConversationId());
       });
     return () => {
       stale = true;
@@ -457,11 +389,9 @@ export function useConversationLoader({
     assistantStateKind,
     canQueryDaemon,
     urlConversationId,
-    searchParams,
     navigate,
     queryClient,
     assistantIdRef,
-    onboardingDraftConversationIdRef,
   ]);
 
   // -------------------------------------------------------------------------
@@ -471,16 +401,6 @@ export function useConversationLoader({
     () => activeConversation != null && !activeConversation.draft,
     [activeConversation],
   );
-
-  // -------------------------------------------------------------------------
-  // Save last-viewed conversation per assistant
-  // -------------------------------------------------------------------------
-  useEffect(() => {
-    if (!assistantId || !activeConversationId) {
-      return;
-    }
-    saveLastViewedConversationId(assistantId, activeConversationId);
-  }, [assistantId, activeConversationId]);
 
   // -------------------------------------------------------------------------
   // Delegate: conversation history loading and caching

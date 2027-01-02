@@ -175,12 +175,13 @@ function collectRoutes(): RouteEntry[] {
 
 /**
  * Trivial liveness/startup probe response. `/healthz` is the k8s startup +
- * liveness target and stays intentionally minimal: a static `{ status, version }`
+ * liveness target and stays intentionally minimal: a static `{ status, version, pid }`
  * answered the instant the HTTP server is up, with zero DB/CES/lifecycle access.
  */
 const trivialHealthSchema = z.object({
   status: z.string(),
   version: z.string(),
+  pid: z.number(),
 });
 
 /**
@@ -224,7 +225,7 @@ const NON_V1_ROUTES: Array<{
     path: "/healthz",
     summary: "Liveness probe",
     description:
-      "Trivial liveness/startup probe. Returns { status, version } the instant " +
+      "Trivial liveness/startup probe. Returns { status, version, pid } the instant " +
       "the HTTP server is up, with zero DB/CES/lifecycle access.",
     responseBody: trivialHealthSchema,
   },

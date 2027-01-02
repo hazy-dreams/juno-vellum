@@ -35,6 +35,7 @@ import {
 import { GATEWAY_PORT } from "./constants.js";
 import {
   type DaemonReadiness,
+  fetchDaemonPid,
   httpHealthCheck,
   probeDaemonReadiness,
   probeDaemonReadinessWithRetry,
@@ -698,7 +699,7 @@ function sleep(ms: number): Promise<void> {
  * A readiness answer proves only that something listens on the file: another
  * daemon holding it answers in the new one's place, so a daemon aborting over
  * the collision still reads as "up" or "migrating". Ownership is confirmed
- * from the listening PID where the platform can report it. Otherwise the spawn
+ * by the PID the answering daemon reports. Without that answer the spawn
  * gets a short settle window, which is long enough because transports bind
  * before migrations run, so an address collision aborts the daemon early.
  */
@@ -718,7 +719,7 @@ async function freshSpawnServesSocket(
   if (pid === null) {
     return false;
   }
-  if (findPidListeningOnSocket(socketPath) === pid) {
+  if ((await fetchDaemonPid(socketPath)) === pid) {
     return true;
   }
 
@@ -1124,45 +1125,6 @@ export async function startCes(
 }
 
 /**
- * Find the PID of the process listening on the given socket file, using `lsof`.
- * Returns undefined if no listener is found or the command fails.
- */
-function findPidListeningOnSocket(socketPath: string): number | undefined {
-  try {
-    const output = execFileSync("lsof", ["-t", socketPath], {
-      encoding: "utf-8",
-      timeout: 3000,
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    // lsof -t may return multiple PIDs (one per line); take the first.
-    const pid = parseInt(output.split("\n")[0], 10);
-    return isNaN(pid) ? undefined : pid;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Recover PID tracking for a daemon that is already responsive on its socket
- * file but whose PID file is stale or missing. Looks up the listener PID
- * via `lsof` and writes it to `pidFile` so lifecycle commands (sleep, retire,
- * wake) can target the running process.
- *
- * Returns the recovered PID, or undefined if recovery failed.
- */
-function recoverPidFile(
-  pidFile: string,
-  socketPath: string,
-): number | undefined {
-  const pid = findPidListeningOnSocket(socketPath);
-  if (pid) {
-    mkdirSync(dirname(pidFile), { recursive: true });
-    writeFileSync(pidFile, String(pid), "utf-8");
-  }
-  return pid;
-}
-
-/**
  * Handle the "starting" sentinel in a PID file. When another caller is
  * already spawning the daemon, wait for it to become ready instead of
  * racing to spawn a duplicate.
@@ -1214,8 +1176,10 @@ async function checkOrphanedDaemon(
 ): Promise<boolean> {
   if (!(await httpHealthCheck(socketPath))) return false;
 
-  const recoveredPid = recoverPidFile(pidFile, socketPath);
+  const recoveredPid = await fetchDaemonPid(socketPath);
   if (recoveredPid) {
+    mkdirSync(dirname(pidFile), { recursive: true });
+    writeFileSync(pidFile, String(recoveredPid), "utf-8");
     console.log(
       `   Assistant is responsive (pid ${recoveredPid}) — skipping restart\n`,
     );

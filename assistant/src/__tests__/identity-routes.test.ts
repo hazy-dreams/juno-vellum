@@ -222,7 +222,11 @@ describe("identity routes — health endpoint", () => {
       expect(res.status).toBe(200);
 
       const body = (await res.json()) as Record<string, unknown>;
-      expect(body).toEqual({ status: "ok", version: APP_VERSION });
+      expect(body).toEqual({
+        status: "ok",
+        version: APP_VERSION,
+        pid: process.pid,
+      });
     });
   });
 
@@ -442,7 +446,11 @@ describe("identity routes — trivial /healthz liveness probe", () => {
     const res = handleHealth();
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body).toEqual({ status: "ok", version: APP_VERSION });
+    expect(body).toEqual({
+      status: "ok",
+      version: APP_VERSION,
+      pid: process.pid,
+    });
 
     setCesClient(undefined);
   });
@@ -452,7 +460,11 @@ describe("identity routes — trivial /healthz liveness probe", () => {
     const res = handleHealth();
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body).toEqual({ status: "ok", version: APP_VERSION });
+    expect(body).toEqual({
+      status: "ok",
+      version: APP_VERSION,
+      pid: process.pid,
+    });
   });
 });
 

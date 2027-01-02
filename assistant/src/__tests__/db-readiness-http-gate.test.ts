@@ -74,7 +74,11 @@ describe("DB migration readiness HTTP gate", () => {
     expect(response.status).toBe(200);
 
     const body = (await response.json()) as Record<string, unknown>;
-    expect(body).toEqual({ status: "ok", version: APP_VERSION });
+    expect(body).toEqual({
+      status: "ok",
+      version: APP_VERSION,
+      pid: process.pid,
+    });
   });
 
   test("continues serving readyz while migrations are running", async () => {

@@ -2452,7 +2452,7 @@ describe("wakeAgentForOpportunity", () => {
         hint: "opportunity while user typing",
         source: "unit-test",
       },
-      { resolveTarget: async () => conversation },
+      { resolveTarget: async () => conversation, now: () => 0 },
     );
 
     // Wake should be waiting (isProcessing returns true).
@@ -2677,7 +2677,7 @@ describe("wakeAgentForOpportunity", () => {
 
     const result = await wakeAgentForOpportunity(
       { conversationId: "conv-busy", hint: "x", source: "y" },
-      { resolveTarget: async () => conversation },
+      { resolveTarget: async () => conversation, now: () => 0 },
     );
     expect(result).toEqual({
       invoked: false,

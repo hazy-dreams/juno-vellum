@@ -9,6 +9,8 @@
 
 import { describe, expect, test } from "bun:test";
 
+import { CALLER_HEADER } from "@vellumai/ipc-server-utils";
+
 import { resolveScopeProfile } from "../../auth/scopes.js";
 import type { AuthContext } from "../../auth/types.js";
 import { handleHttpRoute } from "../http-adapter.js";
@@ -21,6 +23,7 @@ interface EchoResult {
   rawSearch: string | null;
   queryParams: Record<string, string>;
   subject: string | null;
+  caller: string | null;
 }
 
 function echoRoute(rawRequestBody?: boolean): RouteDefinition {
@@ -39,6 +42,7 @@ function echoRoute(rawRequestBody?: boolean): RouteDefinition {
       rawSearch: rawUrl?.search ?? null,
       queryParams: queryParams ?? {},
       subject: headers?.["x-vellum-subject"] ?? null,
+      caller: headers?.[CALLER_HEADER] ?? null,
     }),
   };
 }
@@ -173,5 +177,13 @@ describe("http-adapter subject header", () => {
     });
 
     expect(result.subject).toBe("local:self:oauth-proxy.demo");
+  });
+
+  test("keeps the gateway's own caller header from the handler", async () => {
+    const result = await invokeEcho({
+      requestHeaders: { [CALLER_HEADER]: '{"subject":"local:self:abc"}' },
+    });
+
+    expect(result.caller).toBeNull();
   });
 });

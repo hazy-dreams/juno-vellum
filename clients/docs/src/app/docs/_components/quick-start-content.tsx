@@ -120,11 +120,7 @@ export function QuickStartContent() {
               local files and control your Mac when you ask it to.
             </li>
             <li>
-              <strong>Windows</strong>: install the{" "}
-              <Link href={routes.downloads} className={linkClass}>
-                desktop app
-              </Link>
-              , or use the{" "}
+              <strong>Windows</strong>: use the web app in your browser, or the{" "}
               <a href={routes.chromeWebStore} className={linkClass}>
                 Chrome extension
               </a>

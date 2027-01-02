@@ -145,13 +145,6 @@ run one of the commands below.
 google-chrome --remote-debugging-port=9222
 ```
 
-### Windows
-
-```powershell
-& "C:\Program Files\Google\Chrome\Application\chrome.exe" `
-  --remote-debugging-port=9222
-```
-
 > **Tip:** If Chrome is already running without the flag, the port will
 > not be opened. Quit Chrome completely and relaunch with the flag.
 

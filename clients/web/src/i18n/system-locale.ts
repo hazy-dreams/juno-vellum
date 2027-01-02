@@ -8,7 +8,7 @@
  * - **Browser**: `navigator.languages` is the browser's own language list,
  *   which is what we want. No gap.
  *
- * - **Electron (macOS / Windows)**: the renderer is Chromium, and Chromium
+ * - **Electron (macOS / Linux)**: the renderer is Chromium, and Chromium
  *   seeds its language list from the OS UI language at process start. The gap
  *   is that it reflects the *UI language*, not a regional-format-only override
  *   (macOS "Region" set to Spain while the UI stays English), and it is

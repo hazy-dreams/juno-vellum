@@ -9,7 +9,6 @@ metadata:
     emoji: 📺
     platforms:
       - macos
-      - windows
       - linux
 ---
 
@@ -39,9 +38,6 @@ segments to the same editor pipeline.
 
 - **macOS:** Uses AVFoundation. It auto-detects BlackHole for audio and records
   video only when BlackHole is unavailable.
-- **Windows:** Uses ffmpeg `gdigrab`. It records video only by default. System
-  audio requires an existing DirectShow playback source such as Stereo Mix or
-  a configured virtual audio cable, passed explicitly as the audio device.
 - **Linux:** Uses X11 capture and `$DISPLAY`. It records video only by default.
   System audio requires an existing PulseAudio or PipeWire-Pulse monitor source
   passed explicitly. Native Wayland screen capture is not supported by this
@@ -76,31 +72,17 @@ assistant decides whether to speak and how to react. A hard cap controlled by
 If a moment needs closer inspection, extract dense 720p frames from the source
 named in the wake.
 
-**macOS or Linux:**
-
 ```bash
 python3 "$VELLUM_WORKSPACE_DIR/watch-together/scripts/rewind.py" \
   <source-file> <output-dir> <start-seconds> <end-seconds>
 ```
 
-The existing `rewind.sh` command remains a POSIX compatibility wrapper.
-
-**Windows PowerShell:**
-
-```powershell
-py -3 "$env:VELLUM_WORKSPACE_DIR\watch-together\scripts\rewind.py" `
-  <source-file> <output-dir> <start-seconds> <end-seconds>
-```
-
-If the Python launcher is unavailable but `python --version` reports Python 3,
-replace `py -3` with `python`.
+The existing `rewind.sh` command remains a compatibility wrapper.
 
 ## Start a session
 
 Choose a stable lowercase session ID such as `example-show-s1e1`. Do not include
 personal data in it.
-
-### macOS or Linux
 
 Create the session directory:
 
@@ -139,42 +121,7 @@ python3 "$VELLUM_WORKSPACE_DIR/watch-together/scripts/capture_live.py" \
   <conversation-id> 60 "$DISPLAY" <pulse-monitor-source>
 ```
 
-### Windows PowerShell
-
-Create the session directory:
-
-```powershell
-$SessionId = "example-show-s1e1"
-$SessionDir = Join-Path $env:VELLUM_WORKSPACE_DIR "watch-together\sessions\$SessionId"
-New-Item -ItemType Directory -Force $SessionDir | Out-Null
-```
-
-Source mode:
-
-```powershell
-py -3 "$env:VELLUM_WORKSPACE_DIR\watch-together\scripts\watch-file.py" `
-  <local-media-file> $SessionDir <conversation-id>
-```
-
-Screen mode, video only:
-
-```powershell
-py -3 "$env:VELLUM_WORKSPACE_DIR\watch-together\scripts\capture_live.py" `
-  $SessionDir <conversation-id>
-```
-
-Screen mode with a configured DirectShow playback source:
-
-```powershell
-ffmpeg -list_devices true -f dshow -i dummy
-py -3 "$env:VELLUM_WORKSPACE_DIR\watch-together\scripts\capture_live.py" `
-  $SessionDir <conversation-id> 60 desktop "<DirectShow-audio-device>"
-```
-
-Do not describe the optional Windows audio path as automatic loopback. The user
-must already have a playback capture source exposed through DirectShow.
-
-After giving the matching command, tell the user to start the show. When mpv
+After giving the command, tell the user to start the show. When mpv
 exits or screen capture stops, the final window is flushed.
 
 The conversation ID is the bare UUID from the conversation database record,
@@ -205,7 +152,7 @@ regularly. Example:
 - `WATCH_MAX_HOLD`: Maximum seconds between wakes. Defaults to `240`.
 - `WATCH_MAX_FRAMES`: Maximum frames attached per wake. Defaults to `8`.
 - `WATCH_MPV_ARGS`: Extra mpv arguments for source mode. Quoted arguments use
-  the current platform's command-line rules.
+  shell quoting rules.
 
 ## Prerequisites
 
@@ -220,16 +167,6 @@ brew install blackhole-2ch  # optional screen-mode system audio
 ```
 
 Configure a Multi-Output Device in Audio MIDI Setup when using BlackHole.
-
-**Windows:** Install current Python 3, ffmpeg, and mpv builds, add them to
-`PATH`, then verify:
-
-```powershell
-py -3 --version
-ffmpeg -version
-ffprobe -version
-mpv --version
-```
 
 **Linux:** Install the distro packages. For Debian or Ubuntu:
 
@@ -252,7 +189,7 @@ sudo dnf install python3 ffmpeg mpv
   - `wakes/wake-NNN/`: Frames attached to each wake
   - `editor-state.json`: Held-window state
   - `subs.srt`: Extracted source-mode subtitles
-  - `mpv.sock`: POSIX source-mode IPC socket; Windows uses a named pipe
+  - `mpv.sock`: Source-mode IPC socket
 - Signals: JSON files at
   `$VELLUM_WORKSPACE_DIR/signals/user-message.<requestId>` with optional image
   attachments

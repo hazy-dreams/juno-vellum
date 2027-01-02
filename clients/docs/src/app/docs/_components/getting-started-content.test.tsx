@@ -1,7 +1,7 @@
 /**
  * `/docs/getting-started/installation` lists the shipped clients. These
- * tests lock the public install matrix: iOS, Android, macOS, Windows, web,
- * and self-host, with no shipped Linux desktop client.
+ * tests lock the public install matrix: iOS, Android, macOS, web,
+ * and self-host, with no shipped Windows or Linux desktop client.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -30,13 +30,12 @@ describe("GettingStartedContent", () => {
   test("points desktop install at the public downloads page", () => {
     expect(html).toContain("vellum.ai/downloads");
     expect(html).toContain("/downloads");
-    expect(html).toContain("Desktop app (macOS and Windows)");
+    expect(html).toContain("Desktop app (macOS)");
   });
 
-  test("states there is no shipped Linux desktop client", () => {
-    expect(html).toContain("no shipped Linux desktop client");
+  test("states there is no shipped Windows or Linux desktop client", () => {
+    expect(html).toContain("no shipped Windows or Linux desktop client");
     expect(html).toContain("Self-host the assistant runtime");
-    expect(html).not.toContain("no shipped Windows");
   });
 
   test("carries no contents entry for a section that is not on the page", () => {

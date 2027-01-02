@@ -55,7 +55,7 @@ export function WhatIsVellumContent() {
             <strong>It has tools, not just words.</strong> Your assistant can browse
             the web, read your files, run code, send emails, manage your calendar,
             and interact with dozens of services. It can also see your screen and
-            control your Mac or Windows PC directly, clicking, typing, and navigating apps
+            control your Mac directly, clicking, typing, and navigating apps
             through the desktop app. Sensitive actions always
             require your approval first. It doesn&apos;t describe what you{" "}
             <em>could</em> do. It does it.
@@ -101,7 +101,7 @@ export function WhatIsVellumContent() {
           </p>
           <p className="mb-3 text-zinc-600">
             <strong>It has a real interface.</strong> A polished web app and
-            desktop apps for macOS and Windows. You can see your
+            a desktop app for macOS. You can see your
             memories, browse your skills, manage integrations, and read
             conversation history in a UI designed for humans. OpenClaw and Hermes
             live in the terminal, which works if you&apos;re a developer who lives
@@ -155,7 +155,7 @@ export function WhatIsVellumContent() {
 
           <h3 className="mb-3 text-base font-semibold text-zinc-800">🖥️ Automation &amp; Control</h3>
           <ul className="mb-6 list-disc space-y-2 pl-6 text-zinc-600">
-            <li><strong>Computer Use</strong>: Control your Mac or Windows PC: click, type, and navigate supported apps</li>
+            <li><strong>Computer Use</strong>: Control your Mac: click, type, and navigate supported apps</li>
             <li><strong>Browser</strong> — Navigate and interact with web pages using a headless browser</li>
             <li><strong>Screen Watch</strong> — Observe the screen at regular intervals with OCR</li>
             <li><strong>Watcher</strong> — Poll and monitor external sources for changes</li>
@@ -244,16 +244,16 @@ export function WhatIsVellumContent() {
             </ul>
           </div>
           <div className="mb-6">
-            <h3 className="mb-2 text-base font-semibold text-zinc-800">🖥️ Desktop apps for macOS and Windows</h3>
+            <h3 className="mb-2 text-base font-semibold text-zinc-800">🖥️ Desktop app for macOS</h3>
             <p className="mb-2 text-zinc-600">
-              A menu bar app on macOS and a system tray app on Windows. Same assistant as the
+              A menu bar app. Same assistant as the
               web app, plus computer control and voice input. See the{" "}
               <a href="/docs/getting-started/installation">installation guide</a> for
               system requirements and setup.
             </p>
             <ul className="list-disc space-y-1 pl-6 text-zinc-600">
-              <li>macOS DMG or Windows EXE installer</li>
-              <li>Desktop automation through macOS accessibility APIs or Windows UI Automation</li>
+              <li>macOS DMG installer</li>
+              <li>Desktop automation through macOS accessibility APIs</li>
               <li>Voice input with platform-specific shortcuts</li>
               <li>Connects to your Vellum Cloud assistant, or run a fully self-hosted local workspace</li>
             </ul>

@@ -57,8 +57,6 @@ host_bash:
 
 Replace `TARGET_URL` with the actual URL for that step. The point of Path A is to keep the flow in the user's real Chrome profile and avoid automated-browser rejections.
 
-On the Windows desktop app, give the user each `Open:` URL and wait for them to open it in their signed-in browser. Do not run `osascript`, `pbcopy`, or other macOS commands, and do not switch to browser automation for Google Cloud Console or Google OAuth pages.
-
 ## Google-Specific Flow
 
 The flow has 9 steps total, takes about 3-5 minutes.

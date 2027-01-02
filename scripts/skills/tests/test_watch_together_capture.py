@@ -29,16 +29,6 @@ class CaptureCommandTests(unittest.TestCase):
         self.assertIn("2:none", command)
         self.assertIn("-an", command)
 
-    def test_windows_adds_explicit_directshow_audio(self):
-        command = CAPTURE_LIVE.build_ffmpeg_command(
-            "Windows", self.chunks, 30, audio_device="Stereo Mix", env={}
-        )
-        self.assertIn("gdigrab", command)
-        self.assertIn("desktop", command)
-        self.assertIn("dshow", command)
-        self.assertIn("audio=Stereo Mix", command)
-        self.assertIn("1:a:0", command)
-
     def test_linux_uses_display_and_pulse_monitor(self):
         command = CAPTURE_LIVE.build_ffmpeg_command(
             "Linux",
@@ -117,40 +107,6 @@ class CaptureStopTests(unittest.TestCase):
         self.assertTrue(capture.terminated)
         self.assertFalse(capture.killed)
         self.assertEqual(capture.wait_timeouts, [10, 5])
-
-
-class FakeClock:
-    def __init__(self):
-        self.now = 0
-
-    def monotonic(self):
-        return self.now
-
-    def sleep(self, duration):
-        self.now += duration
-
-
-class PipeReadTests(unittest.TestCase):
-    def test_unresponsive_pipe_read_returns_at_deadline(self):
-        clock = FakeClock()
-        read_called = False
-
-        def read(_size):
-            nonlocal read_called
-            read_called = True
-            return b""
-
-        result = WATCH_FILE.read_when_available(
-            read,
-            lambda: 0,
-            0.05,
-            clock=clock.monotonic,
-            sleep=clock.sleep,
-        )
-
-        self.assertIsNone(result)
-        self.assertFalse(read_called)
-        self.assertEqual(clock.now, 0.05)
 
 
 class WakeInstructionTests(unittest.TestCase):

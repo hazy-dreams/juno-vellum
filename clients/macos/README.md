@@ -172,7 +172,7 @@ whichever Swift channel you have around.
     sharing at the same time.
 
 - **Downloads** (`@vellumai/electron-desktop`'s `downloads.ts`, shared with the
-  Windows shell). The counterpart intent to the Share Sheet. The renderer
+  Linux shell). The counterpart intent to the Share Sheet. The renderer
   downloads the browser way (`saveFile` → an `<a download>` click), which
   Chromium raises as a `will-download` on the default session. Without a
   handler Electron falls back to its default routine and prompts a Save panel
@@ -232,8 +232,7 @@ grant, it revalidates that identity and the prepared in-memory avatar, then asks
 the native notifier for one confirmation. Stale or missing identity, missing
 avatar resolution, or unavailable native support posts the confirmation
 plainly. Denied or unknown permission posts no confirmation. A confirmation
-failure does not change a granted permission result. Windows does not receive
-a sender through this permission-confirmation path.
+failure does not change a granted permission result.
 
 Packaged sender, fallback, and permission evidence is tracked in the canonical
 [notification avatar and local delivery QA ledger](../../docs/notification-avatar-local-qa.md).

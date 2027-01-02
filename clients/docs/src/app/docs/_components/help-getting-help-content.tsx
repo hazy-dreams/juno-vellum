@@ -58,8 +58,7 @@ export function HelpGettingHelpContent() {
             goes wrong — without logs, we&apos;re guessing.
           </p>
           <p className="mb-4 text-zinc-600">
-            On macOS, open <em>Help &gt; Share Feedback</em> in the menu bar. On Windows,
-            open <em>Help &gt; Send Feedback</em> in the app&apos;s menu bar.
+            On macOS, open <em>Help &gt; Share Feedback</em> in the menu bar.
           </p>
           <div className="mb-6 overflow-hidden rounded-xl border border-zinc-200 bg-white">
             <Image

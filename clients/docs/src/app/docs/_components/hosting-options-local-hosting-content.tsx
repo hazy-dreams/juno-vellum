@@ -40,7 +40,7 @@ export function HostingOptionsLocalHostingContent() {
             . If you want local instead, this page is for you.
           </p>
           <p className="mb-4 text-stone-600 dark:text-stone-400">
-            Local hosting means your assistant runs on your Mac or Windows PC. Your data
+            Local hosting means your assistant runs on your Mac. Your data
             stays on your machine, the assistant has direct access to your
             files and tools, and there&apos;s no cloud infrastructure to
             manage. The tradeoff: it&apos;s only available when your computer
@@ -48,7 +48,7 @@ export function HostingOptionsLocalHostingContent() {
           </p>
           <p className="mb-0 text-stone-600 dark:text-stone-400">
             Today, local hosting uses native (the assistant runs directly
-            as a process on your Mac or Windows PC). Docker and Apple Container options are
+            as a process on your Mac). Docker and Apple Container options are
             on the roadmap and will provide better isolation while keeping
             everything local.
           </p>
@@ -67,7 +67,7 @@ export function HostingOptionsLocalHostingContent() {
               </span>
             </SectionHeading>
             <p className="mb-4 text-stone-600 dark:text-stone-400">
-              The assistant runs directly as a process on your Mac or Windows PC. No
+              The assistant runs directly as a process on your Mac. No
               containers, no virtual machines. Choose local hosting in the desktop app;
               installing the app alone does not switch a cloud assistant to local hosting.
             </p>

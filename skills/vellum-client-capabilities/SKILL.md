@@ -22,7 +22,7 @@ Never claim that a permission prompt, sheet, dialog, or button is on the user's 
 
 ## Device Location
 
-No Vellum client can read the device's location. Not the web app, not the macOS or Windows desktop apps, not the iOS or Android apps, not the CLI. There is no GPS access, no geolocation integration, and no location permission flow that could be triggered or approved.
+No Vellum client can read the device's location. Not the web app, not the macOS app, not the iOS or Android apps, not the CLI. There is no GPS access, no geolocation integration, and no location permission flow that could be triggered or approved.
 
 When the user asks you to use their current, live, or nearby location:
 
@@ -47,7 +47,7 @@ Tell the user only what is actually downloadable. Do not invent a Linux desktop 
 - Web app: https://www.vellum.ai
 - iOS: https://apps.apple.com/us/app/vellum-assistant/id6759934423
 - Android: https://play.google.com/store/apps/details?id=ai.vellum.assistant
-- macOS and Windows desktop: https://www.vellum.ai/downloads
+- macOS desktop: https://www.vellum.ai/downloads
 - Chrome extension: https://chromewebstore.google.com/detail/vellum-assistant-browser/hphbdmpffeigpcdjkckleobjmhhokpne
 - Linux desktop: not shipped. Use the web app or Chrome extension. The runtime can self-host on Linux; that is the server, not a desktop app.
 
@@ -57,7 +57,7 @@ For cost or "how do I install you" questions, load `vellum-self-knowledge`. Do n
 
 When a task needs a logged-in browser or a host computer (internal pages, company SSO, VPN-only dashboards, local files, or host shell):
 
-1. Offer the desktop app for Mac or Windows: https://www.vellum.ai/downloads
+1. Offer the desktop app for Mac: https://www.vellum.ai/downloads
 2. For browser sessions, also offer the Chrome extension: https://chromewebstore.google.com/detail/vellum-assistant-browser/hphbdmpffeigpcdjkckleobjmhhokpne
 3. Offer those first. Only ask for a screenshot or pasted page content if the user cannot install either.
 

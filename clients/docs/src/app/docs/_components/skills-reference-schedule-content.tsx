@@ -129,7 +129,7 @@ export function SkillsReferenceScheduleContent() {
             <li>Timezone-aware</li>
             <li>
               Notify mode can prefer the Vellum app used to create the schedule
-              on macOS, Windows, or iOS when no source channel is available
+              on macOS or iOS when no source channel is available
             </li>
             <li>
               Each schedule is pinned to a model profile when it is created, so

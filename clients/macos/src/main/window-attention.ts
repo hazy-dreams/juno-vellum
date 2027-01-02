@@ -11,8 +11,8 @@ import { installWindowAttention } from "@vellumai/electron-desktop/window-attent
  * Installed independently of notifications: the renderer spends this signal
  * on presence reporting, which decides whether a reply is pushed to the
  * user's phone, so turning toasts off must not also tell the daemon that a
- * minimized desktop is watching. Windows and Linux carry the same split as
- * their own capability module.
+ * minimized desktop is watching. Linux carries the same split as
+ * its own capability module.
  */
 export const installWindowAttentionFeature = (): void => {
   const teardown = installWindowAttention();

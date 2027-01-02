@@ -1,5 +1,7 @@
 /** Serves transport-agnostic RouteDefinitions over HTTP. */
 
+import { CALLER_HEADER } from "@vellumai/ipc-server-utils";
+
 import { mapGatewayIpcConnectError } from "../../ipc/gateway-ipc-errors.js";
 import { requireBoundGuardian } from "../auth/require-bound-guardian.js";
 import type { AuthContext } from "../auth/types.js";
@@ -93,24 +95,15 @@ export async function handleHttpRoute(
       headers[key] = value;
     });
 
-    // Strip the caller-supplied actor-principal, principal-type, and
-    // subject headers before deriving them from the verified AuthContext.
-    // On the HTTP path the actor identity
-    // always comes from the validated JWT — never from inbound headers —
-    // so a request that carries these headers is either confused or
-    // hostile. Without this, a caller whose token carries no
-    // actorPrincipalId (svc_gateway / svc_daemon / local principals) could
-    // spoof another principal — e.g. the guardian — by setting the header
-    // explicitly, because the override below only fires when the context
-    // supplies a value. Handlers that gate on principal identity (surface
-    // action `apr:*` guardian decisions, guardian actions, host proxies)
-    // would then apply a decision as the impersonated principal.
+    // Handlers learn who is calling only from the three headers set below. An
+    // inbound copy is dropped first: a caller without an actor principal
+    // leaves that header unset, so one it sent itself would let it act as
+    // somebody else, such as the guardian.
+    delete headers[CALLER_HEADER];
     delete headers["x-vellum-actor-principal-id"];
     delete headers["x-vellum-principal-type"];
     delete headers["x-vellum-subject"];
 
-    // Inject auth context fields so transport-agnostic handlers can
-    // resolve trust context without importing auth internals.
     if (authContext.actorPrincipalId) {
       headers["x-vellum-actor-principal-id"] = authContext.actorPrincipalId;
     }

@@ -1539,7 +1539,7 @@ describe("ensurePromptFiles", () => {
   function writeConversationDir(
     id: string,
     type: string,
-    { empty = false } = {},
+    messages: string | null = "{}\n",
   ): void {
     const dir = join(
       TEST_DIR,
@@ -1548,19 +1548,21 @@ describe("ensurePromptFiles", () => {
     );
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "meta.json"), JSON.stringify({ id, type }));
-    if (!empty) {
-      writeFileSync(join(dir, "messages.jsonl"), "{}\n");
+    if (messages !== null) {
+      writeFileSync(join(dir, "messages.jsonl"), messages);
     }
   }
 
   test("keeps BOOTSTRAP.md while the only standard conversation is empty", () => {
     writeFileSync(join(TEST_DIR, "IDENTITY.md"), "My identity");
     writeFileSync(join(TEST_DIR, "BOOTSTRAP.md"), "# Bootstrap");
-    writeConversationDir("main", "standard", { empty: true });
+    for (const messages of [null, ""]) {
+      writeConversationDir("main", "standard", messages);
 
-    ensurePromptFiles();
+      ensurePromptFiles();
 
-    expect(existsSync(join(TEST_DIR, "BOOTSTRAP.md"))).toBe(true);
+      expect(existsSync(join(TEST_DIR, "BOOTSTRAP.md"))).toBe(true);
+    }
   });
 
   test("keeps BOOTSTRAP.md when the only conversations are background side threads", () => {

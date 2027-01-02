@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -98,7 +99,8 @@ function hasStandardConversations(): boolean {
         return (
           typeof meta.type !== "string" ||
           (!HIDDEN_CONVERSATION_TYPES.has(meta.type) &&
-            existsSync(join(dir, "messages.jsonl")))
+            !!statSync(join(dir, "messages.jsonl"), { throwIfNoEntry: false })
+              ?.size)
         );
       } catch {
         return true;

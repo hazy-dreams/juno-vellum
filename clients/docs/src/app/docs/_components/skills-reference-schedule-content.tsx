@@ -124,7 +124,7 @@ export function SkillsReferenceScheduleContent() {
               &ldquo;notify&rdquo; (send a notification), &ldquo;script&rdquo;
               (run a shell command), &ldquo;workflow&rdquo; (run a saved
               workflow), or &ldquo;proactive&rdquo; (the assistant does it in
-              your iMessage chat and texts you the result)
+              your main chat and sends you the result)
             </li>
             <li>Timezone-aware</li>
             <li>

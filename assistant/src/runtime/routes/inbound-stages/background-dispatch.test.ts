@@ -1266,6 +1266,40 @@ describe("processChannelMessageInBackground read receipts", () => {
       expect(phases().at(-1)).toBe("idle");
     });
 
+    test("comes back for the next turn when requests are slow", async () => {
+      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      let shown: unknown;
+      setChannelActivityImpl = async ({ phase }) => {
+        await sleep(5);
+        shown = phase;
+        return { ok: true };
+      };
+      const busy = registerBusyConversation("conv-slow-dots");
+      let shownInSecondTurn: unknown;
+      dispatch(
+        "conv-slow-dots",
+        "evt-slow-1",
+        recordingProcessor([]),
+        true,
+        "imessage",
+      );
+      dispatch(
+        "conv-slow-dots",
+        "evt-slow-2",
+        async () => {
+          await sleep(100);
+          shownInSecondTurn = shown;
+          return { messageId: "user-msg" };
+        },
+        true,
+        "imessage",
+      );
+      busy.release();
+      await sleep(150);
+      expect(shownInSecondTurn).toBe("thinking");
+      expect(shown).toBe("idle");
+    });
+
     test("stays off for a reaction or a room that did not address it", async () => {
       registerBusyConversation("conv-quiet");
       const processor = recordingProcessor([]);

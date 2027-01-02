@@ -47,6 +47,7 @@ import {
 } from "../../../persistence/delivery-status.js";
 import { resolveGuardianName } from "../../../prompts/user-reference.js";
 import { getLogger } from "../../../util/logger.js";
+import { createKeyedSingleFlight } from "../../../util/single-flight.js";
 import { DAEMON_INTERNAL_ASSISTANT_ID } from "../../assistant-scope.js";
 import {
   buildApprovalUIMetadata,
@@ -506,6 +507,13 @@ export function processChannelMessageInBackground(
  */
 const ACTIVITY_PHASE_POLL_MS = 1_000;
 
+/**
+ * Activity requests per conversation, sent one at a time in the order they were
+ * made. Messages waiting in one conversation share its indicator, so a turn's
+ * last `idle` must land before the next turn shows it again.
+ */
+const sendInOrder = createKeyedSingleFlight();
+
 type ChannelActivityController = {
   /** Show the indicator, or assert it again if it is already showing. */
   show: () => void;
@@ -579,9 +587,6 @@ function startChannelActivity(params: {
   let observedAssistantText = "";
   let lastPhase: AssistantActivityPhase | undefined;
 
-  // Serialized so a later phase cannot overtake an earlier one and leave the
-  // channel showing a state the turn has already left.
-  let pending: Promise<unknown> = Promise.resolve();
   let outstanding = 0;
 
   const deliver = (phase: AssistantActivityPhase): Promise<boolean> =>
@@ -616,19 +621,17 @@ function startChannelActivity(params: {
     }
     lastPhase = phase;
     outstanding += 1;
-    pending = pending
-      .then(async () => {
-        const ok = await deliver(phase);
-        // A lost terminal transition is not cosmetic: a channel that holds its
-        // indicator keeps showing the assistant as working until something
-        // else changes it, which on Slack is an hour away.
-        if (!ok && options?.retryOnce) {
-          await deliver(phase);
-        }
-      })
-      .finally(() => {
-        outstanding -= 1;
-      });
+    void sendInOrder(conversationId, async () => {
+      const ok = await deliver(phase);
+      // A lost terminal transition is not cosmetic: a channel that holds its
+      // indicator keeps showing the assistant as working until something
+      // else changes it, which on Slack is an hour away.
+      if (!ok && options?.retryOnce) {
+        await deliver(phase);
+      }
+    }).finally(() => {
+      outstanding -= 1;
+    });
   };
 
   const currentPhase = (): AssistantActivityPhase =>
@@ -657,8 +660,8 @@ function startChannelActivity(params: {
     if (stopped) {
       return;
     }
-    send(currentPhase(), { refresh: showing });
     showing = true;
+    send(currentPhase());
   };
 
   return {

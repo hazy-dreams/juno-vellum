@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import {
-  ASSISTANT_INTERNAL_PORT,
   AVATAR_DEVICE_ENV_VAR,
   collectWatchTargets,
   dockerResourceNames,
@@ -28,7 +27,6 @@ function buildAssistantArgs(
   const res = dockerResourceNames(instanceName);
   const builders = buildServiceRunArgs({
     gatewayPort: 7830,
-    assistantPort: 7821,
     imageTags,
     instanceName,
     res,
@@ -43,7 +41,6 @@ function buildGatewayArgs(
   const res = dockerResourceNames(instanceName);
   const builders = buildServiceRunArgs({
     gatewayPort: 7830,
-    assistantPort: 7821,
     imageTags,
     instanceName,
     res,
@@ -87,19 +84,9 @@ describe("buildServiceRunArgs — assistant", () => {
     expect(args).toContain(`VELLUM_ASSISTANT_NAME=${instanceName}`);
   });
 
-  test("publishes the assistant HTTP port on all host interfaces so sibling bot containers can reach the daemon via host.docker.internal on both Docker Desktop and Linux", () => {
-    const args = buildAssistantArgs({ assistantPort: 18000 });
-    // The port mapping is expressed as two adjacent args: "-p" then the spec.
-    // Bound to all interfaces (no `127.0.0.1:` prefix) because on vanilla
-    // Linux Docker, host.docker.internal:host-gateway resolves to the Docker
-    // bridge gateway IP — packets arrive at the bridge interface, not
-    // loopback, so a 127.0.0.1 DNAT rule would not match.
-    // The host-side port is dynamically allocated (not fixed at 7821) so
-    // concurrent instances on the same host don't collide.
-    const portSpec = `18000:${ASSISTANT_INTERNAL_PORT}`;
-    const portIndex = args.indexOf(portSpec);
-    expect(portIndex).toBeGreaterThan(0);
-    expect(args[portIndex - 1]).toBe("-p");
+  test("publishes only the gateway's port to the host", () => {
+    const args = buildAssistantArgs();
+    expect(args.filter((_, i) => args[i - 1] === "-p")).toEqual(["7830:7830"]);
   });
 
   test("forwards GUARDIAN_BOOTSTRAP_SECRET into the assistant container when provided, so the runtime can validate the gateway's x-bootstrap-secret header and close the published-port bypass", () => {

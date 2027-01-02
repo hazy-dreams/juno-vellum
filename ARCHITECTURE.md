@@ -180,7 +180,7 @@ Each instance gets its own:
 - **`VELLUM_WORKSPACE_DIR`**: Set to `<instanceDir>/.vellum/workspace`. The daemon resolves all workspace state (DB, logs, memory indices) relative to this directory.
 - **`GATEWAY_SECURITY_DIR`** / **`CREDENTIAL_SECURITY_DIR`**: Set to `<instanceDir>/.vellum/protected`. The gateway and credential-executor resolve their security state (keys, credentials, and the gateway database that holds trust rules) relative to these directories.
 - **`CES_BOOTSTRAP_SOCKET_DIR`**: Set to `<instanceDir>/.vellum/protected/credential-executor`. CES binds `ces.sock` here; the assistant and its children discover the same path. Not derived from `VELLUM_WORKSPACE_DIR`.
-- **Daemon port** (`RUNTIME_HTTP_PORT`), **Gateway port** (`GATEWAY_PORT`), **Qdrant port** (`QDRANT_HTTP_PORT`): Allocated by scanning upward from the environment's base port — see "Port allocation" below.
+- **Gateway port** (`GATEWAY_PORT`), **Qdrant port** (`QDRANT_HTTP_PORT`): Allocated by scanning upward from the environment's base port (see "Port allocation" below).
 - **PID file**: `<instanceDir>/.vellum/vellum.pid`
 - **SQLite database, logs, memory indices**: All under `<instanceDir>/.vellum/workspace/data/`
 
@@ -197,12 +197,11 @@ The production lockfile (`~/.vellum.lock.json`) tracks all instances:
   "assistants": [
     {
       "assistantId": "alice",
-      "runtimeUrl": "http://localhost:7821",
+      "runtimeUrl": "http://localhost:7830",
       "cloud": "local",
       "hatchedAt": "2026-03-04T...",
       "resources": {                    // Present for local entries
         "instanceDir": "~/.local/share/vellum/assistants/alice",
-        "daemonPort": 7821,
         "gatewayPort": 7830,
         "qdrantPort": 6333,
         "pidFile": "~/.local/share/vellum/assistants/alice/.vellum/vellum.pid"
@@ -210,7 +209,7 @@ The production lockfile (`~/.vellum.lock.json`) tracks all instances:
     },
     {
       "assistantId": "bob",
-      "runtimeUrl": "http://localhost:7822",
+      "runtimeUrl": "http://localhost:7831",
       "cloud": "local",
       "resources": { ... }
     }

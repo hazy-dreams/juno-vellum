@@ -1565,7 +1565,7 @@ describe("vellum:localMode:readAssistantAvatar handler", () => {
             assistantId: "asst-1",
             cloud: "local",
             runtimeUrl: "http://127.0.0.1:1",
-            resources: { instanceDir, gatewayPort: 1, daemonPort: 2 },
+            resources: { instanceDir, gatewayPort: 1 },
           },
         ],
         activeAssistant: "asst-1",

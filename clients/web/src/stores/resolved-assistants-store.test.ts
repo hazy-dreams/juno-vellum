@@ -36,7 +36,6 @@ const localAssistant: LockfileAssistant = {
   cloud: "local",
   resources: {
     gatewayPort: 7830,
-    daemonPort: 7831,
     runtimeVersion: "v0.8.13",
   },
 };
@@ -47,7 +46,6 @@ const otherLocalAssistant: LockfileAssistant = {
   cloud: "local",
   resources: {
     gatewayPort: 7930,
-    daemonPort: 7931,
     runtimeVersion: "v0.8.12",
   },
 };

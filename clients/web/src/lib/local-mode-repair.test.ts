@@ -273,7 +273,7 @@ describe("primeLocalGatewayConnectionWithRepair", () => {
           assistants: [
             {
               ...portless,
-              resources: { gatewayPort: 7830, daemonPort: 7831 },
+              resources: { gatewayPort: 7830 },
             },
           ],
           activeAssistant: "local-a",

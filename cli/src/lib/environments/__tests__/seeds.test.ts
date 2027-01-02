@@ -8,7 +8,6 @@ describe("SEEDS port blocks", () => {
   test("production uses the legacy (pre-MVP) port layout", () => {
     const ports = getDefaultPorts(SEEDS.production!);
     expect(ports).toEqual({
-      daemon: 7821,
       gateway: 7830,
       qdrant: 6333,
       ces: 8090,
@@ -25,7 +24,6 @@ describe("SEEDS port blocks", () => {
   ] as const)("%s block starts at %i with 100-apart services", (name, base) => {
     const ports = getDefaultPorts(SEEDS[name]!);
     expect(ports).toEqual({
-      daemon: base,
       gateway: base + 100,
       qdrant: base + 200,
       ces: base + 300,

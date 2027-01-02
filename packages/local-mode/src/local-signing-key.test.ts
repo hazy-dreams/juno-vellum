@@ -122,7 +122,6 @@ describe("existing local signing identity", () => {
             resources: {
               instanceDir,
               gatewayPort: 7830,
-              daemonPort: 7831,
               signingKey: key,
             },
           },

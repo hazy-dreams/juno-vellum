@@ -149,15 +149,14 @@ export function getLoopbackGatewayPort(entry: {
 }
 
 /**
- * Per-instance resources for a local assistant: the renderer-facing subset of
- * ports, the instance directory, and the local runtime install metadata.
+ * Per-instance resources for a local assistant: the gateway's port, the
+ * instance directory, and the local runtime install metadata.
  * Richer host-only fields (other ports, the signing key) live on the CLI's
  * type and are stripped from this shape.
  */
 export const LocalAssistantResourcesSchema = z.object({
   instanceDir: z.string().optional(),
   gatewayPort: z.number(),
-  daemonPort: z.number(),
   runtimeVersion: z.string().optional(),
   runtimeInstallDir: z.string().optional(),
 });

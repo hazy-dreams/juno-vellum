@@ -11,7 +11,6 @@
  * gain per-env offsets later without changing any call sites.
  */
 export interface PortMap {
-  daemon: number;
   gateway: number;
   qdrant: number;
   ces: number;

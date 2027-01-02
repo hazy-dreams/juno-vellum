@@ -32,7 +32,6 @@ test("CLI wake emits actionable structured identity error and exits 1 without mu
           runtimeUrl: "http://127.0.0.1:27830",
           resources: {
             instanceDir: join(root, "instance"),
-            daemonPort: 27821,
             gatewayPort: 27830,
             cesPort: 27822,
             qdrantPort: 26333,

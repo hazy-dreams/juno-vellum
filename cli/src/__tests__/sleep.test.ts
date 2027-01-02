@@ -85,11 +85,7 @@ afterAll(() => {
 });
 
 import { sleep } from "../commands/sleep.js";
-import {
-  DEFAULT_DAEMON_PORT,
-  DEFAULT_GATEWAY_PORT,
-  DEFAULT_QDRANT_PORT,
-} from "../lib/constants.js";
+import { DEFAULT_GATEWAY_PORT, DEFAULT_QDRANT_PORT } from "../lib/constants.js";
 
 // Write a lockfile entry so the real resolveTargetAssistant() finds our test
 // assistant without needing to mock the entire assistant-config module.
@@ -101,11 +97,10 @@ function writeLockfile(extraEntryFields: Record<string, unknown> = {}): void {
         assistants: [
           {
             assistantId: "sleep-test",
-            runtimeUrl: `http://127.0.0.1:${DEFAULT_DAEMON_PORT}`,
+            runtimeUrl: `http://127.0.0.1:${DEFAULT_GATEWAY_PORT}`,
             cloud: "local",
             resources: {
               instanceDir: testDir,
-              daemonPort: DEFAULT_DAEMON_PORT,
               gatewayPort: DEFAULT_GATEWAY_PORT,
               qdrantPort: DEFAULT_QDRANT_PORT,
             },

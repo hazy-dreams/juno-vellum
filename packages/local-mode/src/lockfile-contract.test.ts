@@ -26,7 +26,7 @@ describe("parseLockfile", () => {
           platformBaseUrl: "https://platform.example.com",
           platformOrganizationId: "org_1",
           ingressUrl: "https://tunnel.example.ts.net",
-          resources: { gatewayPort: 7777, daemonPort: 7778 },
+          resources: { gatewayPort: 7777 },
         },
       ],
     };
@@ -219,7 +219,7 @@ describe("parseLockfile", () => {
           assistantId: "asst_1",
           cloud: "local",
           runtimeUrl: "http://a",
-          resources: { gatewayPort: "7777", daemonPort: 7778 },
+          resources: { gatewayPort: "7777" },
         },
       ],
       activeAssistant: null,
@@ -242,7 +242,6 @@ describe("parseLockfile", () => {
           runtimeUrl: "http://a",
           resources: {
             gatewayPort: 7777,
-            daemonPort: 7778,
             runtimeVersion: "v0.8.13",
             runtimeInstallDir: "/tmp/vellum/runtime/0.8.13",
           },
@@ -252,7 +251,6 @@ describe("parseLockfile", () => {
     };
     expect(parseLockfile(raw).assistants[0]?.resources).toEqual({
       gatewayPort: 7777,
-      daemonPort: 7778,
       runtimeVersion: "v0.8.13",
       runtimeInstallDir: "/tmp/vellum/runtime/0.8.13",
     });
@@ -267,7 +265,6 @@ describe("parseLockfile", () => {
           resources: {
             instanceDir: "/data",
             gatewayPort: 7777,
-            daemonPort: 7778,
             runtimeVersion: "v0.8.13",
             runtimeInstallDir: "/tmp/vellum/runtime/0.8.13",
             qdrantPort: 7779,
@@ -281,7 +278,6 @@ describe("parseLockfile", () => {
     expect(parseLockfile(raw).assistants[0]?.resources).toEqual({
       instanceDir: "/data",
       gatewayPort: 7777,
-      daemonPort: 7778,
       runtimeVersion: "v0.8.13",
       runtimeInstallDir: "/tmp/vellum/runtime/0.8.13",
     });

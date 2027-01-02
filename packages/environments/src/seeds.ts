@@ -7,15 +7,14 @@ import type { EnvironmentDefinition, PortMap } from "./types.js";
  * one service's range into the next. Band chosen to sit below Linux's
  * default ephemeral start (32768) and macOS's (49152), and away from the
  * 3000/5000/8000/9000 dev-tool swamp. Production keeps its legacy,
- * non-contiguous port set (7821/7830/6333/8090/8080/8765): cross-env
+ * non-contiguous port set (7830/6333/8090/8080/8765): cross-env
  * collision is the only problem this change targets, prod is unaffected
  * because only one env's assistants compete on a given machine, and
- * churning it would leave existing hatches on 7821 while new ones
+ * churning it would leave existing hatches on 7830 while new ones
  * allocated elsewhere.
  */
 function portBlock(base: number): PortMap {
   return {
-    daemon: base,
     gateway: base + 100,
     qdrant: base + 200,
     ces: base + 300,

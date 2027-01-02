@@ -29,11 +29,7 @@ import {
   saveAssistantEntry,
   type AssistantEntry,
 } from "../lib/assistant-config.js";
-import {
-  DEFAULT_DAEMON_PORT,
-  DEFAULT_GATEWAY_PORT,
-  DEFAULT_QDRANT_PORT,
-} from "../lib/constants.js";
+import { DEFAULT_GATEWAY_PORT, DEFAULT_QDRANT_PORT } from "../lib/constants.js";
 import { mockOsHomedir } from "./helpers/os-mock.js";
 
 afterAll(() => {
@@ -60,7 +56,7 @@ const makeEntry = (
   extra?: Partial<AssistantEntry>,
 ): AssistantEntry => ({
   assistantId: id,
-  runtimeUrl: `http://localhost:${DEFAULT_DAEMON_PORT}`,
+  runtimeUrl: `http://localhost:${DEFAULT_GATEWAY_PORT}`,
   cloud,
   ...extra,
 });
@@ -103,7 +99,6 @@ describe("multi-local", () => {
         );
 
         // AND it gets the default ports since no other instances exist
-        expect(res.daemonPort).toBe(DEFAULT_DAEMON_PORT);
         expect(res.gatewayPort).toBe(DEFAULT_GATEWAY_PORT);
         expect(res.qdrantPort).toBe(DEFAULT_QDRANT_PORT);
       } finally {
@@ -157,7 +152,6 @@ describe("multi-local", () => {
       process.env.XDG_DATA_HOME = xdgDataHome;
       try {
         const res = await allocateLocalResources("dev-a");
-        expect(res.daemonPort).toBe(18000);
         expect(res.gatewayPort).toBe(18100);
         expect(res.qdrantPort).toBe(18200);
         expect(res.cesPort).toBe(18300);
@@ -182,7 +176,6 @@ describe("multi-local", () => {
 
       // AND the default ports are occupied
       const occupiedPorts = new Set([
-        DEFAULT_DAEMON_PORT,
         DEFAULT_GATEWAY_PORT,
         DEFAULT_QDRANT_PORT,
       ]);
@@ -194,7 +187,6 @@ describe("multi-local", () => {
       const b = await allocateLocalResources("instance-b");
 
       // THEN the second instance gets non-default ports
-      expect(occupiedPorts.has(b.daemonPort)).toBe(false);
       expect(occupiedPorts.has(b.gatewayPort)).toBe(false);
       expect(occupiedPorts.has(b.qdrantPort)).toBe(false);
 
@@ -206,10 +198,10 @@ describe("multi-local", () => {
       // GIVEN a first local assistant already exists in the lockfile
       saveAssistantEntry(makeEntry("existing"));
 
-      // AND the default daemon ports are occupied
+      // AND the default gateway ports are occupied
       const portsInUse = new Set([
-        DEFAULT_DAEMON_PORT,
-        DEFAULT_DAEMON_PORT + 1,
+        DEFAULT_GATEWAY_PORT,
+        DEFAULT_GATEWAY_PORT + 1,
       ]);
       probePortMock.mockImplementation((port: number) =>
         Promise.resolve(portsInUse.has(port)),
@@ -218,9 +210,9 @@ describe("multi-local", () => {
       // WHEN we allocate resources for a new instance
       const res = await allocateLocalResources("probe-test");
 
-      // THEN the daemon port skips all occupied ports
-      expect(res.daemonPort).toBeGreaterThan(DEFAULT_DAEMON_PORT + 1);
-      expect(portsInUse.has(res.daemonPort)).toBe(false);
+      // THEN the gateway port skips all occupied ports
+      expect(res.gatewayPort).toBeGreaterThan(DEFAULT_GATEWAY_PORT + 1);
+      expect(portsInUse.has(res.gatewayPort)).toBe(false);
     });
   });
 

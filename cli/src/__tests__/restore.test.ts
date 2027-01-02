@@ -57,7 +57,6 @@ function entryFor(id: string) {
     cloud: "local" as const,
     resources: {
       instanceDir: instanceDirOf(id),
-      daemonPort: 1,
       gatewayPort: 1,
       qdrantPort: 1,
       cesPort: 1,

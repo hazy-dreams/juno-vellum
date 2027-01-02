@@ -59,7 +59,6 @@ function makeLocalEntry(
     cloud: "local",
     resources: {
       instanceDir,
-      daemonPort: 7821,
       gatewayPort: 7830,
       qdrantPort: 6333,
       cesPort: 8090,
@@ -241,7 +240,6 @@ describe("loadAllAssistantsAcrossEnvs", () => {
             cloud: "local",
             resources: {
               instanceDir,
-              daemonPort: 18000,
               gatewayPort: 18100,
               qdrantPort: 18200,
               cesPort: 18300,

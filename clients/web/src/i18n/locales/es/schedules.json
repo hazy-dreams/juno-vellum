@@ -22,7 +22,6 @@
     "closeAria": "Cerrar los detalles de la programación",
     "details": "Detalles",
     "status": "Estado",
-    "toggleAria": "Alternar {name}",
     "nextRun": "Próxima ejecución",
     "lastRun": "Última ejecución",
     "cadence": "Frecuencia",

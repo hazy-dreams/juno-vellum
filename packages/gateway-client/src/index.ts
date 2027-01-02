@@ -386,3 +386,9 @@ export {
 } from "./binding-strength-contract.js";
 
 export type { BindingStrength } from "./binding-strength-contract.js";
+
+// Who an OAuth passthrough grant speaks for (gateway signs, assistant checks)
+export {
+  oauthProxyConnection,
+  oauthProxySubject,
+} from "./oauth-proxy-subject.js";

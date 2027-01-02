@@ -3,6 +3,8 @@
  * hands out itself, and naming a token's owner to the assistant.
  */
 
+import { oauthProxySubject } from "@vellumai/gateway-client";
+
 import { getLogger } from "../logger.js";
 import type { AssistantCaller } from "../runtime/assistant-line.js";
 
@@ -78,7 +80,7 @@ export function callerFromClaims(claims: TokenClaims): AssistantCaller {
  */
 export function oauthProxyCaller(connection: string): AssistantCaller {
   return {
-    subject: `local:self:oauth-proxy.${connection}`,
+    subject: oauthProxySubject(connection),
     scopeProfile: "oauth_proxy_v1",
   };
 }

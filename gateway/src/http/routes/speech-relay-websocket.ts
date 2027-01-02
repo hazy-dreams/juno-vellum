@@ -11,7 +11,7 @@
  *
  * Contract mirrors velay's so the daemon adapter treats the gateway as a
  * drop-in relay endpoint:
- * - auth via `?key=` (a daemon-minted service JWT, NOT the assistant API
+ * - auth via `?key=` (a relay token this gateway signed, NOT the assistant API
  *   key — the gateway attaches that to the upstream leg itself)
  * - rejections are JSON `{code, detail}` bodies
  * - upstream failures after upgrade surface as a synthesized

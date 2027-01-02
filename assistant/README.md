@@ -180,9 +180,7 @@ Internal forwarding routes (`/v1/internal/twilio/*`) are unaffected — these ac
 
 ### Gateway-Origin Ingress Contract
 
-The `/channels/inbound` endpoint requires a JWT with the `svc_gateway` principal type and `ingress.write` scope to prove the request originated from the gateway. This ensures channel messages can only arrive via the gateway (which performs webhook-level verification) and not via direct HTTP calls that bypass signature checks.
-
-- **JWT-based enforcement:** The route policy in `route-policy.ts` restricts `/channels/inbound` to the `svc_gateway` principal type with `ingress.write` scope. Actor and local principals are rejected with 403.
+Channel messages can only arrive through the gateway, which checks each webhook's signature first. The route policy in `route-policy.ts` restricts `/channels/inbound` to the gateway itself: the `svc_gateway` principal type with the `ingress.write` scope. Actor and local principals are rejected with 403.
 
 ## Twilio Setup Primitive
 
@@ -202,7 +200,7 @@ The runtime exposes a RESTful HTTP API for Twilio configuration, credential mana
 | POST   | `/v1/integrations/twilio/numbers/assign`    | Assigns an existing Twilio phone number (E.164) and auto-configures webhooks when ingress is available                                      |
 | POST   | `/v1/integrations/twilio/numbers/release`   | Releases a phone number from the Twilio account and clears local references                                                                 |
 
-All endpoints are JWT-authenticated (require a valid JWT with appropriate scopes). Skills and clients should call the gateway URL (default `http://localhost:7830`), which proxies all `/v1/integrations/twilio/*` routes.
+Skills and clients call these at the gateway URL (default `http://localhost:7830`), which checks their JWT and proxies all `/v1/integrations/twilio/*` routes.
 
 ### Ingress Webhook Reconciliation
 
@@ -252,7 +250,7 @@ The vellum channel (macOS) uses JWTs to bind guardian identity to HTTP requests.
 
 - **Bootstrap**: After hatch, the macOS client calls `POST /v1/guardian/init` with `{ platform, deviceId }`. Returns `{ guardianPrincipalId, accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt, refreshAfter, isNew }`. The endpoint is idempotent -- repeated calls with the same device return the same principal but mint fresh credentials. The CLI does not bootstrap separately; it uses the bearer token minted during `hatch`.
 - **Local identity**: Local connections get a server-side synthetic `AuthContext` via `resolveLocalAuthContext()` (`runtime/local-actor-identity.ts`) without requiring a JWT; trust derives from the gateway guardian binding via `resolveLocalPrincipalTrustContext()` (`runtime/local-principal-trust.ts`), failing closed to unknown.
-- **HTTP enforcement**: All vellum HTTP routes require a valid JWT via the `Authorization: Bearer <jwt>` header. The JWT carries identity claims (`sub` with principal type and ID) and scope permissions. Route-level enforcement in `route-policy.ts` checks scopes and principal types.
+- **HTTP enforcement**: Clients send the gateway a JWT in the `Authorization: Bearer <jwt>` header. The gateway checks it and tells the assistant who is calling and with which scope profile. Route-level enforcement in the assistant's `route-policy.ts` checks scopes and principal types.
 - **Startup migration**: On gateway start, `ensureVellumGuardianBinding()` in `gateway/src/auth/guardian-bootstrap.ts` backfills a vellum guardian binding for existing installations so the identity system works without requiring a manual bootstrap step.
 
 ## Guardian Verification and Ingress ACL
@@ -439,11 +437,11 @@ The image bundles the `assistant` CLI binary. It has no network port: run it wit
 
 ### Guardian and gateway-origin issues
 
-| Symptom                                | Cause                                                                                              | Resolution                                                                                                               |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| 403 `FORBIDDEN` on `/channels/inbound` | JWT does not have `svc_gateway` principal type or `ingress.write` scope                            | Ensure the gateway is minting JWTs with the `gateway_ingress_v1` scope profile when forwarding channel inbound requests. |
-| Non-guardian actions silently denied   | No guardian binding for the channel. The system is fail-closed for unverified channels.            | Run the guardian verification flow from the desktop UI to bind a guardian.                                               |
-| Guardian approval expired              | The 30-minute TTL elapsed. The proactive sweep auto-denied the approval and notified both parties. | The requester must re-trigger the action.                                                                                |
+| Symptom                                | Cause                                                                                              | Resolution                                                                                                  |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 403 `FORBIDDEN` on `/channels/inbound` | The request isn't from the gateway itself (`svc_gateway` with the `ingress.write` scope)           | Send channel messages through the gateway, which forwards them with the `gateway_ingress_v1` scope profile. |
+| Non-guardian actions silently denied   | No guardian binding for the channel. The system is fail-closed for unverified channels.            | Run the guardian verification flow from the desktop UI to bind a guardian.                                  |
+| Guardian approval expired              | The 30-minute TTL elapsed. The proactive sweep auto-denied the approval and notified both parties. | The requester must re-trigger the action.                                                                   |
 
 ### Invalid RRULE set expressions
 

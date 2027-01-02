@@ -395,7 +395,7 @@ The runtime HTTP server exposes a Server-Sent Events (SSE) endpoint that streams
 GET /v1/events?conversationId=<id>
 ```
 
-**Auth**: JWT bearer token (same rules as other runtime HTTP endpoints). The SSE endpoint requires a valid JWT with the `chat.read` scope, passed as `Authorization: Bearer <jwt>`. JWTs are issued by the assistant's auth system (see Vellum Guardian Identity for the bootstrap flow). The route policy in `route-policy.ts` enforces scope requirements per endpoint.
+**Auth**: JWT bearer token (same rules as other runtime HTTP endpoints). Call the endpoint at the gateway with a JWT that has the `chat.read` scope, passed as `Authorization: Bearer <jwt>`. The gateway issues and checks JWTs (see Vellum Guardian Identity for the bootstrap flow). The route policy in `route-policy.ts` enforces scope requirements per endpoint.
 
 **Query params**:
 
@@ -465,7 +465,7 @@ The `message` field is the `ServerMessage` payload. All delta semantics are pres
 The standard browser `EventSource` API does not support custom request headers, so authenticated connections require `fetch()` with manual SSE stream parsing:
 
 ```js
-const TOKEN = "<jwt>"; // JWT obtained via the guardian bootstrap flow or assistant auth system
+const TOKEN = "<jwt>"; // JWT obtained via the guardian bootstrap flow
 const res = await fetch(
   "http://localhost:7830/v1/events?conversationId=a1b2c3d4-e5f6-7890-abcd-ef1234567890",
   { headers: { Authorization: `Bearer ${TOKEN}` } },
@@ -495,36 +495,20 @@ while (true) {
 
 ### Remote Access
 
-Access a remote assistant from your local machine via SSH.
-
-#### CLI (SSH port forwarding)
-
-The CLI connects via HTTP. Forward the assistant's HTTP port with SSH:
+Everything reaches an assistant through its gateway. On the machine that runs the assistant, give the gateway an https address the other device can reach and print a pairing link:
 
 ```bash
-ssh -L 8741:localhost:8741 user@remote-host -N &
-VELLUM_DAEMON_URL=http://localhost:8741 vellum
+vellum tunnel --provider tailscale -d
+vellum pair
 ```
 
-When connecting to a remote assistant, autostart is disabled by default. Set `VELLUM_DAEMON_AUTOSTART=1` to override.
-
-#### macOS app (SSH port forwarding)
-
-The macOS app also supports remote connections. Launch it from the terminal:
+On the other device, open the link or scan its QR code, or register the assistant from the command line:
 
 ```bash
-ssh -L 8741:localhost:8741 user@remote-host -N &
-VELLUM_DAEMON_URL=http://localhost:8741 open -a Vellum
+vellum connect import "<pairing link>"
 ```
 
-#### Troubleshooting
-
-| Symptom                                               | Check                                                    |
-| ----------------------------------------------------- | -------------------------------------------------------- |
-| CLI: "could not connect to assistant"                 | Is the SSH port tunnel active? Check `VELLUM_DAEMON_URL` |
-| CLI: assistant starts locally despite remote override | Check that `VELLUM_DAEMON_AUTOSTART` is not set to `1`   |
-| macOS: not connecting                                 | Verify the assistant URL is reachable                    |
-| Any: "connection refused"                             | Is the remote assistant running? (`vellum ps` on remote) |
+`vellum devices` lists the paired devices and can remove them.
 
 ## Development Workflow
 

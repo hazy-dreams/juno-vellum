@@ -36,7 +36,7 @@ Internet
 
 ### Gateway Authentication
 
-Clients authenticate to the gateway with **edge JWTs** (`aud=vellum-gateway`). The runtime accepts only tokens the gateway minted for it (`aud=vellum-daemon`), so the gateway validates the caller's token first and then calls the runtime with its own.
+Clients authenticate to the gateway with **edge JWTs** (`aud=vellum-gateway`). The gateway is the only place that checks them. It then calls the runtime over a socket file that only its own user can open, and names the caller there (see [Client Identity](../assistant/ARCHITECTURE.md#client-identity)).
 
 **Every route declares its auth.** Each entry in the route table (`RouteDefinition` in `gateway/src/http/router.ts`) must name one of these strategies. The field is required and has no default, so a route that skips the gateway's token check says so where it is defined.
 
@@ -189,7 +189,7 @@ Channel verification session endpoints are exposed directly by the gateway and f
 **Authentication boundary:**
 
 - Gateway validates the caller's JWT bearer token.
-- Gateway forwards requests to runtime with a minted JWT (`gateway_service_v1` scope profile).
+- Gateway forwards requests to runtime as itself (`gateway_service_v1` scope profile).
 - Upstream 4xx/5xx responses are passed through, while connection errors return `502` and timeouts return `504`.
 
 **Key source files:**
@@ -207,7 +207,7 @@ Runtime health is exposed directly by the gateway at `GET /v1/health` and forwar
 **Authentication boundary:**
 
 - Gateway validates the caller's JWT bearer token.
-- Gateway forwards the request to runtime with a minted JWT (`gateway_service_v1` scope profile).
+- Gateway forwards the request to runtime as itself (`gateway_service_v1` scope profile).
 - Upstream 4xx/5xx responses are passed through, while connection errors return `502` and timeouts return `504`.
 
 **Key source files:**
@@ -256,7 +256,7 @@ All contact paths are registered flat only (`/v1/contacts...`, `/v1/contact-chan
 **Authentication boundary:**
 
 - Gateway validates the caller's JWT bearer token, except on `/v1/shared/invites/redeem`, where the `vellum-shared` invite link token in the body is the credential (see Invite-based onboarding).
-- Native contact/invite endpoints are served from the gateway DB after that bearer-auth check; runtime-relayed requests (Telegram control plane, contact search reads) reach the runtime with a minted JWT (`gateway_ingress_v1` or `gateway_service_v1` scope profile).
+- Native contact/invite endpoints are served from the gateway DB after that bearer-auth check; runtime-relayed requests (Telegram control plane, contact search reads) reach the runtime as the gateway itself (`gateway_ingress_v1` or `gateway_service_v1` scope profile).
 - Upstream 4xx/5xx responses are passed through, while connection errors return `502` and timeouts return `504`.
 
 **Key source files:**
@@ -286,7 +286,7 @@ Twilio integration setup/config endpoints are exposed directly by the gateway an
 **Authentication boundary:**
 
 - Gateway validates the caller's JWT bearer token.
-- Gateway forwards requests to runtime with a minted JWT (`gateway_ingress_v1` or `gateway_service_v1` scope profile).
+- Gateway forwards requests to runtime as itself (`gateway_ingress_v1` or `gateway_service_v1` scope profile).
 - Upstream 4xx/5xx responses are passed through, while connection errors return `502` and timeouts return `504`.
 
 **Key source files:**
@@ -310,7 +310,7 @@ Channel readiness endpoints are exposed directly by the gateway and forwarded to
 **Authentication boundary:**
 
 - Gateway validates the caller's JWT bearer token.
-- Gateway forwards requests to runtime with a minted JWT (`gateway_ingress_v1` or `gateway_service_v1` scope profile).
+- Gateway forwards requests to runtime as itself (`gateway_ingress_v1` or `gateway_service_v1` scope profile).
 - Upstream 4xx/5xx responses are passed through, while connection errors return `502` and timeouts return `504`.
 
 **Key source files:**
@@ -431,7 +431,7 @@ Channels in `channelSupportsInlineOptions()` (Telegram, WhatsApp, Slack, iMessag
 
 **Proactive expiry sweep:** The daemon runs a periodic sweep (`assistant/src/runtime/routes/guardian-expiry-sweep.ts`) that reads a bounded batch of past-deadline pending requests (`guardian_requests_list_expired_pending`, read-only), fans out card withdrawals and requester expiry notices per row, and only then confirms each with the per-request `guardian_requests_expire` CAS. The status flip is the receipt that the side effects ran: a lost IPC response or a daemon crash leaves the row pending and listed for the next round. Expired approvals close without waiting for follow-up traffic from either party, and a decision arriving past the deadline loses to expiry atomically (the decide CAS guards on `expires_at`).
 
-**Gateway-origin ingress contract:** The JWT token exchanged during gateway-to-runtime authentication proves gateway origin (via the `aud=vellum-daemon` claim). No separate header is required.
+**Gateway-origin ingress contract:** Only the gateway can open the socket file the runtime listens on, and it names the caller of every request. `/v1/channels/inbound` accepts the gateway itself (`svc_gateway` with the `ingress.write` scope) and nobody else.
 
 **Key modules:**
 
@@ -498,7 +498,7 @@ sequenceDiagram
     participant Daemon as Daemon (Runtime)
 
     Desktop->>GW: POST /v1/channel-verification-sessions
-    GW->>Daemon: Forward (minted JWT)
+    GW->>Daemon: Forward
     Daemon->>GW: Create session (IPC)
     GW->>GW: Generate random secret, store its SHA-256 hash with an expiry
     GW-->>Daemon: Secret
@@ -527,7 +527,7 @@ flowchart TD
     KILL -- No --> CODE{"Verification code<br/>or invite?"}
     CODE -- Yes --> REDEEM["Redeemed or refused at the gateway<br/>never forwarded"]
     CODE -- No --> VERDICT["Resolve sender's trust verdict<br/>and stamp it on the event"]
-    VERDICT --> GW_CHECK{"POST /v1/channels/inbound<br/>JWT valid?"}
+    VERDICT --> GW_CHECK{"POST /v1/channels/inbound<br/>From the gateway itself?"}
 
     GW_CHECK -- No --> REJECT["Rejected"]
     GW_CHECK -- Yes --> USABLE{"Verdict usable?"}
@@ -569,7 +569,7 @@ sequenceDiagram
     NG->>TG: Message triggers tool use
     TG->>GW: POST /webhooks/telegram
     GW->>GW: Resolve trust verdict
-    GW->>Daemon: POST /v1/channels/inbound (JWT auth)
+    GW->>Daemon: POST /v1/channels/inbound
     Daemon->>Daemon: Tool needs guardian approval
     Daemon->>GW: guardian_requests_create (IPC)
     Daemon->>Guardian: Approval card (Telegram, Slack or the app)

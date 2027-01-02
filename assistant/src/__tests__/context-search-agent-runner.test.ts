@@ -747,6 +747,12 @@ describe("runAgenticRecall", () => {
                     excerpt: longExcerpt,
                     score: 0.9,
                   }),
+                  makeEvidence("memory:saved-note", {
+                    source: "memory",
+                    excerpt: longExcerpt,
+                    score: 0.9,
+                    metadata: { retrieval: "daily-note" },
+                  }),
                 ],
               },
               [],

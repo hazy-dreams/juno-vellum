@@ -10,6 +10,7 @@ import type {
   RecallSearchContext,
   RecallSearchResult,
 } from "../types.js";
+import { searchDailyNotes } from "./daily-notes.js";
 import { searchMemoryV2Source } from "./memory-v2.js";
 
 const log = getLogger("context-search-memory-source");
@@ -24,12 +25,24 @@ export async function searchMemorySource(
     return { evidence: [] };
   }
 
+  const [memories, dailyNotes] = await Promise.all([
+    searchMemories(query, context, normalizedLimit),
+    searchDailyNotes(query, context, normalizedLimit),
+  ]);
+  return { evidence: [...memories.evidence, ...dailyNotes] };
+}
+
+async function searchMemories(
+  query: string,
+  context: RecallSearchContext,
+  limit: number,
+): Promise<RecallSearchResult> {
   // Tier dispatch: under the concept-page substrate (v2/v3) recall reads
   // concept pages; on v1 it falls through to the legacy graph-node search
   // below. V1 — delete with v1: everything after this early return is the v1
   // arm, so the source collapses to the `usesConceptPageMemory` delegation.
   if (usesConceptPageMemory(context.config.memory)) {
-    return searchMemoryV2Source(query, context, normalizedLimit);
+    return searchMemoryV2Source(query, context, limit);
   }
 
   let queryVector: number[] | null = null;
@@ -54,7 +67,7 @@ export async function searchMemorySource(
     const sparseVector = generateSparseEmbedding(query);
     const searchResults = await searchGraphNodes(
       queryVector,
-      normalizedLimit,
+      limit,
       sparseVector,
     );
 

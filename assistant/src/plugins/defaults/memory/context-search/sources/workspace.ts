@@ -9,6 +9,7 @@ import type {
   RecallSearchContext,
   RecallSearchResult,
 } from "../types.js";
+import { isDailyNotesPath } from "./daily-notes.js";
 
 export const WORKSPACE_SOURCE_MAX_FILE_SIZE_BYTES = 256 * 1024;
 export const WORKSPACE_SOURCE_MAX_SCANNED_FILES = 500;
@@ -605,6 +606,9 @@ async function maybeSearchResolvedFile(
     return;
   }
   state.scannedRelativePaths.add(relativePath);
+  if (isDailyNotesPath(relativePath)) {
+    return;
+  }
   state.scannedFiles += 1;
 
   if (

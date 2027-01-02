@@ -329,6 +329,22 @@ describe("searchWorkspaceSource", () => {
     );
   });
 
+  test("leaves days of saved notes to the memory source, other archive files stay", async () => {
+    const root = makeTempDir();
+    writeWorkspaceFile(root, "memory/archive/2026-04-02.md", "falcon day");
+    writeWorkspaceFile(
+      root,
+      "memory/archive/migrated-2026-04-02.md",
+      "falcon import",
+    );
+
+    const result = await searchWorkspaceSource("falcon", makeContext(root), 5);
+
+    expect(result.evidence.map((item) => item.metadata?.path)).toEqual([
+      "memory/archive/migrated-2026-04-02.md",
+    ]);
+  });
+
   test("returns compact structured JSON excerpts for app metadata", async () => {
     const root = makeTempDir();
     writeWorkspaceFile(

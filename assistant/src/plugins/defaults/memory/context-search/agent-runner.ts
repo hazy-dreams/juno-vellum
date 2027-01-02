@@ -35,6 +35,7 @@ import type { RecallInput } from "./recall-input.js";
 import {
   type DeterministicRecallSearchOptions,
   type DeterministicRecallSearchResult,
+  isDailyNote,
   runDeterministicRecallSearch,
 } from "./search.js";
 import {
@@ -408,12 +409,13 @@ export async function runAgenticRecall(
 }
 
 /**
- * Redact secrets from workspace-sourced evidence excerpts before they are
- * serialised into a prompt that will be sent to an external LLM provider.
+ * Redact secrets from the excerpts of workspace files and saved notes before
+ * they are serialised into a prompt that will be sent to an external LLM
+ * provider.
  *
- * Memory and conversation evidence is already controlled content —
- * only workspace files can contain arbitrary secrets (API keys, tokens, etc.)
- * written by the user or by tools. This runs the same pattern-based scanner
+ * Other memory and conversation evidence is already controlled content: only
+ * these can contain arbitrary secrets (API keys, tokens, etc.) written by the
+ * user or by tools. This runs the same pattern-based scanner
  * used for shell command summaries and approval prompts, replacing any
  * detected secrets with `<redacted type="…" />` markers.
  *
@@ -424,7 +426,7 @@ export function redactWorkspaceEvidence(
   evidence: readonly RecallEvidence[],
 ): readonly RecallEvidence[] {
   return evidence.map((item) => {
-    if (item.source !== "workspace") {
+    if (item.source !== "workspace" && !isDailyNote(item)) {
       return item;
     }
     const redacted = redactSecrets(item.excerpt);

@@ -59,7 +59,7 @@ interface RecallCitationValidationResult {
   missingCitationIds: string[];
 }
 
-const DEFAULT_RECALL_AGENT_EVIDENCE_BUDGET_CHARS = 12_000;
+const DEFAULT_RECALL_AGENT_EVIDENCE_BUDGET_CHARS = 15_000;
 const DEFAULT_MAX_SEARCH_CALLS = 4;
 
 const RECALL_SOURCE_DESCRIPTIONS: Record<RecallSource, string> = {

@@ -21,6 +21,7 @@ import {
   searchMessagesByMeaning,
   spokenTexts,
 } from "../../message-meaning.js";
+import { queryWords, rareWordScorer } from "../rare-words.js";
 import type { RecallSearchContext, RecallSearchResult } from "../types.js";
 
 const log = getLogger("recall-conversations-source");
@@ -71,52 +72,6 @@ const QDRANT_RECALL_CANDIDATE_MULTIPLIER = 20;
  * limit (32766), so the `WHERE m.id IN (...)` query needs no chunking.
  */
 const QDRANT_RECALL_MIN_CANDIDATES = 200;
-
-const NON_SALIENT_RECALL_TERMS = new Set([
-  "a",
-  "about",
-  "and",
-  "any",
-  "as",
-  "asked",
-  "being",
-  "details",
-  "detail",
-  "find",
-  "for",
-  "from",
-  "get",
-  "give",
-  "happened",
-  "include",
-  "included",
-  "including",
-  "is",
-  "it",
-  "me",
-  "of",
-  "on",
-  "or",
-  "recipient",
-  "referred",
-  "relevant",
-  "should",
-  "tell",
-  "that",
-  "the",
-  "thing",
-  "timing",
-  "to",
-  "was",
-  "were",
-  "what",
-  "when",
-  "where",
-  "which",
-  "who",
-  "why",
-  "with",
-]);
 
 export async function searchConversationSource(
   query: string,
@@ -364,15 +319,6 @@ function parseSlackRecallMetadata(rawMetadata: string | null): {
   };
 }
 
-/** The query's words that say something, or all of them when none do. */
-function queryWords(query: string): string[] {
-  const words = [...new Set(tokenize(query))];
-  const salient = words.filter(
-    (word) => word.length >= 2 && !NON_SALIENT_RECALL_TERMS.has(word),
-  );
-  return (salient.length > 0 ? salient : words).slice(0, 12);
-}
-
 interface WordScoredRow {
   row: ConversationEvidenceRow;
   /** What the message says. Its tool calls and results don't count. */
@@ -383,9 +329,8 @@ interface WordScoredRow {
 }
 
 /**
- * How much of the query each message holds, from 0 to about 1. A word few of
- * the candidates have counts for more, so sharing "couch" means something and
- * sharing "does" doesn't. Messages that say nothing are left out.
+ * How much of the query each message holds, from 0 to about 1. Messages that
+ * say nothing are left out.
  */
 function scoreByWords(
   rows: ConversationEvidenceRow[],
@@ -405,26 +350,18 @@ function scoreByWords(
         ]
       : [];
   });
-  const weights = queryTerms.map((term) => {
-    const holders = messages.filter(
-      ({ body, title }) => body.has(term) || title.has(term),
-    ).length;
-    return Math.log(1 + (messages.length + 1) / (holders + 1));
-  });
-  const total = weights.reduce((sum, weight) => sum + weight, 0);
-  const share = (holds: (term: string) => boolean) =>
-    queryTerms.reduce(
-      (sum, term, i) => (holds(term) ? sum + weights[i] : sum),
-      0,
-    ) / (total || 1);
+  const withTitles = messages.map(
+    ({ body, title }) => new Set([...body, ...title]),
+  );
+  const score = rareWordScorer(queryTerms, withTitles);
 
-  return messages.map(({ row, texts, body, title }) => ({
+  return messages.map(({ row, texts, body, title }, i) => ({
     row,
     texts,
     wordScore:
-      share((term) => body.has(term) || title.has(term)) +
+      score(withTitles[i]) +
       queryTerms.filter((term) => title.has(term)).length * 0.05,
-    bodyScore: share((term) => body.has(term)),
+    bodyScore: score(body),
   }));
 }
 

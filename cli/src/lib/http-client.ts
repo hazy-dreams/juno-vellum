@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { loopbackSafeFetch } from "./loopback-fetch.js";
 
 export type HttpProbeEndpoint = "healthz" | "readyz";
@@ -42,6 +44,8 @@ export async function httpHealthCheck(
   return httpProbe(address, "healthz", timeoutMs);
 }
 
+const DaemonPidSchema = z.object({ pid: z.number().int().positive() });
+
 /**
  * Ask the assistant answering on this socket file for its PID. It is the only
  * reliable source when the PID file is lost: on Linux, `lsof` on a socket file
@@ -52,8 +56,8 @@ export async function fetchDaemonPid(
 ): Promise<number | undefined> {
   try {
     const response = await fetchProbe(socketPath, "healthz", 1500);
-    const { pid } = (await response.json()) as { pid?: unknown };
-    return typeof pid === "number" ? pid : undefined;
+    const parsed = DaemonPidSchema.safeParse(await response.json());
+    return parsed.success ? parsed.data.pid : undefined;
   } catch {
     return undefined;
   }

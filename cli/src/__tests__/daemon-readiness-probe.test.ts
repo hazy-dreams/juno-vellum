@@ -8,6 +8,10 @@
  * must return immediately instead of burning its full deadline.
  */
 
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { afterEach, describe, expect, test } from "bun:test";
 
 import {
@@ -97,6 +101,19 @@ describe("probeDaemonReadiness", () => {
     server = null;
     expect(await probeDaemonReadiness(port)).toBe("unreachable");
   });
+});
+
+test("the assistant is probed on its socket file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "probe-"));
+  const socketPath = join(dir, "a.sock");
+  expect(await probeDaemonReadiness(socketPath)).toBe("unreachable");
+
+  server = Bun.serve({
+    unix: socketPath,
+    fetch: () => Response.json({ status: "ok", ready: true }),
+  });
+  expect(await probeDaemonReadiness(socketPath)).toBe("ready");
+  rmSync(dir, { recursive: true, force: true });
 });
 
 describe("waitForDaemonMigrationsReady", () => {

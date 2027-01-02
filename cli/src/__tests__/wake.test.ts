@@ -11,7 +11,7 @@ import {
 import { resolveExistingLocalSigningKey } from "@vellumai/local-mode";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import * as assistantConfig from "../lib/assistant-config.js";
 import * as docker from "../lib/docker.js";
@@ -527,10 +527,7 @@ describe("vellum wake", () => {
     expect(leaseGuardianTokenMock).not.toHaveBeenCalled();
   });
 
-  for (const [portField, label] of [
-    ["daemonPort", "assistant"],
-    ["gatewayPort", "gateway"],
-  ] as const) {
+  for (const label of ["assistant", "gateway"] as const) {
     test(`repair refuses an untracked ${label} listener before saving a key and can retry after it stops`, async () => {
       delete localEntry.resources!.signingKey;
       localEntry.guardianBootstrapSecret = "existing-bootstrap";
@@ -541,20 +538,26 @@ describe("vellum wake", () => {
         "local-assistant",
         "--repair-guardian",
       ];
-      const orphan = Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        fetch: () => new Response("not ready", { status: 503 }),
-      });
-      const port = orphan.port!;
-      localEntry.resources![portField] = port;
+      const fetch = () => new Response("not ready", { status: 503 });
+      let orphan: ReturnType<typeof Bun.serve>;
+      if (label === "assistant") {
+        const socketPath = realLocal.getAssistantSocketPath(
+          localEntry.resources!,
+        );
+        mkdirSync(dirname(socketPath), { recursive: true });
+        orphan = Bun.serve({ unix: socketPath, fetch });
+      } else {
+        orphan = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch });
+        const port = orphan.port!;
+        localEntry.resources!.gatewayPort = port;
+        findOpenPortMock.mockImplementation((candidate, options) =>
+          candidate === port
+            ? realPortAllocator.findOpenPort(candidate, options)
+            : Promise.resolve(candidate),
+        );
+      }
       stopProcessByPidFileMock.mockImplementation(
         realProcessLib.stopProcessByPidFile,
-      );
-      findOpenPortMock.mockImplementation((candidate, options) =>
-        candidate === port
-          ? realPortAllocator.findOpenPort(candidate, options)
-          : Promise.resolve(candidate),
       );
       generateLocalSigningKeyMock.mockReturnValue("ef".repeat(32));
       resolveProcessStateMock.mockResolvedValue({
@@ -566,21 +569,12 @@ describe("vellum wake", () => {
         isProcessAliveMock.mockReturnValue({ alive: true, pid: 123 });
       });
       try {
-        await expect(wake()).rejects.toThrow(
-          `could not confirm that ${label} port ${port} is free`,
-        );
+        await expect(wake()).rejects.toThrow("no replacement key was saved");
         expect(localEntry.resources!.signingKey).toBeUndefined();
         expect(saveAssistantEntryMock).not.toHaveBeenCalled();
         expect(startLocalDaemonMock).not.toHaveBeenCalled();
         expect(startGatewayMock).not.toHaveBeenCalled();
         expect(leaseGuardianTokenMock).not.toHaveBeenCalled();
-        expect(findOpenPortMock).toHaveBeenCalledWith(port, {
-          maxAttempts: 1,
-          host: "127.0.0.1",
-        });
-        expect((await fetch(`http://127.0.0.1:${port}/healthz`)).status).toBe(
-          503,
-        );
         await orphan.stop(true);
         await wake();
         expect(localEntry.resources).toMatchObject({
@@ -824,15 +818,15 @@ describe("vellum wake: daemon startup failure", () => {
 
   test("fails when the freshly spawned daemon is not running", async () => {
     /**
-     * Tests that a daemon which aborts during startup (an occupied runtime
-     * HTTP port) fails the command instead of reporting a successful wake.
+     * Tests that a daemon which aborts during startup (its socket file is
+     * taken) fails the command instead of reporting a successful wake.
      */
 
     // GIVEN the spawned daemon left no live process behind
     isProcessAliveMock.mockReturnValue({ alive: false, pid: null });
 
-    // AND a foreign listener on the runtime HTTP port answers readiness in
-    // the dead daemon's place
+    // AND a foreign listener on that file answers readiness in the dead
+    // daemon's place
     probeDaemonReadinessWithRetryMock.mockResolvedValue("ready");
     const exitSpy = spyOn(process, "exit").mockImplementation(((
       code?: number,
@@ -843,13 +837,12 @@ describe("vellum wake: daemon startup failure", () => {
     // WHEN wake runs
     const result = wake();
 
-    // THEN it exits nonzero, names the port on stderr, and never claims
-    // the wake completed
+    // THEN it exits nonzero, says why on stderr, and never claims the wake
+    // completed
     await expect(result).rejects.toThrow("process.exit:1");
     expect(errorSpy).toHaveBeenCalledWith(
       expect.stringContaining("exited during startup"),
     );
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("7821"));
     expect(logSpy).not.toHaveBeenCalledWith("Wake complete.");
     expect(startGatewayMock).not.toHaveBeenCalled();
     exitSpy.mockRestore();

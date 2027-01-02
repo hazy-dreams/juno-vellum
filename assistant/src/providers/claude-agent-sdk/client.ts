@@ -6,7 +6,6 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 
 import { preflightClaudeSdkAuth } from "../../agent/claude-sdk/auth.js";
@@ -372,7 +371,7 @@ function transcriptPrompt(
   keepCacheMarks: boolean,
 ): string | AsyncIterable<SDKUserMessage> {
   const transcript = serializeMessages(messages);
-  const blocks: Anthropic.TextBlockParam[] = [];
+  const blocks: Exclude<SDKUserMessage["message"]["content"], string> = [];
   let start = 0;
   for (const [index, message] of messages.entries()) {
     for (const [position, block] of message.content.entries()) {

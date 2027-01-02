@@ -1,6 +1,10 @@
 import type { MessageAudience } from "@vellumai/gateway-client";
 
-import { stripVellumLinks } from "../daemon/assistant-attachments.js";
+import {
+  FILE_MARK,
+  markVellumLinks,
+  stripVellumLinks,
+} from "../daemon/assistant-attachments.js";
 import type { RenderedHistoryContent } from "../daemon/handlers/shared.js";
 import { renderHistoryContent } from "../daemon/handlers/shared.js";
 import { DEFAULT_LOCALE } from "../i18n/index.js";
@@ -111,6 +115,87 @@ function toDeliverableTextSegments(
   return [];
 }
 
+/** A line holding nothing but pictures. */
+const PICTURE_LINE_RE = new RegExp(
+  `^[ \\t]*${FILE_MARK}[ \\t${FILE_MARK}]*$`,
+  "gm",
+);
+
+/** One message to send, and the files that follow it. */
+type ReplyPart = { text: string; files: RuntimeAttachmentMetadata[] };
+
+/**
+ * Split a reply for a channel that sends each paragraph as its own message,
+ * with every linked file right after the words it was written under. Files no
+ * link names go last.
+ *
+ * How many parts there are depends on the text alone, because a resumed
+ * delivery counts them and a turn's files are only stored once it ends.
+ */
+function splitWithFiles(
+  textSegments: string[],
+  segmentReply: (text: string) => readonly string[],
+  attachments: RuntimeAttachmentMetadata[],
+): ReplyPart[] {
+  const parts: ReplyPart[] = [];
+  const unplaced = [...attachments];
+  for (const segment of textSegments) {
+    const { text, filenames } = markVellumLinks(
+      containsNoResponseMarker(segment)
+        ? stripNoResponseMarkers(segment)
+        : segment,
+    );
+    // A picture on its own line ends the message above it.
+    const spaced = text.replace(PICTURE_LINE_RE, "\n$&\n");
+    for (const piece of segmentReply(spaced)) {
+      const words = piece.replaceAll(FILE_MARK, "").trimEnd();
+      const files = filenames
+        .splice(0, piece.split(FILE_MARK).length - 1)
+        .flatMap((name) => {
+          const at = unplaced.findIndex((file) => file.filename === name);
+          return at === -1 ? [] : unplaced.splice(at, 1);
+        });
+      const previous = parts.at(-1);
+      if (!words && previous) {
+        previous.files.push(...files);
+      } else {
+        parts.push({ text: words, files });
+      }
+    }
+  }
+  parts.at(-1)?.files.push(...unplaced);
+  return parts;
+}
+
+/** The messages a reply becomes, in send order. Empty when it says nothing. */
+function toReplyParts(
+  textSegments: string[],
+  fallbackText: string | undefined,
+  attachments: RuntimeAttachmentMetadata[],
+  segmentReply: ((text: string) => readonly string[]) | undefined,
+): ReplyPart[] {
+  const segments = toDeliverableTextSegments(textSegments, fallbackText);
+  if (segments.length === 0) {
+    // A bare <no_response/> keeps its files back too.
+    return attachments.length > 0 && !hasNoResponseMarker(textSegments)
+      ? [{ text: "", files: attachments }]
+      : [];
+  }
+  if (segmentReply) {
+    const parts = splitWithFiles(textSegments, segmentReply, attachments);
+    if (parts.some(({ text, files }) => text || files.length > 0)) {
+      return parts;
+    }
+    // Only pictures, and none of them was stored: their descriptions are all
+    // there is to send. One part, as the split counts it.
+    return [{ text: segments.join("\n\n"), files: attachments }];
+  }
+  return segments.map((text, i) => ({
+    text,
+    files: i === segments.length - 1 ? attachments : [],
+  }));
+}
+
 /**
  * A reply worth delivering on its own merits: real text after sentinel
  * stripping, or attachments. A bare `<no_response/>` row does NOT count —
@@ -166,14 +251,13 @@ export async function deliverRenderedReplyViaCallback(
     onMessageTs,
   } = params;
 
-  const transport = getTransportForCallback(callbackUrl);
-  const segmentReply = transport?.segmentReply;
-  const segments = toDeliverableTextSegments(textSegments, fallbackText);
-  const deliverableSegments = segmentReply
-    ? segments.flatMap((text) => segmentReply(text))
-    : segments;
-  const replyAttachments =
-    attachments && attachments.length > 0 ? attachments : undefined;
+  const segmentReply = getTransportForCallback(callbackUrl)?.segmentReply;
+  const parts = toReplyParts(
+    textSegments,
+    fallbackText,
+    attachments ?? [],
+    segmentReply,
+  );
   const keyFor = (segment: number) =>
     segmentReply && replyId
       ? { idempotencyKey: `reply:${replyId}:${segment}` }
@@ -197,71 +281,54 @@ export async function deliverRenderedReplyViaCallback(
     }
   };
 
-  // If the model output <no_response/> and no other deliverable text remains,
-  // suppress all delivery — including attachments — so nothing is posted.
-  if (deliverableSegments.length === 0 && hasNoResponseMarker(textSegments)) {
-    return;
-  }
-
-  if (deliverableSegments.length === 0) {
-    if (replyAttachments) {
-      const result: ChannelDeliveryResult = await deliverChannelReply(
-        callbackUrl,
-        {
-          chatId,
-          ...keyFor(0),
-          ...quote(),
-          attachments: replyAttachments,
-          assistantId,
-          audience,
-        },
-      );
-      await reportPosts(result.ts, result);
-    }
-    return;
-  }
-
-  if (startFromSegment >= deliverableSegments.length) {
-    if (replyAttachments) {
-      const result: ChannelDeliveryResult = await deliverChannelReply(
-        callbackUrl,
-        {
-          chatId,
-          // The key this segment's text carried, so its files keep one
-          // identity however the delivery was split.
-          ...keyFor(deliverableSegments.length - 1),
-          ...quote(),
-          attachments: replyAttachments,
-          assistantId,
-          audience,
-        },
-      );
-      await reportPosts(result.ts ?? messageTs, result);
-    } else if (messageTs) {
-      await onMessageTs?.(messageTs);
-    }
-    return;
-  }
+  const postFiles = (part: number, files: RuntimeAttachmentMetadata[]) =>
+    deliverChannelReply(callbackUrl, {
+      chatId,
+      ...keyFor(part),
+      ...quote(),
+      attachments: files,
+      assistantId,
+      audience,
+    });
 
   // Only the first segment uses messageTs for in-place update;
   // subsequent segments are posted as new messages.
   let currentMessageTs = messageTs;
 
-  for (let i = startFromSegment; i < deliverableSegments.length; i++) {
-    const isLastSegment = i === deliverableSegments.length - 1;
-    const isFirstSegment = i === startFromSegment;
-    const segmentText = deliverableSegments[i];
-    // Ask the channel to render richly; each channel's adapter decides how
-    // (Slack to Block Kit). Channels without rich rendering send plain text.
-    const segmentAttachments = isLastSegment ? replyAttachments : undefined;
-    const editTarget = isFirstSegment ? currentMessageTs : undefined;
+  for (const [i, { text, files }] of parts.entries()) {
+    const isLastPart = i === parts.length - 1;
+    const alreadySent = i < startFromSegment;
 
+    if (alreadySent || !text) {
+      // A part's text can go out before its files are stored, so a resumed
+      // delivery sends them under the key they share with that text. The
+      // channel drops the ones it already has.
+      if (files.length > 0) {
+        try {
+          const result: ChannelDeliveryResult = await postFiles(i, files);
+          await reportPosts(result.ts ?? messageTs, result);
+        } catch (err) {
+          if (isLastPart) {
+            throw err;
+          }
+          log.warn(
+            { err, chatId },
+            "Files failed; sending the rest of the reply",
+          );
+        }
+      } else if (isLastPart && messageTs) {
+        await onMessageTs?.(messageTs);
+      }
+      continue;
+    }
+    const isFirstPart = i === startFromSegment;
+    const editTarget = isFirstPart ? currentMessageTs : undefined;
     let result: ChannelDeliveryResult;
     if (editTarget) {
       result = await editChannelMessage(callbackUrl, {
         chatId,
         messageId: editTarget,
-        text: segmentText,
+        text,
         renderRichly: true,
       });
       // An edit replaces the text of one message. Attachments are always new
@@ -271,11 +338,11 @@ export async function deliverRenderedReplyViaCallback(
       // attachment failure only when there is no text to fall back on, and the
       // edit above already delivered the text. Rethrowing would mark a reply
       // undelivered that the reader can see, and have the sweep repost it.
-      if (segmentAttachments) {
+      if (files.length > 0) {
         try {
           await deliverChannelReply(callbackUrl, {
             chatId,
-            attachments: segmentAttachments,
+            attachments: files,
             assistantId,
             audience,
           });
@@ -287,13 +354,15 @@ export async function deliverRenderedReplyViaCallback(
         }
       }
     } else {
+      // Ask the channel to render richly; each channel's adapter decides how
+      // (Slack to Block Kit). Channels without rich rendering send plain text.
       result = await deliverChannelReply(callbackUrl, {
         chatId,
-        text: segmentText,
+        text,
         ...keyFor(i),
         ...quote(),
         renderRichly: true,
-        attachments: segmentAttachments,
+        attachments: files.length > 0 ? files : undefined,
         assistantId,
         audience,
       });
@@ -308,7 +377,7 @@ export async function deliverRenderedReplyViaCallback(
 
     // Send split messages in-order with a short gap so downstream channel
     // providers preserve the original turn ordering around tool boundaries.
-    if (!isLastSegment && interSegmentDelayMs > 0) {
+    if (!isLastPart && interSegmentDelayMs > 0) {
       await sleep(interSegmentDelayMs);
     }
   }

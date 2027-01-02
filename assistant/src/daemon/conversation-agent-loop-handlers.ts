@@ -99,6 +99,7 @@ import {
   logWebSearchBackendFailure,
   WEB_SEARCH_BACKEND_FAILURE_MESSAGE,
 } from "../tools/network/web-search-error.js";
+import { getTool } from "../tools/registry.js";
 import {
   buildPricingUsage,
   resolveStructuredPricing,
@@ -2671,13 +2672,16 @@ export async function handleToolResult(
   }
 
   const computerUseCall = state.computerUseToolNames.has(event.toolUseId);
+  // A file the model opened to look at is not one it sent.
+  const openedToRead =
+    toolName !== undefined && getTool(toolName)?.mediaRetention === "document";
   if (event.contentBlocks) {
     for (const cb of event.contentBlocks) {
       if (computerUseCall && cb.type === "image") {
         state.computerUseScreenshotBlocks.set(event.toolUseId, cb);
         continue;
       }
-      if (cb.type === "image" || cb.type === "file") {
+      if (!openedToRead && (cb.type === "image" || cb.type === "file")) {
         state.accumulatedToolContentBlocks.push(cb);
         if (toolName) {
           state.toolContentBlockToolNames.set(

@@ -38,6 +38,8 @@ import {
   handleToolResult,
   handleToolUse,
 } from "../daemon/conversation-agent-loop-handlers.js";
+import { fileReadTool } from "../tools/filesystem/read.js";
+import { registerTool } from "../tools/registry.js";
 import { mockUnownedModeSessions } from "./helpers/mock-conversation.js";
 
 type ToolResultEvent = Extract<AssistantEvent, { type: "tool_result" }>;
@@ -203,4 +205,30 @@ describe("computer-use screenshot capture", () => {
     expect(state.computerUseScreenshotBlocks.has("wrapped-call")).toBe(true);
     expect(state.accumulatedToolContentBlocks).toEqual([]);
   });
+});
+
+test("a picture the model opened is not attached to its reply, one it made is", () => {
+  const state = createEventHandlerState();
+  const { deps } = createCollectorDeps();
+  const picture = (data: string) => ({
+    type: "image" as const,
+    source: { type: "base64" as const, media_type: "image/png", data },
+  });
+  registerTool(fileReadTool);
+
+  for (const [id, name] of [
+    ["opened", "file_read"],
+    ["made", "media_generate_image"],
+  ]) {
+    handleToolUse(state, deps, { type: "tool_use", id, name, input: {} });
+    handleToolResult(state, deps, {
+      type: "tool_result",
+      toolUseId: id,
+      content: "ok",
+      isError: false,
+      contentBlocks: [picture(id)],
+    });
+  }
+
+  expect(state.accumulatedToolContentBlocks).toEqual([picture("made")]);
 });

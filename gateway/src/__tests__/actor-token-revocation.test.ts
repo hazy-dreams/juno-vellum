@@ -249,7 +249,6 @@ describe("runtime proxy enforcement", () => {
       assistantRuntimeBaseUrl: "http://localhost:7821",
       routingEntries: [],
       port: 7830,
-      runtimeProxyRequireAuth: true,
       shutdownDrainMs: 5000,
       runtimeTimeoutMs: 30000,
       runtimeMaxRetries: 2,

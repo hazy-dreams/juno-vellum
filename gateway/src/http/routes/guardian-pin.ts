@@ -176,7 +176,7 @@ export async function authorizeGuardianStream(
     return new Response("Upgrade Required", { status: 426 });
   }
 
-  if (acceptsVelayAttestation(config) && config.runtimeProxyRequireAuth) {
+  if (acceptsVelayAttestation(config)) {
     const velayContext = extractVelayAttestedContext(req);
     if (velayContext) {
       if (requestHasVelayBridgeAuth(req)) {
@@ -197,14 +197,9 @@ export async function authorizeGuardianStream(
     }
   }
 
-  const auth = authorizeRuntimeAudioStream(req, config, log);
+  const auth = authorizeRuntimeAudioStream(req, log);
   if (!auth.ok) {
     return auth.response;
-  }
-  // A null principal is the dev bypass: no token was validated, so there is
-  // nothing to compare, and the bypass is not to be reintroduced here.
-  if (auth.actorPrincipalId === null) {
-    return null;
   }
   return requireBoundGuardian(auth.actorPrincipalId, log);
 }

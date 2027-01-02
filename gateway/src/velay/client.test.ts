@@ -176,7 +176,6 @@ function makeConfig(overrides: Partial<GatewayConfig> = {}): GatewayConfig {
     routingEntries: [],
     runtimeInitialBackoffMs: 1,
     runtimeMaxRetries: 0,
-    runtimeProxyRequireAuth: true,
     runtimeTimeoutMs: 1,
     shutdownDrainMs: 1,
     trustProxy: false,
@@ -842,9 +841,7 @@ describe("VelayTunnelClient", () => {
         publicBaseUrl: "https://ngrok.example.test",
         otherIngressSetting: "keep-me",
       },
-      gateway: {
-        runtimeProxyRequireAuth: false,
-      },
+      gateway: {},
     });
     const client = makeClient({ sockets });
 
@@ -864,9 +861,7 @@ describe("VelayTunnelClient", () => {
         publicBaseUrl: "https://velay-public.example.test/",
         publicBaseUrlManagedBy: "velay",
       },
-      gateway: {
-        runtimeProxyRequireAuth: false,
-      },
+      gateway: {},
     });
   });
 

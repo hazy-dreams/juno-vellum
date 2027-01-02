@@ -120,7 +120,6 @@ function makeConfig(overrides: Partial<GatewayConfig> = {}): GatewayConfig {
     assistantRuntimeBaseUrl: "http://localhost:7821",
     routingEntries: [],
     port: 7830,
-    runtimeProxyRequireAuth: true,
     shutdownDrainMs: 5000,
     runtimeTimeoutMs: 30000,
     runtimeMaxRetries: 2,
@@ -265,18 +264,5 @@ describe("runtime proxy device stamping", () => {
 
     expect(res.status).toBe(200);
     expect(readRow(svcJwt)?.lastUsedAt).toBeNull();
-  });
-
-  test("stamps nothing when client auth is disabled", async () => {
-    const jwt = mintEdge(ACTOR_SUB);
-    insertTokenRecord(jwt, "active");
-
-    const handler = createRuntimeProxyHandler(
-      makeConfig({ runtimeProxyRequireAuth: false }),
-    );
-    const res = await handler(messageRequest(jwt), CLIENT_IP);
-
-    expect(res.status).toBe(200);
-    expect(readRow(jwt)?.lastUsedAt).toBeNull();
   });
 });

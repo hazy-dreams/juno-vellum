@@ -189,48 +189,6 @@ describe("createSttStreamWebsocketHandler", () => {
     expect(res!.status).toBe(500);
   });
 
-  test("allows unauthenticated upgrade when auth is disabled (dev bypass)", () => {
-    const config = makeConfig({ runtimeProxyRequireAuth: false });
-    const handler = createSttStreamWebsocketHandler(config);
-    const req = new Request(
-      "http://localhost:7830/v1/stt/stream?provider=deepgram&mimeType=audio/webm",
-      { headers: { upgrade: "websocket" } },
-    );
-    const server = makeFakeServer();
-    const res = handler(req, server);
-
-    expect(res).toBeUndefined();
-    expect(server.upgrade).toHaveBeenCalledTimes(1);
-  });
-
-  test("upgrades when auth is disabled and provider is omitted", () => {
-    const config = makeConfig({ runtimeProxyRequireAuth: false });
-    const handler = createSttStreamWebsocketHandler(config);
-    const req = new Request(
-      "http://localhost:7830/v1/stt/stream?mimeType=audio/webm",
-      { headers: { upgrade: "websocket" } },
-    );
-    const server = makeFakeServer();
-    const res = handler(req, server);
-
-    expect(res).toBeUndefined();
-    expect(server.upgrade).toHaveBeenCalledTimes(1);
-  });
-
-  test("returns 400 when auth is disabled but mimeType is missing", () => {
-    const config = makeConfig({ runtimeProxyRequireAuth: false });
-    const handler = createSttStreamWebsocketHandler(config);
-    const req = new Request(
-      "http://localhost:7830/v1/stt/stream?provider=deepgram",
-      { headers: { upgrade: "websocket" } },
-    );
-    const server = makeFakeServer();
-    const res = handler(req, server);
-
-    expect(res).toBeInstanceOf(Response);
-    expect(res!.status).toBe(400);
-  });
-
   test("passes sampleRate to socket data when provided", () => {
     const config = makeConfig();
     const handler = createSttStreamWebsocketHandler(config);

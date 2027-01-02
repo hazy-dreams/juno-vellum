@@ -1715,9 +1715,6 @@ export async function startGateway(
     ...(process.env as Record<string, string>),
     ...options?.envOverrides,
     GATEWAY_PORT: String(effectiveGatewayPort),
-    // Pass gateway operational settings via env vars so the CLI does not
-    // need direct access to the workspace config file.
-    RUNTIME_PROXY_REQUIRE_AUTH: "true",
     ...(options?.signingKey
       ? { ACTOR_TOKEN_SIGNING_KEY: options.signingKey }
       : {}),

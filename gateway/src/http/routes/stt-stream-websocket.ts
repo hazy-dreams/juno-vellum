@@ -76,7 +76,7 @@ export function createSttStreamWebsocketHandler(config: GatewayConfig) {
     // know the bridge proof, and an attestation without the proof falls
     // through to the token gate rather than being trusted.
     let managedCaller = false;
-    if (acceptsVelayAttestation(config) && config.runtimeProxyRequireAuth) {
+    if (acceptsVelayAttestation(config)) {
       const velayContext = extractVelayAttestedContext(req);
       if (velayContext) {
         if (requestHasVelayBridgeAuth(req)) {
@@ -93,7 +93,7 @@ export function createSttStreamWebsocketHandler(config: GatewayConfig) {
       }
     }
     if (!managedCaller) {
-      const auth = authorizeRuntimeAudioStream(req, config, log);
+      const auth = authorizeRuntimeAudioStream(req, log);
       if (!auth.ok) {
         return auth.response;
       }

@@ -29,7 +29,6 @@ import type { Logger } from "pino";
 import { validateEdgeToken } from "../../auth/token-exchange.js";
 import { admitActorToken } from "../../auth/actor-token-revocation.js";
 import { parseSub } from "../../auth/subject.js";
-import type { GatewayConfig } from "../../config.js";
 import { openAssistantStream } from "../../runtime/assistant-line.js";
 import { closeWebSocket } from "../../velay/bridge-utils.js";
 
@@ -56,14 +55,9 @@ export interface RuntimeAudioStreamState {
  *
  * A response rather than a thrown error so the caller stays a plain upgrade
  * handler, which is the shape `Bun.serve` wants.
- *
- * `actorPrincipalId` is null only on the dev bypass, where no token was
- * validated and there is no principal to report. A route that pins the upgrade
- * to an identity has to decide what to do about that for itself; this module
- * takes no position, because the bypass exists precisely to run without one.
  */
 export type RuntimeAudioStreamAuth =
-  | { ok: true; actorPrincipalId: string | null }
+  | { ok: true; actorPrincipalId: string }
   | { ok: false; response: Response };
 
 /**
@@ -76,7 +70,6 @@ export type RuntimeAudioStreamAuth =
  */
 export function authorizeRuntimeAudioStream(
   req: Request,
-  config: GatewayConfig,
   log: Logger,
 ): RuntimeAudioStreamAuth {
   if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
@@ -84,12 +77,6 @@ export function authorizeRuntimeAudioStream(
       ok: false,
       response: new Response("Upgrade Required", { status: 426 }),
     };
-  }
-
-  // The dev bypass, which turns off runtime proxy auth globally. The upgrade
-  // still has to be a well-formed one, so only token validation is skipped.
-  if (!config.runtimeProxyRequireAuth) {
-    return { ok: true, actorPrincipalId: null };
   }
 
   const authHeader = req.headers.get("authorization");

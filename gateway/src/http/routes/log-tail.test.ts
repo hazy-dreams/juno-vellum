@@ -77,7 +77,6 @@ function makeConfig(dir: string | undefined): GatewayConfig {
     routingEntries: [],
     runtimeInitialBackoffMs: 500,
     runtimeMaxRetries: 2,
-    runtimeProxyRequireAuth: true,
     runtimeTimeoutMs: 30000,
     shutdownDrainMs: 5000,
     trustProxy: false,

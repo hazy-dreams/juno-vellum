@@ -44,7 +44,6 @@ function makeConfig(overrides: Partial<GatewayConfig> = {}): GatewayConfig {
     assistantRuntimeBaseUrl: "http://localhost:7821",
     routingEntries: [],
     port: 7830,
-    runtimeProxyRequireAuth: true,
     shutdownDrainMs: 5000,
     runtimeTimeoutMs: 30000,
     runtimeMaxRetries: 2,
@@ -79,7 +78,7 @@ function mockUpstream() {
 }
 
 describe("runtime proxy auth enforcement", () => {
-  test("auth required: rejects missing token with 401", async () => {
+  test("rejects missing token with 401", async () => {
     mockUpstream();
     const handler = createRuntimeProxyHandler(makeConfig());
     const req = new Request("http://localhost:7830/v1/health");
@@ -90,7 +89,7 @@ describe("runtime proxy auth enforcement", () => {
     expect(body.error).toBe("Unauthorized");
   });
 
-  test("auth required: rejects invalid token with 401", async () => {
+  test("rejects invalid token with 401", async () => {
     mockUpstream();
     const handler = createRuntimeProxyHandler(makeConfig());
     const req = new Request("http://localhost:7830/v1/health", {
@@ -101,7 +100,7 @@ describe("runtime proxy auth enforcement", () => {
     expect(res.status).toBe(401);
   });
 
-  test("auth required: accepts valid token and proxies", async () => {
+  test("accepts valid token and proxies", async () => {
     mockUpstream();
     const handler = createRuntimeProxyHandler(makeConfig());
     const req = new Request("http://localhost:7830/v1/health", {
@@ -114,7 +113,7 @@ describe("runtime proxy auth enforcement", () => {
     expect(body.ok).toBe(true);
   });
 
-  test("auth required: names the edge token's owner upstream, even to a client that claims another", async () => {
+  test("names the edge token's owner upstream, even to a client that claims another", async () => {
     let capturedHeaders: Headers | undefined;
     fetchMock = mock(
       async (_input: string | URL | Request, init?: RequestInit) => {
@@ -139,17 +138,6 @@ describe("runtime proxy auth enforcement", () => {
     expect(forwardedCaller(capturedHeaders!)).toEqual(TOKEN_OWNER);
   });
 
-  test("auth not required: proxies without token", async () => {
-    mockUpstream();
-    const handler = createRuntimeProxyHandler(
-      makeConfig({ runtimeProxyRequireAuth: false }),
-    );
-    const req = new Request("http://localhost:7830/v1/health");
-    const res = await handler(req);
-
-    expect(res.status).toBe(200);
-  });
-
   test("OPTIONS request bypasses auth", async () => {
     mockUpstream();
     const handler = createRuntimeProxyHandler(makeConfig());
@@ -163,7 +151,7 @@ describe("runtime proxy auth enforcement", () => {
 });
 
 // =========================================================================
-// The OAuth passthrough grant, against a gateway that requires no client auth
+// The OAuth passthrough grant
 //
 // `assistant oauth proxy-url` hands a third-party binary a URL and a grant.
 // The daemon's passthrough route authorizes on the grant's own subject and
@@ -184,13 +172,8 @@ function mintProxyGrant(): string {
   });
 }
 
-const NO_AUTH_CONFIG = () => makeConfig({ runtimeProxyRequireAuth: false });
-
 /** Run one proxied request and return the headers it sent upstream. */
-async function forwardedHeaders(
-  config: GatewayConfig,
-  init?: RequestInit,
-): Promise<Headers> {
+async function forwardedHeaders(init: RequestInit): Promise<Headers> {
   let captured: Headers | undefined;
   fetchMock = mock(
     async (_input: string | URL | Request, requestInit?: RequestInit) => {
@@ -198,7 +181,7 @@ async function forwardedHeaders(
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     },
   );
-  await createRuntimeProxyHandler(config)(
+  await createRuntimeProxyHandler(makeConfig())(
     new Request("http://localhost:7830/v1/oauth/proxy/stripe_link/v1/me", init),
   );
   return captured!;
@@ -214,9 +197,9 @@ const GATEWAY = {
   scopeProfile: "gateway_service_v1",
 };
 
-describe("runtime proxy without client-facing auth", () => {
+describe("runtime proxy OAuth grant", () => {
   test("passes on a proxy grant's subject and profile", async () => {
-    const headers = await forwardedHeaders(NO_AUTH_CONFIG(), {
+    const headers = await forwardedHeaders({
       headers: { authorization: `Bearer ${mintProxyGrant()}` },
     });
 
@@ -225,69 +208,6 @@ describe("runtime proxy without client-facing auth", () => {
       subject: PROXY_GRANT_SUB,
       scopeProfile: "oauth_proxy_v1",
     });
-  });
-
-  test("calls as the gateway when no bearer is presented", async () => {
-    const headers = await forwardedHeaders(NO_AUTH_CONFIG());
-
-    const caller = forwardedCaller(headers);
-    expect(caller).toEqual(GATEWAY);
-  });
-
-  test("calls as the gateway for a grant this install never signed", async () => {
-    // The bearer is the shape of a grant and carries no valid signature.
-    // Auth being off makes a bearer optional, not an unsigned one credible.
-    const forged = `${mintProxyGrant()}tampered`;
-    const headers = await forwardedHeaders(NO_AUTH_CONFIG(), {
-      headers: { authorization: `Bearer ${forged}` },
-    });
-
-    const caller = forwardedCaller(headers);
-    expect(caller).toEqual(GATEWAY);
-  });
-
-  test("calls as the gateway for an expired grant", async () => {
-    const expired = mintToken({
-      aud: "vellum-gateway",
-      sub: PROXY_GRANT_SUB,
-      scope_profile: "oauth_proxy_v1",
-      policy_epoch: CURRENT_POLICY_EPOCH,
-      ttlSeconds: -1,
-    });
-    const headers = await forwardedHeaders(NO_AUTH_CONFIG(), {
-      headers: { authorization: `Bearer ${expired}` },
-    });
-
-    const caller = forwardedCaller(headers);
-    expect(caller).toEqual(GATEWAY);
-  });
-
-  test("calls as the gateway for a broad edge token", async () => {
-    // Only the single-route grant is carried through: a broad token reaching
-    // the daemon as its own actor principal would hold scopes (admin.write)
-    // the gateway's own identity does not.
-    const headers = await forwardedHeaders(NO_AUTH_CONFIG(), {
-      headers: { authorization: `Bearer ${TOKEN}` },
-    });
-
-    const caller = forwardedCaller(headers);
-    expect(caller).toEqual(GATEWAY);
-  });
-
-  test("treats the same grant identically when auth is required", async () => {
-    const grant = `Bearer ${mintProxyGrant()}`;
-    const withoutAuth = forwardedCaller(
-      await forwardedHeaders(NO_AUTH_CONFIG(), {
-        headers: { authorization: grant },
-      }),
-    );
-    const withAuth = forwardedCaller(
-      await forwardedHeaders(makeConfig(), {
-        headers: { authorization: grant },
-      }),
-    );
-
-    expect(withoutAuth).toEqual(withAuth);
   });
 });
 
@@ -325,7 +245,7 @@ async function forwardedUpstream(
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     },
   );
-  const res = await createRuntimeProxyHandler(NO_AUTH_CONFIG())(
+  const res = await createRuntimeProxyHandler(makeConfig())(
     new Request(`http://localhost:7830${path}`, init),
   );
   expect(res.status).toBe(200);
@@ -418,7 +338,7 @@ describe("runtime proxy OAuth grant path rewrite", () => {
   test("does not rewrite a host-absolute path without a proxy grant", async () => {
     const { url } = await forwardedUpstream(
       "/upload/gmail/v1/users/me/drafts?uploadType=media",
-      {},
+      { headers: { authorization: `Bearer ${TOKEN}` } },
     );
 
     expect(url).toBe(

@@ -27,7 +27,6 @@ function config(overrides?: Partial<GatewayConfig>): GatewayConfig {
     routingEntries: [],
     runtimeInitialBackoffMs: 1,
     runtimeMaxRetries: 0,
-    runtimeProxyRequireAuth: false,
     runtimeTimeoutMs: 1000,
     shutdownDrainMs: 1000,
     trustProxy: false,

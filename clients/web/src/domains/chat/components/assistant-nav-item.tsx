@@ -87,7 +87,7 @@ const DISC_PILL_STYLE: CustomPropertyStyle = {
  * hover, so the disc reads as swelling to fill its pill. The same timing
  * the cards use, 0.5s out on the way in and 0.35s in on the way out, and
  * only where a pointer can hover: a touch has no rest state to return to.
- * While the assistant page is the current page the pill holds the flooded
+ * While the main chat is the current page the pill holds the flooded
  * look, so the place the user is standing wears the full colour.
  *
  * The clip's circle is anchored on the disc's centre, 2px of inset plus its
@@ -451,7 +451,7 @@ export function AssistantNavItem({
             type="button"
             onClick={onSelect}
             title={label}
-            data-tour-id="assistant-page"
+            data-tour-id="main-chat"
             aria-current={active ? "page" : undefined}
             className={cn(
               "group relative flex shrink-0 self-center cursor-pointer items-center justify-center overflow-hidden select-none",
@@ -509,7 +509,7 @@ export function AssistantNavItem({
                  carries it: here the pill is the row's flex item itself. */
               className={cn("min-w-0", DISC_PILL_CLASSES, pillGapClass)}
               style={DISC_PILL_STYLE}
-              data-tour-id="assistant-page"
+              data-tour-id="main-chat"
             />,
           ))
         )}
@@ -638,7 +638,7 @@ export function AssistantNavItem({
       type="button"
       onClick={onSelect}
       title={label}
-      data-tour-id="assistant-page"
+      data-tour-id="main-chat"
       aria-current={active ? "page" : undefined}
       className={cn(
         "group relative flex shrink-0 self-center cursor-pointer items-center justify-center overflow-hidden select-none",
@@ -692,7 +692,7 @@ export function AssistantNavItem({
           floods && FLOODED_PILL_CLASSES,
           pillGapClass,
         )}
-        data-tour-id="assistant-page"
+        data-tour-id="main-chat"
       />
     </span>
   );

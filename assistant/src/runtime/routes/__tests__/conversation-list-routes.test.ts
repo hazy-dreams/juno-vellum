@@ -25,6 +25,10 @@ import { createConversation } from "../../../persistence/conversation-crud.js";
 import { getDb } from "../../../persistence/db-connection.js";
 import { initializeDb } from "../../../persistence/db-init.js";
 import { createGroup } from "../../../persistence/group-crud.js";
+import {
+  ensureMainConversation,
+  getMainConversationId,
+} from "../../../persistence/main-conversation-store.js";
 import { rawExec, rawRun } from "../../../persistence/raw-query.js";
 import {
   conversationAssistantAttentionState,
@@ -64,6 +68,7 @@ interface ConversationSummary {
   id: string;
   title: string;
   archivedAt?: number;
+  isMain?: true;
 }
 
 interface ListResponse {
@@ -83,6 +88,10 @@ function findHandler(routes: RouteDefinition[], operationId: string) {
 }
 
 const listHandler = findHandler(CONVERSATION_LIST_ROUTES, "listConversations");
+const mainHandler = findHandler(
+  CONVERSATION_LIST_ROUTES,
+  "getMainConversation",
+);
 
 function invoke(queryParams: Record<string, string> = {}) {
   return listHandler({ queryParams }) as ListResponse | Promise<ListResponse>;
@@ -1143,6 +1152,33 @@ describe("GET /v1/conversations/sections", () => {
 
   beforeEach(() => {
     clearConversations();
+  });
+
+  test("the main conversation is listed but belongs to no section", async () => {
+    ensureMainConversation();
+    const mainId = getMainConversationId()!;
+    pin(mainId);
+    const sideId = createConversation("side").id;
+
+    expect(mainHandler({})).toMatchObject({
+      conversation: { id: mainId, isMain: true },
+    });
+
+    const listed = async (queryParams?: Record<string, string>) =>
+      (await invoke(queryParams)).conversations.map(({ id, isMain }) => ({
+        id,
+        isMain,
+      }));
+    const side = { id: sideId, isMain: undefined };
+
+    const all = await listed();
+    expect(all).toHaveLength(2);
+    expect(all).toContainEqual(side);
+    expect(all).toContainEqual({ id: mainId, isMain: true });
+    expect(await listed({ groupId: "system:all" })).toEqual([side]);
+    expect(await listed({ groupId: "system:pinned" })).toEqual([]);
+    expect(await listed({ originChannel: "vellum" })).toEqual([side]);
+    expect(invokeSections()).toEqual([{ kind: "chats", total: 1, unread: 0 }]);
   });
 
   test("an empty conversation table yields Chats alone, at zero", () => {

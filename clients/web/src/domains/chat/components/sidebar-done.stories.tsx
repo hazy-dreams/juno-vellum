@@ -187,7 +187,8 @@ function LiveSidebar({
       conversationGroups={GROUPS}
       activeConversationId="r4"
       onSelectConversation={() => {}}
-      onOpenIntelligence={() => {}}
+      onOpenMainChat={() => {}}
+      onOpenHome={() => {}}
       onOpenApp={() => {}}
       onStartNewConversation={() => {}}
       onRenameGroup={() => {}}

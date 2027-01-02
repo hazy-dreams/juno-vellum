@@ -21,7 +21,7 @@ function baseOptions() {
     messages: greeting,
     onboardingChoiceEligible: true,
     activeConversationId: CONVERSATION_ID,
-    onboardingConversationId: CONVERSATION_ID,
+    isMainConversation: true,
     sendMessage: mock(() => {}),
   };
 }

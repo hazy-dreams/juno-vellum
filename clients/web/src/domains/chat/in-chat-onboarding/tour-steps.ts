@@ -2,6 +2,7 @@ import {
   AudioLines,
   Brain,
   CircleUser,
+  House,
   MessageCircle,
   PanelLeft,
   Plus,
@@ -80,10 +81,16 @@ export const TOUR_VOICE: TourStep = {
 
 export const TOUR_STEPS: TourStep[] = [
   {
-    id: "assistant-page",
-    title: "Your Assistant",
-    body: "My personality, things I've built for you, and more. I keep it all tidy so you never have to.",
+    id: "main-chat",
+    title: "Our chat",
+    body: "Tap my name to get back here from anywhere.",
     icon: Brain,
+  },
+  {
+    id: "home",
+    title: "Home",
+    body: "My personality, things I've built for you, and more. I keep it all tidy so you never have to.",
+    icon: House,
   },
   {
     id: "new-chat",

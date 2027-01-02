@@ -195,14 +195,12 @@ export function ActiveChatView() {
 
   // -------------------------------------------------------------------------
   // Onboarding orchestrator — owns onboarding refs, flags, and effects.
-  // Refs are shared with useSendMessage + useConversationLoader below.
+  // Its ref is shared with useSendMessage below.
   // -------------------------------------------------------------------------
   const {
     didOnboarding,
     onboardingChoiceEligible,
-    onboardingConversationId,
     pendingOnboardingContextRef,
-    onboardingDraftConversationIdRef,
   } = useOnboardingOrchestrator();
 
   // -------------------------------------------------------------------------
@@ -285,11 +283,9 @@ export function ActiveChatView() {
     assistantStateKind: assistantState.kind,
     activeConversationId,
     urlConversationId: urlConversationId ?? null,
-    searchParams,
     activeConversation,
     refreshEpoch,
     reachabilityReadyEpoch,
-    onboardingDraftConversationIdRef,
   });
 
   // Inbound deep links: pre-fill the composer with parked `deeplink.send` /
@@ -344,7 +340,6 @@ export function ActiveChatView() {
     diskPressureChatBlockReason,
     uiContextRef,
     pendingOnboardingContextRef,
-    onboardingDraftConversationIdRef,
     startReconciliationLoop,
     cancelReconciliation,
     refreshConversations,
@@ -433,7 +428,6 @@ export function ActiveChatView() {
   const autoGreet = useAutoGreetGate(
     activeConversationId,
     peekPendingPreChatContext()?.initialMessage != null,
-    onboardingConversationId,
   );
 
   // Stash the initial message before the first send consumes it from
@@ -654,7 +648,6 @@ export function ActiveChatView() {
     // Onboarding
     onboardingChoiceEligible,
     didOnboarding,
-    onboardingConversationId,
   };
 
   return (

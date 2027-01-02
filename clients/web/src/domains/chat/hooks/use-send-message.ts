@@ -172,9 +172,8 @@ interface UseSendMessageParams {
   diskPressureChatBlockReason: DiskPressureChatBlockReason | null;
   uiContextRef: MutableRefObject<UIContext | null>;
 
-  // Onboarding refs (ChatPage-local, not per-conversation)
+  // Onboarding ref (ChatPage-local, not per-conversation)
   pendingOnboardingContextRef: MutableRefObject<PreChatOnboardingContext | null>;
-  onboardingDraftConversationIdRef: MutableRefObject<string | null>;
 
   // Callbacks
   startReconciliationLoop: (epoch: number) => void;
@@ -192,7 +191,6 @@ export function useSendMessage({
   diskPressureChatBlockReason,
   uiContextRef,
   pendingOnboardingContextRef,
-  onboardingDraftConversationIdRef,
   startReconciliationLoop,
   cancelReconciliation,
   refreshConversations,
@@ -539,9 +537,6 @@ export function useSendMessage({
         useConversationStore
           .getState()
           .clearPendingDraftPlugins(requestConversationId);
-      }
-      if (onboardingDraftConversationIdRef.current === activeConversationId) {
-        onboardingDraftConversationIdRef.current = null;
       }
 
       if (isCurrentSendScope()) {

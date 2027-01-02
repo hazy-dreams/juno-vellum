@@ -36,6 +36,7 @@ import { isChannelConversation } from "@/domains/chat/utils/conversation-channel
  *
  * Excluded from every bucket, because no section renders them:
  *
+ * - the main chat, which the assistant's pill opens
  * - archived conversations (`archivedAt != null`), which live in their own view
  * - scheduled threads (`conversationType === "scheduled"` or legacy
  *   `groupId === "system:scheduled"`)
@@ -164,8 +165,7 @@ export function groupConversations(
   }
 
   for (const c of conversations) {
-    // Skip archived — they live in a separate view, not the sidebar.
-    if (c.archivedAt != null) {
+    if (c.isMain || c.archivedAt != null) {
       continue;
     }
 

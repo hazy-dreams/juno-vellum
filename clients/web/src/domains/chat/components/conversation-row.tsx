@@ -97,19 +97,29 @@ export function buildMenuProps(
 ): ConversationMenuItemsProps {
   const isChannel = isChannelConversation(conversation);
   const hasId = conversation.conversationId != null;
+  // The main chat always stays, under the assistant's name and in no section.
+  const organize: Partial<ConversationListContextValue> = conversation.isMain
+    ? {}
+    : ctx;
   return {
     isPinned: isConversationPinned(conversation),
     isArchived: conversation.archivedAt != null,
     isReadonly: isChannel,
-    onPinToggle: ctx.onPin ? () => ctx.onPin?.(conversation) : undefined,
-    onRename: ctx.onRename ? () => ctx.onRename?.(conversation) : undefined,
-    onArchive: ctx.onArchive ? () => ctx.onArchive?.(conversation) : undefined,
+    onPinToggle: organize.onPin
+      ? () => organize.onPin?.(conversation)
+      : undefined,
+    onRename: organize.onRename
+      ? () => organize.onRename?.(conversation)
+      : undefined,
+    onArchive: organize.onArchive
+      ? () => organize.onArchive?.(conversation)
+      : undefined,
     onUnarchive: ctx.onUnarchive
       ? () => ctx.onUnarchive?.(conversation)
       : undefined,
     onDelete:
-      ctx.onDelete && hasId && !conversation.draft
-        ? () => ctx.onDelete?.(conversation)
+      organize.onDelete && hasId && !conversation.draft
+        ? () => organize.onDelete?.(conversation)
         : undefined,
     onMarkRead:
       ctx.onMarkRead && canMarkRead(conversation)
@@ -122,18 +132,18 @@ export function buildMenuProps(
     isMarkUnreadDisabled: !canMarkUnread(conversation),
     // Only build the targets list when the move action is wired, so a surface
     // that doesn't provide it skips the per-row allocation.
-    moveToGroups: ctx.onMoveToGroup
+    moveToGroups: organize.onMoveToGroup
       ? buildMoveToGroupTargets(conversation, ctx.conversationGroups)
       : undefined,
-    onMoveToGroup: ctx.onMoveToGroup
-      ? (groupId) => ctx.onMoveToGroup?.(conversation, groupId)
+    onMoveToGroup: organize.onMoveToGroup
+      ? (groupId) => organize.onMoveToGroup?.(conversation, groupId)
       : undefined,
-    onCreateGroupInto: ctx.onCreateGroupInto
-      ? () => ctx.onCreateGroupInto?.(conversation)
+    onCreateGroupInto: organize.onCreateGroupInto
+      ? () => organize.onCreateGroupInto?.(conversation)
       : undefined,
     onRemoveFromGroup:
-      ctx.onRemoveFromGroup && isInCustomGroup(conversation)
-        ? () => ctx.onRemoveFromGroup?.(conversation)
+      organize.onRemoveFromGroup && isInCustomGroup(conversation)
+        ? () => organize.onRemoveFromGroup?.(conversation)
         : undefined,
     onOpenInNewWindow:
       ctx.showInternalActions && ctx.onOpenInNewWindow && hasId

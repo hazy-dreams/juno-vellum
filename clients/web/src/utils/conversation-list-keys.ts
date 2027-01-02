@@ -239,7 +239,6 @@ export function isPinnedInjectedFilter(
     (filter.archiveStatus === undefined || filter.archiveStatus === "active") &&
     filter.originChannel === undefined &&
     filter.groupId === undefined &&
-    filter.needsAttention === undefined &&
-    filter.foregroundOnly === undefined
+    filter.needsAttention === undefined
   );
 }

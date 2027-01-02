@@ -107,22 +107,24 @@ function ConversationRow({
           {meta}
         </p>
       </button>
-      <Button
-        variant="outlined"
-        onClick={archived ? onUnarchive : onArchive}
-        loading={isPending}
-        leftIcon={archived ? undefined : <Archive />}
-        disabled={isPending}
-        className="shrink-0"
-      >
-        {isPending
-          ? archived
-            ? t("allConversationsView.unarchiving")
-            : t("allConversationsView.archiving")
-          : archived
-            ? t("allConversationsView.unarchive")
-            : t("allConversationsView.archive")}
-      </Button>
+      {!conversation.isMain && (
+        <Button
+          variant="outlined"
+          onClick={archived ? onUnarchive : onArchive}
+          loading={isPending}
+          leftIcon={archived ? undefined : <Archive />}
+          disabled={isPending}
+          className="shrink-0"
+        >
+          {isPending
+            ? archived
+              ? t("allConversationsView.unarchiving")
+              : t("allConversationsView.archiving")
+            : archived
+              ? t("allConversationsView.unarchive")
+              : t("allConversationsView.archive")}
+        </Button>
+      )}
     </div>
   );
 }

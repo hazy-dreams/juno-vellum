@@ -25,7 +25,6 @@ import {
   useLocation,
   useNavigate,
   useParams,
-  useSearchParams,
 } from "react-router";
 
 import type * as ConversationQueries from "@/hooks/conversation-queries";
@@ -139,18 +138,14 @@ const { useDocumentConversationRoute } =
 
 function Harness() {
   const { conversationId } = useParams();
-  const [searchParams] = useSearchParams();
-  const onboardingDraftConversationIdRef = useRef<string | null>(null);
   useConversationLoader({
     assistantId: "assistant-1",
     assistantStateKind: "active",
     activeConversationId: useConversationStore.use.activeConversationId(),
     urlConversationId: conversationId ?? null,
-    searchParams,
     activeConversation: undefined,
     refreshEpoch: 0,
     reachabilityReadyEpoch: 0,
-    onboardingDraftConversationIdRef,
   });
   const session = useDocumentConversationRoute();
   const editorRef = useRef<DocumentViewerContainerHandle>(null);

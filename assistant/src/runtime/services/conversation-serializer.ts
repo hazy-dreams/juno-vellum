@@ -7,6 +7,7 @@
  */
 
 import { parseChannelId } from "../../channels/types.js";
+import { getAssistantName } from "../../daemon/identity-helpers.js";
 import { normalizeConversationType } from "../../daemon/message-types/shared.js";
 import {
   resolveConversationTitle,
@@ -29,6 +30,7 @@ import {
 import { isReferentialFork } from "../../persistence/conversation-lineage.js";
 import type { ExternalConversationBinding } from "../../persistence/external-conversation-store.js";
 import { getBindingsForConversations } from "../../persistence/external-conversation-store.js";
+import { getMainConversationId } from "../../persistence/main-conversation-store.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -166,6 +168,7 @@ function buildChannelBinding(binding: ExternalConversationBinding) {
 
 export function serializeConversationSummary(params: {
   conversation: ConversationRow;
+  isMain: boolean;
   binding?: ExternalConversationBinding | null;
   attentionState?: AttentionState;
   displayMeta?: {
@@ -191,6 +194,7 @@ export function serializeConversationSummary(params: {
 }) {
   const {
     conversation,
+    isMain,
     binding,
     attentionState,
     displayMeta,
@@ -204,7 +208,10 @@ export function serializeConversationSummary(params: {
 
   return {
     id: conversation.id,
-    title: resolveConversationTitle(conversation.title, locale),
+    title:
+      (isMain ? getAssistantName() : null) ??
+      resolveConversationTitle(conversation.title, locale),
+    ...(isMain ? { isMain: true as const } : {}),
     createdAt: conversation.createdAt,
     updatedAt: conversation.updatedAt,
     lastMessageAt: conversation.lastMessageAt,
@@ -279,6 +286,7 @@ export function buildConversationDetailResponse(
   return {
     conversation: serializeConversationSummary({
       conversation,
+      isMain: conversation.id === getMainConversationId(),
       binding: bindings.get(conversation.id),
       attentionState: attentionStates.get(conversation.id),
       displayMeta: displayMeta.get(conversation.id),

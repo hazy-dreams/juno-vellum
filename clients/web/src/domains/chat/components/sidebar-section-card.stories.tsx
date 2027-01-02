@@ -195,7 +195,7 @@ export const CollapsedGroup: Story = {
 export const Chats: Story = {
   args: {
     value: "chats",
-    label: "Chats",
+    label: "Side Chats",
     items: CHATS,
     collapsedIndicator: <GroupIndicatorDot state="unread" />,
   },
@@ -286,12 +286,12 @@ export const ChatsThirtyPlus: Story = {
   name: "Chats · thirty-plus threads",
   args: {
     value: "chats",
-    label: "Chats",
+    label: "Side Chats",
     items: MANY_CHATS,
     isLast: true,
     expandable: true,
     groupMenu: CHATS_MENU,
-    trailing: <GroupActionsMenu label="Chats" {...CHATS_MENU} />,
+    trailing: <GroupActionsMenu label="Side Chats" {...CHATS_MENU} />,
   },
   decorators: [railFrame],
   render: (args) => <ExpandableChats {...args} />,
@@ -331,10 +331,10 @@ export const ChatsJustPastTheCap: Story = {
 export const SectionMenuVersusRowMenu: Story = {
   args: {
     value: "chats",
-    label: "Chats",
+    label: "Side Chats",
     items: CHATS.slice(0, 4),
     groupMenu: CHATS_MENU,
-    trailing: <GroupActionsMenu label="Chats" {...CHATS_MENU} />,
+    trailing: <GroupActionsMenu label="Side Chats" {...CHATS_MENU} />,
   },
   render: (args) => (
     <CollapsibleNavSection.Root type="multiple" defaultValue={["chats"]}>
@@ -369,10 +369,10 @@ export const Composed: Story = {
       />
       <SidebarSectionCard
         value="chats"
-        label="Chats"
+        label="Side Chats"
         items={CHATS}
         groupMenu={CHATS_MENU}
-        trailing={<GroupActionsMenu label="Chats" {...CHATS_MENU} />}
+        trailing={<GroupActionsMenu label="Side Chats" {...CHATS_MENU} />}
       />
     </CollapsibleNavSection.Root>
   ),

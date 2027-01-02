@@ -34,7 +34,8 @@ interface UseOnboardingChoiceOptions {
    */
   onboardingChoiceEligible: boolean;
   activeConversationId: string | null;
-  onboardingConversationId: string | null;
+  /** Onboarding happens in the main chat, so the card only belongs there. */
+  isMainConversation: boolean;
   sendMessage: (content: string) => void;
 }
 
@@ -51,7 +52,7 @@ export function useOnboardingChoice({
   messages,
   onboardingChoiceEligible,
   activeConversationId,
-  onboardingConversationId,
+  isMainConversation,
   sendMessage,
 }: UseOnboardingChoiceOptions): UseOnboardingChoiceReturn {
   const [phase, setPhase] = useState<"pending" | "visible" | "dismissed">(
@@ -88,7 +89,7 @@ export function useOnboardingChoice({
       didOnboarding &&
       onboardingChoiceEligible &&
       greetingSeenRef.current &&
-      activeConversationId === onboardingConversationId
+      isMainConversation
     ) {
       visibleConversationIdRef.current = activeConversationId;
       setPhase("visible");
@@ -102,7 +103,7 @@ export function useOnboardingChoice({
     messages,
     onboardingChoiceEligible,
     activeConversationId,
-    onboardingConversationId,
+    isMainConversation,
   ]);
 
   // Dismiss if the user switches to a different conversation.

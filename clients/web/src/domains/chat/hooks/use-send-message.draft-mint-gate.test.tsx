@@ -71,7 +71,6 @@ function baseProps() {
     diskPressureChatBlockReason: null,
     uiContextRef: { current: null },
     pendingOnboardingContextRef: { current: null },
-    onboardingDraftConversationIdRef: { current: null },
     startReconciliationLoop: () => {},
     cancelReconciliation: () => {},
     refreshConversations: async () => {},

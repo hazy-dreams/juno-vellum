@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { resolveGuardianPersonaStrict } from "../prompts/persona-resolver.js";
 import { DECLINED_BY_USER_SENTINEL } from "../prompts/user-reference.js";
 import { getWorkspacePromptPath } from "../util/platform.js";
+import { isTemplatePlaceholder } from "./handlers/identity.js";
 
-/** Read the assistant's name from IDENTITY.md for personalized responses. */
+/** The assistant's name from IDENTITY.md, or null while it has none. */
 export function getAssistantName(): string | null {
   try {
     const path = getWorkspacePromptPath("IDENTITY.md");
@@ -13,8 +14,8 @@ export function getAssistantName(): string | null {
       return null;
     }
     const content = readFileSync(path, "utf-8");
-    const match = content.match(/\*\*Name:\*\*\s*(.+)/);
-    return match?.[1]?.trim() || null;
+    const name = content.match(/\*\*Name:\*\*\s*(.+)/)?.[1]?.trim();
+    return name && !isTemplatePlaceholder(name) ? name : null;
   } catch {
     return null;
   }

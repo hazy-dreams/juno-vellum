@@ -171,7 +171,7 @@ describe("AssistantNavItem switcher slots", () => {
     expect(html).toContain('data-testid="section-toggle"');
     expect(html).toContain('data-testid="section-card"');
     // The aside sits after the pill inside one row, not inside the pill.
-    const pillEnd = html.indexOf('data-tour-id="assistant-page"');
+    const pillEnd = html.indexOf('data-tour-id="main-chat"');
     const asideAt = html.indexOf('data-testid="section-toggle"');
     expect(asideAt).toBeGreaterThan(pillEnd);
   });
@@ -182,7 +182,7 @@ describe("AssistantNavItem switcher slots", () => {
       beneath: BENEATH,
       collapsed: true,
     });
-    const tileAt = html.indexOf('data-tour-id="assistant-page"');
+    const tileAt = html.indexOf('data-tour-id="main-chat"');
     const asideAt = html.indexOf('data-testid="section-toggle"');
     const newChatAt = html.indexOf('data-tour-id="new-chat"');
     expect(asideAt).toBeGreaterThan(tileAt);
@@ -204,13 +204,13 @@ describe("AssistantNavItem switcher slots", () => {
   test("an expansion replaces the pill and takes the New Chat button with the row", () => {
     const html = renderWithSlots({ expansion: EXPANSION });
     expect(html).toContain('data-testid="switcher-card"');
-    expect(html).not.toContain('data-tour-id="assistant-page"');
+    expect(html).not.toContain('data-tour-id="main-chat"');
     expect(html).not.toContain('data-tour-id="new-chat"');
   });
 
   test("the New Chat button stands on the row after the aside", () => {
     const html = renderWithSlots({ aside: ASIDE });
-    const pillAt = html.indexOf('data-tour-id="assistant-page"');
+    const pillAt = html.indexOf('data-tour-id="main-chat"');
     const asideAt = html.indexOf('data-testid="section-toggle"');
     const newChatAt = html.indexOf('data-tour-id="new-chat"');
     expect(pillAt).toBeGreaterThanOrEqual(0);
@@ -224,7 +224,7 @@ describe("AssistantNavItem switcher slots", () => {
   test("the collapsed tile ignores an expansion", () => {
     const html = renderWithSlots({ expansion: EXPANSION, collapsed: true });
     expect(html).not.toContain('data-testid="switcher-card"');
-    expect(html).toContain('data-tour-id="assistant-page"');
+    expect(html).toContain('data-tour-id="main-chat"');
   });
 });
 
@@ -271,7 +271,7 @@ describe("AssistantNavItem New Chat button", () => {
     expect(html).not.toContain('title="New Chat"');
     // Its own entry in the rail's column, after the assistant's tile.
     expect(html.indexOf('data-tour-id="new-chat"')).toBeGreaterThan(
-      html.indexOf('data-tour-id="assistant-page"'),
+      html.indexOf('data-tour-id="main-chat"'),
     );
   });
 

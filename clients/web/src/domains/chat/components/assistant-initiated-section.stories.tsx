@@ -122,7 +122,7 @@ function chatsSection(): SidebarSection {
   return {
     type: "recents",
     key: "recents",
-    label: "Chats",
+    label: "Side Chats",
     all: CHATS,
     holdsChannels: true,
   };

@@ -13,7 +13,7 @@
  * `VellumManagedRealtimeTranscriber` on the v1 path:
  *
  * - Dialing the gateway (`/v2/speech/stt/stream`, `?key=` carries a
- *   daemon-minted service token, no `model` param since velay derives and
+ *   relay token the gateway signed, no `model` param since velay derives and
  *   prices the Flux model from `language`).
  * - Surfacing `velay_error` control frames as categorized SttErrors instead
  *   of generic socket failures.

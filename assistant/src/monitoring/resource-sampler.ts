@@ -34,7 +34,6 @@ import { diffCounters } from "../util/counter-diff.js";
 import { getDiskUsageInfo } from "../util/disk-usage.js";
 import { getLogger } from "../util/logger.js";
 import { getMonitoringDataDir } from "../util/platform.js";
-import {} from "../util/process-table.js";
 import { buildProcessTree, listProcesses } from "../util/process-tree.js";
 import { readActiveConversations } from "./active-conversations.js";
 import { readDaemonHeartbeat } from "./daemon-heartbeat.js";

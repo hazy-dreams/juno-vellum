@@ -156,9 +156,8 @@ export function createRuntimeProxyHandler(config: GatewayConfig) {
 
     // Inject the real client IP so the runtime can rate-limit per-user,
     // overwriting any client-supplied value to prevent spoofing.
-    // Strip the header for loopback peers: the runtime rejects any request
-    // with x-forwarded-for in bare-metal mode, and forwarding 127.0.0.1
-    // conveys no useful information.
+    // Strip the header for loopback peers: the runtime counts a request
+    // without it as coming from this computer.
     if (clientIp && !isLoopbackAddress(clientIp)) {
       reqHeaders.set("x-forwarded-for", clientIp);
     } else {

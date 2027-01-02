@@ -4,9 +4,8 @@
  * These endpoints let desktop clients fetch pending guardian prompts and
  * submit button decisions without relying on text parsing.
  *
- * All guardian action endpoints require a valid JWT bearer token.
- * Auth is verified upstream by JWT middleware; the adapter injects the
- * actor principal ID via the `x-vellum-actor-principal-id` header.
+ * The gateway checks who is calling; the adapter passes the actor principal
+ * ID on in the `x-vellum-actor-principal-id` header.
  *
  * Guardian decisions additionally verify the actor is the bound guardian
  * via the `requireGuardian` route flag.

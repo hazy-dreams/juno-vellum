@@ -21,7 +21,7 @@ export const ApiRateLimitConfigSchema = z
       )
       .default(DEFAULT_AUTHENTICATED_API_MAX_REQUESTS_PER_MINUTE)
       .describe(
-        "Per-minute request budget for authenticated remote (non-loopback) clients on the runtime /v1/* API. The higher loopback budget and the lower unauthenticated (per-IP) budget are fixed and unaffected by this value.",
+        "Per-minute request budget for authenticated remote (non-loopback) clients on the runtime /v1/* API. The higher loopback budget is fixed and unaffected by this value.",
       ),
   })
   .describe(

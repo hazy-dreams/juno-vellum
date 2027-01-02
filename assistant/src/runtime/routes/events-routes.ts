@@ -3,9 +3,7 @@
  *
  * GET /v1/events?conversationKey=...
  *
- * JWT bearer auth is enforced by RuntimeHttpServer before this handler
- * is called. The AuthContext is threaded through from the HTTP server
- * layer, so no additional actor-token verification is needed here.
+ * The gateway has checked who is calling before this handler runs.
  *
  * When `conversationKey` is provided, subscribers receive events scoped to
  * that conversation. When omitted, subscribers receive events from ALL

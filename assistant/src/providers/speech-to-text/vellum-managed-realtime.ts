@@ -8,7 +8,7 @@
  * duplicated. This wrapper owns what is relay-specific:
  *
  * - Dialing the gateway (`/v1/speech/stt/stream`, `?key=` carries a
- *   daemon-minted service token, no `model` param — the model is pinned
+ *   relay token the gateway signed, no `model` param: the model is pinned
  *   server-side).
  * - Surfacing `velay_error` control frames (velay's own, or synthesized
  *   by the gateway for upstream failures) as categorized SttErrors

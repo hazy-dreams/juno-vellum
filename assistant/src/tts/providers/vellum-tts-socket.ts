@@ -63,7 +63,7 @@ interface RelayTtsFrame {
 
 /**
  * Create the relay WebSocket. Auth rides in the URL (`?key=` carries the
- * daemon-minted gateway service token), so no headers are needed.
+ * relay token the gateway signed), so no headers are needed.
  */
 function createWebSocket(url: string): WsLike {
   const WebSocketCtor = (

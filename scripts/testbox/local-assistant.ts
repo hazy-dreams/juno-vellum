@@ -28,12 +28,7 @@ function lockfilePaths(home: string, env: Env): string[] {
     dirs.push(env.VELLUM_LOCKFILE_DIR);
   }
   // Each environment has its own `vellum` or `vellum-<env>` folder in here.
-  for (const configHome of [
-    join(home, ".config"),
-    join(home, "AppData", "Roaming"),
-    env.XDG_CONFIG_HOME,
-    env.APPDATA,
-  ]) {
+  for (const configHome of [join(home, ".config"), env.XDG_CONFIG_HOME]) {
     if (!configHome || !existsSync(configHome)) {
       continue;
     }

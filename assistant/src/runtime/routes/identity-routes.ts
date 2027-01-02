@@ -105,11 +105,11 @@ function getCpuInfo(): CpuInfo {
 /**
  * Trivial liveness/startup probe (`GET /healthz`).
  *
- * This is the k8s startup + liveness probe target: it must answer the instant
- * the HTTP server is up and must NEVER touch DB, CES, migrations, or any other
- * lifecycle state. Keep it to a static `{ status, version, pid }` payload: no
- * syscalls, no disk/memory/cpu reads, no async work. The launcher reads `pid`
- * to find a running assistant whose PID file is gone.
+ * The launcher polls this to see whether the assistant is up, so it must answer
+ * the instant the HTTP server is up and must NEVER touch DB, CES, migrations,
+ * or any other lifecycle state. Keep it to a static `{ status, version, pid }`
+ * payload: no syscalls, no disk/memory/cpu reads, no async work. The launcher
+ * reads `pid` to find a running assistant whose PID file is gone.
  */
 export function handleHealth(): Response {
   return Response.json({

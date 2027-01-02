@@ -45,7 +45,6 @@ test.each([
   ".vellum.lock.json",
   ".vellum.lockfile.json",
   ".config/vellum-dev/lockfile.json",
-  "AppData/Roaming/vellum/lockfile.json",
 ])("finds a local assistant in %s", (path) => {
   const full = write(path, { assistants: [{ cloud: "local" }] });
 
@@ -56,7 +55,6 @@ test.each([
   ["VELLUM_LOCKFILE_DIR", "custom", "custom/.vellum.lock.json"],
   ["VELLUM_LOCKFILE_DIR", "custom", "custom/lockfile.json"],
   ["XDG_CONFIG_HOME", "xdg", "xdg/vellum-dev/lockfile.json"],
-  ["APPDATA", "roaming", "roaming/vellum/lockfile.json"],
 ])("finds a local assistant through %s", (name, dir, path) => {
   const full = write(path, { assistants: [{ cloud: "local" }] });
 

@@ -336,9 +336,8 @@ async function routeChannelInbound(
   { body: rawBody = {} }: RouteHandlerArgs,
   receipt: ReadReceiptState,
 ) {
-  // Gateway-origin proof is enforced by route-policy middleware (svc_gateway
-  // principal type required) before this handler runs. The exchange JWT
-  // itself proves gateway origin.
+  // The route policy lets only the gateway itself (svc_gateway) reach this
+  // handler.
 
   const arrival = nextArrival();
   const assistantId = DAEMON_INTERNAL_ASSISTANT_ID;

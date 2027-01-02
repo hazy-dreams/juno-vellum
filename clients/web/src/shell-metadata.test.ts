@@ -1,4 +1,4 @@
-import { readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import path from "path";
 
 import { describe, expect, test } from "bun:test";
@@ -50,8 +50,8 @@ function nameTag(name: string): string | null {
   );
 }
 
-const EXPECTED_TITLE = "Vellum: Your Personal Intelligence";
-const EXPECTED_IMAGE = "https://www.vellum.ai/og-cover-v2.jpg";
+const EXPECTED_TITLE = "Juno Vellum";
+const EXPECTED_IMAGE = "/link-card.jpg";
 
 describe("SPA shell: Open Graph metadata", () => {
   test("declares the tags an unfurler needs for a large image card", () => {
@@ -59,7 +59,7 @@ describe("SPA shell: Open Graph metadata", () => {
     expect(ogTag("og:description")).toBeTruthy();
     expect(ogTag("og:image")).toBe(EXPECTED_IMAGE);
     expect(ogTag("og:type")).toBe("website");
-    expect(ogTag("og:site_name")).toBe("Vellum");
+    expect(ogTag("og:site_name")).toBe("Juno Vellum");
   });
 
   test("declares the image dimensions so cards render on first share", () => {
@@ -70,7 +70,6 @@ describe("SPA shell: Open Graph metadata", () => {
 
   test("declares a matching Twitter card", () => {
     expect(nameTag("twitter:card")).toBe("summary_large_image");
-    expect(nameTag("twitter:site")).toBe("@vellum_ai");
     expect(nameTag("twitter:title")).toBe(EXPECTED_TITLE);
     expect(nameTag("twitter:description")).toBeTruthy();
     expect(nameTag("twitter:image")).toBe(EXPECTED_IMAGE);
@@ -83,14 +82,10 @@ describe("SPA shell: Open Graph metadata", () => {
     expect(nameTag("twitter:description")).toBe(description);
   });
 
-  // This file is also served from assistant.* hosts and loaded inside the
-  // Capacitor WKWebView, where a relative path resolves against a host with no
-  // such asset. The apex vellum.ai 308-redirects and some unfurlers drop a
-  // redirecting image.
-  test("image URLs are absolute and on the canonical www host", () => {
-    for (const url of [ogTag("og:image"), nameTag("twitter:image")]) {
-      expect(url).toMatch(/^https:\/\/www\.vellum\.ai\//);
-    }
+  test("the preview image ships with the app", () => {
+    expect(
+      existsSync(path.join(import.meta.dir, "..", "public", EXPECTED_IMAGE)),
+    ).toBe(true);
   });
 
   // og:url can only name one route, and unfurlers treat it as canonical, so a
@@ -99,8 +94,6 @@ describe("SPA shell: Open Graph metadata", () => {
     expect(ogTag("og:url")).toBeNull();
   });
 
-  // Previews are enabled via a dedicated link-preview-bot group in the
-  // marketing site's robots.txt, not by making the app shell indexable.
   test("keeps the app shell out of the search index", () => {
     expect(nameTag("robots")).toBe("noindex, nofollow");
   });

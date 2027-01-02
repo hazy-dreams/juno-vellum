@@ -3,16 +3,13 @@
  *
  * Each `RouteDefinition` carries its own `policy: RoutePolicy | null`
  * declaring the scopes + principal types it requires. The HTTP server
- * passes that policy to `enforcePolicy()` per request; the IPC route
- * adapter reads the same field when serializing the schema for the
- * gateway's IPC proxy.
+ * passes that policy to `enforcePolicy()` per request.
  *
  * When auth is bypassed in dev mode, policies are still evaluated for
  * type safety but always allow the request through.
  */
 
 import {
-  DEFAULT_ROUTE_TRUST_CLASSES,
   routeAdmitsTrustClass,
   TRUST_CLASS_VALUES,
 } from "@vellumai/gateway-client";
@@ -78,9 +75,6 @@ export const LOCAL_PRINCIPALS: PrincipalType[] = ["local"];
 // credential arrived, trust class names whose turn it speaks for.
 // ---------------------------------------------------------------------------
 
-/** Only the guardian's turn. The default for a route naming no classes. */
-export const GUARDIAN_ONLY: TrustClass[] = [...DEFAULT_ROUTE_TRUST_CLASSES];
-
 /**
  * The guardian's turn and an admitted contact's, derived rather than listed
  * so a new contact class joins it automatically. Both contact classes belong:
@@ -95,7 +89,7 @@ export const CONTACT_ALLOWED: TrustClass[] = TRUST_CLASS_VALUES.filter(
  * Whether an actor of `trustClass` may call a route carrying `policy`.
  *
  * A null policy and an absent `allowedTrustClasses` both resolve to
- * {@link GUARDIAN_ONLY}. A value outside the vocabulary is refused: a field
+ * the guardian only. A value outside the vocabulary is refused: a field
  * statically typed {@link TrustClass} can still carry a legacy or wire-sourced
  * value.
  */

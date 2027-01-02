@@ -531,9 +531,7 @@ export class AssistantIpcServer {
     } else if (isNonJsonIpcResult(value)) {
       // A binary/streaming handler result (e.g. a file-content RouteResponse
       // wrapping a Bun.file) cannot be carried as a JSON `result`. Report a
-      // structured error instead of silently serializing it into garbage; the
-      // gateway IPC proxy treats this code as a signal to retry over HTTP,
-      // which streams binary correctly.
+      // structured error instead of silently serializing it into garbage.
       this.sendResponse(socket, reader, {
         id: requestId,
         error:
@@ -697,11 +695,9 @@ export class AssistantIpcServer {
  * single source of truth across both transports); they never trust the request
  * body.
  *
- * Principal type comes from the gateway-forwarded `x-vellum-principal-type`,
- * else `svc_gateway` for a gateway-proxied request (marked by
- * `x-vellum-proxy-server: ipc`, which a direct CLI never sends), else `local`.
- * Routes that elevate trust gate on `local`, so a remote caller arriving with
- * no verified principal must resolve to `svc_gateway`, never `local`.
+ * Principal type comes from a caller-supplied `x-vellum-principal-type`, else
+ * `local`. Routes that elevate trust gate on `local`, so a caller acting for
+ * someone remote must name its principal.
  *
  * `x-vellum-subject` and `rawUrl` are dropped: this transport verifies no
  * subject, and the wire-exact URL is the HTTP adapter's to set. Both are
@@ -716,11 +712,9 @@ export function injectLocalActorHeader(
   const forwardedPrincipal = existingHeaders?.["x-vellum-principal-type"] as
     | PrincipalType
     | undefined;
-  const isGatewayProxied = existingHeaders?.["x-vellum-proxy-server"] === "ipc";
   const headers: Record<string, string> = {
     ...existingHeaders,
-    "x-vellum-principal-type":
-      forwardedPrincipal ?? (isGatewayProxied ? "svc_gateway" : "local"),
+    "x-vellum-principal-type": forwardedPrincipal ?? "local",
   };
   delete headers["x-vellum-subject"];
 

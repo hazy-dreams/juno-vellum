@@ -21,10 +21,8 @@
  *
  * Only DIRECT local-principal reveals record here (the unix-socket IPC
  * identity a tool shell's CLI invocation carries — see the route handler's
- * gate): a web or gateway-proxied reveal (Settings row, chat chips) is not
- * evidence any tool ran a reveal and must never become proof — including
- * local-mode web calls, where the gateway derives the `local` principal
- * from the JWT but always stamps `x-vellum-proxy-server: ipc`.
+ * gate): a web reveal (Settings row, chat chips) is not evidence any tool
+ * ran a reveal and must never become proof.
  *
  * Records are conversation-bound via the reveal NONCE (see
  * `reveal-nonce.ts`): the shell tools export each conversation's secret

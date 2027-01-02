@@ -1,7 +1,7 @@
 /**
  * The gateway-facing contact identity-mirror methods are IPC-only: registered
  * on the assistant IPC server by operationId, and absent from the shared HTTP
- * route set / `get_route_schema`. They write info-only mirror state on top of
+ * route set. They write info-only mirror state on top of
  * the `contact-store` primitives; the gateway DB stays the ACL source of truth.
  */
 
@@ -109,7 +109,6 @@ const {
 
 const { ROUTES: contactRoutes } =
   await import("../../../runtime/routes/contact-routes.js");
-const { routeDefinitionsToIpcMethods } = await import("../route-adapter.js");
 
 const MIRROR_OPERATION_IDS = [
   "contacts_mirror_upsert_channel",
@@ -131,17 +130,6 @@ describe("contact identity-mirror IPC-only methods", () => {
     const sharedIds = new Set(contactRoutes.map((r) => r.operationId));
     for (const operationId of MIRROR_OPERATION_IDS) {
       expect(sharedIds.has(operationId)).toBe(false);
-    }
-  });
-
-  test("are NOT in the gateway-facing get_route_schema", async () => {
-    const ipcMethods = routeDefinitionsToIpcMethods(contactRoutes);
-    const meta = ipcMethods.find((r) => r.operationId === "get_route_schema");
-    expect(meta).toBeDefined();
-    const schema = (await meta!.handler({})) as { operationId: string }[];
-    const schemaIds = new Set(schema.map((e) => e.operationId));
-    for (const operationId of MIRROR_OPERATION_IDS) {
-      expect(schemaIds.has(operationId)).toBe(false);
     }
   });
 });

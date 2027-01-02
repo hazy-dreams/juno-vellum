@@ -3,8 +3,7 @@
  * socket (`ipcCallAssistant`).
  *
  * These have no HTTP surface: they are registered directly on the IPC
- * server and never enter the shared `ROUTES` array, so they can never
- * reach the gateway's HTTP IPC proxy route schema (`get_route_schema`).
+ * server and never enter the shared `ROUTES` array.
  *
  * Per `assistant/AGENTS.md`, IPC-only methods are registered here rather
  * than flagged inside `ROUTES`.

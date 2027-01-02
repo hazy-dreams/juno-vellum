@@ -279,35 +279,6 @@ describe("credentials routes", () => {
       ).toBeUndefined();
     });
 
-    test("a gateway-proxied local-principal reveal records no proof", async () => {
-      /**
-       * In local mode the gateway derives the `local` principal from the
-       * verified JWT for WEB calls too, but it always stamps
-       * `x-vellum-proxy-server: ipc` — only a direct (unproxied) local call
-       * is a tool shell's CLI and may become proof.
-       */
-      secureStore.set("vercel:api_token", SECRET_VALUE);
-      openRevealProofWindow();
-      const watermark = currentRevealSuccessWatermark();
-
-      const result = (await revealRoute!.handler({
-        body: {
-          service: "vercel",
-          field: "api_token",
-          revealNonce: "nonce-A",
-        },
-        headers: {
-          "x-vellum-principal-type": "local",
-          "x-vellum-proxy-server": "ipc",
-        },
-      })) as { value: string };
-
-      expect(result.value).toBe(SECRET_VALUE);
-      expect(
-        revealedValueSince(watermark, "vercel", "api_token", "nonce-A"),
-      ).toBeUndefined();
-    });
-
     test("a local reveal with NO staged tool reveal records no proof", async () => {
       /**
        * A user's own terminal CLI reveal outside any assistant tool turn
@@ -390,7 +361,7 @@ describe("credentials routes", () => {
       ).toBeUndefined();
     });
 
-    test("a gateway-proxied forChat reveal returns the sentinel but records no mint", async () => {
+    test("a web forChat reveal returns the sentinel but records no mint", async () => {
       chatCredentialRevealFlag = true;
       secureStore.set("vercel:api_token", SECRET_VALUE);
 
@@ -401,10 +372,7 @@ describe("credentials routes", () => {
           forChat: true,
           revealNonce: "nonce-A",
         },
-        headers: {
-          "x-vellum-principal-type": "local",
-          "x-vellum-proxy-server": "ipc",
-        },
+        headers: { "x-vellum-principal-type": "actor" },
       })) as { value: string };
 
       expect(result.value).toContain("\u3014redacted:");

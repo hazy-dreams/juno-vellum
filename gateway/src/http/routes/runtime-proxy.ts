@@ -17,7 +17,6 @@ import type { GatewayConfig } from "../../config.js";
 import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { getLogger } from "../../logger.js";
 import { isLoopbackAddress } from "../../util/is-loopback-address.js";
-import { tryIpcProxy } from "./ipc-runtime-proxy.js";
 import { rewriteOAuthProxyUpstreamPath } from "./oauth-proxy-path.js";
 
 const log = getLogger("runtime-proxy");
@@ -115,13 +114,6 @@ export function createRuntimeProxyHandler(config: GatewayConfig) {
 
     req = withOAuthProxyGrantPath(req);
     url.pathname = new URL(req.url).pathname;
-
-    // IPC fast-path: when the client sends X-Vellum-Proxy-Server: ipc and
-    // the route is in the schema cache, serve via IPC instead of HTTP.
-    // Auth is handled inside tryIpcProxy — it replicates the same JWT
-    // validation as the HTTP path below.
-    const ipcResponse = await tryIpcProxy(req, config);
-    if (ipcResponse) return ipcResponse;
 
     // Validate the edge JWT (aud=vellum-gateway) when auth is required.
     // On success, mint an exchange token (aud=vellum-daemon) for the runtime.

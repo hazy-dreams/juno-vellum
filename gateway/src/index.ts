@@ -269,7 +269,6 @@ import { trustRulesRoutes } from "./ipc/trust-rules-handlers.js";
 import { riskClassificationRoutes } from "./ipc/risk-classification-handlers.js";
 import { createVelayRoutes } from "./ipc/velay-handlers.js";
 import { createWebhookRouteRoutes } from "./ipc/webhook-route-handlers.js";
-import { refreshRouteSchema } from "./ipc/route-schema-cache.js";
 import { initGatewayDb } from "./db/connection.js";
 import { cleanupExpiredInboundEvents } from "./db/inbound-dedup-store.js";
 import { onWebhookIngressRoutesChanged } from "./db/webhook-ingress-route-store.js";
@@ -3182,8 +3181,6 @@ async function main() {
     ),
   ]);
   ipcServer.start();
-
-  void refreshRouteSchema();
 
   // ── Backup worker ──
   const backupWorkerHandle = startBackupWorker({

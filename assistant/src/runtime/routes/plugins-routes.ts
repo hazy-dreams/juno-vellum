@@ -19,8 +19,7 @@
  *
  * Reads require `settings.read`; install and uninstall require
  * `settings.write`. The HTTP router enforces the per-route `policy`
- * block below, and the IPC route adapter ships the same policy in
- * `get_route_schema` so the gateway's IPC proxy stays in sync.
+ * block below.
  */
 
 import { readFileSync } from "node:fs";

@@ -394,15 +394,10 @@ async function handleCredentialsReveal({ body, headers }: RouteHandlerArgs) {
 
   // Recording gate shared by both registries below: only a DIRECT tool-shell
   // CLI invocation may create authority. The `local` principal is the
-  // identity a CLI invocation arrives with over the unix-socket IPC
-  // (verified by the adapters, never caller-supplied), but the principal
-  // check alone is not enough: in local mode the gateway derives `local`
-  // from the verified JWT sub and forwards it for web calls too, stamping
-  // `x-vellum-proxy-server: ipc` — a header a direct CLI never sends — so
-  // proxied Settings-row/chat-chip reveals are excluded.
+  // identity a CLI invocation arrives with over the unix-socket IPC (set by
+  // the adapters from who connected, never from the request body).
   const directLocalInvocation =
-    headers?.["x-vellum-principal-type"] === "local" &&
-    headers?.["x-vellum-proxy-server"] !== "ipc";
+    headers?.["x-vellum-principal-type"] === "local";
 
   if (forChat) {
     // Both lookup forms resolve service+field (or throw); the narrow check

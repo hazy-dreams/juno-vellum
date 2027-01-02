@@ -5,8 +5,7 @@
  * A `RouteResponse` (or a bare `Uint8Array` / `ReadableStream` / `Blob`)
  * wraps raw bytes that can't be carried as a JSON `result` field. Rather than
  * silently serialize the body into garbage, the server reports a structured
- * `BINARY_UNSUPPORTED_OVER_IPC` error; the gateway IPC proxy uses that signal
- * to fall back to the HTTP proxy, which streams binary responses correctly.
+ * `BINARY_UNSUPPORTED_OVER_IPC` error.
  */
 
 import { describe, expect, test } from "bun:test";

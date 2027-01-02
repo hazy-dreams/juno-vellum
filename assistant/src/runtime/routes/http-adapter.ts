@@ -104,8 +104,7 @@ export async function handleHttpRoute(
     // explicitly, because the override below only fires when the context
     // supplies a value. Handlers that gate on principal identity (surface
     // action `apr:*` guardian decisions, guardian actions, host proxies)
-    // would then apply a decision as the impersonated principal. Mirrors
-    // the gateway IPC proxy (gateway/src/http/routes/ipc-runtime-proxy.ts).
+    // would then apply a decision as the impersonated principal.
     delete headers["x-vellum-actor-principal-id"];
     delete headers["x-vellum-principal-type"];
     delete headers["x-vellum-subject"];

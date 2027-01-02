@@ -62,7 +62,7 @@ export interface IpcCallResult {
 }
 
 // ---------------------------------------------------------------------------
-// Structured IPC errors (used by the gateway IPC proxy)
+// Structured IPC errors
 // ---------------------------------------------------------------------------
 
 /**

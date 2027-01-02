@@ -119,9 +119,8 @@ export class RangeNotSatisfiableError extends RouteError {
 }
 
 /**
- * This route can only be served over HTTP. Carries the daemon's existing
- * `BINARY_UNSUPPORTED_OVER_IPC` signal so the gateway's IPC proxy retries over
- * HTTP instead of failing the caller (see `sendResult` in
+ * This route can only be served over HTTP. Carries the same code the IPC
+ * server answers for a binary result (see `sendResult` in
  * `assistant/src/ipc/assistant-server.ts`).
  */
 export class HttpTransportRequiredError extends RouteError {

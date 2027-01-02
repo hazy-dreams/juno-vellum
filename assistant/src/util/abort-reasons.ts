@@ -16,6 +16,11 @@ export type AbortReasonKind =
   | "user_cancel"
   /** A new user message arrived for the same conversation, preempting the in-flight turn. */
   | "preempted_by_new_message"
+  /**
+   * A text sent right after this turn's will answer both, so the turn's unsent
+   * draft is dropped (`daemon/quick-follow-ups.ts`).
+   */
+  | "answered_with_next_message"
   /** The conversation was disposed (eviction, shutdown) while still processing. */
   | "conversation_disposed"
   /** A subagent's owning conversation was aborted (parent abort, dispose, or explicit subagent abort). */
@@ -140,6 +145,14 @@ export function isPreemptedByNewMessage(reasonCandidate: unknown): boolean {
   return (
     isAbortReason(reasonCandidate) &&
     reasonCandidate.kind === "preempted_by_new_message"
+  );
+}
+
+/** Whether the abort drops the turn's draft because the next turn answers it. */
+export function isAnsweredWithNextMessage(reasonCandidate: unknown): boolean {
+  return (
+    isAbortReason(reasonCandidate) &&
+    reasonCandidate.kind === "answered_with_next_message"
   );
 }
 

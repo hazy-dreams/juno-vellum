@@ -19,6 +19,7 @@ import {
 } from "../../../contacts/guardian-delivery-reader.js";
 import { isConversationBusyError } from "../../../daemon/conversation-messaging.js";
 import { findConversation } from "../../../daemon/conversation-registry.js";
+import { trackUnansweredText } from "../../../daemon/quick-follow-ups.js";
 import type { TrustContext } from "../../../daemon/trust-context-types.js";
 import {
   nextArrival,
@@ -143,6 +144,8 @@ export interface BackgroundProcessingParams {
   isSenderMessage?: boolean;
   /** When the message arrived (`nextArrival`). Defaults to now. */
   arrival?: number;
+  /** When the sender sent it (ISO 8601), on channels that say. */
+  sentAt?: string;
   /** Explicit idempotency key for this turn's persisted row. */
   clientMessageId?: string;
   /** Persist the triggering row without indexing it. */
@@ -192,6 +195,7 @@ export function processChannelMessageInBackground(
     slackReactionRowMeta,
     isSenderMessage,
     arrival = nextArrival(),
+    sentAt,
     clientMessageId,
     skipUserMessageIndexing,
     onTurnLostToBusy,
@@ -222,6 +226,15 @@ export function processChannelMessageInBackground(
     trust: trustCtx,
     isSenderMessage: isSenderMessage === true,
   });
+
+  const sentAtMs = Date.parse(sentAt ?? "");
+  const unansweredText =
+    isSenderMessage && Number.isFinite(sentAtMs)
+      ? trackUnansweredText(conversationId, {
+          sender: trustCtx,
+          sentAt: sentAtMs,
+        })
+      : undefined;
 
   if (
     isSenderMessage &&
@@ -326,6 +339,13 @@ export function processChannelMessageInBackground(
         ) {
           replyMessageId = msg.messageId;
         }
+        // A tool may have real effects, and a live stream is already on screen.
+        if (
+          msg.type === "tool_use_start" ||
+          (replySession && msg.type === "assistant_text_delta")
+        ) {
+          unansweredText?.replyStarted();
+        }
         replySession?.observeEvent(msg);
         channelActivity?.observeEvent(msg);
         turnProgress?.observeEvent(msg);
@@ -359,6 +379,7 @@ export function processChannelMessageInBackground(
           ...(skipUserMessageIndexing ? { skipUserMessageIndexing } : {}),
           onEvent: observeAgentEvent,
           arrival,
+          ...(unansweredText ? { dropDraftSignal: unansweredText.signal } : {}),
           ...(turnProgress
             ? { onUserMessagePersisted: turnProgress.startTurn }
             : {}),
@@ -494,12 +515,14 @@ export function processChannelMessageInBackground(
         }
       }
     } finally {
+      unansweredText?.replyStarted();
       channelActivity?.stop();
       stopApprovalWatcher?.();
       stopTcApprovalNotifier?.();
     }
   }).catch((err) => {
     stopWaiting();
+    unansweredText?.replyStarted();
     readReceipt?.abandon();
     log.error(
       { err, conversationId, eventId },

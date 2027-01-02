@@ -93,7 +93,10 @@ import {
 } from "../tools/tool-profiler.js";
 import type { UsageActor } from "../usage/actors.js";
 import type { LoggedCallSite } from "../usage/types.js";
-import { isPreemptedByNewMessage } from "../util/abort-reasons.js";
+import {
+  isAnsweredWithNextMessage,
+  isPreemptedByNewMessage,
+} from "../util/abort-reasons.js";
 import { getLogger } from "../util/logger.js";
 import { timeAgo } from "../util/time.js";
 import { getWorkspaceGitService } from "../workspace/git-service.js";
@@ -1051,6 +1054,31 @@ export async function runAgentLoopImpl(
   };
   let eventHandlerDeps: EventHandlerDeps | undefined;
 
+  /** Set once the reply is in `ctx.messages`. */
+  let historyWithoutReply: Message[] | undefined;
+  /**
+   * Drop a draft the next turn answers instead: nobody saw it, so no later turn
+   * may read it as said. A turn that called a tool keeps its rows.
+   */
+  const dropUnsentDraft = (): void => {
+    if (
+      !isAnsweredWithNextMessage(abortController.signal.reason) ||
+      state.toolUseIdToName.size > 0
+    ) {
+      return;
+    }
+    if (historyWithoutReply) {
+      ctx.messages = historyWithoutReply;
+    }
+    if (state.lastAssistantMessageId) {
+      deleteMessageById(state.lastAssistantMessageId);
+      deletedReservedAssistantMessage = true;
+      state.assistantMessageIdsToSync.delete(state.lastAssistantMessageId);
+      state.lastAssistantMessageId = undefined;
+      state.assistantRowAwaitingFinalization = false;
+    }
+  };
+
   try {
     closeTurnFinalization = beginTurnFinalization(ctx.conversationId);
     // An interrupt hands the conversation straight from the turn it stopped to
@@ -1996,6 +2024,7 @@ export async function runAgentLoopImpl(
     // from, never the just-delivered reply, so it must not sit on the critical
     // path to the terminal SSE that re-enables the composer.
     ctx.messages = restoredHistory;
+    historyWithoutReply = loopBase;
 
     // The row's override is whichever profile served the last call.
     const mainRowOverrideProfile =
@@ -2051,6 +2080,7 @@ export async function runAgentLoopImpl(
     // so the client can re-enable the UI without delay. Disk sync and the rest
     // of the bookkeeping run after this SSE.
     if (abortController.signal.aborted) {
+      dropUnsentDraft();
       abnormalOutcome = { outcome: "cancelled" };
       ctx.emitActivityState("idle", "generation_cancelled", {
         anchor: "global",
@@ -2113,6 +2143,7 @@ export async function runAgentLoopImpl(
 
       // Re-check: the user may have cancelled during attachment resolution
       if (abortController.signal.aborted) {
+        dropUnsentDraft();
         abnormalOutcome = { outcome: "cancelled" };
         ctx.emitActivityState("idle", "generation_cancelled", {
           anchor: "global",
@@ -2235,6 +2266,9 @@ export async function runAgentLoopImpl(
   } catch (err) {
     failedTurnAt = Date.now();
     clearConversationNotices(ctx.conversationId);
+    if (!turnReplied) {
+      dropUnsentDraft();
+    }
     // A turn that threw out of the loop is over too; see the happy path.
     if (!isPreemptedByNewMessage(abortController.signal.reason)) {
       settleRunningTaskProgressSurfaces(ctx, rlog);

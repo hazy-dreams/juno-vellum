@@ -831,6 +831,7 @@ import {
   getActiveSections as getV3ActiveSections,
   recordInjected as recordV3Injected,
 } from "../plugins/defaults/memory/v3/ever-injected-store.js";
+import { createAbortReason } from "../util/abort-reasons.js";
 import { asConversation } from "./helpers/mock-conversation.js";
 import {
   createMockProvider,
@@ -4894,6 +4895,111 @@ describe("session-agent-loop", () => {
       const finalizeArgs = finalizeMessageContentMock.mock
         .calls[0] as unknown as [string, string];
       expect(finalizeArgs[1]).not.toContain(ghToken);
+    });
+
+    describe("when the next message will answer this one too", () => {
+      const nextAnswers = () =>
+        createAbortReason("answered_with_next_message", "test", "test-conv");
+
+      test.each(["returns", "throws", "hangs"] as const)(
+        "the draft leaves no row and no history when the cut-off call %s",
+        async (ending) => {
+          reserveMessageMock.mockImplementationOnce(async () => ({
+            id: "msg-draft",
+            createdAt: 1_700_000_000_051,
+          }));
+          const abortController = new AbortController();
+          const ctx = makeCtx({
+            abortController,
+            abortWatchdogMs: 30,
+            loopProvider: {
+              name: "mock-provider",
+              async sendMessage(_messages, options) {
+                options?.onEvent?.({ type: "text_delta", text: "what link?" });
+                abortController.abort(nextAnswers());
+                if (ending === "throws") {
+                  throw new DOMException("aborted", "AbortError");
+                }
+                if (ending === "hangs") {
+                  await new Promise((resolve) => setTimeout(resolve, 60));
+                }
+                return textResponse("what link?");
+              },
+            },
+          });
+
+          await runAgentLoopImpl(ctx, "look at this", "msg-1", () => {});
+
+          expect(deleteMessageByIdMock.mock.calls).toEqual([
+            ["msg-draft"],
+          ] as never);
+          expect(ctx.messages.filter((m) => m.role === "assistant")).toEqual(
+            [],
+          );
+        },
+      );
+
+      test.each(["returns", "throws"] as const)(
+        "the draft leaves nothing when its files were being attached and that %s",
+        async (ending) => {
+          reserveMessageMock.mockImplementationOnce(async () => ({
+            id: "msg-draft",
+            createdAt: 1_700_000_000_051,
+          }));
+          const abortController = new AbortController();
+          resolveAssistantAttachmentsMock.mockImplementation(async () => {
+            abortController.abort(nextAnswers());
+            if (ending === "throws") {
+              throw new Error("attachment resolution failed");
+            }
+            return {
+              assistantAttachments: [],
+              emittedAttachments: [],
+              directiveWarnings: [],
+              persistedFiles: [],
+              linkedAttachmentIds: [],
+              computerUseScreenshotAttachmentIds: [],
+            };
+          });
+          const ctx = makeCtx({
+            abortController,
+            providerResponses: [textResponse("what link?")],
+          });
+
+          await runAgentLoopImpl(ctx, "look at this", "msg-1", () => {});
+
+          expect(deleteMessageByIdMock.mock.calls).toEqual([
+            ["msg-draft"],
+          ] as never);
+          expect(ctx.messages.filter((m) => m.role === "assistant")).toEqual(
+            [],
+          );
+        },
+      );
+
+      test("a turn that already called a tool keeps its rows", async () => {
+        const abortController = new AbortController();
+        const ctx = makeCtx({
+          abortController,
+          providerResponses: [toolUseResponse("t1", "file_read", {})],
+          loopTools: [
+            {
+              name: "file_read",
+              description: "Read a file",
+              input_schema: { type: "object", properties: {} },
+            },
+          ],
+          toolExecutor: async () => {
+            abortController.abort(nextAnswers());
+            return { content: "done", isError: false };
+          },
+        });
+
+        await runAgentLoopImpl(ctx, "look at this", "msg-1", () => {});
+
+        expect(deleteMessageByIdMock).not.toHaveBeenCalled();
+        expect(ctx.messages.some((m) => m.role === "assistant")).toBe(true);
+      });
     });
 
     test("provider-error cleanup deletes a row that has accumulated partial content", async () => {

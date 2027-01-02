@@ -173,6 +173,7 @@ mock.module("../../channel-reply-delivery.js", () => ({
   },
 }));
 
+import type { AssistantEvent } from "../../../api/index.js";
 import type { Conversation } from "../../../daemon/conversation.js";
 import { CONVERSATION_BUSY_MESSAGE } from "../../../daemon/conversation-messaging.js";
 import {
@@ -1654,5 +1655,101 @@ describe("channel activity timing", () => {
     await flush();
 
     expect(phases()).toEqual(["thinking", "idle"]);
+  });
+});
+
+describe("processChannelMessageInBackground quick follow-ups", () => {
+  const guardian = {
+    sourceChannel: "imessage",
+    trustClass: "guardian",
+    requesterExternalUserId: "guardian-1",
+  } as TrustContext;
+  const contact = {
+    sourceChannel: "imessage",
+    trustClass: "trusted_contact",
+    requesterExternalUserId: "contact-1",
+  } as TrustContext;
+  const FIRST_SENT = "2027-01-02T16:47:40.366Z";
+  const SECOND_LATER = "2027-01-02T16:47:41.445Z";
+
+  const flush = (): Promise<void> =>
+    new Promise((resolve) => setTimeout(resolve, 10));
+
+  /**
+   * Sends a second text while the first one's turn is running. Returns whether
+   * that turn was told to drop its draft.
+   */
+  async function secondTextDropsDraft(
+    second: { sentAt?: string; trustCtx?: TrustContext },
+    beforeSecond?: (
+      options: Parameters<MessageProcessor>[2],
+    ) => void | Promise<void>,
+  ): Promise<boolean> {
+    const firstTurn = Promise.withResolvers<void>();
+    let firstSignal: AbortSignal | undefined;
+    const send = (
+      eventId: string,
+      sentAt: string | undefined,
+      trustCtx: TrustContext,
+      processMessage: MessageProcessor,
+    ) =>
+      processChannelMessageInBackground({
+        processMessage,
+        conversationId: "conv-quick",
+        eventId,
+        content: eventId,
+        sourceChannel: "imessage",
+        sourceInterface: "imessage",
+        externalChatId: "chat-1",
+        trustCtx,
+        metadataHints: [],
+        replyCallbackUrl: "https://example.test/deliver/imessage?chatId=chat-1",
+        isSenderMessage: true,
+        sentAt,
+      });
+
+    send("first", FIRST_SENT, guardian, async (_id, _content, options) => {
+      firstSignal = options?.dropDraftSignal;
+      await beforeSecond?.(options);
+      await firstTurn.promise;
+      return { messageId: "first-row" };
+    });
+    await flush();
+    send("second", second.sentAt, second.trustCtx ?? guardian, async () => ({
+      messageId: "second-row",
+    }));
+    const dropped = firstSignal!.aborted;
+    firstTurn.resolve();
+    await flush();
+    expect(markedProcessedEvents).toEqual(["first", "second"]);
+    expect(deliveredEvents).toEqual(["first", "second"]);
+    return dropped;
+  }
+
+  test("a second text sent right after the first drops its draft", async () => {
+    expect(await secondTextDropsDraft({ sentAt: SECOND_LATER })).toBe(true);
+  });
+
+  test.each([
+    ["sent later", { sentAt: "2027-01-02T16:47:45.000Z" }],
+    ["with no send time", {}],
+    ["from someone else", { sentAt: SECOND_LATER, trustCtx: contact }],
+  ])("a second text %s waits for the reply", async (_name, second) => {
+    expect(await secondTextDropsDraft(second)).toBe(false);
+  });
+
+  test.each([
+    ["a tool has run", { type: "tool_use_start", toolName: "t", input: {} }],
+    ["the reply is streaming", { type: "assistant_text_delta", text: "Hi" }],
+  ])("waits for the reply once %s", async (_name, event) => {
+    const dropped = await secondTextDropsDraft(
+      { sentAt: SECOND_LATER },
+      (options) =>
+        options?.onEvent?.({
+          ...event,
+          conversationId: "conv-quick",
+        } as AssistantEvent),
+    );
+    expect(dropped).toBe(false);
   });
 });

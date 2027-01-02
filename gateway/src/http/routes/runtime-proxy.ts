@@ -8,13 +8,15 @@ import {
 
 import {
   validateEdgeToken,
-  mintExchangeToken,
-  mintServiceToken,
+  callerFromClaims,
 } from "../../auth/token-exchange.js";
 import { admitActorToken } from "../../auth/actor-token-revocation.js";
 import type { TokenClaims } from "../../auth/types.js";
 import type { GatewayConfig } from "../../config.js";
-import { fetchAssistant } from "../../runtime/assistant-line.js";
+import {
+  type AssistantCaller,
+  fetchAssistant,
+} from "../../runtime/assistant-line.js";
 import { getLogger } from "../../logger.js";
 import { isLoopbackAddress } from "../../util/is-loopback-address.js";
 import { rewriteOAuthProxyUpstreamPath } from "./oauth-proxy-path.js";
@@ -30,24 +32,6 @@ const log = getLogger("runtime-proxy");
 const WEBHOOK_PATH_RE = /^\/webhooks\//;
 
 /**
- * The daemon-audience token a request the gateway did not have to authenticate
- * carries upstream.
- *
- * An OAuth passthrough grant stands for itself: the daemon's passthrough route
- * authorizes on the grant's own subject and `oauth.proxy` scope, and a service
- * token names neither, so a minted proxy URL would answer 403 wherever the
- * gateway runs without client-facing auth. Every other caller, including one
- * presenting no bearer at all, gets the service token.
- */
-function mintUnauthenticatedExchangeToken(authHeader: string | null): string {
-  const grant = presentedProxyGrant(authHeader);
-  if (!grant) {
-    return mintServiceToken();
-  }
-  return mintExchangeToken(grant, grant.scope_profile);
-}
-
-/**
  * Claims of an OAuth passthrough grant presented as a bearer, or null.
  *
  * The token faces the same validation as one on the authenticated branch:
@@ -58,7 +42,7 @@ function mintUnauthenticatedExchangeToken(authHeader: string | null): string {
  *
  * The `oauth_proxy_v1` profile is the gate. It carries the single
  * `oauth.proxy` scope, so a grant that stands for its caller here opens one
- * daemon route and holds strictly less than the service token it displaces.
+ * daemon route and holds strictly less than the gateway's own identity.
  */
 function presentedProxyGrant(authHeader: string | null): TokenClaims | null {
   if (!authHeader?.toLowerCase().startsWith("bearer ")) {
@@ -115,13 +99,11 @@ export function createRuntimeProxyHandler(config: GatewayConfig) {
     req = withOAuthProxyGrantPath(req);
     url.pathname = new URL(req.url).pathname;
 
-    // Validate the edge JWT (aud=vellum-gateway) when auth is required.
-    // On success, mint an exchange token (aud=vellum-daemon) for the runtime.
-    // When auth is not required (or OPTIONS), mint a service token instead —
-    // the gateway always authenticates itself to the daemon regardless of the
-    // client-facing auth setting.
-    //
-    let exchangeToken: string;
+    // Who the assistant hears this is from: the owner of the edge JWT. Where
+    // none is required (or for OPTIONS), that is the owner of an OAuth
+    // passthrough grant if one was sent, since the passthrough route answers to
+    // nobody else, and otherwise the gateway itself.
+    let caller: AssistantCaller | undefined;
     const authHeader = req.headers.get("authorization");
 
     if (config.runtimeProxyRequireAuth && req.method !== "OPTIONS") {
@@ -148,12 +130,10 @@ export function createRuntimeProxyHandler(config: GatewayConfig) {
         );
         return Response.json({ error: "Unauthorized" }, { status: 401 });
       }
-      exchangeToken = mintExchangeToken(
-        result.claims,
-        result.claims.scope_profile,
-      );
+      caller = callerFromClaims(result.claims);
     } else {
-      exchangeToken = mintUnauthenticatedExchangeToken(authHeader);
+      const grant = presentedProxyGrant(authHeader);
+      caller = grant ? callerFromClaims(grant) : undefined;
     }
 
     // The daemon uses flat /v1/... paths. Rewrite any legacy
@@ -172,10 +152,7 @@ export function createRuntimeProxyHandler(config: GatewayConfig) {
       url.search,
     );
 
-    const reqHeaders = prepareUpstreamHeaders(
-      new Headers(req.headers),
-      exchangeToken,
-    );
+    const reqHeaders = prepareUpstreamHeaders(new Headers(req.headers));
 
     // Inject the real client IP so the runtime can rate-limit per-user,
     // overwriting any client-supplied value to prevent spoofing.
@@ -206,12 +183,16 @@ export function createRuntimeProxyHandler(config: GatewayConfig) {
 
     let response: Response;
     try {
-      response = await fetchAssistant(upstream, {
-        method: req.method,
-        headers: reqHeaders,
-        body: bodyBuffer,
-        signal: controller.signal,
-      });
+      response = await fetchAssistant(
+        upstream,
+        {
+          method: req.method,
+          headers: reqHeaders,
+          body: bodyBuffer,
+          signal: controller.signal,
+        },
+        caller,
+      );
       clear();
     } catch (err) {
       clear();

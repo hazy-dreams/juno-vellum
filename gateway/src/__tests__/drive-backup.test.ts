@@ -158,10 +158,6 @@ beforeEach(() => {
     fetch: fakeGoogle,
   });
   assistant = Bun.serve({ unix: getAssistantLinePath(), fetch: fakeGoogle });
-  mock.module("../auth/token-exchange.js", () => ({
-    mintOAuthProxyGrant: () => "grant",
-    mintServiceToken: () => "service",
-  }));
 });
 
 afterEach(async () => {

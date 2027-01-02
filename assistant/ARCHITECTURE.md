@@ -62,22 +62,22 @@ Nothing here caps a single process or acts early: it only decides who dies once 
 
 **Recording kills:** the resource monitor logs kernel OOM kills in its container and records them as a `watchdog` event with `check_name` `oom_kill` (`src/monitoring/oom-kill-reporter.ts`), unless analytics are opted out. It scans when the cgroup `memory.events` kill counter moves, on its first scan after start, and at `FALLBACK_SCAN_INTERVAL_MS`. The kernel log, read through `dmesg`, names the victims. That log is shared by every container on the kernel, so a kill is attributed by the cgroup in the kernel's `oom-kill:` header, and by the counter when the header is missing. Where the log is unreadable, a counter move is still recorded without naming the victim. A cursor in the monitor's data directory advances only after the event is stored, so a telemetry store outage delays a report rather than losing one.
 
-### Single-Header JWT Auth Model
+### Client Identity
 
-All HTTP API requests use a single `Authorization: Bearer <jwt>` header for authentication. The JWT carries identity, permissions, and policy versioning in a unified token.
+Clients send the gateway a single `Authorization: Bearer <jwt>` header. The gateway checks it and tells the daemon who is calling in the `x-vellum-caller` header, which carries the token's subject and scope profile. The daemon does not check a second token: its HTTP API has no network port and is served only on a socket file that only its own user can open. `readCaller()` in `src/runtime/auth/caller.ts` reads the header and answers 401 when it is missing or malformed.
 
 **Token schema (JWT claims):**
 
-| Claim           | Type                                    | Description                                                        |
-| --------------- | --------------------------------------- | ------------------------------------------------------------------ |
-| `iss`           | `'vellum-auth'`                         | Issuer — always `vellum-auth`                                      |
-| `aud`           | `'vellum-daemon'` or `'vellum-gateway'` | Audience — which service the token targets                         |
-| `sub`           | string                                  | Subject — encodes principal type and identity (see patterns below) |
-| `scope_profile` | string                                  | Named permission bundle (see profiles below)                       |
-| `exp`           | number                                  | Expiry timestamp (seconds since epoch)                             |
-| `policy_epoch`  | number                                  | Policy version — stale tokens are rejected with `refresh_required` |
-| `iat`           | number                                  | Issued-at timestamp                                                |
-| `jti`           | string                                  | Unique token ID                                                    |
+| Claim           | Type               | Description                                                       |
+| --------------- | ------------------ | ----------------------------------------------------------------- |
+| `iss`           | `'vellum-auth'`    | Issuer: always `vellum-auth`                                      |
+| `aud`           | `'vellum-gateway'` | Audience: only the gateway accepts tokens                         |
+| `sub`           | string             | Subject: encodes principal type and identity (see patterns below) |
+| `scope_profile` | string             | Named permission bundle (see profiles below)                      |
+| `exp`           | number             | Expiry timestamp (seconds since epoch)                            |
+| `policy_epoch`  | number             | Policy version: stale tokens are rejected with `refresh_required` |
+| `iat`           | number             | Issued-at timestamp                                               |
+| `jti`           | string             | Unique token ID                                                   |
 
 **Subject patterns:**
 
@@ -108,9 +108,9 @@ The gateway mints, stores and rotates every client token.
 
 2. **Refresh**: `POST /v1/guardian/refresh` exchanges a refresh token for a new pair. Each refresh token works once; presenting a used one is detected and revokes its whole family.
 
-3. **Local identity**: the daemon's own in-process sessions carry a synthetic `local_v1` context (`src/runtime/local-actor-identity.ts`) tied to the gateway's guardian binding. HTTP callers need a token, loopback included, apart from the few public endpoints `src/runtime/http-server.ts` answers before the check, such as health probes.
+3. **Local identity**: the daemon's own in-process sessions carry a synthetic `local_v1` context (`src/runtime/local-actor-identity.ts`) tied to the gateway's guardian binding. HTTP callers must be named by the gateway, apart from the few public endpoints `src/runtime/http-server.ts` answers before the check, such as health probes.
 
-**Audience:** Clients hold `vellum-gateway` tokens, which only the gateway accepts. The daemon accepts only `vellum-daemon` tokens, which the gateway mints when it forwards a request. Both services share one signing key.
+**Audience:** Every token is a `vellum-gateway` token, which only the gateway accepts.
 
 **Token role:** Each access and refresh token records the principal it belongs to, `guardian` or `contact`. The role picks the scope profile at mint time, and rotation carries it forward.
 
@@ -130,9 +130,8 @@ The gateway mints, stores and rotates every client token.
 | `src/runtime/auth/token-service.ts`           | JWT signing, verification, and policy epoch management                                        |
 | `gateway/src/auth/guardian-bootstrap.ts`      | Guardian binding and token pair minting, behind `POST /v1/guardian/init`                      |
 | `src/runtime/auth/scopes.ts`                  | Scope profile resolver (`resolveScopeProfile`)                                                |
-| `src/runtime/auth/context.ts`                 | AuthContext builder from JWT claims                                                           |
 | `src/runtime/auth/subject.ts`                 | Subject string parser (`parseSub`)                                                            |
-| `src/runtime/auth/middleware.ts`              | JWT bearer auth middleware (`authenticateRequest`)                                            |
+| `src/runtime/auth/caller.ts`                  | Reads who the gateway says the caller is (`readCaller`)                                       |
 | `src/runtime/auth/route-policy.ts`            | `RoutePolicy` type and `enforcePolicy()`                                                      |
 | `gateway/src/auth/guardian-refresh.ts`        | Token rotation and replay detection, behind `POST /v1/guardian/refresh`                       |
 | `src/runtime/local-actor-identity.ts`         | `buildLocalAuthContext`: synthetic local AuthContext, plus guardian principal lookup          |
@@ -705,15 +704,15 @@ The conversation streaming path degrades gracefully to the existing batch STT pa
 | `src/providers/speech-to-text/provider-catalog.ts`            | Provider catalog with `conversationStreamingMode` per entry (`realtime-ws`, `incremental-batch`, `none`)                                              |
 | `src/providers/speech-to-text/resolve.ts`                     | `resolveStreamingTranscriber()`: credential-aware factory for streaming adapters; `resolveConversationStreamingSttCapability()`: capability validator |
 | `src/runtime/http-server.ts`                                  | Runtime WebSocket upgrade handler for `/v1/stt/stream`, session registry (`activeSttStreamSessions`), graceful shutdown                               |
-| `gateway/src/http/routes/stt-stream-websocket.ts`             | Gateway WebSocket proxy: authenticates client, opens upstream WS to daemon with service token                                                         |
+| `gateway/src/http/routes/stt-stream-websocket.ts`             | Gateway WebSocket proxy: authenticates client, opens upstream WS to daemon over the private line                                                      |
 | `clients/web/src/domains/chat/voice/dictation-stream.ts`      | Web streaming dictation client: WebSocket session, event parsing, failure reporting                                                                   |
 | `clients/web/src/domains/chat/voice/voice-recording-store.ts` | Web voice recording state: streaming/batch priority, fallback on failure                                                                              |
 
 **Live voice channel boundary:**
 
-The local live voice channel uses a single gateway-authenticated WebSocket at `/v1/live-voice`. Native clients connect to the gateway route, the gateway validates an actor token, mints a gateway service token, and opens an upstream WebSocket to the assistant runtime route. Both text control frames and binary audio frames are proxied opaquely by `gateway/src/http/routes/live-voice-websocket.ts`; `gateway/src/index.ts` dispatches `open`, `message`, and `close` callbacks to that handler before the generic runtime proxy fallback.
+The local live voice channel uses a single gateway-authenticated WebSocket at `/v1/live-voice`. Native clients connect to the gateway route, the gateway validates an actor token and opens an upstream WebSocket to the assistant runtime route. Both text control frames and binary audio frames are proxied opaquely by `gateway/src/http/routes/live-voice-websocket.ts`; `gateway/src/index.ts` dispatches `open`, `message`, and `close` callbacks to that handler before the generic runtime proxy fallback.
 
-The assistant runtime route lives in `src/runtime/http-server.ts`. It mirrors the STT streaming security posture: direct access must come from private-network peers/origins, and every connection must carry the gateway service token. The runtime parses JSON frames with `parseLiveVoiceClientTextFrame()`, parses binary frames with `parseLiveVoiceBinaryAudioFrame()`, and routes accepted sessions through `LiveVoiceSessionManager`. The V1 manager owns a single-active-session lock and returns a `busy` frame for concurrent sessions.
+The assistant runtime route lives in `src/runtime/http-server.ts`. Like STT streaming, it accepts a connection only from the gateway calling as itself. The runtime parses JSON frames with `parseLiveVoiceClientTextFrame()`, parses binary frames with `parseLiveVoiceBinaryAudioFrame()`, and routes accepted sessions through `LiveVoiceSessionManager`. The V1 manager owns a single-active-session lock and returns a `busy` frame for concurrent sessions.
 
 The assistant-side live voice module is intentionally bounded under `src/live-voice/`:
 

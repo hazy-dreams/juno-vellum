@@ -63,7 +63,6 @@ function buildAuthContext(overrides?: {
         "approval.write",
       ],
     ),
-    policyEpoch: 1,
   };
 }
 

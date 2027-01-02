@@ -33,7 +33,7 @@ export async function handleShareToSlackChannel({
 }: RouteHandlerArgs) {
   // Post AS THE BOT. This route is exposed at the gateway with generic edge
   // auth and the daemon never sees the calling actor's identity (the proxy
-  // strips the caller's Authorization for a service token), so it cannot verify
+  // calls as the gateway), so it cannot verify
   // that the caller is the Slack user who installed the stored user_token.
   // Posting as that single installer token would let any authenticated caller
   // make a message appear as another person — so shares always come from the

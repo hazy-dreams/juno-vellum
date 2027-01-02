@@ -66,7 +66,7 @@ import {
   type RuntimeTestServer,
   serveRuntime,
 } from "../runtime/__tests__/runtime-test-server.js";
-import { mintActorToken } from "../runtime/__tests__/runtime-ws-test-utils.js";
+import { actorHeaders } from "../runtime/__tests__/runtime-ws-test-utils.js";
 import { setConfig } from "./helpers/set-config.js";
 
 import "../calls/call-state.js";
@@ -85,7 +85,7 @@ await initializeDb();
 // Helpers
 // ---------------------------------------------------------------------------
 
-const AUTH_HEADERS = { Authorization: `Bearer ${mintActorToken()}` };
+const AUTH_HEADERS = actorHeaders();
 
 let ensuredConvIds = new Set<string>();
 

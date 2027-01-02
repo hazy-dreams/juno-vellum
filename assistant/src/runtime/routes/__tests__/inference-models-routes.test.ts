@@ -179,7 +179,6 @@ describe("POST inference/models/discover", () => {
         actorPrincipalId: "test-principal",
         scopeProfile: "actor_client_v1",
         scopes: new Set(["settings.read"]),
-        policyEpoch: 0,
       };
       expect(enforcePolicy(route.endpoint, route.policy, reader)?.status).toBe(
         403,

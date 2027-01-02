@@ -53,7 +53,7 @@ export type PrincipalType = "actor" | "svc_gateway" | "svc_daemon" | "local";
 // Token audience — which service the JWT is intended for
 // ---------------------------------------------------------------------------
 
-export type TokenAudience = "vellum-gateway" | "vellum-daemon";
+export type TokenAudience = "vellum-gateway";
 
 // ---------------------------------------------------------------------------
 // JWT claims — the payload inside the token

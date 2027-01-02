@@ -11,7 +11,6 @@ import { join } from "node:path";
 import { proxyForwardToResponse } from "@vellumai/assistant-client";
 
 import { bootstrapGuardian } from "../../auth/guardian-bootstrap.js";
-import { mintServiceToken } from "../../auth/token-exchange.js";
 import type { GatewayConfig } from "../../config.js";
 import { getGatewaySecurityDir } from "../../paths.js";
 import { fetchAssistant } from "../../runtime/assistant-line.js";
@@ -106,7 +105,6 @@ export function createChannelVerificationSessionProxyHandler(
       baseUrl: config.assistantRuntimeBaseUrl,
       path: upstreamPath,
       search: upstreamSearch || undefined,
-      serviceToken: mintServiceToken(),
       timeoutMs: config.runtimeTimeoutMs,
       fetchImpl: fetchAssistant,
     });

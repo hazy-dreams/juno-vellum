@@ -1,12 +1,8 @@
 import { describe, test, expect, mock, afterEach } from "bun:test";
 import type { GatewayConfig } from "../config.js";
-import {
-  initSigningKey,
-  mintToken,
-  verifyToken,
-} from "../auth/token-service.js";
+import { CALLER_HEADER } from "@vellumai/ipc-server-utils";
+import { initSigningKey, mintToken } from "../auth/token-service.js";
 import { CURRENT_POLICY_EPOCH } from "../auth/policy.js";
-import type { TokenClaims } from "../auth/types.js";
 
 type FetchFn = (
   input: string | URL | Request,
@@ -38,6 +34,10 @@ function mintEdgeToken(): string {
 }
 
 const TOKEN = mintEdgeToken();
+const TOKEN_OWNER = {
+  subject: "actor:self:test-user",
+  scopeProfile: "actor_client_v1",
+};
 
 function makeConfig(overrides: Partial<GatewayConfig> = {}): GatewayConfig {
   const merged: GatewayConfig = {
@@ -114,7 +114,7 @@ describe("runtime proxy auth enforcement", () => {
     expect(body.ok).toBe(true);
   });
 
-  test("auth required: replaces client edge token with exchange token for upstream", async () => {
+  test("auth required: names the edge token's owner upstream, even to a client that claims another", async () => {
     let capturedHeaders: Headers | undefined;
     fetchMock = mock(
       async (_input: string | URL | Request, init?: RequestInit) => {
@@ -128,16 +128,15 @@ describe("runtime proxy auth enforcement", () => {
 
     const handler = createRuntimeProxyHandler(makeConfig());
     const req = new Request("http://localhost:7830/v1/health", {
-      headers: { authorization: `Bearer ${TOKEN}` },
+      headers: {
+        authorization: `Bearer ${TOKEN}`,
+        [CALLER_HEADER]: JSON.stringify(GATEWAY),
+      },
     });
     await handler(req);
 
-    const upstreamAuth = capturedHeaders!.get("authorization");
-    expect(upstreamAuth).toBeTruthy();
-    // The upstream should receive an exchange token (aud=vellum-daemon),
-    // NOT the original edge token.
-    expect(upstreamAuth).toStartWith("Bearer ");
-    expect(upstreamAuth).not.toBe(`Bearer ${TOKEN}`);
+    expect(capturedHeaders!.get("authorization")).toBeNull();
+    expect(forwardedCaller(capturedHeaders!)).toEqual(TOKEN_OWNER);
   });
 
   test("auth not required: proxies without token", async () => {
@@ -168,8 +167,8 @@ describe("runtime proxy auth enforcement", () => {
 //
 // `assistant oauth proxy-url` hands a third-party binary a URL and a grant.
 // The daemon's passthrough route authorizes on the grant's own subject and
-// `oauth.proxy` scope, so the grant has to survive this hop as itself: a
-// service token names neither and the route answers 403.
+// `oauth.proxy` scope, so the grant has to survive this hop as itself: the
+// gateway's own identity names neither and the route answers 403.
 // =========================================================================
 
 /** The subject `oauth_proxy_grant` mints for a grant pinned to one provider. */
@@ -205,35 +204,37 @@ async function forwardedHeaders(
   return captured!;
 }
 
-/** Claims of the daemon-audience token the proxy forwarded. */
-function forwardedClaims(headers: Headers): TokenClaims {
-  const auth = headers.get("authorization") ?? "";
-  expect(auth).toStartWith("Bearer ");
-  const result = verifyToken(auth.slice(7), "vellum-daemon");
-  expect(result.ok).toBe(true);
-  return (result as { ok: true; claims: TokenClaims }).claims;
+/** Who the proxy told the assistant this is from. */
+function forwardedCaller(headers: Headers): unknown {
+  return JSON.parse(headers.get(CALLER_HEADER) ?? "null");
 }
 
+const GATEWAY = {
+  subject: "svc:gateway:self",
+  scopeProfile: "gateway_service_v1",
+};
+
 describe("runtime proxy without client-facing auth", () => {
-  test("exchanges a presented proxy grant with its subject and profile", async () => {
+  test("passes on a proxy grant's subject and profile", async () => {
     const headers = await forwardedHeaders(NO_AUTH_CONFIG(), {
       headers: { authorization: `Bearer ${mintProxyGrant()}` },
     });
 
-    const claims = forwardedClaims(headers);
-    expect(claims.sub).toBe(PROXY_GRANT_SUB);
-    expect(claims.scope_profile).toBe("oauth_proxy_v1");
+    const caller = forwardedCaller(headers);
+    expect(caller).toEqual({
+      subject: PROXY_GRANT_SUB,
+      scopeProfile: "oauth_proxy_v1",
+    });
   });
 
-  test("mints a service token when no bearer is presented", async () => {
+  test("calls as the gateway when no bearer is presented", async () => {
     const headers = await forwardedHeaders(NO_AUTH_CONFIG());
 
-    const claims = forwardedClaims(headers);
-    expect(claims.sub).toBe("svc:gateway:self");
-    expect(claims.scope_profile).toBe("gateway_service_v1");
+    const caller = forwardedCaller(headers);
+    expect(caller).toEqual(GATEWAY);
   });
 
-  test("mints a service token for a grant this install never signed", async () => {
+  test("calls as the gateway for a grant this install never signed", async () => {
     // The bearer is the shape of a grant and carries no valid signature.
     // Auth being off makes a bearer optional, not an unsigned one credible.
     const forged = `${mintProxyGrant()}tampered`;
@@ -241,12 +242,11 @@ describe("runtime proxy without client-facing auth", () => {
       headers: { authorization: `Bearer ${forged}` },
     });
 
-    const claims = forwardedClaims(headers);
-    expect(claims.sub).toBe("svc:gateway:self");
-    expect(claims.scope_profile).toBe("gateway_service_v1");
+    const caller = forwardedCaller(headers);
+    expect(caller).toEqual(GATEWAY);
   });
 
-  test("mints a service token for an expired grant", async () => {
+  test("calls as the gateway for an expired grant", async () => {
     const expired = mintToken({
       aud: "vellum-gateway",
       sub: PROXY_GRANT_SUB,
@@ -258,38 +258,36 @@ describe("runtime proxy without client-facing auth", () => {
       headers: { authorization: `Bearer ${expired}` },
     });
 
-    const claims = forwardedClaims(headers);
-    expect(claims.scope_profile).toBe("gateway_service_v1");
+    const caller = forwardedCaller(headers);
+    expect(caller).toEqual(GATEWAY);
   });
 
-  test("leaves a broad edge token on the service-token path", async () => {
+  test("calls as the gateway for a broad edge token", async () => {
     // Only the single-route grant is carried through: a broad token reaching
     // the daemon as its own actor principal would hold scopes (admin.write)
-    // the service token does not.
+    // the gateway's own identity does not.
     const headers = await forwardedHeaders(NO_AUTH_CONFIG(), {
       headers: { authorization: `Bearer ${TOKEN}` },
     });
 
-    const claims = forwardedClaims(headers);
-    expect(claims.sub).toBe("svc:gateway:self");
-    expect(claims.scope_profile).toBe("gateway_service_v1");
+    const caller = forwardedCaller(headers);
+    expect(caller).toEqual(GATEWAY);
   });
 
-  test("exchanges the same grant identically when auth is required", async () => {
+  test("treats the same grant identically when auth is required", async () => {
     const grant = `Bearer ${mintProxyGrant()}`;
-    const withoutAuth = forwardedClaims(
+    const withoutAuth = forwardedCaller(
       await forwardedHeaders(NO_AUTH_CONFIG(), {
         headers: { authorization: grant },
       }),
     );
-    const withAuth = forwardedClaims(
+    const withAuth = forwardedCaller(
       await forwardedHeaders(makeConfig(), {
         headers: { authorization: grant },
       }),
     );
 
-    expect(withoutAuth.sub).toBe(withAuth.sub);
-    expect(withoutAuth.scope_profile).toBe(withAuth.scope_profile);
+    expect(withoutAuth).toEqual(withAuth);
   });
 });
 
@@ -412,7 +410,9 @@ describe("runtime proxy OAuth grant path rewrite", () => {
       },
     );
 
-    expect(url).toBe("http://localhost:7821/v1/oauth/proxy/stripe_link/v1/charges");
+    expect(url).toBe(
+      "http://localhost:7821/v1/oauth/proxy/stripe_link/v1/charges",
+    );
   });
 
   test("does not rewrite a host-absolute path without a proxy grant", async () => {

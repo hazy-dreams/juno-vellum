@@ -16,10 +16,7 @@
 
 import { proxyForwardToResponse } from "@vellumai/assistant-client";
 
-import {
-  mintServiceToken,
-  mintUiPageToken,
-} from "../../auth/token-exchange.js";
+import { mintUiPageToken } from "../../auth/token-exchange.js";
 import type { GatewayConfig } from "../../config.js";
 import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { getLogger } from "../../logger.js";
@@ -33,7 +30,6 @@ export function createBrainGraphProxyHandler(config: GatewayConfig) {
     const response = await proxyForwardToResponse(req, {
       baseUrl: config.assistantRuntimeBaseUrl,
       path,
-      serviceToken: mintServiceToken(),
       timeoutMs: config.runtimeTimeoutMs,
       fetchImpl: fetchAssistant,
     });

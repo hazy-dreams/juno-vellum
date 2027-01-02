@@ -27,10 +27,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { encryptFile } from "@vellumai/environments/backup-crypt";
 import { z } from "zod";
 
-import {
-  mintOAuthProxyGrant,
-  mintServiceToken,
-} from "../auth/token-exchange.js";
+import { oauthProxyCaller } from "../auth/token-exchange.js";
 import { fetchImpl, type FetchInit } from "../fetch.js";
 import { getLogger } from "../logger.js";
 import { getGatewaySecurityDir } from "../paths.js";
@@ -159,12 +156,12 @@ async function drive(
     {
       method: init.method ?? "GET",
       headers: {
-        Authorization: `Bearer ${mintOAuthProxyGrant(connection)}`,
         "Content-Type": "application/json",
       },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       signal: requestSignal(deps),
     },
+    oauthProxyCaller(connection),
   );
   if (!response.ok) throw await driveError(response);
   return response;
@@ -258,7 +255,6 @@ async function readAssistantName(deps: DriveDeps): Promise<string> {
   const response = await fetchAssistant(
     `${deps.assistantRuntimeBaseUrl}/v1/identity`,
     {
-      headers: { Authorization: `Bearer ${mintServiceToken()}` },
       signal: requestSignal(deps),
     },
   );

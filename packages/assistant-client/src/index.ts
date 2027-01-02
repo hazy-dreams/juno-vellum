@@ -2,8 +2,7 @@
  * @vellumai/assistant-client
  *
  * Shared gateway-to-assistant-runtime client helpers. This package provides
- * reusable transport primitives for HTTP proxy forwarding and WebSocket
- * upstream construction without coupling to gateway auth internals or
+ * reusable transport primitives for HTTP proxy forwarding without coupling to gateway auth internals or
  * runtime application logic.
  */
 
@@ -22,9 +21,3 @@ export {
   type ProxyForwardOptions,
   type ProxyForwardResult,
 } from "./proxy-forward.js";
-
-export {
-  buildWsUpstreamUrl,
-  type WsUpstreamOptions,
-  type WsUpstreamResult,
-} from "./websocket-upstream.js";

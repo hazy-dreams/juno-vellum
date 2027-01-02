@@ -6,7 +6,6 @@ import { invalidateConfigCache } from "../../../config/loader.js";
 import { isLoopbackAddress } from "../auth.js";
 import {
   apiRateLimiter,
-  ipRateLimiter,
   isRateLimitExemptEndpoint,
   loopbackApiRateLimiter,
   refreshAuthenticatedApiRateLimit,
@@ -135,13 +134,11 @@ describe("authenticated API rate limit is configurable", () => {
     expect(apiRateLimiter.check("cfg-reload-2", "/v1/test").limit).toBe(500);
   });
 
-  test("override leaves the loopback and unauthenticated budgets unchanged", () => {
+  test("override leaves the loopback budget unchanged", () => {
     applyConfig({ apiRateLimit: { authenticatedMaxRequestsPerMinute: 750 } });
     expect(apiRateLimiter.check("cfg-auth-key", "/v1/test").limit).toBe(750);
-    // Loopback (1200) and unauthenticated (20) budgets are fixed.
     expect(
       loopbackApiRateLimiter.check("cfg-loopback-key", "/v1/test").limit,
     ).toBe(1200);
-    expect(ipRateLimiter.check("cfg-ip-key", "/v1/test").limit).toBe(20);
   });
 });

@@ -110,7 +110,7 @@ import {
   type RuntimeTestServer,
   serveRuntime,
 } from "../runtime/__tests__/runtime-test-server.js";
-import { mintActorToken } from "../runtime/__tests__/runtime-ws-test-utils.js";
+import { actorHeaders } from "../runtime/__tests__/runtime-ws-test-utils.js";
 import type { ApprovalConversationGenerator } from "../runtime/http-types.js";
 import * as pendingInteractions from "../runtime/pending-interactions.js";
 
@@ -305,9 +305,7 @@ function makePendingApprovalConversation(
 // Tests
 // ---------------------------------------------------------------------------
 
-const AUTH_HEADERS = {
-  Authorization: `Bearer ${mintActorToken("test-principal-id")}`,
-};
+const AUTH_HEADERS = actorHeaders("test-principal-id");
 
 describe("POST /v1/messages — queue-if-busy and hub publishing", () => {
   let server: RuntimeTestServer;

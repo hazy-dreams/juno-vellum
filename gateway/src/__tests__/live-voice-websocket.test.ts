@@ -529,15 +529,21 @@ describe("getLiveVoiceWebsocketHandlers", () => {
     globalThis.WebSocket = OriginalWebSocket;
   });
 
-  test("open targets the runtime live voice websocket with a service token", async () => {
+  test("open targets the runtime live voice websocket", async () => {
     const ws = makeLiveVoiceWs();
 
     handlers.open(ws as never);
 
     const MockWS = globalThis.WebSocket as unknown as ReturnType<typeof mock>;
-    const calledUrl = (MockWS.mock.calls[0] as unknown[])[0] as string;
+    const [calledUrl, options] = MockWS.mock.calls[0] as unknown[];
+    expect(options).toEqual({
+      headers: {
+        "x-vellum-caller":
+          '{"subject":"svc:gateway:self","scopeProfile":"gateway_service_v1"}',
+      },
+    });
     expect(calledUrl).toStartWith(
-      `ws+unix://${getAssistantLinePath()}:/v1/live-voice?token=ey`,
+      `ws+unix://${getAssistantLinePath()}:/v1/live-voice?`,
     );
   });
 

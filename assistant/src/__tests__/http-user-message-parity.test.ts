@@ -181,7 +181,6 @@ const _testAuthContext: AuthContext = {
     "feature_flags.read",
     "feature_flags.write",
   ]),
-  policyEpoch: 1,
 };
 
 // ── Helper: create a minimal mock conversation ─────────────────────────────

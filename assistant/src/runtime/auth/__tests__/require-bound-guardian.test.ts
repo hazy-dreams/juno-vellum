@@ -22,7 +22,6 @@ function ctx(actorPrincipalId?: string): AuthContext {
     actorPrincipalId,
     scopeProfile: "actor_client_v1",
     scopes: new Set(),
-    policyEpoch: 0,
   };
 }
 

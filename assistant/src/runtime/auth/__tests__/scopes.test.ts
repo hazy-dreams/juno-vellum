@@ -30,7 +30,6 @@ function makeCtx(profile: ScopeProfile): AuthContext {
     assistantId: "self",
     scopeProfile: profile,
     scopes: resolveScopeProfile(profile),
-    policyEpoch: 1,
   };
 }
 

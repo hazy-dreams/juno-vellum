@@ -73,7 +73,6 @@ function context(
     actorPrincipalId: principalType === "actor" ? "user-123" : undefined,
     scopeProfile,
     scopes: resolveScopeProfile(scopeProfile),
-    policyEpoch: 0,
   };
 }
 

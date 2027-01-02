@@ -11,13 +11,13 @@ import { normalizeHttpPublicBaseUrl } from "@vellumai/service-contracts/ingress"
 import type { RuntimeInboundPayload } from "@vellumai/gateway-client";
 import type { ChannelId } from "../channels/types.js";
 import type { ConfigFileCache } from "../config-file-cache.js";
-import {
-  mintIngressToken,
-  mintRelayToken,
-  mintServiceToken,
-} from "../auth/token-exchange.js";
+import { mintRelayToken } from "../auth/token-exchange.js";
 import type { GatewayConfig } from "../config.js";
-import { fetchAssistant } from "./assistant-line.js";
+import {
+  type AssistantCaller,
+  fetchAssistant,
+  WEBHOOK_INGRESS,
+} from "./assistant-line.js";
 import { getLogger } from "../logger.js";
 
 const log = getLogger("runtime-client");
@@ -118,37 +118,19 @@ function cbOnFailure(): void {
 
 // ── Transport helpers ────────────────────────────────────────────────
 
-/**
- * Build headers for ingress requests (webhook-originated traffic).
- * Mints a short-lived ingress token per-request.
- */
-function ingressHeaders(
-  extra?: Record<string, string>,
-): Record<string, string> {
-  return { ...extra, Authorization: `Bearer ${mintIngressToken()}` };
-}
-
-/**
- * Build headers for service requests (gateway-originated traffic).
- * Mints a short-lived service token per-request.
- */
-function serviceHeaders(
-  extra?: Record<string, string>,
-): Record<string, string> {
-  return { ...extra, Authorization: `Bearer ${mintServiceToken()}` };
-}
-
 async function timedFetch(
   url: string,
   init: RequestInit,
   timeoutMs: number,
+  caller?: AssistantCaller,
 ): Promise<Response> {
   const { controller, clear } = createTimeoutController(timeoutMs);
   try {
-    return await fetchAssistant(url, {
-      ...init,
-      signal: controller.signal,
-    });
+    return await fetchAssistant(
+      url,
+      { ...init, signal: controller.signal },
+      caller,
+    );
   } finally {
     clear();
   }
@@ -245,10 +227,11 @@ export async function forwardToRuntime(
         url,
         {
           method: "POST",
-          headers: ingressHeaders(extraHeaders),
+          headers: extraHeaders,
           body: JSON.stringify(payload),
         },
         config.runtimeTimeoutMs,
+        WEBHOOK_INGRESS,
       );
 
       if (response.status >= 400 && response.status < 500) {
@@ -314,7 +297,7 @@ export async function resetConversation(
       url,
       {
         method: "DELETE",
-        headers: serviceHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sourceChannel,
           conversationExternalId,
@@ -345,7 +328,7 @@ export type UploadAttachmentInput = {
   /**
    * Set to true when the upload comes from a channel ingress where the
    * actor has been resolved to a guardian binding. Forwarded to the
-   * assistant; the assistant only honors it for service-token callers.
+   * assistant; the assistant only honors it when the gateway calls as itself.
    */
   trustedSource?: boolean;
 };
@@ -538,7 +521,7 @@ export async function forwardTwilioVoiceWebhook(
       url,
       {
         method: "POST",
-        headers: serviceHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ params, originalUrl }),
       },
       config.runtimeTimeoutMs,
@@ -603,7 +586,7 @@ export async function forwardTwilioStatusWebhook(
       url,
       {
         method: "POST",
-        headers: serviceHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ params }),
       },
       config.runtimeTimeoutMs,
@@ -648,7 +631,7 @@ export async function uploadAttachment(
       url,
       {
         method: "POST",
-        headers: serviceHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
       },
       config.runtimeTimeoutMs,
@@ -709,7 +692,7 @@ export async function forwardOAuthCallback(
       url,
       {
         method: "POST",
-        headers: serviceHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ state, code, error, iss }),
       },
       config.runtimeTimeoutMs,

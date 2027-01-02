@@ -30,7 +30,6 @@ import {
 } from "@vellumai/environments/backup-lock";
 import { getOwnBackupsDir } from "@vellumai/environments/backups-dir";
 
-import { mintServiceToken } from "../auth/token-exchange.js";
 import { readConfigFileOrEmpty } from "../config-file-utils.js";
 import { fetchAssistant } from "../runtime/assistant-line.js";
 import { isPlatformMode } from "../feature-flag-resolver.js";
@@ -229,7 +228,6 @@ async function performBackup(
   // the download undeadlined, so a body stalling mid-transfer would hang
   // `performBackup` forever — and with it the `snapshotInProgress` mutex,
   // which only releases in this function's caller.
-  const serviceToken = mintServiceToken();
   const controller = new AbortController();
   const timeoutId = setTimeout(
     () => controller.abort(),
@@ -244,7 +242,6 @@ async function performBackup(
       {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${serviceToken}`,
           "Content-Type": "application/json",
         },
         body: await exportRequestBody(),

@@ -57,10 +57,9 @@ export type SttStreamSocketData = RuntimeAudioStreamState & {
  * to the runtime's /v1/stt/stream endpoint.
  *
  * The gateway authenticates the downstream client using an edge JWT and
- * then opens an upstream connection to the runtime with a short-lived
- * gateway service token. This keeps the runtime unreachable from the
- * public internet while allowing authenticated clients to stream audio
- * for real-time transcription.
+ * then opens an upstream connection to the runtime over its private line.
+ * This keeps the runtime unreachable from the network while allowing
+ * authenticated clients to stream audio for real-time transcription.
  */
 export function createSttStreamWebsocketHandler(config: GatewayConfig) {
   return function handleUpgrade(

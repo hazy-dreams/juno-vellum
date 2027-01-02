@@ -8,7 +8,6 @@
  * the gateway's own entry.
  */
 
-import { mintServiceToken } from "../../auth/token-exchange.js";
 import type { GatewayConfig } from "../../config.js";
 import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { getLogger } from "../../logger.js";
@@ -56,9 +55,6 @@ async function fetchAssistantPs(
 
     const response = await fetchAssistant(url, {
       signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${mintServiceToken()}`,
-      },
     });
 
     clearTimeout(timeoutId);

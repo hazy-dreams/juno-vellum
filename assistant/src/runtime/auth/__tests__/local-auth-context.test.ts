@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { DAEMON_INTERNAL_ASSISTANT_ID } from "../../assistant-scope.js";
 import { buildLocalAuthContext } from "../../local-actor-identity.js";
-import { CURRENT_POLICY_EPOCH } from "../policy.js";
 import { resolveScopeProfile } from "../scopes.js";
 
 describe("buildLocalAuthContext", () => {
@@ -39,11 +38,6 @@ describe("buildLocalAuthContext", () => {
     expect(ctx.scopes.has("local.all")).toBe(true);
   });
 
-  test("uses current policy epoch", () => {
-    const ctx = buildLocalAuthContext("session-abc");
-    expect(ctx.policyEpoch).toBe(CURRENT_POLICY_EPOCH);
-  });
-
   test("does not set actorPrincipalId", () => {
     const ctx = buildLocalAuthContext("session-abc");
     expect(ctx.actorPrincipalId).toBeUndefined();
@@ -57,7 +51,6 @@ describe("buildLocalAuthContext", () => {
     expect(typeof ctx.principalType).toBe("string");
     expect(typeof ctx.assistantId).toBe("string");
     expect(typeof ctx.scopeProfile).toBe("string");
-    expect(typeof ctx.policyEpoch).toBe("number");
     expect(ctx.scopes).toBeDefined();
     expect(typeof ctx.scopes.has).toBe("function");
   });

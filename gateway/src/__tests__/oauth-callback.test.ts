@@ -86,8 +86,9 @@ describe("OAuth callback handler", () => {
     expect(sentBody.error).toBeUndefined();
     expect(sentBody.iss).toBeUndefined();
 
-    const headers = calledInit.headers as Record<string, string>;
-    expect(headers["Authorization"]).toMatch(/^Bearer ey/);
+    expect(new Headers(calledInit.headers).get("x-vellum-caller")).toBe(
+      '{"subject":"svc:gateway:self","scopeProfile":"gateway_service_v1"}',
+    );
   });
 
   test("missing state parameter returns 400 error page", async () => {
@@ -330,7 +331,8 @@ describe("OAuth callback handler", () => {
     await handler(req);
 
     const calledInit = (fetchMock.mock.calls[0] as unknown[])[1] as RequestInit;
-    const headers = calledInit.headers as Record<string, string>;
-    expect(headers["Authorization"]).toMatch(/^Bearer ey/);
+    expect(new Headers(calledInit.headers).get("x-vellum-caller")).toBe(
+      '{"subject":"svc:gateway:self","scopeProfile":"gateway_service_v1"}',
+    );
   });
 });

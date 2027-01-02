@@ -38,7 +38,6 @@ beforeEach(() => {
       fetchCalls.push({ url: String(url), init: init ?? {} });
       return fetchResult();
     },
-    mintToken: () => "svc-token",
     baseUrl: "http://127.0.0.1:7821",
     log: {
       error: (detail, msg) => {
@@ -65,8 +64,6 @@ describe("reportMissingGuardian", () => {
     expect(fetchCalls[0].url).toBe(
       "http://127.0.0.1:7821/v1/internal/telemetry/watchdog",
     );
-    const headers = fetchCalls[0].init.headers as Record<string, string>;
-    expect(headers.Authorization).toBe("Bearer svc-token");
     expect(JSON.parse(String(fetchCalls[0].init.body))).toEqual({
       check_name: GUARDIAN_MISSING_CHECK_NAME,
       detail: { has_contacts: true, has_actor_tokens: false },

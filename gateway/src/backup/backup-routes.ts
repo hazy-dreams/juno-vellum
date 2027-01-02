@@ -24,7 +24,6 @@ import {
 } from "@vellumai/environments/backups-dir";
 
 import { getExternalAssistantId } from "../auth/guardian-bootstrap.js";
-import { mintServiceToken } from "../auth/token-exchange.js";
 import { readConfigFileOrEmpty } from "../config-file-utils.js";
 import { fetchAssistant } from "../runtime/assistant-line.js";
 import { getLogger } from "../logger.js";
@@ -230,7 +229,6 @@ export function createRestoreBackupHandler(deps: BackupRouteDeps) {
     const response = await proxyForwardToResponse(req, {
       baseUrl: deps.assistantRuntimeBaseUrl,
       path: "/v1/backups/restore",
-      serviceToken: mintServiceToken(),
       timeoutMs: RESTORE_TIMEOUT_MS,
       // Without this the runtime gives up after 5 minutes regardless.
       fetchImpl: (input, init) =>

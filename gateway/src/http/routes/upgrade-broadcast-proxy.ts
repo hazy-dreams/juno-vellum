@@ -2,13 +2,12 @@
  * Gateway proxy for the daemon upgrade-broadcast control-plane endpoint.
  *
  * Follows the same forwarding pattern as channel-readiness-proxy.ts:
- * strips hop-by-hop headers, replaces the client's edge JWT with a
- * minted service token, and proxies the request to the daemon.
+ * strips hop-by-hop headers and the client's edge JWT, and proxies the
+ * request to the daemon as the gateway.
  */
 
 import { proxyForwardToResponse } from "@vellumai/assistant-client";
 
-import { mintServiceToken } from "../../auth/token-exchange.js";
 import type { GatewayConfig } from "../../config.js";
 import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { getLogger } from "../../logger.js";
@@ -24,7 +23,6 @@ export function createUpgradeBroadcastProxyHandler(config: GatewayConfig) {
     const response = await proxyForwardToResponse(req, {
       baseUrl: config.assistantRuntimeBaseUrl,
       path: "/v1/admin/upgrade-broadcast",
-      serviceToken: mintServiceToken(),
       timeoutMs: config.runtimeTimeoutMs,
       fetchImpl: fetchAssistant,
     });

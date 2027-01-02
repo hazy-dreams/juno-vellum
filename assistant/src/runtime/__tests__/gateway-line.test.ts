@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import { GatewayLine } from "../gateway-line.js";
 import { RuntimeHttpServer } from "../http-server.js";
-import { mintGatewayToken } from "./runtime-ws-test-utils.js";
+import { gatewayHeaders } from "./runtime-ws-test-utils.js";
 
 let dir: string;
 let path: string;
@@ -38,7 +38,9 @@ test("only the owner can open the line, and it takes WebSocket upgrades", async 
 
   const closed = new Promise<CloseEvent>((resolve) => {
     const ws = new WebSocket(
-      `ws+unix://${path}:/v1/live-voice?token=${mintGatewayToken()}`,
+      `ws+unix://${path}:/v1/live-voice`,
+      // The DOM type knows only protocols here; Bun also takes headers.
+      { headers: gatewayHeaders } as unknown as string[],
     );
     ws.onopen = () => ws.close(1000);
     ws.onclose = resolve;

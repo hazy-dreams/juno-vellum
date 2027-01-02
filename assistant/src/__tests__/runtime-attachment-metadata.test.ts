@@ -40,8 +40,8 @@ import {
   serveRuntime,
 } from "../runtime/__tests__/runtime-test-server.js";
 import {
-  mintActorToken,
-  mintGatewayToken,
+  actorHeaders,
+  gatewayHeaders,
 } from "../runtime/__tests__/runtime-ws-test-utils.js";
 import * as pendingInteractions from "../runtime/pending-interactions.js";
 import { resetDbForTesting } from "./db-test-helpers.js";
@@ -61,8 +61,8 @@ afterAll(() => {
   resetDbForTesting();
 });
 
-const AUTH_HEADERS = { Authorization: `Bearer ${mintActorToken()}` };
-const GATEWAY_HEADERS = { Authorization: `Bearer ${mintGatewayToken()}` };
+const AUTH_HEADERS = actorHeaders();
+const GATEWAY_HEADERS = gatewayHeaders;
 
 describe("Runtime attachment metadata", () => {
   let server: RuntimeTestServer;

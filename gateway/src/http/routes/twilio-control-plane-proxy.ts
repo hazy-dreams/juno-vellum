@@ -7,7 +7,6 @@
 
 import { proxyForward } from "@vellumai/assistant-client";
 
-import { mintServiceToken } from "../../auth/token-exchange.js";
 import type { GatewayConfig } from "../../config.js";
 import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { getLogger } from "../../logger.js";
@@ -25,7 +24,6 @@ export function createTwilioControlPlaneProxyHandler(config: GatewayConfig) {
       baseUrl: config.assistantRuntimeBaseUrl,
       path: upstreamPath,
       search: upstreamSearch,
-      serviceToken: mintServiceToken(),
       timeoutMs: config.runtimeTimeoutMs,
       fetchImpl: fetchAssistant,
     });

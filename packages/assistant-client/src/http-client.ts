@@ -1,8 +1,8 @@
 /**
  * Reusable HTTP request helpers for gateway-to-assistant-runtime communication.
  *
- * Provides upstream URL construction, service-token auth header injection,
- * timeout handling, and hop-by-hop header stripping. These primitives are
+ * Provides upstream URL construction, timeout handling, and hop-by-hop header
+ * stripping. These primitives are
  * consumed by proxy-forward (control-plane proxying) and directly by
  * gateway routes that need non-proxy HTTP calls to the runtime.
  */
@@ -77,7 +77,7 @@ export function buildUpstreamUrl(
 }
 
 // ---------------------------------------------------------------------------
-// Auth header injection
+// Request headers
 // ---------------------------------------------------------------------------
 
 /**
@@ -85,20 +85,13 @@ export function buildUpstreamUrl(
  *
  * - Strips hop-by-hop headers from the source
  * - Removes the incoming `host` and `authorization` headers
- * - Injects a `Bearer <serviceToken>` authorization header
  *
- * The caller provides the `serviceToken`; this package is intentionally
- * agnostic to the token minting mechanism so it can be used without
- * importing gateway auth internals.
+ * A client's own token is for the gateway and never travels further.
  */
-export function prepareUpstreamHeaders(
-  source: Headers,
-  serviceToken: string,
-): Headers {
+export function prepareUpstreamHeaders(source: Headers): Headers {
   const cleaned = stripHopByHop(source);
   cleaned.delete("host");
   cleaned.delete("authorization");
-  cleaned.set("authorization", `Bearer ${serviceToken}`);
   return cleaned;
 }
 

@@ -84,7 +84,6 @@ function context(
     actorPrincipalId,
     scopeProfile,
     scopes: resolveScopeProfile(scopeProfile),
-    policyEpoch: 0,
   };
 }
 

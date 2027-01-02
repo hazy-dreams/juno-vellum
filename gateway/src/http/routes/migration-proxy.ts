@@ -2,8 +2,8 @@
  * Gateway proxies for the daemon migration export/import endpoints.
  *
  * Follows the same forwarding pattern as upgrade-broadcast-proxy.ts:
- * strips hop-by-hop headers, replaces the client's edge JWT with a
- * minted service token, and proxies the request to the daemon.
+ * strips hop-by-hop headers and the client's edge JWT, and proxies the
+ * request to the daemon as the gateway.
  *
  * The import handler has two shapes:
  *
@@ -36,7 +36,6 @@ import {
 } from "@vellumai/assistant-client";
 import { z } from "zod";
 
-import { mintServiceToken } from "../../auth/token-exchange.js";
 import {
   exportRequestBody,
   restoreAccessData,
@@ -79,7 +78,6 @@ export function createMigrationExportProxyHandler(config: GatewayConfig) {
     const response = await proxyForwardToResponse(exportRequest, {
       baseUrl: config.assistantRuntimeBaseUrl,
       path: "/v1/migrations/export",
-      serviceToken: mintServiceToken(),
       timeoutMs: MIGRATION_TIMEOUT_MS,
       fetchImpl: fetchAssistant,
     });
@@ -206,10 +204,7 @@ async function handleAsyncJsonImport(
   };
   jobs.set(jobId, job);
 
-  const reqHeaders = prepareUpstreamHeaders(
-    new Headers(req.headers),
-    mintServiceToken(),
-  );
+  const reqHeaders = prepareUpstreamHeaders(new Headers(req.headers));
   reqHeaders.set("content-type", "application/json");
   reqHeaders.set("content-length", String(Buffer.byteLength(bodyText)));
 
@@ -422,7 +417,6 @@ async function handleSyncBytesImport(
     await proxyForwardToResponse(req, {
       baseUrl: config.assistantRuntimeBaseUrl,
       path: "/v1/migrations/import",
-      serviceToken: mintServiceToken(),
       timeoutMs: MIGRATION_TIMEOUT_MS,
       fetchImpl: fetchAssistant,
     }),

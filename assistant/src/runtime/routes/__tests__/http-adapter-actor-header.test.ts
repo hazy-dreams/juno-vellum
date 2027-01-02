@@ -38,7 +38,6 @@ function buildAuthContext(overrides: Partial<AuthContext>): AuthContext {
     assistantId: "self",
     scopeProfile: "gateway_service_v1",
     scopes: resolveScopeProfile("gateway_service_v1"),
-    policyEpoch: 0,
     ...overrides,
   };
 }

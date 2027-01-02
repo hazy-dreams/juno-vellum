@@ -15,7 +15,7 @@ import {
   loadOrCreateSigningKey,
   initSigningKey,
 } from "./auth/token-service.js";
-import { validateEdgeToken, mintServiceToken } from "./auth/token-exchange.js";
+import { validateEdgeToken } from "./auth/token-exchange.js";
 import { findGuardianForChannelActor } from "./auth/guardian-bootstrap.js";
 import {
   EmailConfigSchema,
@@ -954,7 +954,7 @@ async function main() {
     },
 
     // ── Vercel control plane ──
-    // The dedicated proxy mints a gateway service token, so the daemon
+    // The dedicated proxy calls the daemon as the gateway, so the daemon
     // never sees the caller's scopes. Edge-scoped auth is the check.
     {
       path: "/v1/integrations/vercel/config",
@@ -2187,7 +2187,6 @@ async function main() {
           `${config.assistantRuntimeBaseUrl}/v1/health`,
           {
             signal: AbortSignal.timeout(3000),
-            headers: { authorization: `Bearer ${mintServiceToken()}` },
           },
         );
         if (upstream.ok) {

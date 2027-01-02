@@ -42,28 +42,16 @@ mock.module("../../apps/app-store.js", () => ({
 }));
 
 const { setDbReady } = await import("../../daemon/daemon-readiness.js");
-const { CURRENT_POLICY_EPOCH } = await import("../auth/policy.js");
-const { mintToken } = await import("../auth/token-service.js");
 const { ASSISTANT_URL, serveRuntime } =
   await import("./runtime-test-server.js");
-
-/** A desktop/web client token: `actor_client_v1` carries settings.read. */
-const ACTOR_JWT = mintToken({
-  aud: "vellum-daemon",
-  sub: "actor:self:test-principal",
-  scope_profile: "actor_client_v1",
-  policy_epoch: CURRENT_POLICY_EPOCH,
-  ttlSeconds: 3600,
-});
+const { actorHeaders, callerHeaders } =
+  await import("./runtime-ws-test-utils.js");
 
 /** The grant `assistant oauth proxy-url` hands to a third-party binary. */
-const PROXY_GRANT_JWT = mintToken({
-  aud: "vellum-daemon",
-  sub: "local:self:oauth-proxy.stripe_link",
-  scope_profile: "oauth_proxy_v1",
-  policy_epoch: CURRENT_POLICY_EPOCH,
-  ttlSeconds: 3600,
-});
+const PROXY_GRANT = callerHeaders(
+  "local:self:oauth-proxy.stripe_link",
+  "oauth_proxy_v1",
+);
 
 describe("GET /pages/:appId enforces its route policy", () => {
   let server: Awaited<ReturnType<typeof serveRuntime>>;
@@ -77,14 +65,15 @@ describe("GET /pages/:appId enforces its route policy", () => {
     await server?.stop();
   });
 
-  function fetchPage(token: string, appId = APP_ID): Promise<Response> {
-    return server.fetch(`${ASSISTANT_URL}/pages/${appId}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+  function fetchPage(
+    headers: Record<string, string>,
+    appId = APP_ID,
+  ): Promise<Response> {
+    return server.fetch(`${ASSISTANT_URL}/pages/${appId}`, { headers });
   }
 
   test("serves the page to a client holding settings.read", async () => {
-    const response = await fetchPage(ACTOR_JWT);
+    const response = await fetchPage(actorHeaders());
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe(
@@ -97,7 +86,7 @@ describe("GET /pages/:appId enforces its route policy", () => {
   });
 
   test("refuses an oauth_proxy_v1 grant", async () => {
-    const response = await fetchPage(PROXY_GRANT_JWT);
+    const response = await fetchPage(PROXY_GRANT);
 
     expect(response.status).toBe(403);
     const body = (await response.json()) as { error: { code: string } };
@@ -111,7 +100,7 @@ describe("GET /pages/:appId enforces its route policy", () => {
   });
 
   test("an unknown app is a 404, not a 500", async () => {
-    const response = await fetchPage(ACTOR_JWT, "no-such-app");
+    const response = await fetchPage(actorHeaders(), "no-such-app");
 
     expect(response.status).toBe(404);
   });
@@ -120,7 +109,7 @@ describe("GET /pages/:appId enforces its route policy", () => {
     // The router percent-decodes its path params, so the handler is asked to
     // resolve "../foo". Traversal is refused either way; the caller reads it
     // as an app that does not exist rather than a fault in the daemon.
-    const response = await fetchPage(ACTOR_JWT, "%2E%2E%2Ffoo");
+    const response = await fetchPage(actorHeaders(), "%2E%2E%2Ffoo");
 
     expect(response.status).toBe(404);
     expect(await response.text()).not.toContain("..");

@@ -109,15 +109,15 @@ export function watchStreamUpstreamParams(
 /**
  * Create the upgrade handler for `/v1/watch/stream`.
  *
- * Authenticates the downstream caller here and dials upstream with a
- * short-lived service token, which is what lets the runtime resolve the acting
+ * Authenticates the downstream caller here and dials upstream as the
+ * gateway, which is what lets the runtime resolve the acting
  * principal from its own guardian rather than from anything the client sent.
  *
  * **Guardian-only, the way live voice is, and for a sharper reason.** The
  * daemon resolves whose screen to observe from the guardian binding and never
  * from the request, so a session opened by any other actor is still bound to
  * the guardian and still reads the guardian's screen. The proxy also replaces
- * the caller's identity with a service token upstream, leaving the daemon no
+ * the caller's identity with the gateway's own, leaving the daemon no
  * way to tell one actor from another. This upgrade is therefore the only place
  * a non-guardian actor can be refused, so it is refused here.
  */

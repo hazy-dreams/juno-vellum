@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from "bun:test";
 
 import { RuntimeHttpServer } from "../http-server.js";
-import { mintGatewayToken, upgradeHeaders } from "./runtime-ws-test-utils.js";
+import { gatewayHeaders, upgradeHeaders } from "./runtime-ws-test-utils.js";
 
 describe("Watch capture target through the shared runtime upgrade", () => {
   function upgrade(params: string) {
@@ -11,8 +11,8 @@ describe("Watch capture target through the shared runtime upgrade", () => {
     };
     const response = runtime["handleWatchStreamUpgrade"](
       new Request(
-        `http://127.0.0.1/v1/watch/stream?token=${mintGatewayToken()}&mimeType=audio/pcm&sampleRate=16000&${params}`,
-        { headers: upgradeHeaders },
+        `http://127.0.0.1/v1/watch/stream?mimeType=audio/pcm&sampleRate=16000&${params}`,
+        { headers: { ...upgradeHeaders, ...gatewayHeaders } },
       ),
       server as unknown as ReturnType<typeof Bun.serve>,
     );

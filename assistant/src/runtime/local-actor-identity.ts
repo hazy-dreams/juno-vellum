@@ -16,7 +16,6 @@ import {
 } from "../contacts/guardian-delivery-reader.js";
 import { getLogger } from "../util/logger.js";
 import { DAEMON_INTERNAL_ASSISTANT_ID } from "./assistant-scope.js";
-import { CURRENT_POLICY_EPOCH } from "./auth/policy.js";
 import { resolveScopeProfile } from "./auth/scopes.js";
 import type { AuthContext } from "./auth/types.js";
 
@@ -38,7 +37,6 @@ export function buildLocalAuthContext(conversationId: string): AuthContext {
     conversationId,
     scopeProfile: "local_v1",
     scopes: resolveScopeProfile("local_v1"),
-    policyEpoch: CURRENT_POLICY_EPOCH,
   };
 }
 

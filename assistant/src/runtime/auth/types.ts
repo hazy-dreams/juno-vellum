@@ -9,15 +9,18 @@
 // Scope profiles — named bundles of permissions
 // ---------------------------------------------------------------------------
 
-export type ScopeProfile =
-  | "actor_client_v1"
-  | "contact_client_v1"
-  | "gateway_ingress_v1"
-  | "gateway_service_v1"
-  | "local_v1"
-  | "oauth_proxy_v1"
-  | "speech_relay_v1"
-  | "ui_page_v1";
+export const SCOPE_PROFILES = [
+  "actor_client_v1",
+  "contact_client_v1",
+  "gateway_ingress_v1",
+  "gateway_service_v1",
+  "local_v1",
+  "oauth_proxy_v1",
+  "speech_relay_v1",
+  "ui_page_v1",
+] as const;
+
+export type ScopeProfile = (typeof SCOPE_PROFILES)[number];
 
 // ---------------------------------------------------------------------------
 // Individual scope strings
@@ -81,5 +84,4 @@ export interface AuthContext {
   conversationId?: string;
   scopeProfile: ScopeProfile;
   scopes: ReadonlySet<Scope>;
-  policyEpoch: number;
 }

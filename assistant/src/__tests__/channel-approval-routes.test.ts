@@ -1065,10 +1065,6 @@ describe("deliver-once idempotency guard", () => {
   });
 });
 
-// Sections 28-29 (verifyGatewayOrigin / gatewayOriginSecret integration) removed:
-// gateway-origin proof is now handled by JWT auth — the gateway proves its
-// identity by minting a daemon-audience token with the shared signing key.
-
 // ═══════════════════════════════════════════════════════════════════════════
 // Conversational approval engine — standard path
 // ═══════════════════════════════════════════════════════════════════════════

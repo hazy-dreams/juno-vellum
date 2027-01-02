@@ -27,7 +27,6 @@ import {
   resolveCredentialWithRefresh,
   verifySecretWithRefresh,
 } from "../../credential-refresh.js";
-import { mintServiceToken } from "../../auth/token-exchange.js";
 import { getLogger } from "../../logger.js";
 import { fetchAssistant } from "../../runtime/assistant-line.js";
 import { verifySignedQueryHandshake } from "../plugin-ingress-handshake.js";
@@ -256,7 +255,6 @@ async function deliverFrame(
       {
         method: "POST",
         headers: {
-          authorization: `Bearer ${mintServiceToken()}`,
           "content-type":
             typeof frame === "string"
               ? "text/plain; charset=utf-8"

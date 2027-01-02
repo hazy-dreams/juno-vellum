@@ -23,8 +23,7 @@
  * is gone.
  *
  * Route policy: the upgrade is gated exactly as `/v1/stt/stream` is, in
- * `http-server.ts`: private-network peer and origin, then an `svc_gateway`
- * service token. A WebSocket upgrade never reaches the shared `ROUTES` array,
+ * `http-server.ts`: the caller must be `svc_gateway`. A WebSocket upgrade never reaches the shared `ROUTES` array,
  * whose `policy` block the HTTP adapter evaluates per JSON request, so the
  * gate is the upgrade handler's rather than a `RoutePolicy` value. The gateway
  * authenticates the downstream actor before it dials upstream
@@ -729,11 +728,9 @@ function stopQuietly(transcriber: StreamingTranscriber | null): void {
  * The principal comes from that binding rather than from anything the request
  * carries, because the request cannot carry a trustworthy one. The gateway
  * authenticates the downstream client's edge JWT and then dials the runtime on
- * a fresh socket bearing only its own service token
- * (`gateway/src/http/routes/stt-stream-websocket.ts`), so an actor claim on
- * the upgrade is never the gateway's word about who the client is. Honouring
- * one would let any caller holding the service token bind a session, and the
- * screen reads it drives, to somebody else's principal.
+ * a fresh socket as itself (`gateway/src/http/routes/watch-stream-websocket.ts`),
+ * so an actor claim on the upgrade is never the gateway's word about who the
+ * client is.
  *
  * It is the same binding `live-voice-session.ts` stamps its turns with,
  * so a watch session observes the principal the host-proxy result routes match

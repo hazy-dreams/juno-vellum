@@ -50,7 +50,6 @@ function buildAuthContext(overrides: Partial<AuthContext> = {}): AuthContext {
     assistantId: "self",
     scopeProfile: "local_v1",
     scopes: resolveScopeProfile("local_v1"),
-    policyEpoch: 0,
     ...overrides,
   };
 }

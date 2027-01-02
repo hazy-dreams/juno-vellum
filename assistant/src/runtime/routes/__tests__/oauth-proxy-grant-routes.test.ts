@@ -75,7 +75,9 @@ mock.module("../../../util/logger.js", () => ({
     }),
 }));
 
-const { buildAuthContext } = await import("../../auth/context.js");
+const { readCaller } = await import("../../auth/caller.js");
+const { callerHeaders } =
+  await import("../../__tests__/runtime-ws-test-utils.js");
 const { enforcePolicy, LOCAL_PRINCIPALS } =
   await import("../../auth/route-policy.js");
 const { initAuthSigningKey, verifyToken } =
@@ -369,18 +371,18 @@ describe("connection failures", () => {
 // ── Reach of the grant ──────────────────────────────────────────────────────
 
 describe("what the grant opens", () => {
-  // The gateway verifies the grant and mints the assistant's token with the
-  // same subject and profile.
+  // The gateway verifies the grant and passes on its subject and profile.
   function authContextFor(token: string) {
-    const result = buildAuthContext({
-      ...claimsOf(token),
-      aud: "vellum-daemon",
-    });
-    expect(result.ok).toBe(true);
-    if (!result.ok) {
-      throw new Error("The grant did not authenticate");
+    const { sub, scope_profile } = claimsOf(token);
+    const ctx = readCaller(
+      new Request("http://assistant/", {
+        headers: callerHeaders(sub, scope_profile),
+      }),
+    );
+    if (!ctx) {
+      throw new Error("The grant names no caller");
     }
-    return result.context;
+    return ctx;
   }
 
   test("passes the passthrough route's policy and no wider one", async () => {

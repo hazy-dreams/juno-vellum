@@ -154,7 +154,6 @@ async function requestWithProvider<T>(
     let proc: ReturnType<typeof Bun.spawn>;
     try {
       proc = Bun.spawn(args, {
-        windowsHide: true,
         stdout: "pipe",
         stderr: "pipe",
       });

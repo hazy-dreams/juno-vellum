@@ -75,7 +75,7 @@ async function revealCredential(
       "--field",
       field,
     ],
-    { windowsHide: true, stdout: "pipe", stderr: "pipe" },
+    { stdout: "pipe", stderr: "pipe" },
   );
   const stdout = await new Response(proc.stdout).text();
   const exitCode = await proc.exited;

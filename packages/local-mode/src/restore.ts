@@ -29,7 +29,7 @@ export function runRestore(
         "--from",
         backupPath,
       ],
-      { stdio: "pipe", windowsHide: true },
+      { stdio: "pipe" },
     );
 
     // Closed early when the CLI stops before reading it, and says why itself.

@@ -141,7 +141,6 @@ function runStep(
     env: envWithBunPath(process.env),
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
-    windowsHide: true,
   });
   if (result.error || result.status !== 0) {
     const output = `${result.stdout ?? ""}${result.stderr ?? ""}`
@@ -326,7 +325,6 @@ export async function switchLocalRuntime(
   const wake = spawnSync(command, [...args, "wake", assistantId], {
     stdio: "inherit",
     env: process.env,
-    windowsHide: true,
   });
   if (wake.error || wake.status !== 0) {
     console.warn(

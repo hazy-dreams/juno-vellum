@@ -75,7 +75,6 @@ function runClaudeCommand(
         encoding: "utf8",
         timeout: AUTH_TIMEOUT_MS,
         maxBuffer: AUTH_MAX_OUTPUT_BYTES,
-        windowsHide: true,
       },
       (error, stdout) => resolve({ error, stdout }),
     );

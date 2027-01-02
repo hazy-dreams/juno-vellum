@@ -78,7 +78,6 @@ function listProcessesFromPs(): ProcessTableRow[] {
     cmd: ["ps", ...PS_ARGS],
     stdout: "pipe",
     stderr: "ignore",
-    windowsHide: true,
   });
   if (result.exitCode !== 0) {
     throw new Error(
@@ -92,7 +91,6 @@ async function listProcessesFromPsAsync(): Promise<ProcessTableRow[]> {
   const { stdout } = await execFileAsync("ps", PS_ARGS, {
     encoding: "utf8",
     maxBuffer: 8 * 1024 * 1024,
-    windowsHide: true,
   });
   return parsePsProcessTable(stdout);
 }

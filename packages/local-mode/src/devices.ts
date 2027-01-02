@@ -38,7 +38,6 @@ function runDevicesCli(
   return new Promise((resolve) => {
     const child = spawn(invocation.command, [...invocation.baseArgs, ...args], {
       stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
     });
 
     let stdout = "";

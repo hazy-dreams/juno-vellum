@@ -1,6 +1,5 @@
 export {
   buildShellInvocation,
-  buildShellSpawnFlags,
   prependUniquePathEntries,
 } from "@vellumai/environments/shell";
 

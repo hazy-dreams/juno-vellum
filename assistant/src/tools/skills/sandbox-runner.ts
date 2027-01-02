@@ -8,7 +8,6 @@ import { conversationRevealNonce } from "../../runtime/reveal-nonce.js";
 import { computeSkillVersionHash } from "../../skills/version-hash.js";
 import {
   buildShellInvocation,
-  buildShellSpawnFlags,
   terminateProcessTree,
 } from "../../util/host-process.js";
 import { safeStringSlice } from "../../util/unicode.js";
@@ -170,7 +169,7 @@ function spawnRunner(
       cwd: runDir,
       env,
       stdio: ["ignore", "pipe", "pipe"],
-      ...buildShellSpawnFlags(),
+      detached: true,
     });
 
     const timer = setTimeout(() => {

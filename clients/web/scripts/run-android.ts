@@ -31,9 +31,8 @@ function isExecutable(path: string): boolean {
 }
 
 function findOnPath(name: string, pathValue = process.env.PATH): string | null {
-  const executable = process.platform === "win32" ? `${name}.exe` : name;
   for (const directory of pathValue?.split(delimiter) ?? []) {
-    const candidate = join(directory, executable);
+    const candidate = join(directory, name);
     if (isExecutable(candidate)) {
       return candidate;
     }
@@ -90,9 +89,7 @@ function resolveSdkRoot(): string {
   const defaults =
     process.platform === "darwin"
       ? [join(homedir(), "Library/Android/sdk")]
-      : process.platform === "win32"
-        ? [join(process.env.LOCALAPPDATA ?? homedir(), "Android/Sdk")]
-        : [join(homedir(), "Android/Sdk")];
+      : [join(homedir(), "Android/Sdk")];
   const candidates = [
     process.env.ANDROID_HOME,
     process.env.ANDROID_SDK_ROOT,
@@ -109,12 +106,11 @@ function resolveSdkRoot(): string {
 }
 
 function commandLineToolInSdk(sdkRoot: string, name: string): string | null {
-  const executable = process.platform === "win32" ? `${name}.bat` : name;
   const commandLineRoot = join(sdkRoot, "cmdline-tools");
-  const candidates = [join(commandLineRoot, "latest", "bin", executable)];
+  const candidates = [join(commandLineRoot, "latest", "bin", name)];
   if (existsSync(commandLineRoot)) {
     for (const version of readdirSync(commandLineRoot).sort().reverse()) {
-      candidates.push(join(commandLineRoot, version, "bin", executable));
+      candidates.push(join(commandLineRoot, version, "bin", name));
     }
   }
   return candidates.find((candidate) => candidate && isExecutable(candidate)) ?? null;
@@ -369,7 +365,7 @@ function ensureAvd(sdkRoot: string, env: NodeJS.ProcessEnv): string {
   const emulator = join(
     sdkRoot,
     "emulator",
-    process.platform === "win32" ? "emulator.exe" : "emulator",
+    "emulator",
   );
   const avds = availableAvds(emulator, env);
   if (avds.includes(AVD_NAME)) {
@@ -418,7 +414,7 @@ async function main(): Promise<void> {
       path: join(
         sdkRoot,
         "platform-tools",
-        process.platform === "win32" ? "adb.exe" : "adb",
+        "adb",
       ),
     },
     {
@@ -440,12 +436,12 @@ async function main(): Promise<void> {
   const adb = join(
     sdkRoot,
     "platform-tools",
-    process.platform === "win32" ? "adb.exe" : "adb",
+    "adb",
   );
   const emulator = join(
     sdkRoot,
     "emulator",
-    process.platform === "win32" ? "emulator.exe" : "emulator",
+    "emulator",
   );
   const keyboardUpdated = availableAvds(emulator, env).includes(AVD_NAME)
     ? enableAvdKeyboard(AVD_NAME, env)
@@ -480,7 +476,7 @@ async function main(): Promise<void> {
         path: join(
           sdkRoot,
           "emulator",
-          process.platform === "win32" ? "emulator.exe" : "emulator",
+          "emulator",
         ),
       },
       {
@@ -522,7 +518,7 @@ async function main(): Promise<void> {
     env,
   );
   run(
-    join(androidRoot, process.platform === "win32" ? "gradlew.bat" : "gradlew"),
+    join(androidRoot, "gradlew"),
     ["-p", androidRoot, ":app:installDevDebug"],
     env,
   );

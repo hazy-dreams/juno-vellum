@@ -115,7 +115,6 @@ export function isOnPath(command: string): boolean {
     execFileSync("/bin/sh", ["-c", `command -v ${command}`], {
       stdio: "ignore",
       timeout: 2000,
-      windowsHide: true,
     });
     return true;
   } catch {
@@ -260,7 +259,6 @@ export class PcmPlayer {
     }
     const child = spawn(this.player.name, this.player.args(sampleRate), {
       stdio: ["pipe", "ignore", "ignore"],
-      windowsHide: true,
     });
     this.adopt(child);
     this.activeSampleRate = sampleRate;
@@ -290,7 +288,6 @@ export class PcmPlayer {
     this.adopt(
       spawn(this.player.name, this.player.args(sampleRate, filePath), {
         stdio: "ignore",
-        windowsHide: true,
       }),
     );
   }

@@ -42,7 +42,6 @@ const query: Query = async (request, address, signal) => {
       signal,
       timeout: 3_000,
       maxBuffer: 512 * 1024,
-      windowsHide: true,
     },
   );
   return JSON.parse(stdout);

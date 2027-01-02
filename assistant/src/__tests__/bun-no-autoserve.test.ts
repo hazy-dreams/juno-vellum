@@ -41,7 +41,7 @@ async function runWithShim(
 ): Promise<{ exitCode: number | null; output: string }> {
   const proc = Bun.spawn(
     [process.execPath, `--preload=${SHIM_PATH}`, "run", fixturePath],
-    { stdout: "pipe", stderr: "pipe", windowsHide: true },
+    { stdout: "pipe", stderr: "pipe" },
   );
   const timer = setTimeout(() => {
     proc.kill();
@@ -134,7 +134,6 @@ describe("node launcher PATH handoff", () => {
       env: { PATH: path },
       stdout: "pipe",
       stderr: "pipe",
-      windowsHide: true,
     });
     const [stdout, stderr] = await Promise.all([
       new Response(proc.stdout).text(),

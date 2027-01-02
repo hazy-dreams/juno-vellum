@@ -583,7 +583,6 @@ export async function spawnWorkerProcess(args: {
     // Every worker is a direct child of the daemon. That parentage is the
     // ownership record `classifyWorkerOwnership` reads, so it is not optional.
     detached: false,
-    windowsHide: true,
   });
 
   startedWorkers.add(child);

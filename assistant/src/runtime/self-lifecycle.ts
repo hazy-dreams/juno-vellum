@@ -55,7 +55,7 @@ async function launchDetached(
     const { stdout } = await execFileAsync(
       file,
       [...args, action, assistantId, ...options, "--detach"],
-      { env, timeout: LAUNCH_TIMEOUT_MS, windowsHide: true },
+      { env, timeout: LAUNCH_TIMEOUT_MS },
     );
     log.info({ action, options }, "Lifecycle command launched");
     return stdout.trim();

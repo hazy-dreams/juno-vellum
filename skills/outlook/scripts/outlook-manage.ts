@@ -650,7 +650,6 @@ async function requestConfirmation(opts: {
   ];
 
   const proc = Bun.spawn(confirmArgs, {
-    windowsHide: true,
     stdout: "pipe",
     stderr: "pipe",
   });

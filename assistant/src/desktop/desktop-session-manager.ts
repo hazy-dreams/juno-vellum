@@ -935,7 +935,6 @@ function spawnDetached(
     env: request.env,
     detached: true,
     stdio: ["ignore", "ignore", "ignore"],
-    windowsHide: true,
   });
 }
 

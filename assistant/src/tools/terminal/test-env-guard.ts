@@ -81,7 +81,7 @@ if (isTest) {
   // original values, so ask one what it sees.
   let inherited;
   try {
-    inherited = Bun.spawnSync(["/usr/bin/env"], { windowsHide: true }).stdout.toString();
+    inherited = Bun.spawnSync(["/usr/bin/env"]).stdout.toString();
   } catch (error) {
     console.error("Refusing to run tests: could not check for live settings with /usr/bin/env.", error);
     process.exit(1);

@@ -5,11 +5,6 @@ export interface ShellInvocation {
   args: string[];
 }
 
-export interface ShellSpawnFlags {
-  detached: true;
-  windowsHide: true;
-}
-
 /**
  * `oom_score_adj` for assistant-owned tool processes. Any positive value
  * outranks a 0-scored process; 1000 makes a tool the kernel's first choice
@@ -36,16 +31,6 @@ export function buildShellInvocation(
       ? `${LINUX_OOM_SCORE_ADJ_PREFIX}${command}`
       : command;
   return { command: "bash", args: ["-c", "--", script] };
-}
-
-/**
- * Spawn flags for assistant-owned shell children (sandbox bash, local
- * host_bash fallback, sanitized CLI bash, skill runners, scheduled scripts).
- *
- * The new process group lets timeout/abort SIGKILL the tree via `-pid`.
- */
-export function buildShellSpawnFlags(): ShellSpawnFlags {
-  return { detached: true, windowsHide: true };
 }
 
 export function prependUniquePathEntries(

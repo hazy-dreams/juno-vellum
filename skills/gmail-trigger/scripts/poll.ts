@@ -143,9 +143,10 @@ function openDb(): Database {
 
 function getAccountHistoryId(db: Database, email: string): string | null {
   const row = db
-    .query<{ history_id: string }, [string]>(
-      "SELECT history_id FROM accounts WHERE email = ?",
-    )
+    .query<
+      { history_id: string },
+      [string]
+    >("SELECT history_id FROM accounts WHERE email = ?")
     .get(email);
   return row?.history_id ?? null;
 }
@@ -207,7 +208,7 @@ async function gmailGet<T>(
       url,
       "--json",
     ],
-    { windowsHide: true, stdout: "pipe", stderr: "pipe" },
+    { stdout: "pipe", stderr: "pipe" },
   );
   const [out, err, code] = await Promise.all([
     new Response(proc.stdout).text(),
@@ -233,7 +234,6 @@ async function gmailGet<T>(
 
 async function cli<T>(args: string[]): Promise<T> {
   const proc = Bun.spawn(["assistant", ...args], {
-    windowsHide: true,
     stdout: "pipe",
     stderr: "pipe",
   });

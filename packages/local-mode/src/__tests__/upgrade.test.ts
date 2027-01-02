@@ -5,13 +5,13 @@ import { FakeChild, mockChildProcessSpawn } from "./helpers/child-process-mock";
 
 let lastChild: FakeChild;
 const spawnArgs: Array<
-  [string, string[], { env?: NodeJS.ProcessEnv; stdio?: unknown; windowsHide?: boolean }]
+  [string, string[], { env?: NodeJS.ProcessEnv; stdio?: unknown }]
 > = [];
 const spawnMock = mock(
   (
     command: string,
     args: string[],
-    options: { env?: NodeJS.ProcessEnv; stdio?: unknown; windowsHide?: boolean },
+    options: { env?: NodeJS.ProcessEnv; stdio?: unknown },
   ) => {
     spawnArgs.push([command, args, options]);
     lastChild = new FakeChild();
@@ -79,7 +79,7 @@ describe("runUpgrade", () => {
     expect(spawnArgs[0]).toEqual([
       "bun",
       ["run", "cli", "upgrade", "asst-42", "--version", "v1.2.3"],
-      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
+      { stdio: ["ignore", "pipe", "pipe"] },
     ]);
   });
 

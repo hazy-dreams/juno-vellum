@@ -67,7 +67,6 @@ async function requestConfirmation(opts: {
   ];
 
   const proc = Bun.spawn(args, {
-    windowsHide: true,
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -322,7 +321,6 @@ async function archiveByCacheKey(
 
   try {
     const proc = Bun.spawn(["assistant", "cache", "get", cacheKey, "--json"], {
-      windowsHide: true,
       stdout: "pipe",
       stderr: "pipe",
     });

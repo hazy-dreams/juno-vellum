@@ -46,7 +46,7 @@ function write(path: string, content: string): void {
 function git(...args: string[]): void {
   const { exitCode, stderr } = Bun.spawnSync(
     ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
-    { cwd: repo, windowsHide: true },
+    { cwd: repo },
   );
   if (exitCode !== 0) {
     throw new Error(stderr.toString());
@@ -57,7 +57,7 @@ function git(...args: string[]): void {
 function pick(base = "HEAD"): string[] | null {
   const { exitCode, stdout } = Bun.spawnSync(
     [process.execPath, join(repo, SCRIPT), base],
-    { stdin: Buffer.from(ALL.join("\n")), windowsHide: true },
+    { stdin: Buffer.from(ALL.join("\n")) },
   );
   return exitCode === 0 ? stdout.toString().split("\n").filter(Boolean) : null;
 }

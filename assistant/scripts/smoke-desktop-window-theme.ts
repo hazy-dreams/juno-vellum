@@ -19,7 +19,6 @@ const start = (cmd: string[]) => {
     env,
     stdout: "ignore",
     stderr: "inherit",
-    windowsHide: true,
   });
   children.push(child);
   return child;
@@ -27,8 +26,6 @@ const start = (cmd: string[]) => {
 const run = (...cmd: string[]) => {
   const result = Bun.spawnSync(cmd, {
     env,
-
-    windowsHide: true,
   });
   assert.equal(result.exitCode, 0, result.stderr.toString());
   return result.stdout.toString();

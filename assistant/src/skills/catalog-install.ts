@@ -487,7 +487,6 @@ export async function installSkillDependenciesIfPresent(
       cwd: skillDir,
       stdio: "inherit",
       env,
-      windowsHide: true,
     });
     child.on("error", reject);
     child.on("close", (code) => {

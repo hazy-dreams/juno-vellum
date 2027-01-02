@@ -136,7 +136,6 @@ async function downloadBun(installDir: string): Promise<string> {
       cmd: ["unzip", "-o", tmpZip, "-d", installDir],
       stdout: "ignore",
       stderr: "pipe",
-      windowsHide: true,
     });
     await proc.exited;
     if (proc.exitCode !== 0) {

@@ -2280,6 +2280,105 @@ it("keys an iMessage reply's files the same whether or not its text already went
   ]);
 });
 
+describe("where an iMessage reply's files go", () => {
+  const file = (filename: string) => ({
+    id: filename,
+    filename,
+    mimeType: "image/png",
+    sizeBytes: 1,
+    kind: "image",
+  });
+  const params = {
+    callbackUrl: "http://gateway/deliver/imessage",
+    chatId: "chat-1",
+    replyId: "reply-1",
+    textSegments: [
+      "draft A:\n\n![a blue one](vellum://workspace/a.png)\n\ndraft B:\n![a pink one](vellum://workspace/b%20two.png)\n\nnotes: [notes.pdf](vellum://workspace/out/n.pdf)\n\nwhich one?",
+    ],
+    interSegmentDelayMs: 0,
+  };
+  const sent = () =>
+    deliveryCalls.splice(0).map(({ payload }) => {
+      const files = payload.attachments as { id: string }[] | undefined;
+      return [
+        payload.text,
+        files?.map(({ id }) => id) ?? [],
+        payload.idempotencyKey,
+      ];
+    });
+  beforeEach(() => {
+    deliveryCalls.length = 0;
+  });
+
+  it("sends each one right after the words it was written under", async () => {
+    await deliverRenderedReplyViaCallback({
+      ...params,
+      attachments: ["b two.png", "a.png", "chart.png", "notes.pdf"].map(file),
+    });
+    expect(sent()).toEqual([
+      ["draft A:", ["a.png"], "reply:reply-1:0"],
+      ["draft B:", ["b two.png"], "reply:reply-1:1"],
+      ["notes: notes.pdf", ["notes.pdf"], "reply:reply-1:2"],
+      ["which one?", ["chart.png"], "reply:reply-1:3"],
+    ]);
+  });
+
+  it("sends the files of text that went out before they were stored", async () => {
+    const delivered: number[] = [];
+    await deliverRenderedReplyViaCallback({
+      ...params,
+      onSegmentDelivered: (count) => delivered.push(count),
+    });
+    expect(sent().map(([text]) => text)).toEqual([
+      "draft A:",
+      "draft B:",
+      "notes: notes.pdf",
+      "which one?",
+    ]);
+    await deliverRenderedReplyViaCallback({
+      ...params,
+      textSegments: [...params.textSegments, "done"],
+      attachments: [file("a.png")],
+      startFromSegment: delivered.at(-1),
+    });
+    expect(sent()).toEqual([
+      [undefined, ["a.png"], "reply:reply-1:0"],
+      ["done", [], "reply:reply-1:4"],
+    ]);
+  });
+
+  it("starts with a picture written first, and still sends the text if it fails", async () => {
+    const reply = {
+      ...params,
+      textSegments: ["![me](vellum://workspace/a.png)\n\nhi"],
+      attachments: [file("a.png")],
+    };
+    await deliverRenderedReplyViaCallback(reply);
+    expect(sent()).toEqual([
+      [undefined, ["a.png"], "reply:reply-1:0"],
+      ["hi", [], "reply:reply-1:1"],
+    ]);
+
+    deliveryFailAtIndex = 0;
+    const failOnce = deliverRenderedReplyViaCallback(reply);
+    deliveryFailAtIndex = -1;
+    await failOnce;
+    expect(sent()).toEqual([["hi", [], "reply:reply-1:1"]]);
+  });
+
+  it("says what a picture was when there is nothing else to send", async () => {
+    await deliverRenderedReplyViaCallback({
+      ...params,
+      textSegments: [
+        "![a blue one](vellum://workspace/x.png)\n\n![a pink one](vellum://workspace/y.png)",
+      ],
+    });
+    expect(sent()).toEqual([
+      ["a blue one\n\na pink one", [], "reply:reply-1:0"],
+    ]);
+  });
+});
+
 /**
  * iMessage shows each message on its own and has no live stream, so a turn
  * that writes "on it" before its tool work sends that message as soon as it

@@ -366,6 +366,39 @@ export function stripVellumLinks(text: string): string {
   return text.replace(VELLUM_LINK_RE, "$2");
 }
 
+/** Holds a linked file's place in text that is about to be split. */
+export const FILE_MARK = "\uFFFC";
+
+/**
+ * Replace each `vellum://` link with a {@link FILE_MARK}, keeping a plain
+ * link's label in front of it. An image's description is dropped, since the
+ * picture itself goes there. `filenames` lists the name each marked file is
+ * stored under, in order.
+ */
+export function markVellumLinks(text: string): {
+  text: string;
+  filenames: string[];
+} {
+  const filenames: string[] = [];
+  const marked = text
+    .replaceAll(FILE_MARK, "")
+    .replace(
+      VELLUM_LINK_RE,
+      (_link, bang: string, label: string, _authority, rawPath: string) => {
+        const shownLabel = bang ? "" : label;
+        filenames.push(
+          resolveAttachmentFilename(
+            shownLabel,
+            safeDecodePath(rawPath) ?? rawPath,
+            "label",
+          ),
+        );
+        return `${shownLabel}${FILE_MARK}`;
+      },
+    );
+  return { text: marked, filenames };
+}
+
 /** Regex fragment matching any prefix of `literal`, including empty and full. */
 function anyPrefixOf(literal: string): string {
   let pattern = "";

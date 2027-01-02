@@ -17,10 +17,10 @@ import {
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { hostname, tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
-import { createServer, type Server } from "node:net";
+import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
-import { startFakeAssistantIpc } from "./fake-assistant-ipc.js";
+import { startFakeAssistant } from "./fake-assistant.js";
 
 // ---------------------------------------------------------------------------
 // Constants — must match credential-reader.ts
@@ -149,7 +149,7 @@ const gatewayEntry = join(gatewayRoot, "src", "index.ts");
 
 let gatewayProc: ChildProcess | null = null;
 let port = 0;
-let fakeAssistantIpc: Server | null = null;
+let fakeAssistant: ReturnType<typeof startFakeAssistant> | null = null;
 
 /** Ask the OS for a free port by briefly binding to port 0. */
 function getFreePort(): Promise<number> {
@@ -173,7 +173,7 @@ async function startGateway(): Promise<void> {
   port = await getFreePort();
 
   const workspaceDir = join(testDir, ".vellum", "workspace");
-  fakeAssistantIpc = startFakeAssistantIpc(workspaceDir);
+  fakeAssistant = startFakeAssistant(workspaceDir);
 
   gatewayProc = spawn("bun", ["run", gatewayEntry], {
     env: {
@@ -241,8 +241,8 @@ async function waitForTelegramWebhookPastStartup(base: string): Promise<{
 }
 
 afterEach(async () => {
-  fakeAssistantIpc?.close();
-  fakeAssistantIpc = null;
+  fakeAssistant?.stop(true);
+  fakeAssistant = null;
   if (gatewayProc) {
     const proc = gatewayProc;
     gatewayProc = null;

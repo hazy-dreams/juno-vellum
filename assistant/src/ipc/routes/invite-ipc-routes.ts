@@ -63,7 +63,7 @@ export async function handleComposeInvitePresentation({
 
 /**
  * IPC-only invite methods, keyed by IPC operationId. Registered directly on
- * the assistant IPC server (see `assistant-server.ts`).
+ * the gateway's calls (see `runtime/gateway-calls.ts`).
  *
  * `invite_redeemed` is the gateway's post-redemption info-mirror
  * notification; redemption itself is gateway-native.

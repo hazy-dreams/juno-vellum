@@ -126,7 +126,7 @@ function notFound(): Response {
  * before route matching begins, then strips it and matches the plugin
  * catch-all `x/:path*` (assistant/src/runtime/routes/user-routes.ts).
  */
-function pluginRouteUpstreamPath(plugin: string, path: string): string {
+export function pluginRouteUpstreamPath(plugin: string, path: string): string {
   return `/v1/x/plugins/${plugin}/${path}`;
 }
 

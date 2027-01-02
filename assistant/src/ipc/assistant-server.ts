@@ -59,15 +59,9 @@ import { RouteResponse } from "../runtime/routes/types.js";
 import { getLogger } from "../util/logger.js";
 import { mapGatewayIpcConnectError } from "./gateway-ipc-errors.js";
 import { ACTIVATION_SYNC_IPC_METHODS } from "./routes/activation-sync-ipc-routes.js";
-import { CHANNEL_REPLY_IPC_METHODS } from "./routes/channel-reply-ipc-routes.js";
-import { CONTACTS_INFO_IPC_METHODS } from "./routes/contacts-info-ipc-routes.js";
-import { CONTACTS_MIRROR_IPC_METHODS } from "./routes/contacts-mirror-ipc-routes.js";
 import { CONVERSATION_SYNC_IPC_METHODS } from "./routes/conversation-sync-ipc-routes.js";
-import { type DbProxyParams, handleDbProxy } from "./routes/db-proxy.js";
 import { DOCUMENTS_SYNC_IPC_METHODS } from "./routes/documents-sync-ipc-routes.js";
 import { EVENTS_IPC_METHODS } from "./routes/events-ipc-routes.js";
-import { GUARDIAN_LABEL_IPC_METHODS } from "./routes/guardian-label-ipc-routes.js";
-import { INVITE_IPC_METHODS } from "./routes/invite-ipc-routes.js";
 import { OAUTH_REFRESH_IPC_METHODS } from "./routes/oauth-refresh-ipc-routes.js";
 import { routeDefinitionsToIpcMethods } from "./routes/route-adapter.js";
 import { UPGRADE_IPC_METHODS } from "./routes/upgrade-ipc-routes.js";
@@ -200,23 +194,11 @@ export class AssistantIpcServer {
       this.methods.set(route.operationId, route.handler);
     }
 
-    // Gateway→assistant DB proxy — one-time gateway data migrations only,
-    // never runtime features (see ipc/routes/db-proxy.ts; allowlist-guarded).
-    // This is the ONLY route defined directly here; all other routes go in
-    // ROUTES.
-    this.methods.set("db_proxy", (params) =>
-      handleDbProxy(params as unknown as DbProxyParams),
-    );
-
-    // IPC-only method maps — gateway-facing and other-process transports (see
-    // each map's route file in ipc/routes/ for its contract). No HTTP surface;
-    // never in ROUTES.
+    // IPC-only method maps for the command line and the assistant's other
+    // processes (see each map's route file in ipc/routes/ for its contract).
+    // No HTTP surface; never in ROUTES. The gateway's calls are served by
+    // `GatewayCalls`, not here.
     for (const methodMap of [
-      INVITE_IPC_METHODS,
-      CHANNEL_REPLY_IPC_METHODS,
-      CONTACTS_INFO_IPC_METHODS,
-      CONTACTS_MIRROR_IPC_METHODS,
-      GUARDIAN_LABEL_IPC_METHODS,
       CONVERSATION_SYNC_IPC_METHODS,
       DOCUMENTS_SYNC_IPC_METHODS,
       OAUTH_REFRESH_IPC_METHODS,

@@ -545,8 +545,10 @@ function fakeSocket(data: PluginWebhookSocketData) {
   return { ws, closes };
 }
 
+const ok = () => new Response(null, { status: 200 });
+
 function socketData(
-  ipcCall?: PluginWebhookSocketData["ipcCall"],
+  fetchImpl?: PluginWebhookSocketData["fetchImpl"],
 ): PluginWebhookSocketData {
   return {
     wsType: "plugin-webhook",
@@ -557,7 +559,7 @@ function socketData(
     queuedBytes: 0,
     delivering: false,
     closed: false,
-    ipcCall,
+    fetchImpl,
   };
 }
 
@@ -572,16 +574,12 @@ function evt(value: string): string {
 }
 
 describe("frame delivery", () => {
-  it("hands each frame to the plugin's route over IPC", async () => {
-    const calls: {
-      method: string;
-      params?: Record<string, unknown>;
-      binary?: Uint8Array;
-    }[] = [];
+  it("posts each frame to the plugin's route, byte for byte", async () => {
+    const calls: Request[] = [];
     const handlers = getPluginWebhookWebsocketHandlers();
-    const data = socketData(async (method, params, opts) => {
-      calls.push({ method, params, binary: opts?.binary });
-      return null;
+    const data = socketData(async (url, init) => {
+      calls.push(new Request(url, init));
+      return ok();
     });
     const { ws } = fakeSocket(data);
 
@@ -589,12 +587,12 @@ describe("frame delivery", () => {
     await settle();
 
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.method).toBe("user_route_post");
-    expect(calls[0]!.params).toMatchObject({
-      pathParams: { path: "plugins/meeting-bot/realtime" },
-    });
-    // The frame travels as the raw body, byte-for-byte.
-    expect(new TextDecoder().decode(calls[0]!.binary)).toBe(evt("joined"));
+    expect(calls[0]!.method).toBe("POST");
+    expect(new URL(calls[0]!.url).pathname).toBe(
+      "/v1/x/plugins/meeting-bot/realtime",
+    );
+    expect(calls[0]!.headers.get("authorization")).toStartWith("Bearer ");
+    expect(await calls[0]!.text()).toBe(evt("joined"));
   });
 
   it("delivers a frame that is not JSON at all, unchanged", async () => {
@@ -602,9 +600,9 @@ describe("frame delivery", () => {
     // sent reaches the plugin as the bytes it sent.
     const seen: string[] = [];
     const handlers = getPluginWebhookWebsocketHandlers();
-    const data = socketData(async (_method, _params, opts) => {
-      seen.push(new TextDecoder().decode(opts?.binary));
-      return null;
+    const data = socketData(async (_url, init) => {
+      seen.push(String(init.body));
+      return ok();
     });
     const { ws, closes } = fakeSocket(data);
 
@@ -620,9 +618,9 @@ describe("frame delivery", () => {
   it("delivers a binary frame as the same bytes", async () => {
     const seen: Uint8Array[] = [];
     const handlers = getPluginWebhookWebsocketHandlers();
-    const data = socketData(async (_method, _params, opts) => {
-      seen.push(opts!.binary!);
-      return null;
+    const data = socketData(async (_url, init) => {
+      seen.push(init.body as Uint8Array);
+      return ok();
     });
     const { ws, closes } = fakeSocket(data);
 
@@ -641,8 +639,8 @@ describe("frame delivery", () => {
     let release: (() => void) | undefined;
 
     const handlers = getPluginWebhookWebsocketHandlers();
-    const data = socketData(async (_method, _params, opts) => {
-      const event = JSON.parse(new TextDecoder().decode(opts?.binary)).event;
+    const data = socketData(async (_url, init) => {
+      const event = JSON.parse(String(init.body)).event;
       started.push(event);
       if (event === "first") {
         await new Promise<void>((resolve) => {
@@ -650,7 +648,7 @@ describe("frame delivery", () => {
         });
       }
       finished.push(event);
-      return null;
+      return ok();
     });
     const { ws } = fakeSocket(data);
 
@@ -671,11 +669,11 @@ describe("frame delivery", () => {
     // behind frames that already arrived.
     const seen: string[] = [];
     const handlers = getPluginWebhookWebsocketHandlers();
-    const data = socketData(async (_method, _params, opts) => {
-      const event = JSON.parse(new TextDecoder().decode(opts?.binary)).event;
+    const data = socketData(async (_url, init) => {
+      const event = JSON.parse(String(init.body)).event;
       seen.push(event);
       if (event === "boom") throw new Error("assistant unreachable");
-      return null;
+      return ok();
     });
     const { ws } = fakeSocket(data);
 
@@ -689,9 +687,9 @@ describe("frame delivery", () => {
   it("refuses a single frame larger than the webhook payload cap", async () => {
     const calls: unknown[] = [];
     const handlers = getPluginWebhookWebsocketHandlers();
-    const data = socketData(async (method) => {
-      calls.push(method);
-      return null;
+    const data = socketData(async (url) => {
+      calls.push(url);
+      return ok();
     });
     const { ws, closes } = fakeSocket(data);
 
@@ -709,7 +707,7 @@ describe("frame delivery", () => {
     const handlers = getPluginWebhookWebsocketHandlers();
     const data = socketData(
       async () =>
-        new Promise<unknown>(() => {
+        new Promise<Response>(() => {
           /* never settles, so the queue backs up */
         }),
     );
@@ -730,7 +728,7 @@ describe("frame delivery", () => {
     const handlers = getPluginWebhookWebsocketHandlers();
     const data = socketData(
       async () =>
-        new Promise<unknown>(() => {
+        new Promise<Response>(() => {
           /* never settles */
         }),
     );
@@ -744,7 +742,7 @@ describe("frame delivery", () => {
 
   it("releases queued bytes as frames are delivered", async () => {
     const handlers = getPluginWebhookWebsocketHandlers();
-    const data = socketData(async () => null);
+    const data = socketData(async () => ok());
     const { ws } = fakeSocket(data);
 
     handlers.message(ws, evt("one"));
@@ -759,12 +757,12 @@ describe("frame delivery", () => {
     const seen: string[] = [];
     const handlers = getPluginWebhookWebsocketHandlers();
     let release: (() => void) | undefined;
-    const data = socketData(async (_method, _params, opts) => {
-      seen.push(JSON.parse(new TextDecoder().decode(opts?.binary)).event);
+    const data = socketData(async (_url, init) => {
+      seen.push(JSON.parse(String(init.body)).event);
       await new Promise<void>((resolve) => {
         release = resolve;
       });
-      return null;
+      return ok();
     });
     const { ws } = fakeSocket(data);
 
@@ -783,9 +781,9 @@ describe("frame delivery", () => {
   it("ignores frames that arrive after close", async () => {
     const seen: unknown[] = [];
     const handlers = getPluginWebhookWebsocketHandlers();
-    const data = socketData(async (method) => {
-      seen.push(method);
-      return null;
+    const data = socketData(async (url) => {
+      seen.push(url);
+      return ok();
     });
     const { ws } = fakeSocket(data);
 

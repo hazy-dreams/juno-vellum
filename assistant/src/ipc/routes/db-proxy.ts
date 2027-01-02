@@ -1,14 +1,14 @@
 /**
- * IPC route that lets gateway one-time data migrations execute raw SQL
+ * Gateway call that lets gateway one-time data migrations execute raw SQL
  * against the assistant's SQLite database. Migrations (m0002, m0010, m0014,
  * et al.) need raw read/drop access to legacy assistant tables on first boot
  * of upgraded installs, and cross-container SQLite file access corrupts the
  * DB on platform pods (fcntl locks are not shared across mount namespaces) —
  * so they go through this route.
  *
- * This route is intentionally NOT in the shared ROUTES array — it is a
- * private implementation detail between the gateway and assistant IPC
- * servers and must not be discoverable by clients or the OpenAPI spec.
+ * This route is intentionally NOT in the shared ROUTES array: it is private
+ * to the gateway and the assistant (see `runtime/gateway-calls.ts`) and must
+ * not be discoverable by clients or the OpenAPI spec.
  *
  * No runtime feature may use this surface: gateway callers are pinned to the
  * proxy module (`db/assistant-db-proxy.ts`) plus `db/data-migrations/` by

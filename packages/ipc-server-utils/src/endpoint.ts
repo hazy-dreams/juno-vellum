@@ -7,6 +7,13 @@ const DARWIN_UNIX_SOCKET_MAX_PATH_BYTES = 103;
 const DEFAULT_UNIX_SOCKET_MAX_PATH_BYTES = 107;
 const IPC_TMP_DIR_NAME = "vellum-ipc";
 
+/**
+ * Where the assistant answers the gateway's own calls. The assistant serves it
+ * only on the gateway's private line, and the gateway never forwards an
+ * outside request to it.
+ */
+export const GATEWAY_CALLS_PATH = "/gateway-calls/";
+
 export type IpcSocketPathSource =
   "env-override" | "workspace" | "tmp-hash" | "tmp-short-hash";
 

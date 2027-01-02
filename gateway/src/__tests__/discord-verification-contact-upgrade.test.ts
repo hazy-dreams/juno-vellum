@@ -33,11 +33,13 @@ import "./test-preload.js";
 // `upsertContactChannel` skips its work entirely when the assistant IPC socket
 // is absent, so point the resolver at a real file to keep the seeding path live.
 const socketDir = mkdtempSync(join(tmpdir(), "discord-verify-upgrade-"));
-const socketPath = join(socketDir, "assistant.sock");
+const socketPath = join(socketDir, "assistant-http.sock");
 writeFileSync(socketPath, "");
 
-mock.module("../ipc/endpoint.js", () => ({
-  resolveIpcSocketPath: () => ({ path: socketPath, source: "test" }),
+const actualAssistantLine = await import("../runtime/assistant-line.js");
+mock.module("../runtime/assistant-line.js", () => ({
+  ...actualAssistantLine,
+  getAssistantLinePath: () => socketPath,
 }));
 
 /** The assistant identity mirror, keyed the way the daemon keys it. */

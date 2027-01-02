@@ -37,8 +37,8 @@ import type { RouteHandlerArgs } from "../../runtime/routes/types.js";
  * the gateway learns the channel cannot be answered this way.
  *
  * A send the channel refuses is answered as a `BadGatewayError`, as
- * `channels/send` answers it: only a `RouteError` carries a status over IPC,
- * and the gateway reads an error without one as a daemon that never answered.
+ * `channels/send` answers it: only a `RouteError` keeps its message on the way
+ * to the gateway.
  */
 export async function handleDeliverGatewayReply({
   body = {},
@@ -63,7 +63,7 @@ export async function handleDeliverGatewayReply({
 
 /**
  * IPC-only channel reply methods, keyed by IPC operationId. Registered
- * directly on the assistant IPC server (see `assistant-server.ts`).
+ * directly for the gateway's calls (see `runtime/gateway-calls.ts`).
  */
 export const CHANNEL_REPLY_IPC_METHODS: Record<
   string,

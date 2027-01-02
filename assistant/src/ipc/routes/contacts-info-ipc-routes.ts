@@ -9,7 +9,7 @@
  * touch it.
  *
  * Like the invite IPC methods, they have no HTTP surface: they are registered
- * directly on the IPC server (see `assistant-server.ts`) and never enter the
+ * directly for the gateway's calls (see `runtime/gateway-calls.ts`) and never enter the
  * shared `ROUTES` array.
  */
 
@@ -231,7 +231,7 @@ export function handleContactUserFileSlugs({ body = {} }: RouteHandlerArgs) {
 
 /**
  * IPC-only contact info-read methods, keyed by IPC operationId. Registered
- * directly on the assistant IPC server (see `assistant-server.ts`).
+ * directly for the gateway's calls (see `runtime/gateway-calls.ts`).
  */
 export const CONTACTS_INFO_IPC_METHODS: Record<
   string,

@@ -145,7 +145,10 @@ describe("verification_sessions_create_outbound", () => {
     const row = getRow(result.sessionId);
     expect(row?.challengeHash).toBe(result.challengeHash);
     expect(row?.status).toBe("awaiting_response");
-    expect(JSON.stringify(row)).not.toContain(result.secret);
+    // Six digits can turn up inside a timestamp, so look for the whole number.
+    expect(JSON.stringify(row)).not.toMatch(
+      new RegExp(`\\b${result.secret}\\b`),
+    );
   });
 
   test("honors codeDigits for bound-identity sessions", async () => {

@@ -34,7 +34,6 @@ import { CompactionConfigSchema } from "./schemas/compaction.js";
 import { CompactionLogsConfigSchema } from "./schemas/compaction-logs.js";
 import { ConversationsConfigSchema } from "./schemas/conversations.js";
 import { FilingConfigSchema } from "./schemas/filing.js";
-import { HeartbeatConfigSchema } from "./schemas/heartbeat.js";
 import { HostBrowserConfigSchema } from "./schemas/host-browser.js";
 import { IngressConfigSchema } from "./schemas/ingress.js";
 import { JournalConfigSchema } from "./schemas/journal.js";
@@ -102,7 +101,6 @@ export const AssistantConfigSchema = z.object({
   llm: LLMSchema.default(LLMSchema.parse({})),
   llmRequestLogs: LlmRequestLogsConfigSchema,
   filing: FilingConfigSchema.default(FilingConfigSchema.parse({})),
-  heartbeat: HeartbeatConfigSchema.default(HeartbeatConfigSchema.parse({})),
   hostBrowser: HostBrowserConfigSchema.default(
     HostBrowserConfigSchema.parse({}),
   ),

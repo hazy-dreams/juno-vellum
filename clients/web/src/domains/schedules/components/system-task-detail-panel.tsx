@@ -26,7 +26,6 @@ import {
 import { routes } from "@/utils/routes";
 import { Button } from "@vellumai/design-library";
 import { Notice } from "@vellumai/design-library/components/notice";
-import { Toggle } from "@vellumai/design-library/components/toggle";
 
 import type { ReactNode } from "react";
 
@@ -44,9 +43,7 @@ const SYSTEM_TASK_PROFILE_CALL_SITES: Partial<
 
 /**
  * One label/value line in the Details card. `min-h-6` pins every row to 24px
- * whatever sits in the value slot, so the 16px toggle on Status and the plain
- * text on the other rows keep one rhythm. The value slot is itself a flex row
- * so a control can sit beside its text.
+ * whatever sits in the value slot.
  */
 function InfoRow({ label, value }: { label: string; value: ReactNode }) {
   return (
@@ -215,19 +212,7 @@ export function SystemTaskDetailPanel({
             <div className="space-y-2 text-body-medium-lighter">
               <InfoRow
                 label={t("scheduleDetail.status")}
-                value={
-                  <>
-                    <span className="truncate">{statusValue}</span>
-                    {!isMemoryManaged ? (
-                      <Toggle
-                        size="sm"
-                        checked={enabled}
-                        onChange={systemTasks.toggleHeartbeat}
-                        aria-label={t("scheduleDetail.toggleAria", { name })}
-                      />
-                    ) : null}
-                  </>
-                }
+                value={<span className="truncate">{statusValue}</span>}
               />
               {profileCallSite ? (
                 <ModelProfileRow

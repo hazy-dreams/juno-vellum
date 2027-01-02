@@ -6,14 +6,12 @@ import {
   consolidationRunsGetInfiniteQueryKey,
   consolidationRunsGetOptions,
   heartbeatConfigGetOptions,
-  heartbeatConfigGetSetQueryData,
   heartbeatRunsGetInfiniteQueryKey,
   heartbeatRunsGetOptions,
   retrospectiveConfigGetOptions,
   retrospectiveRunsGetInfiniteQueryKey,
   retrospectiveRunsGetOptions,
   useConsolidationRunnowPostMutation,
-  useHeartbeatConfigPutMutation,
   useHeartbeatRunnowPostMutation,
 } from "@/generated/daemon/@tanstack/react-query.gen";
 import {
@@ -269,21 +267,6 @@ export function useSystemTasks(assistantId: string | undefined, tz: string) {
     onSettled: () => invalidateSystemTaskQueries("consolidation"),
   });
 
-  const heartbeatToggle = useHeartbeatConfigPutMutation({
-    onSuccess: (data) => {
-      heartbeatConfigGetSetQueryData(queryClient, pathOpts, data);
-      toast.success(
-        data.enabled
-          ? t("settings:useSystemTasks.heartbeatEnabled")
-          : t("settings:useSystemTasks.heartbeatDisabled"),
-      );
-    },
-    onError: (error) => {
-      captureError(error, { context: "heartbeat_toggle" });
-      toast.error(t("settings:useSystemTasks.heartbeatToggleFailed"));
-    },
-  });
-
   // ---------------------------------------------------------------------------
   // Handlers
   // ---------------------------------------------------------------------------
@@ -300,16 +283,6 @@ export function useSystemTasks(assistantId: string | undefined, tz: string) {
       return;
     }
     consolidationRunNow.mutate({ path: { assistant_id: assistantId } });
-  };
-
-  const toggleHeartbeat = (enabled: boolean) => {
-    if (!assistantId) {
-      return;
-    }
-    heartbeatToggle.mutate({
-      body: { enabled },
-      path: { assistant_id: assistantId },
-    });
   };
 
   // ---------------------------------------------------------------------------
@@ -348,7 +321,6 @@ export function useSystemTasks(assistantId: string | undefined, tz: string) {
     refetchRetrospective,
     runHeartbeatNow,
     runConsolidationNow,
-    toggleHeartbeat,
     refetchAll,
   };
 }

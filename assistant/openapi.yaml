@@ -14821,67 +14821,11 @@ paths:
                   - ces
                   - capabilities
                 additionalProperties: false
-  /v1/heartbeat/checklist:
-    get:
-      operationId: heartbeat_checklist_get
-      summary: Get heartbeat checklist
-      description: Return the HEARTBEAT.md checklist content.
-      tags:
-        - heartbeat
-      responses:
-        "200":
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  content:
-                    type: string
-                    description: Checklist markdown content
-                  isDefault:
-                    type: boolean
-                    description: True when no custom checklist exists
-                required:
-                  - content
-                  - isDefault
-                additionalProperties: false
-    put:
-      operationId: heartbeat_checklist_put
-      summary: Write heartbeat checklist
-      description: Overwrite the HEARTBEAT.md checklist content.
-      tags:
-        - heartbeat
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                content:
-                  type: string
-                  description: Checklist markdown content
-              required:
-                - content
-      responses:
-        "200":
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                required:
-                  - success
-                additionalProperties: false
   /v1/heartbeat/config:
     get:
       operationId: heartbeat_config_get
       summary: Get heartbeat config
-      description: Return the heartbeat settings and when the next one is due.
+      description: Return whether heartbeats are on and when the next one is due.
       tags:
         - heartbeat
       responses:
@@ -14894,9 +14838,7 @@ paths:
                 properties:
                   enabled:
                     type: boolean
-                  quietMinutes:
-                    type: number
-                    description: Minutes without a message in the main conversation before a heartbeat
+                    description: Heartbeats are on whenever the built-in memory is running
                   nextRunAt:
                     type:
                       - number
@@ -14909,59 +14851,6 @@ paths:
                     type: boolean
                 required:
                   - enabled
-                  - quietMinutes
-                  - nextRunAt
-                  - lastRunAt
-                  - success
-                additionalProperties: false
-    put:
-      operationId: heartbeat_config_put
-      summary: Update heartbeat config
-      description: Update the heartbeat settings.
-      tags:
-        - heartbeat
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                enabled:
-                  default: false
-                  description: Whether heartbeats are enabled
-                  type: boolean
-                quietMinutes:
-                  default: 15
-                  description: How many minutes the main conversation has to be quiet before a heartbeat
-                  type: number
-                  exclusiveMinimum: 0
-      responses:
-        "200":
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  enabled:
-                    type: boolean
-                  quietMinutes:
-                    type: number
-                    description: Minutes without a message in the main conversation before a heartbeat
-                  nextRunAt:
-                    type:
-                      - number
-                      - "null"
-                  lastRunAt:
-                    type:
-                      - number
-                      - "null"
-                  success:
-                    type: boolean
-                required:
-                  - enabled
-                  - quietMinutes
                   - nextRunAt
                   - lastRunAt
                   - success

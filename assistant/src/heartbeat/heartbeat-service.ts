@@ -1,14 +1,20 @@
 /**
  * Heartbeats: once the main conversation has been quiet for a while, the
- * assistant wakes in it, with its full history, and follows HEARTBEAT.md. It
- * speaks up in one message or leaves no trace.
+ * assistant wakes in it, with its full history, and follows
+ * `prompts/templates/HEARTBEAT.md`. It speaks up in one message or leaves no
+ * trace. They are always on while the built-in memory runs, which they follow
+ * up from.
  *
  * Each message from the user gets one heartbeat. If the user then stays away,
  * there is one a day for a week, and none after that. When the next one is due
  * is worked out from the conversation and past runs, so a restart changes
  * nothing.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { getConfig } from "../config/loader.js";
+import { isMemoryEnabled } from "../config/memory-v3-gate.js";
 import { findConversation } from "../daemon/conversation-registry.js";
 import { resolveTurnTimezoneContext } from "../daemon/date-context.js";
 import {
@@ -21,16 +27,15 @@ import {
   getLastMessageFromUser,
 } from "../persistence/conversation-crud.js";
 import { isLifecycleQuiesced } from "../persistence/lifecycle-quiesce.js";
+import { isPluginDisabled } from "../plugins/disabled-state.js";
 import { hasPendingAgentWake } from "../runtime/agent-wake.js";
 import {
   findMainConversationId,
   wakeMainConversation,
 } from "../runtime/main-conversation.js";
 import { computeNextRunAt } from "../schedule/recurrence-engine.js";
-import { readTextFileSync } from "../util/fs.js";
+import { resolveBundledDir } from "../util/bundled-asset.js";
 import { getLogger } from "../util/logger.js";
-import { getWorkspacePromptPath } from "../util/platform.js";
-import { stripCommentLines } from "../util/strip-comment-lines.js";
 import {
   closeInterruptedHeartbeatRuns,
   finishHeartbeatRun,
@@ -43,6 +48,8 @@ import {
 const log = getLogger("heartbeat");
 
 const CHECK_INTERVAL_MS = 30_000;
+/** How long the main conversation has to be quiet first. */
+const QUIET_MS = 15 * 60_000;
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -66,9 +73,17 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let checking = false;
 
 function readInstructions(): string {
-  return stripCommentLines(
-    readTextFileSync(getWorkspacePromptPath("HEARTBEAT.md")) ?? "",
-  ).trim();
+  const templatesDir = resolveBundledDir(
+    import.meta.dirname ?? __dirname,
+    "../prompts/templates",
+    "templates",
+  );
+  return readFileSync(join(templatesDir, "HEARTBEAT.md"), "utf-8").trim();
+}
+
+/** Whether heartbeats run: only while the built-in memory does. */
+export function areHeartbeatsOn(): boolean {
+  return isMemoryEnabled(getConfig()) && !isPluginDisabled("default-memory");
 }
 
 /**
@@ -91,8 +106,7 @@ function dailyHeartbeatDueAt(lastRunAt: number, now: number): number {
 }
 
 async function findNextHeartbeat(now: number): Promise<NextHeartbeat | null> {
-  const { enabled, quietMinutes } = getConfig().heartbeat;
-  if (!enabled || !readInstructions()) {
+  if (!areHeartbeatsOn()) {
     return null;
   }
   const conversationId = await findMainConversationId();
@@ -104,7 +118,7 @@ async function findNextHeartbeat(now: number): Promise<NextHeartbeat | null> {
   if (!lastMessageAt || !userMessage) {
     return null;
   }
-  const quietAt = lastMessageAt + quietMinutes * 60_000;
+  const quietAt = lastMessageAt + QUIET_MS;
   if (!hadHeartbeatFor(userMessage.id)) {
     return { conversationId, userMessageId: userMessage.id, dueAt: quietAt };
   }
@@ -186,11 +200,13 @@ export async function runDueHeartbeat(now = Date.now()): Promise<boolean> {
 
 /**
  * Runs a heartbeat right away, outside the ones that come due. Returns
- * whether it ran: it needs a main conversation and something in HEARTBEAT.md.
+ * whether it ran: heartbeats have to be on, and it needs a main conversation.
  */
 export async function runHeartbeatNow(): Promise<boolean> {
-  const conversationId = await findMainConversationId();
-  if (!conversationId || !readInstructions()) {
+  const conversationId = areHeartbeatsOn()
+    ? await findMainConversationId()
+    : null;
+  if (!conversationId) {
     return false;
   }
   return runHeartbeat(conversationId, null);

@@ -1,4 +1,5 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   beforeEach,
   describe,
@@ -64,7 +65,7 @@ const { upsertBinding } =
   await import("../../persistence/external-conversation-store.js");
 const { clearLifecycleQuiesce, setLifecycleQuiesce } =
   await import("../../persistence/lifecycle-quiesce.js");
-const { getWorkspacePromptPath } = await import("../../util/platform.js");
+const { getWorkspacePluginsDir } = await import("../../util/platform.js");
 const { closeInterruptedHeartbeatRuns, listHeartbeatRuns } =
   await import("../heartbeat-run-store.js");
 const { getNextHeartbeatAt, runDueHeartbeat, runHeartbeatNow } =
@@ -72,8 +73,11 @@ const { getNextHeartbeatAt, runDueHeartbeat, runHeartbeatNow } =
 
 await initializeDb();
 
-function writeInstructions(text: string): void {
-  writeFileSync(getWorkspacePromptPath("HEARTBEAT.md"), text);
+const memoryPluginDir = join(getWorkspacePluginsDir(), "default-memory");
+
+function disableMemoryPlugin(): void {
+  mkdirSync(memoryPluginDir, { recursive: true });
+  writeFileSync(join(memoryPluginDir, ".disabled"), "");
 }
 
 /** Adds a message `minutesAgo` minutes before now. */
@@ -116,9 +120,9 @@ beforeEach(() => {
   diskIsFull = false;
   wakes.length = 0;
   wake = async () => ({ invoked: true, producedToolCalls: false });
-  setConfig("heartbeat", { enabled: true });
+  setConfig("memory", {});
   setConfig("ui", { userTimezone: "America/New_York" });
-  writeInstructions("_ a comment\nLook ahead.");
+  rmSync(memoryPluginDir, { recursive: true, force: true });
 });
 
 describe("when a heartbeat is due", () => {
@@ -128,13 +132,6 @@ describe("when a heartbeat is due", () => {
     expect(await getNextHeartbeatAt()).toBe(now + MINUTE);
     expect(await runDueHeartbeat()).toBe(false);
     expect(await runDueHeartbeat(now + MINUTE)).toBe(true);
-  });
-
-  test("the quiet time is a setting", async () => {
-    setConfig("heartbeat", { enabled: true, quietMinutes: 30 });
-    await say("user", 20);
-    expect(await runDueHeartbeat()).toBe(false);
-    expect(await runDueHeartbeat(now + 10 * MINUTE)).toBe(true);
   });
 
   test("once per message from the user, even if the assistant speaks up", async () => {
@@ -194,14 +191,15 @@ describe("when a heartbeat is due", () => {
   });
 
   test.each([
-    ["heartbeats are off", () => setConfig("heartbeat", {})],
-    ["HEARTBEAT.md has no instructions", () => writeInstructions("_ off\n")],
+    ["memory is off", () => setConfig("memory", { enabled: false })],
+    ["the built-in memory plugin is disabled", disableMemoryPlugin],
     ["there is no main conversation", () => void (guardianChatId = null)],
   ])("never while %s", async (_reason, arrange) => {
     await say("user", 20);
     arrange();
     expect(await getNextHeartbeatAt()).toBeNull();
     expect(await runDueHeartbeat()).toBe(false);
+    expect(await runHeartbeatNow()).toBe(false);
     expect(wakes).toHaveLength(0);
   });
 
@@ -313,7 +311,7 @@ describe("a heartbeat", () => {
       discardUnlessReply: true,
       clientless: true,
     });
-    expect(options!.hint).toStartWith("Look ahead.\n\n");
+    expect(options!.hint).toStartWith("# Heartbeat\n\n");
     expect(options!.hint).toContain("13:00:00 -05:00 (America/New_York)");
     expect(listHeartbeatRuns()).toMatchObject([
       { status: "ok", conversationId: MAIN },
@@ -350,9 +348,7 @@ describe("a heartbeat", () => {
 
 test("running one by hand doesn't use up the message's own heartbeat", async () => {
   await say("user", 20);
-  setConfig("heartbeat", {});
   expect(await runHeartbeatNow()).toBe(true);
   expect(await runHeartbeatNow()).toBe(true);
-  setConfig("heartbeat", { enabled: true });
   expect(await runDueHeartbeat()).toBe(true);
 });

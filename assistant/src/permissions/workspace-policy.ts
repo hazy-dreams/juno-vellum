@@ -228,9 +228,6 @@ const PROMPT_SURFACE_FILES = [
   "SOUL.md",
   "VOICE.md",
   "BOOTSTRAP.md",
-  // The instructions a heartbeat follows while nobody is watching
-  // (`heartbeat/heartbeat-service.ts`).
-  "HEARTBEAT.md",
   // The scratchpad a heartbeat reads its follow-ups from, injected into every
   // full-mode guardian turn by the `now-md` injector
   // (`plugins/defaults/workspace/injectors.ts`). Injector-fed rather than a

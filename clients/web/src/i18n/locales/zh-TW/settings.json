@@ -1558,12 +1558,9 @@
     "consolidationAlreadyQueued": "合併作業已在佇列中或正在執行。",
     "consolidationQueued": "合併作業已加入佇列。",
     "consolidationRunFailed": "執行合併作業失敗。",
-    "heartbeatDisabled": "心跳已停用。",
-    "heartbeatEnabled": "心跳已啟用。",
     "heartbeatRunFailed": "執行心跳失敗。",
     "heartbeatSkipped": "心跳已跳過。",
-    "heartbeatStarted": "心跳已啟動。",
-    "heartbeatToggleFailed": "切換心跳失敗。"
+    "heartbeatStarted": "心跳已啟動。"
   },
   "voicePage": {
     "activationKeyLabel": "啟用金鑰：",

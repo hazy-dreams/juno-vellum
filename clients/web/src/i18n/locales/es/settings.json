@@ -1579,12 +1579,9 @@
     "consolidationAlreadyQueued": "La consolidación ya está en cola o en ejecución.",
     "consolidationQueued": "Consolidación en cola.",
     "consolidationRunFailed": "No se pudo ejecutar la consolidación.",
-    "heartbeatDisabled": "Latido desactivado.",
-    "heartbeatEnabled": "Latido activado.",
     "heartbeatRunFailed": "No se pudo ejecutar el latido.",
     "heartbeatSkipped": "Latido omitido.",
-    "heartbeatStarted": "Latido iniciado.",
-    "heartbeatToggleFailed": "No se pudo cambiar el latido."
+    "heartbeatStarted": "Latido iniciado."
   },
   "voicePage": {
     "activationKeyLabel": "Tecla de activación:",

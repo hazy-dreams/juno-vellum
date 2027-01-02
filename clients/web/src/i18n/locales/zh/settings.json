@@ -1558,12 +1558,9 @@
     "consolidationAlreadyQueued": "合并任务已在队列中或正在运行。",
     "consolidationQueued": "合并任务已加入队列。",
     "consolidationRunFailed": "运行合并任务失败。",
-    "heartbeatDisabled": "心跳已禁用。",
-    "heartbeatEnabled": "心跳已启用。",
     "heartbeatRunFailed": "运行心跳失败。",
     "heartbeatSkipped": "心跳已跳过。",
-    "heartbeatStarted": "心跳已启动。",
-    "heartbeatToggleFailed": "切换心跳失败。"
+    "heartbeatStarted": "心跳已启动。"
   },
   "voicePage": {
     "activationKeyLabel": "激活键：",
